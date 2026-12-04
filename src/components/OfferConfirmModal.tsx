@@ -12,6 +12,10 @@ export interface OfferConfirmModalProps {
   /** Ligne d'information sous la liste (ex. « Pour : proche@mail.com »). */
   note?: string;
   confirmLabel?: string;
+  /** Petit titre au-dessus du nom (par défaut « Confirmation d'achat »). */
+  heading?: string;
+  /** Remplace la phrase sur le paiement Mobile Money (ex. pour une simple présentation des avantages). */
+  footerNote?: string;
   busy?: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -19,7 +23,7 @@ export interface OfferConfirmModalProps {
 
 /** Fenêtre de confirmation avant tout achat : montre tous les avantages, le prix final, puis le bouton d'achat. */
 export const OfferConfirmModal: React.FC<OfferConfirmModalProps> = ({
-  isOpen, title, priceLabel, periodLabel, features, note, confirmLabel = 'Confirmer et acheter', busy, onConfirm, onClose
+  isOpen, title, priceLabel, periodLabel, features, note, confirmLabel = 'Confirmer et acheter', heading = "Confirmation d'achat", footerNote, busy, onConfirm, onClose
 }) => {
   if (!isOpen) return null;
   return (
@@ -36,7 +40,7 @@ export const OfferConfirmModal: React.FC<OfferConfirmModalProps> = ({
       >
         <div className="flex items-start justify-between gap-3 p-4 border-b border-[#D4AF37]/20">
           <div className="min-w-0">
-            <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF37]">Confirmation d'achat</p>
+            <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">{heading}</p>
             <h3 className="text-lg font-black leading-tight">{title}</h3>
           </div>
           <button type="button" onClick={onClose} aria-label="Fermer" className="min-h-[40px] min-w-[40px] rounded-full bg-white/10 light:bg-black/5 flex items-center justify-center cursor-pointer">
@@ -65,7 +69,7 @@ export const OfferConfirmModal: React.FC<OfferConfirmModalProps> = ({
           {note && <p className="text-sm text-gray-300 light:text-[#57524D] font-semibold">{note}</p>}
 
           <p className="text-xs text-gray-400 light:text-[#57524D]">
-            Paiement direct par Mobile Money (Orange, MTN, Moov, Wave). Frais inclus dans le prix. L'offre s'active toute seule dès que le paiement est reçu.
+            {footerNote ?? "Paiement direct par Mobile Money (Orange, MTN, Moov, Wave). Frais inclus dans le prix. L'offre s'active toute seule dès que le paiement est reçu."}
           </p>
 
           <div className="flex gap-2">

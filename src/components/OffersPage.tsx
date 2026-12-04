@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
+import { OfferConfirmModal } from './OfferConfirmModal';
 import { PageHeader } from './Navigation/PageHeader';
 import { ManageSubscriptionsPage } from './ManageSubscriptionsPage';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
@@ -35,15 +36,21 @@ interface OfferDef {
   buyLabel: string;
   /** Offre pas encore vendable : toujours affichée comme « bientôt ». */
   upcoming?: boolean;
+  /** Avantages réels, montrés dans un pop-up avant d'aller plus loin. */
+  benefits?: string[];
 }
 
 export const OFFER_DEFS: OfferDef[] = [
   { id: 'security_pack', moduleId: 'security_pack', rayon: 'me', title: 'Pack Sécurité', price: 'Dès 1 100 FCFA', Icon: ShieldCheck, action: 'packs', buyLabel: 'Acheter',
-    text: 'Plus de SOS par jour, SMS automatiques et plus de contacts de confiance prévenus. Tu peux aussi créer ton pack SMS sur mesure.' },
+    text: 'Plus de SOS par jour, SMS automatiques et plus de contacts de confiance prévenus. Tu peux aussi créer ton pack SMS sur mesure.',
+    benefits: ['Plus d\'alertes SOS par jour', 'SMS automatiques vers tes contacts de confiance vérifiés', 'Plus de contacts de confiance prévenus', 'Pack SMS sur mesure possible'],
+    benefits: ['Protège toute ta famille : de 5 à 15 membres selon le plan', 'Réduction si tu paies à l\'année'] },
   { id: 'gift_pack', moduleId: 'offer_gift_pack', rayon: 'me', title: 'Offrir un Pack Sécurité', price: 'Dès 1 100 FCFA', Icon: Gift, action: 'gift', buyLabel: 'Offrir',
-    text: 'Offre un Pack Sécurité à un proche : il le reçoit directement sur son compte AfriSOS.' },
+    text: 'Offre un Pack Sécurité à un proche : il le reçoit directement sur son compte AfriSOS.',
+    benefits: ['Ton proche reçoit le pack directement sur son compte AfriSOS', 'Tu donnes son e-mail ou son numéro (il doit avoir un compte)', 'Mêmes avantages qu\'un Pack Sécurité acheté pour soi'] },
   { id: 'sentinel_pass', moduleId: 'offer_sentinel_pass', rayon: 'me', title: 'Pass Sentinelle & Privilèges', price: '3 200 FCFA / 30 jours', Icon: Shield, action: 'plans', buyLabel: 'Acheter',
-    text: 'Les avantages Sentinelle pendant 30 jours.' },
+    text: 'Les avantages Sentinelle pendant 30 jours.',
+    benefits: ['Badge « Sentinelle Pass » sur ton profil', 'Carte numérique avec QR code', 'Tes signalements sont mis en avant'] },
   { id: 'pass_trajet', moduleId: 'offer_pass_trajet', rayon: 'me', title: 'Pass Trajet / Taxi', price: 'Bientôt', Icon: Route, action: 'none', buyLabel: '', upcoming: true,
     text: '1 à 7 jours : lien de suivi prolongé et alerte si tu n\'arrives pas à l\'heure.' },
   { id: 'pack_etudiant', moduleId: 'offer_pack_etudiant', rayon: 'me', title: 'Pack Étudiant', price: 'Bientôt', Icon: GraduationCap, action: 'none', buyLabel: '', upcoming: true,
@@ -57,11 +64,14 @@ export const OFFER_DEFS: OfferDef[] = [
     text: 'Alerte si un parent ne donne plus signe de vie.' },
 
   { id: 'chauffeur', moduleId: 'offer_chauffeur', rayon: 'biz', title: 'Chauffeur Premium', price: '3 200 FCFA / mois', Icon: Car, action: 'plans', buyLabel: 'Acheter',
-    text: 'Alertes avancées en temps réel, zones à risque et contournements, SOS spécifique conducteurs.' },
+    text: 'Alertes avancées en temps réel, zones à risque et contournements, SOS spécifique conducteurs.',
+    benefits: ['Alertes avancées en temps réel', 'Zones à risque et contournements', 'SOS spécifique pour les conducteurs'] },
   { id: 'pro', moduleId: 'offer_pro', rayon: 'biz', title: 'Compte Pro & Indépendant', price: '10 500 FCFA / mois', Icon: Shield, action: 'plans', buyLabel: 'Acheter',
-    text: 'Outils professionnels et analytiques avancés, rapports de sécurité géolocalisés détaillés.' },
+    text: 'Outils professionnels et analytiques avancés, rapports de sécurité géolocalisés détaillés.',
+    benefits: ['Outils professionnels et analytiques avancés', 'Rapports de sécurité géolocalisés détaillés'] },
   { id: 'ultra', moduleId: 'offer_ultra', rayon: 'biz', title: 'Offre Ultra (Flottes)', price: 'Sur mesure', Icon: Store, action: 'plans', buyLabel: 'Voir',
-    text: 'Gestion multi-utilisateurs et flottes de véhicules pour compagnies de transport et sécurité.' },
+    text: 'Gestion multi-utilisateurs et flottes de véhicules pour compagnies de transport et sécurité.',
+    benefits: ['Gestion multi-utilisateurs', 'Gestion de flottes de véhicules', 'Offre sur mesure : tu vois les détails avant de continuer'] },
   { id: 'pack_communaute', moduleId: 'offer_pack_communaute', rayon: 'biz', title: 'Pack Quartier / École / Association', price: 'Bientôt', Icon: Users, action: 'none', buyLabel: '', upcoming: true,
     text: 'Une alerte pour tout un groupe : habitants, élèves ou membres.' },
 ];
@@ -99,6 +109,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
   const [showPlans, setShowPlans] = useState(false);
   const [showPacks, setShowPacks] = useState(false);
   const [giftMode, setGiftMode] = useState(false);
+  const [infoOffer, setInfoOffer] = useState<OfferDef | null>(null);
 
   const stateFor = (o: OfferDef): 'open' | 'soon' | 'maintenance' | 'hidden' => {
     const raw = getModuleStatus(o.moduleId);
@@ -159,7 +170,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
               </div>
               <p className="text-sm text-gray-300 light:text-[#171513]">{o.text}</p>
               {o.action !== 'none' && (
-                <button type="button" onClick={() => onBuy(o)} className={BTN}>
+                <button type="button" onClick={() => (o.benefits?.length ? setInfoOffer(o) : onBuy(o))} className={BTN} data-testid={`offer-open-${o.id}`}>
                   {o.action === 'gift' ? <Gift className="w-4 h-4" /> : null}
                   {o.buyLabel}
                 </button>
@@ -169,6 +180,17 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
         })}
       </div>
 
+      <OfferConfirmModal
+        isOpen={!!infoOffer}
+        heading="Avantages"
+        title={infoOffer?.title || ''}
+        priceLabel={infoOffer?.price || ''}
+        features={infoOffer?.benefits || []}
+        footerNote="Tu verras le récapitulatif et le prix final avant de payer."
+        confirmLabel={infoOffer?.action === 'gift' ? 'Continuer pour offrir' : 'Continuer'}
+        onConfirm={() => { const o = infoOffer; setInfoOffer(null); if (o) onBuy(o); }}
+        onClose={() => setInfoOffer(null)}
+      />
       <SubscriptionPlansModal isOpen={showPlans} onClose={() => setShowPlans(false)} />
       <SecurityPackModal
         key={giftMode ? 'gift' : 'buy'}
