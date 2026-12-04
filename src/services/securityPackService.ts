@@ -273,14 +273,15 @@ export interface PackCheckoutResult {
 export async function startPackCheckout(
   packId: string,
   expectedPriceXof: number,
-  customSms?: { smsCount: number; days: number }
+  customSms?: { smsCount: number; days: number },
+  giftToEmail?: string
 ): Promise<PackCheckoutResult> {
   try {
     const idToken = await getFirebaseIdToken();
     const res = await fetch('/api/saspay/pack-checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-      body: JSON.stringify({ packId, expectedPriceXof, customSms })
+      body: JSON.stringify({ packId, expectedPriceXof, customSms, giftToEmail: giftToEmail || undefined })
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data?.checkoutUrl) {

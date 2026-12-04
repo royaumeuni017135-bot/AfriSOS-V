@@ -483,7 +483,66 @@ const saspayDeps = {
   authenticate: (r: any) => authenticateFirebaseRequest(r),
   assertModule: (r: any) => assertModuleOperationalForCitizen(r, SASPAY_MODULE_ID, "Paiement SasPay", { defaultStatus: "COMING_SOON" }),
   getEffectivePrice: (pack: any, nowMs: number) => getEffectivePrice(pack, nowMs),
+  resolveUserByEmail: async (email: string) => {
+    try {
+      const u = await adminAuth.getUserByEmail(email);
+      return u?.uid ? String(u.uid) : null;
+    } catch {
+      return null;
+    }
+  },
+  resolveOffer: async (_r: any, body: any, authUser: any) => {
+    const type = String(body?.type || "");
+    const itemId = String(body?.itemId || "");
+    const period = normalizeBillingPeriod(body?.billingPeriod);
+    if (!adminDb) throw new Error("Base de données non disponible.");
+    if (type === "SENTINEL_PASS") {
+      const m = await adminDb.collection("systemModules").doc("monetization_sentinel_pass").get();
+      if (!m.exists || m.data()?.active !== true) throw new Error("Le Pass Sentinelle n'est pas disponible pour le moment.");
+      return { netXof: SERVER_SENTINEL_PASS.priceXof, label: "Pass Sentinelle (30 jours)", intent: { type, itemId: "SENTINEL_PASS", period: "monthly" } };
+    }
+    if (type === "PLAN_SUBSCRIPTION") {
+      const plan = SERVER_BUSINESS_PLANS[itemId as keyof typeof SERVER_BUSINESS_PLANS];
+      if (!plan) throw new Error("Forfait inconnu.");
+      const net = period === "yearly" ? plan.priceYearlyXof : plan.priceMonthlyXof;
+      if (!net || net <= 0) throw new Error("Tarif non configuré (offre sur mesure).");
+      return { netXof: net, label: `Abonnement ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period } };
+    }
+    if (type === "FAMILY_PLAN") {
+      const targetId = String(body?.targetId || "");
+      if (!targetId) throw new Error("Cercle familial manquant.");
+      if (itemId === "FREE" || !Object.prototype.hasOwnProperty.call(SERVER_FAMILY_PLANS, itemId)) throw new Error("Formule Family inconnue.");
+      const circle = await adminDb.collection("familyCircles").doc(targetId).get();
+      if (!circle.exists || circle.data()?.ownerId !== authUser.uid) throw new Error("Seul le propriétaire du cercle peut acheter cette formule.");
+      const cfgSnap = await adminDb.collection("pricing_config").doc("family_plans").get();
+      const info = resolveFamilyPlan(itemId as keyof typeof SERVER_FAMILY_PLANS, cfgSnap.exists ? cfgSnap.data() : null);
+      const net = period === "yearly" ? info.priceYearlyXof : info.priceMonthlyXof;
+      return { netXof: net, label: `Family ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period, targetId } };
+    }
+    throw new Error("Type d'offre inconnu.");
+  },
+  fulfillOffer: async (order: any, orderId: string) => {
+    const intent = order?.intent || {};
+    const fakeReq: any = {
+      body: { type: intent.type, itemId: intent.itemId, targetId: intent.targetId, period: intent.period, idempotencyKey: `saspay_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) },
+      headers: {},
+      _testAuthUser: { uid: order.uid, email_verified: true },
+      _skipModuleCheck: true,
+      _priceOverrideXof: Number(order.priceXof)
+    };
+    let code = 200;
+    let payload: any = null;
+    const fakeRes: any = {
+      status(c: number) { code = c; return fakeRes; },
+      json(b: any) { payload = b; return fakeRes; }
+    };
+    await handleWalletSpend(fakeReq, fakeRes);
+    // Déjà traité (réessai) = activé.
+    const dup = String(payload?.error || "").startsWith("IDEMPOTENCY_DUPLICATE");
+    return (code === 200 && payload?.success === true) || dup;
+  },
   onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => {
+    if (info.kind === "OFFER") return; // le reçu est géré à l'activation de l'offre
     if (info.kind === "SECURITY_PACK") {
       void createReceiptAndSend({
         userId: info.uid,
@@ -2295,6 +2354,9 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       }
 
       price = Math.round(price);
+      // Paiement direct Mobile Money : le prix payé (frais inclus) est fixé par le serveur, jamais par le client.
+      const priceOverride = Number((req as any)._priceOverrideXof);
+      if (Number.isInteger(priceOverride) && priceOverride > 0) price = priceOverride;
 
       let promoDataToUpdate: any = null;
       if (cleanPromoCode) {

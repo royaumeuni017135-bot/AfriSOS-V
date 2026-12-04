@@ -1,29 +1,21 @@
 import React, { useState } from 'react';
-import { Crown, Car, Shield, Store, Check, Sparkles, ShieldCheck, Users } from 'lucide-react';
-import { OffersPage, UPCOMING, UpcomingCard, useRayonAccess, RayonNotice } from './OffersPage';
+import { Crown, Sparkles } from 'lucide-react';
+import { OffersPage, RayonOffers, useRayonAccess, RayonNotice } from './OffersPage';
 import type { RayonId } from './OffersPage';
-import { SecurityPackModal } from './SecurityPackModal';
 import { PopupHeader } from './Navigation/PopupHeader';
 import { ModuleStatusGuard } from './ModuleStatusGuard';
-import { useModuleRegistry } from '../context/ModuleRegistryContext';
 
 interface MonetizationDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenFamily?: () => void;
 }
 
-export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, onClose }) => {
+export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, onClose, onOpenFamily }) => {
   const [showOffersPage, setShowOffersPage] = useState(false);
-  const [showSecurityPackModal, setShowSecurityPackModal] = useState(false);
   const [rayon, setRayon] = useState<RayonId>('me');
 
-  const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
   const { visibleRayons, stateOf } = useRayonAccess();
-  const securityPackStatus = getModuleStatus('security_pack') || 'COMING_SOON';
-  const isSecurityPackCitizenVisible = isModuleCitizenVisible('security_pack');
-  const shouldShowSecurityPackCard =
-    securityPackStatus !== 'INACTIVE' &&
-    ((securityPackStatus !== 'HIDDEN' && isSecurityPackCitizenVisible) || isSuperFounder);
 
   if (!isOpen) return null;
 
@@ -61,123 +53,11 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
           </div>
 
           {rayonState !== 'open' && <div className="mb-4"><RayonNotice state={rayonState} /></div>}
-          <div className="space-y-3 mb-4">
-            {rayonState === 'open' && activeRayon === 'me' && (
-              <>
-            {/* 4. Pack Sécurité (visible selon le registre de modules) */}
-            {shouldShowSecurityPackCard && (
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 space-y-2.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Pack Sécurité
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {securityPackStatus === 'COMING_SOON' && (
-                      <span className="text-[9px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 light:text-amber-800 font-mono font-bold border border-amber-500/30">
-                        🚀 Bientôt disponible
-                      </span>
-                    )}
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
-                      Dès 1 100 FCFA
-                    </span>
-                  </div>
-                </div>
-                <p className="text-xs text-gray-300 light:text-[#171513]">
-                  Augmentez votre limite quotidienne de SOS avec SMS automatiques et le nombre de contacts de confiance notifiés.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowSecurityPackModal(true)}
-                  className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-white/10 light:bg-[#FFFDF8] hover:bg-white/15 light:hover:bg-[#F2ECE0] text-[#D4AF37] light:text-[#A98720] border border-[#D4AF37]/40 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Voir les packs</span>
-                </button>
-              </div>
-            )}
-
-
-                {UPCOMING.me.map(o => <UpcomingCard key={o.id} offer={o} />)}
-              </>
-            )}
-
-            {rayonState === 'open' && activeRayon === 'family' && (
-              <>
-            {/* Family : plans existants */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 space-y-2">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-                  <Users className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Family (Plus, Pro, Max)
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
-                  Dès 1 500 FCFA / mois
-                </span>
-              </div>
-              <p className="text-xs text-gray-300 light:text-[#171513]">
-                Protège toute ta famille : de 5 à 15 membres selon le plan, avec une réduction pour un paiement à l'année.
-              </p>
+          {rayonState === 'open' && (
+            <div className="mb-4">
+              <RayonOffers rayon={activeRayon} onOpenFamily={() => { onClose(); onOpenFamily?.(); }} />
             </div>
-
-                {UPCOMING.family.map(o => <UpcomingCard key={o.id} offer={o} />)}
-              </>
-            )}
-
-            {rayonState === 'open' && activeRayon === 'biz' && (
-              <>
-            {/* 1. AfriSOS Chauffeur Premium */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 relative">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-                  <Car className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Chauffeur Premium
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D4AF37]/20 light:bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
-                  3 000 FCFA / mois
-                </span>
-              </div>
-              <p className="text-xs text-gray-300 light:text-[#171513] mb-2">
-                Alertes avancées en temps réel, zones à risque et contournements, SOS spécifique conducteurs.
-              </p>
-              <div className="flex items-center gap-3 text-[10px] text-gray-400 light:text-[#57524D]">
-                <span className="flex items-center gap-1"><Check className="w-3 h-3 text-emerald-400 light:text-emerald-700" /> Zones à risque</span>
-                <span className="flex items-center gap-1"><Check className="w-3 h-3 text-emerald-400 light:text-emerald-700" /> Historique VIP</span>
-              </div>
-            </div>
-
-            {/* 2. AfriSOS Pro */}
-            <div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5]">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-bold text-[#E6C75A] light:text-[#A98720] flex items-center gap-1.5">
-                  <Shield className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Compte Pro & Indépendant
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/20 light:bg-purple-100 text-purple-300 light:text-purple-900 font-bold border border-purple-500/30 light:border-purple-200 font-mono">
-                  10 000 FCFA / mois
-                </span>
-              </div>
-              <p className="text-xs text-gray-300 light:text-[#171513]">
-                Outils professionnels & analytiques avancés, rapports de sécurité géolocalisés détaillés.
-              </p>
-            </div>
-
-            {/* 3. Ultra & Flottes */}
-            <div className="p-3.5 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5]">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-bold text-amber-300 light:text-amber-800 flex items-center gap-1.5">
-                  <Store className="w-4 h-4 text-[#D4AF37] light:text-[#A98720]" /> Offre Ultra (Flottes)
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 light:bg-amber-100 text-amber-300 light:text-amber-900 font-bold border border-amber-500/30 light:border-amber-200 font-mono">
-                  Sur mesure
-                </span>
-              </div>
-              <p className="text-xs text-gray-300 light:text-[#171513]">
-                Gestion multi-utilisateurs et flottes de véhicules pour compagnies de transport et sécurité.
-              </p>
-            </div>
-
-
-                {UPCOMING.biz.map(o => <UpcomingCard key={o.id} offer={o} />)}
-              </>
-            )}
-          </div>
+          )}
 
           <div className="space-y-2">
             <button
@@ -200,12 +80,8 @@ export const MonetizationDrawer: React.FC<MonetizationDrawerProps> = ({ isOpen, 
         </div>
       </div>
 
-      <OffersPage isOpen={showOffersPage} onClose={() => setShowOffersPage(false)} />
+      <OffersPage isOpen={showOffersPage} onClose={() => setShowOffersPage(false)} onOpenFamily={() => { setShowOffersPage(false); onClose(); onOpenFamily?.(); }} />
 
-      <SecurityPackModal
-        isOpen={showSecurityPackModal}
-        onClose={() => setShowSecurityPackModal(false)}
-      />
     </>
   );
 };

@@ -2750,6 +2750,7 @@ function MainAppContent() {
 
       <MonetizationDrawer
         isOpen={isMonetizationOpen}
+        onOpenFamily={() => changeView('family')}
         onClose={() => {
           setIsMonetizationOpen(false);
           if (monetizationFromDrawerRef.current) {

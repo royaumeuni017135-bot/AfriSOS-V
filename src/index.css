@@ -1436,3 +1436,15 @@ html.afri-reduce-motion .afri-flag-wave-inner { filter: none !important; }
 }
 html.afri-reduce-motion .afri-wp-particle { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .afri-wp-particle { display: none !important; } }
+
+/* Lisibilité : les très petits textes (7 à 10 px) sont agrandis partout dans l'application. */
+.text-\[7px\],
+.text-\[8px\],
+.text-\[9px\] {
+  font-size: 11px !important;
+  line-height: 1.35 !important;
+}
+.text-\[10px\] {
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+}
