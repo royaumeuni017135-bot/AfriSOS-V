@@ -1,8 +1,9 @@
 import React from 'react';
 import { displaySector } from '../../shared/businessSectors';
-import { Building2, ShieldCheck, Clock, ShieldAlert, Edit3 } from 'lucide-react';
+import { Building2, ShieldCheck, Clock, ShieldAlert, Edit3, Crown } from 'lucide-react';
 import { BusinessAccount } from '../../types';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
+import { PLAN_DISPLAY_NAMES } from '../../shared/proLimits';
 import { ProButton } from './ProButton';
 
 interface ProHeaderProps {
@@ -91,7 +92,20 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
       </div>
 
       <div className="pt-2 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between gap-2 flex-wrap">
-        <div>{renderBadge()}</div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span
+            data-testid="pro-header-plan-badge"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+              planId === 'FREE'
+                ? 'bg-gray-100 dark:bg-white/5 text-[#57524D] dark:text-[#CBD5E1] border-gray-300 dark:border-gray-700'
+                : 'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40'
+            }`}
+          >
+            <Crown className="w-3.5 h-3.5" />
+            <span>{planId === 'FREE' ? 'Découverte (Gratuit)' : `Vous êtes ${PLAN_DISPLAY_NAMES[planId]}`}</span>
+          </span>
+          {renderBadge()}
+        </div>
 
         {isProOrUltra && status !== 'verified' && status !== 'pending' && (
           <ProButton

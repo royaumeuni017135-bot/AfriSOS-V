@@ -529,15 +529,48 @@ const saspayDeps = {
       return { netXof: net, label: `Abonnement ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period } };
     }
     if (type === "FAMILY_PLAN") {
-      const targetId = String(body?.targetId || "");
-      if (!targetId) throw new Error("Cercle familial manquant.");
-      if (itemId === "FREE" || !Object.prototype.hasOwnProperty.call(SERVER_FAMILY_PLANS, itemId)) throw new Error("Formule Family inconnue.");
-      const circle = await adminDb.collection("familyCircles").doc(targetId).get();
-      if (!circle.exists || circle.data()?.ownerId !== authUser.uid) throw new Error("Seul le propriétaire du cercle peut acheter cette formule.");
+      const requestedTargetId = String(body?.targetId || "").trim();
+      if (itemId === "FREE" || !Object.prototype.hasOwnProperty.call(SERVER_FAMILY_PLANS, itemId)) {
+        throw new Error("Formule Family inconnue.");
+      }
       const cfgSnap = await adminDb.collection("pricing_config").doc("family_plans").get();
       const info = resolveFamilyPlan(itemId as keyof typeof SERVER_FAMILY_PLANS, cfgSnap.exists ? cfgSnap.data() : null);
+      let resolvedTargetId = "";
+      if (requestedTargetId) {
+        const circle = await adminDb.collection("familyCircles").doc(requestedTargetId).get();
+        if (!circle.exists || circle.data()?.ownerId !== authUser.uid) {
+          throw new Error("Seul le propriétaire du cercle peut acheter cette formule.");
+        }
+        if (circle.data()?.status === "BLOCKED") {
+          throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
+        }
+        const currentMembers = Array.isArray(circle.data()?.memberIds) ? circle.data()!.memberIds.length : 0;
+        if (currentMembers > info.maxMembers) {
+          throw new Error(`Cette formule accepte ${info.maxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
+        }
+        resolvedTargetId = requestedTargetId;
+      } else {
+        const ownedSnap = await adminDb.collection("familyCircles").where("ownerId", "==", authUser.uid).limit(1).get();
+        if (!ownedSnap.empty) {
+          const circleDoc = ownedSnap.docs[0];
+          const circleData = circleDoc.data();
+          if (circleData?.status === "BLOCKED") {
+            throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
+          }
+          const currentMembers = Array.isArray(circleData?.memberIds) ? circleData.memberIds.length : 0;
+          if (currentMembers > info.maxMembers) {
+            throw new Error(`Cette formule accepte ${info.maxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
+          }
+          resolvedTargetId = circleDoc.id;
+        } else {
+          const memberSnap = await adminDb.collection("familyCircles").where("memberIds", "array-contains", authUser.uid).limit(1).get();
+          if (!memberSnap.empty && memberSnap.docs[0].data()?.ownerId !== authUser.uid) {
+            throw new Error("Tu fais déjà partie d'un cercle familial : seul son propriétaire peut acheter ou modifier sa formule.");
+          }
+        }
+      }
       const net = period === "yearly" ? info.priceYearlyXof : info.priceMonthlyXof;
-      return { netXof: net, label: `Family ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period, targetId } };
+      return { netXof: net, label: `Family ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period, targetId: resolvedTargetId } };
     }
     throw new Error("Type d'offre inconnu.");
   },
@@ -2219,6 +2252,25 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
   }
 
   try {
+    let effectiveFamilyTargetId = (targetId && typeof targetId === "string" && targetId.trim()) ? targetId.trim() : "";
+    let autoCreateFamilyCircle = false;
+    if (type === "FAMILY_PLAN" && !effectiveFamilyTargetId) {
+      const ownedSnap = await db.collection("familyCircles").where("ownerId", "==", uid).limit(1).get();
+      if (!ownedSnap.empty) {
+        effectiveFamilyTargetId = ownedSnap.docs[0].id;
+      } else {
+        const memberSnap = await db.collection("familyCircles").where("memberIds", "array-contains", uid).limit(1).get();
+        if (!memberSnap.empty && memberSnap.docs[0].data()?.ownerId !== uid) {
+          return res.status(400).json({
+            success: false,
+            error: "Seul le propriétaire du cercle peut acheter ou modifier l'abonnement familial."
+          });
+        }
+        effectiveFamilyTargetId = `circle_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        autoCreateFamilyCircle = true;
+      }
+    }
+
     const result = await db.runTransaction(async (transaction: any) => {
       // Clé liée au compte : personne ne peut « réserver » la clé d'un autre.
       const idempotencyRef = db.collection("idempotencyKeys").doc(`wallet_${uid}_${idempotencyKey}`);
@@ -2227,7 +2279,7 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       const promoRef = cleanPromoCode ? db.collection("promoCodes").doc(cleanPromoCode) : null;
       const promoRedemptionRef = cleanPromoCode ? db.collection("promoRedemptions").doc(`${cleanPromoCode}_${uid}`) : null;
       const accountRef = db.collection("creditAccounts").doc(uid);
-      const circleRef = (targetId && typeof targetId === "string") ? db.collection("familyCircles").doc(targetId) : null;
+      const circleRef = effectiveFamilyTargetId ? db.collection("familyCircles").doc(effectiveFamilyTargetId) : null;
       const subRef = db.collection("subscriptions").doc(uid);
       const progressRef = db.collection("users").doc(uid).collection("raphaelProgress").doc("state");
 
@@ -2266,12 +2318,16 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       const accountSnap = await transaction.get(accountRef);
 
       let circleSnap = null;
+      let familyOwnerSnap: any = null;
       let familyPricingSnap: any = null;
       let familyMaxMembers: number | null = null;
       let familyPlanName = "";
       if (type === "FAMILY_PLAN") {
-        if (!targetId) throw new Error("ID du cercle familial manquant.");
-        circleSnap = await transaction.get(circleRef!);
+        if (!effectiveFamilyTargetId || !circleRef) throw new Error("ID du cercle familial manquant.");
+        circleSnap = await transaction.get(circleRef);
+        if (autoCreateFamilyCircle && (!circleSnap || !circleSnap.exists)) {
+          familyOwnerSnap = await transaction.get(db.collection("users").doc(uid));
+        }
         familyPricingSnap = await transaction.get(db.collection("pricing_config").doc("family_plans"));
       }
 
@@ -2454,17 +2510,20 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       const newAvailable = Math.round(availableCredits - price);
 
       if (type === "FAMILY_PLAN") {
-        if (!circleSnap || !circleSnap.exists) throw new Error("Cercle familial introuvable.");
-        const circleData = circleSnap.data();
-        if (circleData?.ownerId !== uid) {
-          throw new Error("Seul le propriétaire du cercle peut acheter ou modifier l'abonnement familial.");
-        }
-        if (circleData?.status === "BLOCKED") {
-          throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
-        }
-        const currentMembers = Array.isArray(circleData?.memberIds) ? circleData.memberIds.length : 0;
-        if (familyMaxMembers !== null && currentMembers > familyMaxMembers) {
-          throw new Error(`Cette formule accepte ${familyMaxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
+        if (circleSnap && circleSnap.exists) {
+          const circleData = circleSnap.data();
+          if (circleData?.ownerId !== uid) {
+            throw new Error("Seul le propriétaire du cercle peut acheter ou modifier l'abonnement familial.");
+          }
+          if (circleData?.status === "BLOCKED") {
+            throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
+          }
+          const currentMembers = Array.isArray(circleData?.memberIds) ? circleData.memberIds.length : 0;
+          if (familyMaxMembers !== null && currentMembers > familyMaxMembers) {
+            throw new Error(`Cette formule accepte ${familyMaxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
+          }
+        } else if (!autoCreateFamilyCircle) {
+          throw new Error("Cercle familial introuvable.");
         }
       }
 
@@ -2500,7 +2559,7 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         type: ledgerType,
         amount: price,
         currency: "XOF",
-        relatedEntityId: targetId || itemId,
+        relatedEntityId: effectiveFamilyTargetId || targetId || itemId,
         status: "VALIDATED",
         validatedBy: description,
         createdAt: now.toISOString()
@@ -2535,17 +2594,74 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       transaction.set(db.collection("creditLedger").doc(ledgerId), ledgerEntry);
 
       if (type === "FAMILY_PLAN") {
-        transaction.update(circleRef!, {
-          plan: itemId,
-          maxMembers: familyMaxMembers,
-          active: true,
-          isTrial: false,
-          startDate: familyStartDate,
-          expiryDate,
-          billingPeriod,
-          transactionId: ledgerId,
-          updatedAt: now.toISOString()
-        });
+        if (circleSnap && circleSnap.exists) {
+          transaction.update(circleRef!, {
+            plan: itemId,
+            maxMembers: familyMaxMembers,
+            active: true,
+            isTrial: false,
+            startDate: familyStartDate,
+            expiryDate,
+            billingPeriod,
+            transactionId: ledgerId,
+            updatedAt: now.toISOString()
+          });
+        } else {
+          const ownerData: any = familyOwnerSnap && familyOwnerSnap.exists ? familyOwnerSnap.data() : {};
+          const ownerName = String(ownerData?.displayName || ownerData?.name || authUser?.name || "Responsable de Famille").slice(0, 80);
+          const ownerEmail = String(ownerData?.email || authUser?.email || "");
+          const ownerPhone = String(ownerData?.phone || ownerData?.phoneNumber || "");
+          const nowIso = now.toISOString();
+          transaction.set(circleRef!, {
+            id: effectiveFamilyTargetId,
+            code: `AFS-FAM-${Math.floor(100000 + Math.random() * 900000)}`,
+            ownerId: uid,
+            name: "Ma Famille",
+            description: "",
+            plan: itemId,
+            maxMembers: familyMaxMembers,
+            active: true,
+            isTrial: false,
+            startDate: familyStartDate,
+            expiryDate,
+            billingPeriod,
+            transactionId: ledgerId,
+            status: "ACTIVE",
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            members: [
+              {
+                id: `mem_${Date.now()}_owner`,
+                userId: uid,
+                circleId: effectiveFamilyTargetId,
+                name: ownerName,
+                email: ownerEmail,
+                phone: ownerPhone,
+                role: "OWNER",
+                status: "ACTIVE",
+                permissions: {
+                  locationOnSos: true,
+                  locationOnActiveRoute: true,
+                  emergencyAlerts: true,
+                  routeAlerts: true
+                },
+                joinedAt: nowIso
+              }
+            ],
+            invitations: [],
+            memberIds: [uid],
+            activityLog: [
+              {
+                id: `act_init_${Date.now()}`,
+                type: "system",
+                text: `Cercle familial créé avec l'abonnement ${familyPlanName || `Family ${itemId}`}.`,
+                createdAt: nowIso,
+                actorId: uid,
+                actorName: ownerName
+              }
+            ]
+          });
+        }
       } else if (type === "SHOP_SERVICE") {
         const srvId = `srv_${Date.now()}`;
         const servicePurchase = {
@@ -2638,7 +2754,7 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         expiryDate,
         finalPrice: price,
         billingPeriod,
-        ...(type === "FAMILY_PLAN" ? { maxMembers: familyMaxMembers, familyPlanName } : {})
+        ...(type === "FAMILY_PLAN" ? { maxMembers: familyMaxMembers, familyPlanName, circleId: effectiveFamilyTargetId } : {})
       };
     });
 

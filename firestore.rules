@@ -230,7 +230,7 @@ service cloud.firestore {
       allow read: if isFounder() || (isAuthenticated() && request.auth.uid == userId);
       allow create: if isAuthenticated() && request.auth.uid == userId && (
         isFounder() || (
-          !request.resource.data.keys().hasAny(['birthYear', 'ageConfirmedAt', 'ageRefusedAt', 'role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'sentinelAvatarId', 'sentinelAvatar', 'anonymousAvatarId', 'avatarDisplayMode', 'veilleurPseudo', 'publicId', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
+          !request.resource.data.keys().hasAny(['birthYear', 'ageConfirmedAt', 'ageRefusedAt', 'role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'styleNameColor', 'styleBanner', 'styleTitle', 'styleVoice', 'styleAmbiance', 'styleWallpaper', 'isDeleted', 'homeZoneId', 'welcomeDoneAt', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'sentinelAvatarId', 'sentinelAvatar', 'anonymousAvatarId', 'avatarDisplayMode', 'veilleurPseudo', 'publicId', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
           && (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*'))
           && (!('publicAvatar' in request.resource.data) || request.resource.data.publicAvatar == "" || request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*'))
           && isBioAllowed(request.resource.data)
@@ -240,7 +240,7 @@ service cloud.firestore {
         isFounder() || (
           request.auth.uid == userId
           && !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['birthYear', 'ageConfirmedAt', 'ageRefusedAt', 'role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'sentinelAvatarId', 'sentinelAvatar', 'anonymousAvatarId', 'avatarDisplayMode', 'veilleurPseudo', 'publicId', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
+              .hasAny(['birthYear', 'ageConfirmedAt', 'ageRefusedAt', 'role', 'trustScore', 'points', 'level', 'status', 'contributions', 'sentinelStatus', 'sentinelRankTitle', 'xp', 'badges', 'isAdmin', 'isFounder', 'isCoFounder', 'isOfficialNeighborhoodSentinelle', 'displayRole', 'revokedAt', 'revokedBy', 'avatarFrameId', 'avatarAuraId', 'avatarAccessoryId', 'styleNameColor', 'styleBanner', 'styleTitle', 'styleVoice', 'styleAmbiance', 'styleWallpaper', 'isDeleted', 'homeZoneId', 'welcomeDoneAt', 'privacyVersion', 'termsVersion', 'acceptedAt', 'accountStatus', 'deletionRequestedAt', 'deletionScheduledFor', 'publicPseudo', 'sentinelNumber', 'sentinelName', 'sentinelPublicName', 'sentinelAvatarId', 'sentinelAvatar', 'anonymousAvatarId', 'avatarDisplayMode', 'veilleurPseudo', 'publicId', 'phoneHash', 'phoneVerified', 'isPhoneVerified', 'linkedUserId'])
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoURL']) || (!('photoURL' in request.resource.data) || !(request.resource.data.photoURL is string) || !request.resource.data.photoURL.matches('.*afrisos-premium.*')))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicAvatar']) || (request.resource.data.publicAvatar == "" || request.resource.data.publicAvatar.matches('^https://api\\.dicebear\\.com/.*')))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['bio']) || isBioAllowed(request.resource.data))
@@ -443,6 +443,13 @@ service cloud.firestore {
           isFounder() || (
             isModuleActive('publications_comments') &&
             request.resource.data.authorName == request.resource.data.get('authorPseudo', '') &&
+            (
+              !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+              !('publicPseudo' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+              !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.publicPseudo is string) ||
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.publicPseudo == '' ||
+              request.resource.data.get('authorPseudo', '') == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.publicPseudo
+            ) &&
             request.resource.data.get('content', '').size() <= 2000 &&
             (!('authorPublicId' in request.resource.data) || request.resource.data.authorPublicId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('publicId', '')) &&
             !('pinned' in request.resource.data) && !('pinnedAt' in request.resource.data) &&
@@ -537,7 +544,14 @@ service cloud.firestore {
     // Sentinel Applications collection
     match /sentinelApplications/{appId} {
       allow read: if isFounder() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && (isFounder() || isModuleActive('sentinel_application'));
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && (
+        isFounder() || (
+          !hasUnverifiedEmail() &&
+          isModuleActive('sentinel_application') &&
+          request.resource.data.status == 'PENDING' &&
+          request.resource.data.keys().size() <= 60
+        )
+      );
       allow update, delete: if isFounder();
     }
 
@@ -700,9 +714,9 @@ service cloud.firestore {
               resource.data.ownerId != request.auth.uid &&
               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberIds', 'activityLog', 'updatedAt']) &&
               !(request.auth.uid in request.resource.data.get('memberIds', [])) &&
-              request.resource.data.get('memberIds', []).size() == resource.data.get('memberIds', []).size() - 1 &&
-              request.resource.data.get('memberIds', []).hasOnly(resource.data.get('memberIds', [])) &&
-              request.resource.data.get('members', []).size() == resource.data.get('members', []).size() - 1
+              request.resource.data.get('memberIds', []).toSet() == resource.data.get('memberIds', []).toSet().difference([request.auth.uid].toSet()) &&
+              request.resource.data.get('members', []).size() == resource.data.get('members', []).size() - 1 &&
+              request.resource.data.get('activityLog', []).size() <= 50
             )
           )
         )

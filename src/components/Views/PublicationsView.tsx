@@ -576,6 +576,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {
         id: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
         name: getPublicAuthorName(user),
+        publicPseudo: user.publicPseudo,
         avatar: getSafePublicAvatar(user, user.publicAvatar),
         level: user.level
       },

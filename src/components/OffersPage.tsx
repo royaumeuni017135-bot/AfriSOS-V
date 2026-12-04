@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
+import { FamilyPlansModal } from './Family/FamilyPlansModal';
 import { OfferConfirmModal } from './OfferConfirmModal';
 import { PageHeader } from './Navigation/PageHeader';
 import { ManageSubscriptionsPage } from './ManageSubscriptionsPage';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
+import { SubscriptionPlanId } from '../types';
 
 export type RayonId = 'me' | 'family' | 'biz';
 
@@ -69,9 +71,9 @@ export const OFFER_DEFS: OfferDef[] = [
   { id: 'pro', moduleId: 'offer_pro', rayon: 'biz', title: 'Compte Pro & Indépendant', price: '10 500 FCFA / mois', Icon: Shield, action: 'plans', buyLabel: 'Acheter',
     text: 'Outils professionnels et analytiques avancés, rapports de sécurité géolocalisés détaillés.',
     benefits: ['Outils professionnels et analytiques avancés', 'Rapports de sécurité géolocalisés détaillés'] },
-  { id: 'ultra', moduleId: 'offer_ultra', rayon: 'biz', title: 'Offre Ultra (Flottes)', price: 'Sur mesure', Icon: Store, action: 'plans', buyLabel: 'Voir',
+  { id: 'ultra', moduleId: 'offer_ultra', rayon: 'biz', title: 'Offre Ultra (Flottes)', price: '47 300 FCFA / mois', Icon: Store, action: 'plans', buyLabel: 'Acheter',
     text: 'Gestion multi-utilisateurs et flottes de véhicules pour compagnies de transport et sécurité.',
-    benefits: ['Gestion multi-utilisateurs', 'Gestion de flottes de véhicules', 'Offre sur mesure : tu vois les détails avant de continuer'] },
+    benefits: ['Gestion multi-utilisateurs (jusqu\'à 30 membres)', 'Gestion de flottes et véhicules', 'Rayon d\'alerte étendu et export CSV'] },
   { id: 'pack_communaute', moduleId: 'offer_pack_communaute', rayon: 'biz', title: 'Pack Quartier / École / Association', price: 'Bientôt', Icon: Users, action: 'none', buyLabel: '', upcoming: true,
     text: 'Une alerte pour tout un groupe : habitants, élèves ou membres.' },
 ];
@@ -104,9 +106,12 @@ const CARD = 'p-4 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light
 const BTN = 'w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-sm flex items-center justify-center gap-2 shadow hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer';
 
 /** Offres d'un rayon. Chaque offre a son propre module : actif, bientôt, maintenance ou masqué. */
-export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }> = ({ rayon, onOpenFamily }) => {
+export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }> = ({ rayon }) => {
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
   const [showPlans, setShowPlans] = useState(false);
+  const [plansInitialPlanId, setPlansInitialPlanId] = useState<SubscriptionPlanId | null>(null);
+  const [plansInitialFocus, setPlansInitialFocus] = useState<'sentinel_pass' | 'plans' | null>(null);
+  const [showFamilyPlans, setShowFamilyPlans] = useState(false);
   const [showPacks, setShowPacks] = useState(false);
   const [giftMode, setGiftMode] = useState(false);
   const [infoOffer, setInfoOffer] = useState<OfferDef | null>(null);
@@ -133,8 +138,24 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
   const onBuy = (o: OfferDef) => {
     if (o.action === 'packs') { setGiftMode(false); setShowPacks(true); }
     else if (o.action === 'gift') { setGiftMode(true); setShowPacks(true); }
-    else if (o.action === 'plans') setShowPlans(true);
-    else if (o.action === 'family') onOpenFamily?.();
+    else if (o.action === 'plans') {
+      if (o.id === 'sentinel_pass') {
+        setPlansInitialPlanId(null);
+        setPlansInitialFocus('sentinel_pass');
+      } else {
+        const mappedPlan: SubscriptionPlanId | null =
+          o.id === 'chauffeur' ? 'PREMIUM_CHAUFFEUR'
+          : o.id === 'pro' ? 'PRO'
+          : o.id === 'ultra' ? 'ENTERPRISE'
+          : null;
+        setPlansInitialPlanId(mappedPlan);
+        setPlansInitialFocus('plans');
+      }
+      setShowPlans(true);
+    }
+    else if (o.action === 'family') {
+      setShowFamilyPlans(true);
+    }
   };
 
   return (
@@ -191,7 +212,13 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
         onConfirm={() => { const o = infoOffer; setInfoOffer(null); if (o) onBuy(o); }}
         onClose={() => setInfoOffer(null)}
       />
-      <SubscriptionPlansModal isOpen={showPlans} onClose={() => setShowPlans(false)} />
+      <SubscriptionPlansModal
+        isOpen={showPlans}
+        initialPlanId={plansInitialPlanId}
+        initialFocus={plansInitialFocus}
+        onClose={() => { setShowPlans(false); setPlansInitialPlanId(null); setPlansInitialFocus(null); }}
+      />
+      <FamilyPlansModal isOpen={showFamilyPlans} onClose={() => setShowFamilyPlans(false)} />
       <SecurityPackModal
         key={giftMode ? 'gift' : 'buy'}
         isOpen={showPacks}

@@ -64,6 +64,8 @@ interface SubscriptionPlansModalProps {
   isOpen: boolean;
   onClose: () => void;
   onPlanChanged?: () => void;
+  initialPlanId?: SubscriptionPlanId | null;
+  initialFocus?: 'sentinel_pass' | 'plans' | null;
 }
 
 const PAYMENT_METHODS_LIST: { id: SubscriptionPaymentMethod; name: string }[] = [
@@ -76,7 +78,9 @@ const PAYMENT_METHODS_LIST: { id: SubscriptionPaymentMethod; name: string }[] = 
 export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   isOpen,
   onClose,
-  onPlanChanged
+  onPlanChanged,
+  initialPlanId = null,
+  initialFocus = null
 }) => {
   const { firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
   const plansSub = useSubFeature('monetization_plans');
@@ -163,9 +167,19 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const [passBusy, setPassBusy] = useState(false);
   const [saspayOn, setSaspayOn] = useState(false);
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setSelectedPlanForCheckout(null);
+      setShowPassConfirm(false);
+      setCheckoutError(null);
+      return;
+    }
     void isSaspayEnabled().then(setSaspayOn);
-  }, [isOpen]);
+    if (initialFocus === 'sentinel_pass' && isSentinelPassOffered && !isGuest && firebaseUser) {
+      setShowPassConfirm(true);
+    } else if (initialPlanId && initialPlanId !== 'FREE' && plansSub.active && !isGuest && firebaseUser) {
+      setSelectedPlanForCheckout(initialPlanId);
+    }
+  }, [isOpen, initialPlanId, initialFocus, isSentinelPassOffered, plansSub.active, isGuest, firebaseUser]);
 
   if (!isOpen) return null;
 
@@ -181,7 +195,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       alert("⚠️ Les souscriptions aux forfaits sont momentanément suspendues par la municipalité.");
       return;
     }
-    if (planId === userPlan.planId) return;
+    if (planId === 'FREE' && planId === userPlan.planId) return;
 
     if (planId === 'FREE') {
       if (userPlan.planId !== 'FREE') {
@@ -251,7 +265,14 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   };
 
   const handleConfirmWalletPayment = async () => {
-    if (!selectedPlanForCheckout || !firebaseUser?.uid) return;
+    if (!selectedPlanForCheckout) return;
+    if (isGuest || !firebaseUser?.uid) {
+      triggerAuthRequiredModal("Pour souscrire à un abonnement AfriSOS, vous devez vous connecter avec votre compte Google.");
+      return;
+    }
+    if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
+      return;
+    }
     setCheckoutError(null);
     setIsSubmitting(true);
     const plan = BUSINESS_PLANS[selectedPlanForCheckout];

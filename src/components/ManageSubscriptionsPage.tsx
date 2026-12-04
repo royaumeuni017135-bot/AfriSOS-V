@@ -4,6 +4,7 @@ import { PageHeader } from './Navigation/PageHeader';
 import { auth } from '../config/firebase';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
+import { FamilyPlansModal } from './Family/FamilyPlansModal';
 
 type RenewTarget = 'plans' | 'packs' | 'sentinel' | 'family';
 interface SubItem { id: string; kind: 'PLAN' | 'SENTINEL_PASS' | 'SECURITY_PACK' | 'FAMILY'; title: string; startedAt: string | null; expiresAt: string | null; canCancel: boolean; renew: RenewTarget }
@@ -33,7 +34,9 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
   const [confirming, setConfirming] = useState<SubItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [showPlans, setShowPlans] = useState(false);
+  const [plansFocus, setPlansFocus] = useState<'sentinel_pass' | 'plans' | null>(null);
   const [showPacks, setShowPacks] = useState(false);
+  const [showFamilyPlans, setShowFamilyPlans] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -75,9 +78,10 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
   };
 
   const renew = (item: SubItem) => {
-    if (item.renew === 'plans') setShowPlans(true);
+    if (item.renew === 'plans') { setPlansFocus('plans'); setShowPlans(true); }
+    else if (item.renew === 'sentinel') { setPlansFocus('sentinel_pass'); setShowPlans(true); }
     else if (item.renew === 'packs') setShowPacks(true);
-    else if (item.renew === 'family') { onClose(); onOpenFamily?.(); }
+    else if (item.renew === 'family') setShowFamilyPlans(true);
     else onClose();
   };
 
@@ -169,7 +173,15 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
         </div>
       )}
 
-      <SubscriptionPlansModal isOpen={showPlans} onClose={() => { setShowPlans(false); void load(); }} />
+      <SubscriptionPlansModal
+        isOpen={showPlans}
+        initialFocus={plansFocus}
+        onClose={() => { setShowPlans(false); setPlansFocus(null); void load(); }}
+      />
+      <FamilyPlansModal
+        isOpen={showFamilyPlans}
+        onClose={() => { setShowFamilyPlans(false); void load(); }}
+      />
       <SecurityPackModal isOpen={showPacks} onClose={() => { setShowPacks(false); void load(); }} />
     </div>
   );

@@ -11,7 +11,7 @@ import { ProTestModeBar } from '../pro/ProTestModeBar';
 import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { ProButton } from '../pro/ProButton';
 import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
-import { PLAN_LIMITS } from '../../shared/proLimits';
+import { PLAN_DISPLAY_NAMES, PLAN_LIMITS } from '../../shared/proLimits';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { ProTeamMessage } from '../pro/ProTeamMessage';
@@ -588,8 +588,32 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           </ProButton>
         </div>
       ) : !businessAccount ? (
-        /* Empty State : Créer mon équipe OU Rejoindre une équipe avec un code */
+        /* Empty State : Statut abonnement + Créer mon équipe OU Rejoindre une équipe avec un code */
         <div className="space-y-4 animate-in slide-in-from-bottom-3 duration-300">
+          <div
+            data-testid="pro-plan-status-banner"
+            className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 flex items-center justify-between gap-3 flex-wrap shadow-xs"
+          >
+            <div>
+              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#57524D] dark:text-[#CBD5E1] block">
+                Mon abonnement Pro
+              </span>
+              <p className="text-sm font-serif font-black text-[#171513] dark:text-white">
+                {realPlanId === 'FREE'
+                  ? 'Aucun abonnement payant actif (Découverte gratuit)'
+                  : `Vous êtes ${PLAN_DISPLAY_NAMES[realPlanId] || realPlanId}`}
+              </p>
+              {realPlanId !== 'FREE' && realUserPlan.expiresAt && (
+                <p className="text-[11px] text-[#8A6A12] dark:text-[#D4AF37] font-mono">
+                  Actif jusqu'au {new Date(realUserPlan.expiresAt).toLocaleDateString('fr-FR')}
+                </p>
+              )}
+            </div>
+            <ProButton variant="secondary" onClick={onOpenPlans} className="min-h-[40px] text-xs px-3.5">
+              <span>{realPlanId === 'FREE' ? 'Souscrire' : 'Gérer mon forfait'}</span>
+            </ProButton>
+          </div>
+
           <div className="p-6 text-center rounded-3xl bg-[#0F141F] text-white border border-[#D4AF37]/40 shadow-xs space-y-5">
             <div className="w-16 h-16 mx-auto rounded-3xl bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37] border border-[#D4AF37]/40">
               <Users className="w-8 h-8" />
