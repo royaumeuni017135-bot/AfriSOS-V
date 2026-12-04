@@ -176,3 +176,12 @@ describe('Pop-ups de boutique : en-têtes compacts et Style instantané', () => 
     expect(read('src/components/Views/BoutiqueView.tsx')).toMatch(/prefetchStyleCatalog\(\)/);
   });
 });
+
+describe('Page Services : plus de solde Wallet', () => {
+  it('jetons affichés, aucun blocage « solde insuffisant », paiement direct au prestataire', () => {
+    const s = require('fs').readFileSync(require('path').resolve(__dirname, '../../src/components/Views/ServicesView.tsx'), 'utf8');
+    expect(s).toMatch(/services-token-card/);
+    expect(s).toMatch(/services-direct-pay/);
+    expect(s).not.toMatch(/userWalletBalance|Solde Wallet|purchaseWithWallet/);
+  });
+});

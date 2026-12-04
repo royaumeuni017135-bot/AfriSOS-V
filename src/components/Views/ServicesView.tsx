@@ -61,8 +61,7 @@ import ChoiceTrackingPanel, { TrackTab } from '../Services/ChoiceTrackingPanel';
 import { PartnerChoiceSettings, choicePriceFor, choiceWindowMs, isUrgentLevel, URGENCY_NOTICE } from '../../shared/partnerChoice';
 import { computeReputation } from '../../shared/partnerDossier';
 import { DEFAULT_PARTNER_PLANS, normalizePartnerPlansConfig, resolveEffectivePlanId } from '../../shared/partnerPlans';
-import { purchaseWithWallet } from '../../services/walletService';
-import { useWalletBalance } from '../../hooks/useWalletBalance';
+import { subscribeToTokenWallet } from '../../services/walletService';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
@@ -204,7 +203,12 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const hasRealPhone = Boolean(rawPhone && rawPhone.replace(/\D/g, '').length >= 8 && !rawPhone.includes('01 02 03') && !rawPhone.includes('010203'));
   const realSupportPhone = hasRealPhone ? rawPhone : '';
   const userId = user?.id || 'demo_user';
-  const { balance: userWalletBalance } = useWalletBalance(userId);
+  const [userTokenBalance, setUserTokenBalance] = useState(0);
+  useEffect(() => {
+    if (!userId || userId === 'guest_user_id') { setUserTokenBalance(0); return; }
+    const unsub = subscribeToTokenWallet(userId, (b) => setUserTokenBalance(Number(b) || 0));
+    return () => { try { unsub?.(); } catch { /* ignoré */ } };
+  }, [userId]);
   const [isLoading, setIsLoading] = useState(false);
 
   // Rating State
@@ -379,14 +383,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     }
     if (!selectedService || !selectedMatch) return;
 
-    const estimatedPrice = selectedService.estimatedPrice ?? selectedService.price ?? (ESTIMATED_PRICES[selectedService.category] || 3000);
-
-    // Check Wallet Balance
-    if (userWalletBalance < estimatedPrice) {
-      // Wallet balance insufficient alert is displayed in RECAP
-      return;
-    }
-
     const unconfirmedPrev = [activeRequest, ...requestHistory].some(
       r => r && r.status === 'COMPLETED' && (r as any).partnerCommission?.status === 'PENDING_CONFIRMATION'
     );
@@ -396,9 +392,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     }
 
     setIsLoading(true);
-
-    // Hold/Deduct via Wallet Service (bouchon local)
-    purchaseWithWallet(userId, estimatedPrice, `Demande d'assistance ${selectedService.name}`);
 
     // Create Service Request via Secure Sovereign POST /api/services/request
     const res = await ServiceRequestService.createRequest({
@@ -619,7 +612,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
           viewState === 'CATEGORIES' ? 'Numéros d\'urgence & secours 24/7' :
           viewState === 'DESCRIPTION' ? 'Étape 2 : Description & Localisation' :
           viewState === 'MATCHES' ? 'Étape 3 : Votre demande part à tous' :
-          viewState === 'RECAP' ? 'Étape 4 : Vérification Solde & Envoi' :
+          viewState === 'RECAP' ? 'Étape 4 : Vérification & Envoi' :
           viewState === 'SEARCHING' ? 'Mise en relation sécurisée' :
           viewState === 'TRACKING' ? `Réf: ${activeRequest?.requestId || 'SOS'}` :
           viewState === 'EVALUATION' ? 'Service terminé avec succès' :
@@ -713,24 +706,24 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
             </button>
 
-            {/* Wallet Quick Balance Card */}
+            {/* Jetons (le Wallet en FCFA n'existe plus : on paie le prestataire directement) */}
             {showWallet && (
-              <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between">
+              <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between" data-testid="services-token-card">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0">
                     <WalletIcon className="w-4 h-4 text-[#D4AF37]" />
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block font-mono">Solde Wallet AfriSOS</span>
-                    <span className="text-xs font-black text-[#D4AF37]">{userWalletBalance.toLocaleString()} XOF</span>
+                    <span className="text-xs text-[#B8B3A5] light:text-[#756F66] block">Mes jetons</span>
+                    <span className="text-sm font-black text-[#D4AF37]">{userTokenBalance.toLocaleString('fr-FR')} jetons</span>
                   </div>
                 </div>
                 {onOpenWallet && (
                   <button
                     onClick={onOpenWallet}
-                    className="py-1.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-[11px] active:scale-95 transition-transform"
+                    className="py-2 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs active:scale-95 transition-transform min-h-[40px]"
                   >
-                    Recharger
+                    Boutique
                   </button>
                 )}
               </div>
@@ -1179,54 +1172,18 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               </div>
             </div>
 
-            {/* Wallet Balance Verification */}
-            {(() => {
-              const estPrice = ESTIMATED_PRICES[selectedService.category] || 3000;
-              const isInsufficient = userWalletBalance < estPrice;
-
-              if (isInsufficient) {
-                return (
-                  <div className="p-4 rounded-2xl bg-rose-950/60 light:bg-rose-100 border border-rose-800 light:border-rose-300 space-y-3">
-                    <div className="flex items-start gap-3">
-                      <XCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                      <div>
-                        <h4 className="font-extrabold text-xs text-rose-200 light:text-rose-900">Solde Wallet Insuffisant</h4>
-                        <p className="text-[11px] text-rose-300/80 light:text-rose-800 mt-0.5">
-                          Votre solde actuel ({userWalletBalance.toLocaleString()} XOF) est inférieur au montant minimum de l'intervention ({estPrice.toLocaleString()} XOF).
-                        </p>
-                      </div>
-                    </div>
-
-                    {onOpenWallet && showWallet && (
-                      <button
-                        onClick={onOpenWallet}
-                        className="w-full py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-extrabold text-xs flex items-center justify-center gap-2 transition-transform active:scale-95 shadow-md"
-                      >
-                        <WalletIcon className="w-4 h-4" />
-                        <span>Recharger mon Wallet</span>
-                      </button>
-                    )}
-                  </div>
-                );
-              }
-
-              return (
-                <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span className="text-[#F5F1E6] light:text-[#2D2821]">
-                      Solde Wallet suffisant ({userWalletBalance.toLocaleString()} XOF)
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-[#B8B3A5] font-mono">Paiement sécurisé</span>
-                </div>
-              );
-            })()}
+            {/* Paiement direct au prestataire */}
+            <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-start gap-2 text-xs" data-testid="services-direct-pay">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <span className="text-[#F5F1E6] light:text-[#2D2821] leading-snug">
+                Tu ne paies rien maintenant. Le montant estimé se règle directement avec le prestataire, après l'intervention.
+              </span>
+            </div>
 
             {/* Confirmation Action Button */}
             <button 
               onClick={handleConfirmRequest}
-              disabled={isLoading || userWalletBalance < (ESTIMATED_PRICES[selectedService.category] || 3000)}
+              disabled={isLoading}
               className="w-full py-3.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C75A] text-black font-extrabold text-xs transition-all active:scale-[0.98] disabled:opacity-40 disabled:scale-100 flex items-center justify-center gap-2 shadow-md min-h-[48px]"
             >
               {isLoading ? <Activity className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
