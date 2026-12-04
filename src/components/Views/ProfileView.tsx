@@ -494,6 +494,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showResetModal, setShowResetModal] = useState(false);
   const [showSubModal, setShowSubModal] = useState(false);
   const [showAddFavModal, setShowAddFavModal] = useState(false);
+  const [favError, setFavError] = useState<string | null>(null);
+  const [favSaving, setFavSaving] = useState(false);
   
   // Account Deletion State
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
@@ -993,9 +995,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
     );
   }
-
-  const [favError, setFavError] = useState<string | null>(null);
-  const [favSaving, setFavSaving] = useState(false);
 
   const handleAddFavorite = async (e: React.FormEvent) => {
     e.preventDefault();
