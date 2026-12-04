@@ -771,7 +771,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 1: PLANIFIER UN TRAJET */}
       {activeTab === 'plan' && (
-        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full afrisos-keyboard-scroll-pad">
+        <div className="px-2.5 sm:px-4 py-3 space-y-5 w-full afrisos-keyboard-scroll-pad">
           {!routingSub.active && (
             <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 font-sans">
               <X className="w-5 h-5 shrink-0" />
@@ -1112,7 +1112,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               </p>
             </div>
           ) : analysisResult ? (
-            <div ref={resultSectionRef} className="space-y-4 animate-in fade-in">
+            <div ref={resultSectionRef} className="space-y-5 animate-in fade-in">
               
               {/* CARTE SCORE D'INDICE & ÉTAT DU TRAJET */}
               <div className="p-5 rounded-3xl bg-gradient-to-br from-[#0A0A0A] via-[#111111] to-[#050505] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/35 light:border-[#D4AF37]/40 shadow-xl space-y-4">
@@ -1222,7 +1222,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
               {/* 5. SITUATIONS SUR LE TRAJET (Détails B4 / B5) */}
               {avoidanceSub.visible && (
-                <div className={`space-y-4 ${!avoidanceSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                <div className={`space-y-5 ${!avoidanceSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
                   {!avoidanceSub.active && (
                     <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 font-sans pointer-events-auto select-text">
                       <X className="w-5 h-5 shrink-0" />
@@ -1456,7 +1456,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 2: FAVORIS (Maison, Travail, École, etc.) */}
       {activeTab === 'favorites' && (
-        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full">
+        <div className="px-2.5 sm:px-4 py-3 space-y-5 w-full">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-black text-[#171513] dark:text-white">Lieux Favoris</h3>
@@ -1607,7 +1607,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 3: HISTORIQUE DES TRAJETS */}
       {activeTab === 'history' && (
-        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full">
+        <div className="px-2.5 sm:px-4 py-3 space-y-5 w-full">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-black text-[#171513] dark:text-white">Historique des Trajets</h3>

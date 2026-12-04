@@ -59,3 +59,24 @@ describe('Boutons J\'aime en mode sombre', () => {
     expect((v.match(/dark:text-emerald-300/g) || []).length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('Diagnostic PWA, lieux surveillés, protection de trajet', () => {
+  it('la page /pwa-diagnostic est réservée au fondateur suprême', () => {
+    const a = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(a).toMatch(/'\/pwa-diagnostic' && isSuperFounder/);
+  });
+  it('un repli HTML sur /sw.js n\'est plus jugé valide', () => {
+    const v = fs.readFileSync('src/components/Views/PwaDiagnosticView.tsx', 'utf8');
+    expect(v).toMatch(/swMime\.includes\('text'\) && !swMime\.includes\('html'\)/);
+  });
+  it('les textes des lieux surveillés sont exacts', () => {
+    const i = fs.readFileSync('src/components/Views/InboxView.tsx', 'utf8');
+    expect(i).not.toMatch(/à moins de 2 km/);
+    const al = fs.readFileSync('src/components/Views/AlertsView.tsx', 'utf8');
+    expect(al).toMatch(/ajoutez-les aussi dans Notifications/);
+  });
+  it('les modules de Protection de Trajet sont mieux séparés', () => {
+    const t = fs.readFileSync('src/components/Views/TripProtectionView.tsx', 'utf8');
+    expect((t.match(/px-2\.5 sm:px-4 py-3 space-y-5 w-full/g) || []).length).toBeGreaterThanOrEqual(3);
+  });
+});
