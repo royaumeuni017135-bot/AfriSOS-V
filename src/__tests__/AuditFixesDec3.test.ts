@@ -103,3 +103,27 @@ describe('Protection de Trajet : corrections', () => {
     expect(view).toMatch(/id: 'OTHER', label: 'Autre'/);
   });
 });
+
+describe('Lot "tout corriger" (trajet, favoris, sécurité)', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('alerte proches : accord explicite, une seule alerte, surveillance serveur', () => {
+    const t = read('server/family/tripAlerts.ts');
+    expect(t).toMatch(/safetyWatch !== true/);
+    expect(t).toMatch(/alertedAt/);
+    expect(read('server.ts')).toMatch(/familyTripWatch\.checkStalledTrips/);
+    expect(read('src/components/Family/FamilyTripShare.tsx')).toMatch(/safety-watch-consent/);
+  });
+  it('alternative choisie = alternative suivie', () => {
+    expect(read('src/services/TripProtectionService.ts')).toMatch(/followedAlternativeId/);
+  });
+  it('favoris : limite, doublons, vraies coordonnées', () => {
+    const r = read('src/repositories/FavoriteRepository.ts');
+    expect(r).toMatch(/MAX_FAVORITES/);
+    expect(read('src/components/Views/ProfileView.tsx')).not.toMatch(/5\.3489 \+ \(Math\.random/);
+  });
+  it('sécurité : clé wallet liée au compte, anti-devinette liaison téléphone', () => {
+    const s = read('server.ts');
+    expect(s).toMatch(/wallet_\$\{uid\}_\$\{idempotencyKey\}/);
+    expect(s).toMatch(/phone_link_verify_user/);
+  });
+});

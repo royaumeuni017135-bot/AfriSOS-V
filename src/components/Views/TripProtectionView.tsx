@@ -389,6 +389,16 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   useEffect(() => {
     let intervalId: any = null;
     let stopped = false;
+    // Signal de vie pour les proches (sans position) : au plus une fois par minute.
+    let anchor: { lat: number; lng: number } | null = null;
+    let lastPingAt = 0;
+    let movedSincePing = false;
+    const metersBetween = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+      const R = 6371000, rad = Math.PI / 180;
+      const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    };
 
     if (isLiveTracking && navigator.geolocation) {
       const updateLocation = () => {
@@ -403,6 +413,17 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               isGpsPosition: true
             };
             setCurrentGpsPoint(pt);
+
+            if (FamilyTripAlertService.getActiveTripId()) {
+              const here = { lat: pt.lat, lng: pt.lng };
+              if (!anchor) anchor = here;
+              else if (metersBetween(anchor, here) >= 60) { movedSincePing = true; anchor = here; }
+              if (Date.now() - lastPingAt >= 60000) {
+                lastPingAt = Date.now();
+                void FamilyTripAlertService.ping(movedSincePing);
+                movedSincePing = false;
+              }
+            }
 
             // Re-evaluate active trip against current position (une seule évaluation à la fois)
             if (activeTripRef.current && selectedDestRef.current && !syncInFlightRef.current) {
@@ -501,6 +522,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     }
   }, [selectedOrigin, selectedDest, corridorRadiusKm, runAnalysis]);
 
+  // Une alternative choisie n'a de sens que pour le trajet analysé : on repart de l'itinéraire initial si le départ/l'arrivée change.
+  useEffect(() => { setSelectedAlternativeId(null); }, [selectedOrigin?.lat, selectedOrigin?.lng, selectedDest?.lat, selectedDest?.lng]);
+
   // Re-sync with incidents when they update
   useEffect(() => {
     if (selectedOrigin && selectedDest && !isAnalyzing) {
@@ -555,7 +579,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
         orig,
         dest,
         incidents,
-        corridorRadiusKm
+        corridorRadiusKm,
+        selectedAlternativeId
       );
     } catch (err) {
       console.warn('[TripFollower] Impossible de démarrer le trajet protégé:', err);
@@ -822,6 +847,11 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <div className="text-[11px] text-gray-400 mt-0.5">
                   Surveillance continue du corridor ({activeTrip.corridorRadiusKm || 1.5} km) • Indice: {activeTrip.routeIndex || 85}/100
                 </div>
+                {activeTrip.followedAlternativeName && (
+                  <div className="text-[11px] text-emerald-400 light:text-emerald-700 mt-0.5" data-testid="followed-alternative">
+                    Itinéraire suivi : {activeTrip.followedAlternativeName}
+                  </div>
+                )}
                 <div className="text-[10px] text-amber-400 light:text-amber-700 mt-1">
                   Garde l'écran ouvert : le suivi s'arrête si le téléphone se verrouille.
                 </div>
@@ -1347,7 +1377,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
                       <div className="space-y-2.5">
                         {/* Primary Route Card */}
-                        <div className={`p-4 rounded-3xl border transition-all ${
+                        <div onClick={() => setSelectedAlternativeId(null)} className={`p-4 rounded-3xl border cursor-pointer transition-all ${
                           selectedAlternativeId === null 
                             ? 'bg-[#111111] light:bg-[#FAF7F0] border-[#D4AF37] shadow-md' 
                             : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5]'
@@ -1405,7 +1435,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                       </div>
 
                       <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic px-1">
-                        💡 AfriSOS présente les options avec leur indice calculé. Le choix de l'itinéraire vous appartient toujours.
+                        💡 Touche un itinéraire pour le choisir : c'est celui-là qui sera évalué et suivi quand tu démarres. Le choix t'appartient toujours.
                       </p>
                     </div>
                   )}

@@ -21,6 +21,7 @@ export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
   const [circle, setCircle] = useState<FamilyCircle | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [arrival, setArrival] = useState(false);
+  const [watch, setWatch] = useState(false);
   const [simStep, setSimStep] = useState<0 | 1 | 2 | 3>(0);
   const [simPicked, setSimPicked] = useState<string[]>(['Aya']);
 
@@ -35,8 +36,8 @@ export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
 
   useEffect(() => {
     if (!circle || picked.length === 0) { onChange(null); return; }
-    onChange({ circleId: circle.id, recipientIds: picked, notifyArrival: arrival });
-  }, [circle?.id, picked, arrival]);
+    onChange({ circleId: circle.id, recipientIds: picked, notifyArrival: arrival, safetyWatch: watch });
+  }, [circle?.id, picked, arrival, watch]);
 
   if (isSuperFounder && !isGuest && (!enabled || !circle || others.length === 0)) {
     const names = ['Aya', 'Koffi', 'Mariam'];
@@ -113,6 +114,12 @@ export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
         <label className="flex items-center gap-2 text-[11px] text-gray-800 dark:text-gray-200 cursor-pointer">
           <input type="checkbox" checked={arrival} onChange={(e) => setArrival(e.target.checked)} className="accent-[#D4AF37]" />
           Les prévenir aussi quand j'arrive
+        </label>
+      )}
+      {picked.length > 0 && (
+        <label className="flex items-start gap-2 text-[11px] text-gray-800 dark:text-gray-200 cursor-pointer" data-testid="safety-watch-consent">
+          <input type="checkbox" checked={watch} onChange={(e) => setWatch(e.target.checked)} className="accent-[#D4AF37] mt-0.5" />
+          <span>Les prévenir si je m'arrête longtemps (15 min) ou si mon téléphone ne répond plus. Ta position n'est jamais envoyée. Décoché par défaut.</span>
         </label>
       )}
     </div>

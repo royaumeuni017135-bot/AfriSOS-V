@@ -1344,6 +1344,9 @@ export interface ProtectedTrip {
     description: string;
   } | null;
   mode: 'NORMAL' | 'DRIVE_MODE';
+  /** Alternative choisie par la personne : c'est elle qui est évaluée et suivie. */
+  followedAlternativeId?: string | null;
+  followedAlternativeName?: string | null;
   offlineSyncedAt?: string;
   corridorRadiusKm?: number;
   routeIndex?: number;

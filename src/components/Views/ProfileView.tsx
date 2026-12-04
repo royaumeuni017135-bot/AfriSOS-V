@@ -57,7 +57,8 @@ import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils
 import { BadgeService, ALL_BADGES, computeBadgeProgress, BADGE_CATEGORY_LABELS } from '../../services/BadgeService';
 import { APP_VERSION } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
-import { FavoriteRepository } from '../../repositories/FavoriteRepository';
+import { FavoriteRepository, isValidCoord } from '../../repositories/FavoriteRepository';
+import { GeographicSearchService } from '../../services/GeographicSearchService';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useAuth, resolvePrivateAvatarPriority } from '../../context/AuthContext';
 import { PublicationService } from '../../services/PublicationService';
@@ -993,29 +994,46 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     );
   }
 
-  const handleAddFavorite = (e: React.FormEvent) => {
+  const [favError, setFavError] = useState<string | null>(null);
+  const [favSaving, setFavSaving] = useState(false);
+
+  const handleAddFavorite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isGuest) {
       triggerAuthRequiredModal('Connectez-vous pour enregistrer des lieux favoris synchronisés.');
       return;
     }
-    if (!favAddress.trim()) return;
-
-    const updated = FavoriteRepository.add({
-      label: favLabel,
-      customName: favCustomName.trim() || undefined,
-      address: favAddress.trim(),
-      lat: 5.3489 + (Math.random() * 0.02 - 0.01),
-      lng: -4.0271 + (Math.random() * 0.02 - 0.01),
-      city: user.city || 'Abidjan',
-      alertRadiusKm: 2,
-      active: true
-    });
-
-    setFavorites(updated);
-    setShowAddFavModal(false);
-    setFavAddress('');
-    setFavCustomName('');
+    if (!favAddress.trim() || favSaving) return;
+    setFavError(null);
+    setFavSaving(true);
+    try {
+      // Vraies coordonnées : on localise l'adresse (plus de position inventée près d'Abidjan).
+      const cityPreset = CITY_PRESETS.find(p => p.name.toLowerCase() === String(user.city || '').toLowerCase()) || CITY_PRESETS[0];
+      let found: any = null;
+      try {
+        const results = await GeographicSearchService.searchPlacesAsync(favAddress.trim(), cityPreset, GeographicSearchService.getLastKnownGps());
+        found = results.find(r => isValidCoord(r.lat, r.lng)) || null;
+      } catch { found = null; }
+      const candidate = {
+        label: favLabel,
+        customName: favCustomName.trim() || undefined,
+        address: favAddress.trim(),
+        lat: found?.lat as number,
+        lng: found?.lng as number,
+        city: found?.city || user.city || 'Abidjan',
+        alertRadiusKm: 2,
+        active: true
+      };
+      const refusal = FavoriteRepository.addRefusal(candidate as any);
+      if (refusal) { setFavError(refusal); return; }
+      const updated = FavoriteRepository.add(candidate as any);
+      setFavorites(updated);
+      setShowAddFavModal(false);
+      setFavAddress('');
+      setFavCustomName('');
+    } finally {
+      setFavSaving(false);
+    }
   };
 
   const handleDeleteFavorite = (id: string) => {
@@ -3314,19 +3332,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 />
               </div>
 
+              {favError && <p className="text-[11px] font-bold text-red-600 dark:text-red-400" data-testid="fav-error">{favError}</p>}
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddFavModal(false)}
+                  onClick={() => { setShowAddFavModal(false); setFavError(null); }}
                   className="flex-1 py-3 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-300 font-bold min-h-[44px]"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black min-h-[44px]"
+                  disabled={favSaving}
+                  className="flex-1 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black min-h-[44px] disabled:opacity-60"
                 >
-                  Enregistrer
+                  {favSaving ? 'Localisation…' : 'Enregistrer'}
                 </button>
               </div>
             </form>
