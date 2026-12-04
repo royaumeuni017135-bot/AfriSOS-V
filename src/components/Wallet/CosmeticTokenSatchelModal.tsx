@@ -19,6 +19,8 @@ interface CosmeticTokenSatchelModalProps {
   onOpenRecharge?: () => void;
   isFounder?: boolean;
   requiredMissingTokens?: number;
+  /** Mode Boutique : paiement direct par Mobile Money uniquement (aucun solde en FCFA n'est utilisé ni affiché). */
+  directOnly?: boolean;
 }
 
 const SASPAY_ORDER_KEY = 'afrisos_saspay_pending_order';
@@ -68,7 +70,8 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   availableXofBalance,
   onOpenRecharge,
   isFounder = false,
-  requiredMissingTokens
+  requiredMissingTokens,
+  directOnly = false
 }) => {
   const [tokenBalance, setTokenBalance] = useState<number>(0);
   const [tokenPacks, setTokenPacks] = useState<TokenPackConfig[]>(() => sortTokenPacks(DEFAULT_TOKEN_PACKS));
@@ -414,7 +417,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         )}
 
         {/* INDICATEURS DE SOLDE DYNAMIQUES */}
-        <div className="p-4 bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] grid grid-cols-2 gap-2.5 shrink-0">
+        <div className={`p-4 bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] grid ${directOnly ? 'grid-cols-1' : 'grid-cols-2'} gap-2.5 shrink-0`}>
           {/* Solde Jetons */}
           <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-amber-300 dark:border-[#D4AF37]/35 shadow-xs flex flex-col justify-between">
             <span className="text-[9px] font-mono font-extrabold uppercase text-amber-800 dark:text-[#D4AF37] flex items-center gap-1">
@@ -428,7 +431,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
             </div>
           </div>
 
-          {/* Solde Wallet XOF */}
+          {!directOnly && (
           <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
             <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
               <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Crédit AfriSOS
@@ -440,6 +443,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">XOF</span>
             </div>
           </div>
+          )}
         </div>
 
         {/* AVIS FEEDBACK */}
@@ -555,13 +559,13 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                         {effectivePrice.toLocaleString('fr-FR')} XOF
                       </span>
                     </div>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
+ {!directOnly && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
                       canAfford 
                         ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' 
                         : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30'
                     }`}>
                       {canAfford ? 'Disponible' : 'Insuffisant'}
-                    </span>
+                    </span>}
                   </div>
                 </div>
               );
@@ -590,7 +594,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                 {satchelStatus === 'COMING_SOON' ? 'Bientôt disponible' : 'Achat suspendu'}
               </button>
             </div>
-          ) : availableXofBalance < selectedEffectivePrice ? (
+          ) : directOnly ? null : availableXofBalance < selectedEffectivePrice ? (
             <div className="space-y-2">
               <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[10px] font-bold text-center">
                 Solde insuffisant ({(selectedEffectivePrice - availableXofBalance).toLocaleString('fr-FR')} XOF manquant)
@@ -639,7 +643,9 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               data-testid="saspay-pay-button"
               onClick={handleSaspayPay}
               disabled={loading || saspayWaiting}
-              className="w-full py-3 rounded-2xl border-2 border-emerald-600 text-emerald-800 dark:text-emerald-300 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+              className={directOnly
+                ? 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all disabled:opacity-50 cursor-pointer'
+                : 'w-full py-3 rounded-2xl border-2 border-emerald-600 text-emerald-800 dark:text-emerald-300 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 cursor-pointer'}
             >
               {saspayWaiting ? (
                 <>
@@ -650,6 +656,11 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                 <span>Payer {selectedEffectivePrice.toLocaleString('fr-FR')} XOF par Mobile Money</span>
               )}
             </button>
+          )}
+          {directOnly && !saspayEnabled && !isModuleDisabled && (
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] font-bold text-center" data-testid="saspay-unavailable">
+              Le paiement par Mobile Money n'est pas encore disponible. Reviens bientôt.
+            </div>
           )}
         </div>
 

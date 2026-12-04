@@ -1044,14 +1044,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
-                            Wallet
+                            Boutique
                           </span>
                           {isSuperFounder && (
                             <FounderStatusBadge status={getModuleStatus('wallet')} />
                           )}
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                          Crédit prépayé & services
+                          Jetons, offres & abonnements
                         </span>
                       </div>
                     </div>
