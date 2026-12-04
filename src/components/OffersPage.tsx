@@ -43,8 +43,7 @@ interface OfferDef {
 export const OFFER_DEFS: OfferDef[] = [
   { id: 'security_pack', moduleId: 'security_pack', rayon: 'me', title: 'Pack Sécurité', price: 'Dès 1 100 FCFA', Icon: ShieldCheck, action: 'packs', buyLabel: 'Acheter',
     text: 'Plus de SOS par jour, SMS automatiques et plus de contacts de confiance prévenus. Tu peux aussi créer ton pack SMS sur mesure.',
-    benefits: ['Plus d\'alertes SOS par jour', 'SMS automatiques vers tes contacts de confiance vérifiés', 'Plus de contacts de confiance prévenus', 'Pack SMS sur mesure possible'],
-    benefits: ['Protège toute ta famille : de 5 à 15 membres selon le plan', 'Réduction si tu paies à l\'année'] },
+    benefits: ['Plus d\'alertes SOS par jour', 'SMS automatiques vers tes contacts de confiance vérifiés', 'Plus de contacts de confiance prévenus', 'Pack SMS sur mesure possible'] },
   { id: 'gift_pack', moduleId: 'offer_gift_pack', rayon: 'me', title: 'Offrir un Pack Sécurité', price: 'Dès 1 100 FCFA', Icon: Gift, action: 'gift', buyLabel: 'Offrir',
     text: 'Offre un Pack Sécurité à un proche : il le reçoit directement sur son compte AfriSOS.',
     benefits: ['Ton proche reçoit le pack directement sur son compte AfriSOS', 'Tu donnes son e-mail ou son numéro (il doit avoir un compte)', 'Mêmes avantages qu\'un Pack Sécurité acheté pour soi'] },
@@ -57,7 +56,8 @@ export const OFFER_DEFS: OfferDef[] = [
     text: 'Prix réduit, par trimestre, pour les étudiants.' },
 
   { id: 'family', moduleId: 'offer_family', rayon: 'family', title: 'Family (Plus, Pro, Max)', price: 'Dès 1 600 FCFA / mois', Icon: Users, action: 'family', buyLabel: 'Acheter',
-    text: 'Protège toute ta famille : de 5 à 15 membres selon le plan, avec une réduction pour un paiement à l\'année.' },
+    text: 'Protège toute ta famille : de 5 à 15 membres selon le plan, avec une réduction pour un paiement à l\'année.',
+    benefits: ['Protège toute ta famille : de 5 à 15 membres selon le plan', 'Réduction si tu paies à l\'année'] },
   { id: 'pack_famille_securite', moduleId: 'offer_pack_famille_securite', rayon: 'family', title: 'Pack Famille Sécurité', price: 'Bientôt', Icon: Home, action: 'none', buyLabel: '', upcoming: true,
     text: 'Un seul paiement couvre toi et 3 à 5 proches.' },
   { id: 'pack_aines', moduleId: 'offer_pack_aines', rayon: 'family', title: 'Pack Aînés / Parents', price: 'Bientôt', Icon: HeartPulse, action: 'none', buyLabel: '', upcoming: true,
