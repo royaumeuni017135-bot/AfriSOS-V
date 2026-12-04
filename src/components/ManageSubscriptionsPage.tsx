@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Loader2, RefreshCw, History, CheckCircle2 } from 'lucide-react';
+import { ListChecks, Loader2, RefreshCw, History, CheckCircle2 } from 'lucide-react';
+import { PageHeader } from './Navigation/PageHeader';
 import { auth } from '../config/firebase';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
@@ -85,15 +86,13 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
 
   return (
     <div data-desktop-overlay="true" data-testid="manage-subscriptions" className="fixed inset-0 z-[60] bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans">
-      <header className="sticky top-0 z-10 flex items-center gap-3 px-4 py-3 bg-[#0A0A0A]/95 light:bg-[#FFFDF8]/95 backdrop-blur border-b border-[#D4AF37]/30">
-        <button type="button" onClick={onClose} aria-label="Retour" className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-white/5 light:bg-[#F2ECE0] border border-white/10 light:border-[#E5E0D5] text-white light:text-[#171513] cursor-pointer">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div className="min-w-0">
-          <h1 className="text-base font-black text-[#D4AF37] light:text-[#A98720]">Gérer mes abonnements</h1>
-          <p className="text-xs text-gray-400 light:text-[#57524D] truncate">Actifs et historique</p>
-        </div>
-      </header>
+      <PageHeader
+        title="Gérer mes abonnements"
+        subtitle="Actifs et historique"
+        icon={ListChecks}
+        onBack={onClose}
+        className="mx-0"
+      />
 
       <main className="max-w-lg mx-auto p-4 pb-10 space-y-5">
         {notice && (
