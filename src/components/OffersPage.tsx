@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown } from 'lucide-react';
+import { Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
+import { PageHeader } from './Navigation/PageHeader';
 import { ManageSubscriptionsPage } from './ManageSubscriptionsPage';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
 
@@ -198,20 +199,13 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
 
   return (
     <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans animate-in fade-in">
-      <header className="sticky top-0 z-10 flex items-center gap-3 px-4 py-3 bg-[#0A0A0A]/95 light:bg-[#FFFDF8]/95 backdrop-blur border-b border-[#D4AF37]/30">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Retour"
-          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center bg-white/5 light:bg-[#F2ECE0] border border-white/10 light:border-[#E5E0D5] text-white light:text-[#171513] cursor-pointer"
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div className="min-w-0">
-          <h1 className="text-base font-black text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5"><Crown className="w-5 h-5" /> Toutes les offres</h1>
-          <p className="text-xs text-gray-400 light:text-[#57524D] truncate">Tarifs officiels AfriSOS en FCFA, frais inclus</p>
-        </div>
-      </header>
+      <PageHeader
+        title="Toutes les offres"
+        subtitle="Tarifs officiels AfriSOS en FCFA, frais inclus"
+        icon={Crown}
+        onBack={onClose}
+        className="mx-0"
+      />
 
       <main className="max-w-lg mx-auto p-4 pb-10 space-y-4">
         <div role="tablist" aria-label="Rayons d'offres" className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white/5 light:bg-[#F2ECE0] border border-white/10 light:border-[#E5E0D5]">
