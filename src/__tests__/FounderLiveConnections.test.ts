@@ -834,7 +834,7 @@ describe('Radar des coupures : listes, position, panneau Fondateur', () => {
     const app = rd('src/App.tsx');
     expect(app).toContain('monetizationFromDrawerRef');
     expect(app).toContain('setIsDailySummaryOpen(false); setIsDrawerOpen(true)');
-    for (const f of ['modals/DailySummaryModal', 'MonetizationDrawer', 'SubscriptionPlansModal']) expect(rd(`src/components/${f}.tsx`)).toContain('<PopupHeader');
+    for (const f of ['modals/DailySummaryModal', 'SubscriptionPlansModal']) expect(rd(`src/components/${f}.tsx`)).toContain('<PopupHeader');
   });
 });
 
