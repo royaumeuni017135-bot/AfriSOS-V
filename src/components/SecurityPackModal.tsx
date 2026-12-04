@@ -289,7 +289,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
       >
         <ModuleStatusGuard moduleId="security_pack" onBack={onClose} onGoHome={onClose}>
           {/* EN-TÊTE */}
-          <div className="p-4 sm:p-5 bg-[#FAF7F2] dark:bg-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
+          <div className="p-3 bg-[#FAF7F2] dark:bg-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-[#D4AF37] shadow-xs shrink-0">
                 <ShieldCheck className="w-5 h-5" />

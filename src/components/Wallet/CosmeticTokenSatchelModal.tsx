@@ -369,7 +369,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
       <div className="w-full max-w-lg bg-white dark:bg-[#0E0E0E] text-gray-900 dark:text-white rounded-t-[2.5rem] sm:rounded-3xl border-2 border-amber-400 dark:border-[#D4AF37]/50 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] font-sans afrisos-desktop-modal">
         
         {/* HEADER DE LA SACOCHE */}
-        <div className="p-4 sm:p-5 bg-[#FAF7F2] dark:bg-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
+        <div className="p-3 bg-[#FAF7F2] dark:bg-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-[#D4AF37] shadow-xs shrink-0">
               <ShoppingBag className="w-5 h-5" />
@@ -417,14 +417,14 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         )}
 
         {/* INDICATEURS DE SOLDE DYNAMIQUES */}
-        <div className={`p-4 bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] grid ${directOnly ? 'grid-cols-1' : 'grid-cols-2'} gap-2.5 shrink-0`}>
+        <div className={`p-3 bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] grid ${directOnly ? 'grid-cols-1' : 'grid-cols-2'} gap-2.5 shrink-0`}>
           {/* Solde Jetons */}
           <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-amber-300 dark:border-[#D4AF37]/35 shadow-xs flex flex-col justify-between">
             <span className="text-[9px] font-mono font-extrabold uppercase text-amber-800 dark:text-[#D4AF37] flex items-center gap-1">
               <Coins className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Solde Sacoche
             </span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-2xl font-serif font-black text-amber-600 dark:text-[#D4AF37]">
+              <span className="text-xl font-serif font-black text-amber-600 dark:text-[#D4AF37]">
                 {tokenBalance.toLocaleString('fr-FR')}
               </span>
               <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">Jetons</span>
@@ -437,7 +437,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Crédit AfriSOS
             </span>
             <div className="flex items-baseline gap-1 mt-1">
-              <span className="text-2xl font-serif font-black text-gray-900 dark:text-white">
+              <span className="text-xl font-serif font-black text-gray-900 dark:text-white">
                 {availableXofBalance.toLocaleString('fr-FR')}
               </span>
               <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">XOF</span>
