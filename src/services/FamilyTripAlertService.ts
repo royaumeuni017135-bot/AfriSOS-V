@@ -10,6 +10,8 @@ export interface TripAlertChoice {
   circleId: string;
   recipientIds: string[];
   notifyArrival: boolean;
+  /** Accord explicite : prévenir les proches si la personne s'arrête ou ne répond plus. */
+  safetyWatch?: boolean;
 }
 
 export interface TripAlertResult {
@@ -41,6 +43,7 @@ export class FamilyTripAlertService {
           circleId: choice.circleId,
           recipientIds: choice.recipientIds,
           notifyArrival: choice.notifyArrival,
+          safetyWatch: choice.safetyWatch === true,
           originName,
           destinationName,
           tripKey: newTripKey()
@@ -53,6 +56,21 @@ export class FamilyTripAlertService {
     } catch {
       return { ok: false, error: 'Connexion impossible. Tes proches n\'ont pas été prévenus.' };
     }
+  }
+
+  /** Signal de vie (sans position) : « je bouge » ou « je ne bouge pas ». Silencieux en cas d'échec. */
+  static async ping(moved: boolean): Promise<void> {
+    const tripId = this.getActiveTripId();
+    if (!tripId) return;
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) return;
+      await fetch('/api/family/trip/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ tripId, moved })
+      });
+    } catch { /* silencieux */ }
   }
 
   static async end(status: 'ARRIVED' | 'CANCELLED'): Promise<void> {

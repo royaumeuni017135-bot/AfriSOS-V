@@ -167,6 +167,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { TokenTermsNotice } from '../TokenTermsNotice';
+import { InfoBubble } from '../ui/InfoBubble';
 
 interface WalletViewProps {
   userId: string;
@@ -745,6 +746,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
               <WalletIcon className="w-5 h-5" />
             </div>
             <h2 className="text-sm font-black text-[var(--text-primary)]">Mon Crédit AfriSOS</h2>
+            <InfoBubble variant="icon" title="À quoi sert mon crédit ?" testId="wallet-credit-help">
+              <p>Ton crédit AfriSOS est un solde que tu utilises pour acheter des services dans l'application, comme le Pack Sécurité.</p>
+              <p>Tu le recharges avec les moyens de paiement proposés sur cette page. Le crédit disponible est ce que tu peux dépenser maintenant.</p>
+            </InfoBubble>
           </div>
         </div>
 
@@ -863,6 +868,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h3 className="text-xs font-black text-gray-900 dark:text-white font-serif">Pack Sécurité</h3>
+                <InfoBubble variant="icon" title="Pack Sécurité" testId="wallet-pack-help">
+                  <p>Le Pack Sécurité te donne des alertes SOS par SMS vers tes contacts de confiance vérifiés.</p>
+                  <p>Les SMS du pack s'ajoutent à la limite gratuite du jour. Ouvre le pack pour voir combien de SMS il te reste.</p>
+                </InfoBubble>
                 <span className="px-2 py-0.2 rounded-full text-[8px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-[#D4AF37] border border-amber-500/30">
                   SOS & SMS
                 </span>
@@ -1269,7 +1278,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
           <div data-testid="shop-popup" data-desktop-overlay="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-md" onClick={() => setActiveTab('overview')}>
           <div className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-3xl bg-[var(--card)] border border-[var(--afrisos-gold)]/40 shadow-2xl p-4 space-y-4" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-black text-[var(--text-primary)] flex items-center gap-2"><ShoppingCart className="w-4 h-4 text-[var(--afrisos-gold)]" /> Boutique</h3>
+              <h3 className="text-sm font-black text-[var(--text-primary)] flex items-center gap-2"><ShoppingCart className="w-4 h-4 text-[var(--afrisos-gold)]" /> Boutique
+                <InfoBubble variant="icon" title="La boutique" testId="wallet-shop-help">
+                  <p>Ici tu dépenses ton crédit AfriSOS. Un récapitulatif te demande de confirmer avant chaque achat, et le crédit n'est débité qu'après ta confirmation.</p>
+                </InfoBubble></h3>
               <button type="button" aria-label="Fermer la boutique" onClick={() => setActiveTab('overview')} className="px-3 py-1.5 rounded-full bg-white/10 light:bg-black/5 text-[var(--text-primary)] text-[11px] font-bold cursor-pointer">Fermer ✕</button>
             </div>
           <div className="space-y-4">

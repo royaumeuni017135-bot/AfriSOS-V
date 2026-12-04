@@ -2200,7 +2200,8 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
 
   try {
     const result = await db.runTransaction(async (transaction: any) => {
-      const idempotencyRef = db.collection("idempotencyKeys").doc(idempotencyKey);
+      // Clé liée au compte : personne ne peut « réserver » la clé d'un autre.
+      const idempotencyRef = db.collection("idempotencyKeys").doc(`wallet_${uid}_${idempotencyKey}`);
       const moduleRef = db.collection("systemModules").doc("monetization_sentinel_pass");
       const skillDocRef = (itemId && typeof itemId === "string") ? db.collection("raphaelSkillTree").doc(itemId) : null;
       const promoRef = cleanPromoCode ? db.collection("promoCodes").doc(cleanPromoCode) : null;
@@ -7331,7 +7332,7 @@ registerScamPhotoRoutes(app, {
   lookupScam: (items) => lookupScamCommunity(items)
 });
 
-registerFamilyTripRoutes(app, {
+const familyTripWatch = registerFamilyTripRoutes(app, {
   getDb: () => adminDb,
   authenticate: (r) => authenticateFirebaseRequest(r),
   rejectIfEmailUnverified: (rs, u) => rejectIfEmailUnverified(rs, u),
@@ -9785,6 +9786,14 @@ app.post("/api/phone/link/verify", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  // Anti-devinette : plafond par compte, en plus des 5 essais par code.
+  try {
+    const vRl = await consumeFirestoreRateLimit({ scope: "phone_link_verify_user", subject: authUser.uid, max: 20, windowMs: 60 * 60 * 1000 } as any);
+    if (!vRl.allowed) return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de tentatives. Réessaie plus tard." });
+  } catch {
+    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
   }
 
   const { phone, code } = req.body;
@@ -25175,6 +25184,7 @@ async function startServer() {
     setInterval(() => { void scrubExpiredSharedLocations(); }, 60 * 60 * 1000);
     setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
     setInterval(() => { void checkSmsPlanAlerts(); }, 60 * 60 * 1000);
+    setInterval(() => { void familyTripWatch.checkStalledTrips().catch((e: any) => console.warn("[Trajet proches] surveillance:", e?.message || e)); }, 2 * 60 * 1000);
     setTimeout(() => { void checkSmsPlanAlerts(); }, 90 * 1000);
   } else {
     console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");
