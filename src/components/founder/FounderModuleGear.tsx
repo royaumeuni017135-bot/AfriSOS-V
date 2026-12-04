@@ -37,7 +37,7 @@ export const FOUNDER_TAB_MODULES: Partial<Record<FounderTab, { ids: string[]; no
     note: "Espace Pro / Flotte et ses sous-modules (vérification, suivi de flotte, alertes de zone)."
   },
   finance: {
-    ids: ['wallet', 'monetization', 'security_pack'],
+    ids: ['wallet', 'monetization', 'security_pack', 'offers_rayon_me', 'offers_rayon_family', 'offers_rayon_biz'],
     note: "Portefeuille, abonnements et Pack Sécurité."
   },
   sentinels: { ids: ['sentinel'], note: "Espace Sentinelle." },

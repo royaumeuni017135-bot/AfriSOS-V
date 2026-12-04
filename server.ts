@@ -484,6 +484,17 @@ const saspayDeps = {
   assertModule: (r: any) => assertModuleOperationalForCitizen(r, SASPAY_MODULE_ID, "Paiement SasPay", { defaultStatus: "COMING_SOON" }),
   getEffectivePrice: (pack: any, nowMs: number) => getEffectivePrice(pack, nowMs),
   onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => {
+    if (info.kind === "SECURITY_PACK") {
+      void createReceiptAndSend({
+        userId: info.uid,
+        kind: "SECURITY_PACK",
+        title: "Achat Pack Sécurité (Mobile Money)",
+        amountXof: info.priceXof,
+        detail: "Payé directement par Mobile Money",
+        dedupeKey: `saspay_${info.orderId}`
+      });
+      return;
+    }
     const isTopup = info.kind === "WALLET_TOPUP";
     void createReceiptAndSend({
       userId: info.uid,
