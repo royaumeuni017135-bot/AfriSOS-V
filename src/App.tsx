@@ -1723,7 +1723,7 @@ function MainAppContent() {
       )}
       
       {/* PWA DIAGNOSTIC VIEW ROUTE */}
-      {window.location.pathname === '/pwa-diagnostic' && (
+      {window.location.pathname === '/pwa-diagnostic' && isSuperFounder && (
         <PwaDiagnosticView onBack={() => {
           window.location.href = '/';
         }} />

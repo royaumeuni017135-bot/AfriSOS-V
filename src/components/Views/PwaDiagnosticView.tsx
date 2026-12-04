@@ -271,7 +271,7 @@ Points à regarder (temps réel) : ${liveProblems.length ? liveProblems.join(' |
   };
 
   const isManifestValid = manifestStatus === 200 && manifestMime.includes('json') && manifestJson && !manifestJson.error;
-  const isSwValid = swStatus === 200 && (swMime.includes('javascript') || swMime.includes('text'));
+  const isSwValid = swStatus === 200 && (swMime.includes('javascript') || (swMime.includes('text') && !swMime.includes('html')));
 
   return (
     <div className="fixed inset-0 z-50 bg-[#04060B] light:bg-[#FAF7F0] text-[#171513] dark:text-white flex flex-col overflow-hidden font-sans">
