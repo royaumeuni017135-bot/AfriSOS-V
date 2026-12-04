@@ -140,3 +140,24 @@ describe('Gérer mes abonnements', () => {
     expect(s).toMatch(/Aucun remboursement|pas de remboursement/i);
   });
 });
+
+describe('Boutique unique et pop-up des avantages', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('la route wallet ouvre la Boutique, sans solde FCFA', () => {
+    expect(read('src/App.tsx')).toMatch(/<BoutiqueView/);
+    const b = read('src/components/Views/BoutiqueView.tsx');
+    expect(b).toMatch(/directOnly/);
+    expect(b).not.toMatch(/availableCredits|Recharger/);
+    expect(b).toMatch(/PageHeader/);
+  });
+  it('jetons : mode paiement direct sans crédit FCFA', () => {
+    const s = read('src/components/Wallet/CosmeticTokenSatchelModal.tsx');
+    expect(s).toMatch(/directOnly \? null/);
+    expect(s).toMatch(/!directOnly &&/);
+  });
+  it('chaque offre à avantages ouvre d\'abord le pop-up', () => {
+    const o = read('src/components/OffersPage.tsx');
+    expect(o).toMatch(/setInfoOffer\(o\)/);
+    expect(o).toMatch(/benefits:/);
+  });
+});

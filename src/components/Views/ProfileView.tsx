@@ -2100,7 +2100,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="button"
                   onClick={onOpenWallet}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/35 text-[#8A6A12] dark:text-[#FFE58F] font-mono font-bold text-[10.5px] transition-all cursor-pointer shadow-2xs active:scale-95"
-                  title="Voir le solde de la sacoche dans le Wallet"
+                  title="Voir tes jetons dans la Boutique"
                 >
                   <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>🪙 {userTokenBalance.toLocaleString('fr-FR')} Jetons Avatars</span>
@@ -2112,7 +2112,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-gray-100 dark:border-gray-800">
                 <div
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#FFE58F] font-mono font-bold text-[10.5px]"
-                  title="Tes jetons sont gardés. Ils seront utilisables à l'ouverture du Wallet."
+                  title="Tes jetons sont gardés. Ils seront utilisables à l'ouverture de la Boutique."
                   data-testid="profile-token-balance-locked"
                 >
                   <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
