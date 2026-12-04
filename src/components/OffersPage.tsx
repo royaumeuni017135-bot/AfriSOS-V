@@ -200,7 +200,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
   return (
     <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans animate-in fade-in">
       <PageHeader
-        title="Toutes les offres"
+        title="Offres & abonnements"
         subtitle="Tarifs officiels AfriSOS en FCFA, frais inclus"
         icon={Crown}
         onBack={onClose}
