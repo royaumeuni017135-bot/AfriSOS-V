@@ -90,11 +90,8 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
         className="w-full max-w-xl max-h-[94vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#D4AF37]/50 bg-white dark:bg-[#0A0D14] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-200 dark:border-gray-800">
-          <div>
-            <h2 className="text-base font-black font-serif text-[#171513] dark:text-white">Boutique</h2>
-            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">Un seul solde de jetons pour tout.</p>
-          </div>
+        <div className="flex items-center justify-between gap-2 px-4 py-1.5 border-b border-gray-200 dark:border-gray-800">
+          <h2 className="text-base font-black font-serif text-[#171513] dark:text-white">Boutique</h2>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-black/60 border border-[#D4AF37]/50 text-[#8A6A12] dark:text-[#D4AF37] font-black text-xs" data-testid="grande-boutique-balance">
               <Coins className="w-3.5 h-3.5" />
@@ -110,7 +107,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
           <p className="p-6 text-xs text-center text-[#57524D] dark:text-[#CBD5E1]">Aucune boutique n'est ouverte pour le moment.</p>
         ) : (
           <>
-            <div className="grid gap-1.5 p-2 border-b border-gray-200 dark:border-gray-800" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} role="tablist" aria-label="Sous-boutiques">
+            <div className="grid gap-1.5 p-1.5 border-b border-gray-200 dark:border-gray-800" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} role="tablist" aria-label="Sous-boutiques">
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -119,7 +116,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
                   aria-selected={activeTab === t.id}
                   data-testid={`grande-boutique-tab-${t.id}`}
                   onClick={() => setTab(t.id)}
-                  className={`min-h-[44px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border ${
+                  className={`min-h-[40px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer border ${
                     activeTab === t.id
                       ? 'bg-[#D4AF37] border-[#D4AF37] text-black font-black'
                       : 'border-gray-300 dark:border-gray-700 text-[#171513] dark:text-[#CBD5E1]'
@@ -131,7 +128,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
               ))}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2">
+            <div className="flex-1 min-h-0 overflow-y-auto p-2">
               {activeTab === 'avatars' && (
                 <AvatarShopModal
                   key="avatars"

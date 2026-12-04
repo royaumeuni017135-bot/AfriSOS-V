@@ -172,9 +172,10 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
 
   return (
     <div data-desktop-overlay={embedded ? undefined : "true"} className={embedded ? "w-full select-none" : "fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none"}>
-      <div className={embedded ? "w-full max-h-[72vh] flex flex-col rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 overflow-hidden font-sans" : "max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans afrisos-desktop-modal"}>
+      <div className={embedded ? "w-full flex flex-col rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 overflow-hidden font-sans" : "max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans afrisos-desktop-modal"}>
         
-        {/* EN-TÊTE MODALE */}
+        {/* EN-TÊTE MODALE (masqué dans la Grande Boutique) */}
+        {!embedded && (
         <div className="shrink-0 p-5 sm:p-6 bg-[#141414] light:bg-[#FAF8F5] border-b border-[#2A2A2A] light:border-[#E5DFD5] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] shrink-0 shadow-2xs">
@@ -214,8 +215,10 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
           </div>
         </div>
 
+        )}
+
         {/* BANDEAU SOLDE SUR MOBILE */}
-        <div className="sm:hidden shrink-0 px-5 py-2.5 bg-black/60 light:bg-gray-50 border-b border-[#2A2A2A] light:border-[#E5DFD5] flex items-center justify-between text-xs font-mono">
+        <div className={`${embedded ? 'hidden' : 'sm:hidden'} shrink-0 px-5 py-2.5 bg-black/60 light:bg-gray-50 border-b border-[#2A2A2A] light:border-[#E5DFD5] flex items-center justify-between text-xs font-mono`}>
           <div className="flex items-center gap-2 text-gray-400">
             <Wallet className="w-3.5 h-3.5 text-[#D4AF37]" />
             <span>Votre solde de jetons :</span>

@@ -8,6 +8,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { isSupremeFounder } from '../../config/founder';
 import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
 import { GrandeBoutiqueModal, type ShopTab } from '../profile/GrandeBoutiqueModal';
+import { prefetchStyleCatalog } from '../profile/StyleShopModal';
 import { SecurityPackModal } from '../SecurityPackModal';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
 import { ManageSubscriptionsPage } from '../ManageSubscriptionsPage';
@@ -77,6 +78,9 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
   const showPack = packStatus !== 'INACTIVE' && rawMonet !== 'INACTIVE' &&
     ((packStatus !== 'HIDDEN' && rawMonet !== 'HIDDEN' && isModuleCitizenVisible('security_pack') && isModuleCitizenVisible('monetization')) || isFounder);
   const showOffers = rawMonet !== 'INACTIVE' && (rawMonet !== 'HIDDEN' || isFounder);
+
+  // Le catalogue Style se charge pendant que la personne regarde la Boutique : il s'ouvre ensuite sans attente.
+  useEffect(() => { if (!isGuest && showMainShop && showStyle) prefetchStyleCatalog(); }, [isGuest, showMainShop, showStyle]);
 
   const cosmetics: ShopCard[] = [];
   if (showMainShop && showAvatars) cosmetics.push({ id: 'avatars', title: 'Avatars', text: 'Avatars 3D, cadres et auras, payés avec tes jetons.', Icon: UserRound, onClick: () => setShopTab('avatars') });

@@ -161,3 +161,18 @@ describe('Boutique unique et pop-up des avantages', () => {
     expect(o).toMatch(/benefits:/);
   });
 });
+
+describe('Pop-ups de boutique : en-têtes compacts et Style instantané', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('en mode intégré, Avatars, Raphaël et Style cachent leur propre en-tête', () => {
+    expect(read('src/components/Avatars/AvatarShopModal.tsx')).toMatch(/\{!embedded && \(\s*<div className="p-4 border-b/);
+    expect(read('src/components/Copilot/RaphaelSkillShopModal.tsx')).toMatch(/\{!embedded && \(/);
+    expect(read('src/components/profile/StyleShopModal.tsx')).toMatch(/\{!embedded && \(/);
+  });
+  it('Style : catalogue mis en cache et préchargé', () => {
+    const s = read('src/components/profile/StyleShopModal.tsx');
+    expect(s).toMatch(/catalogCache/);
+    expect(s).toMatch(/export function prefetchStyleCatalog/);
+    expect(read('src/components/Views/BoutiqueView.tsx')).toMatch(/prefetchStyleCatalog\(\)/);
+  });
+});
