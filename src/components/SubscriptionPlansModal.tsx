@@ -37,6 +37,7 @@ import {
 import { SubscriptionService } from '../services/SubscriptionService';
 import { payOfferWithSaspay, isSaspayEnabled } from '../services/offerCheckout';
 import { priceWithFees } from '../config/securityPacks';
+import { OfferConfirmModal } from './OfferConfirmModal';
 import { MediaUploadService } from '../services/MediaUploadService';
 import { useWalletBalance } from '../hooks/useWalletBalance';
 import { useSubFeature } from '../context/ModuleRegistryContext';
@@ -158,6 +159,14 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     };
   }, [firebaseUser?.uid]);
 
+  const [showPassConfirm, setShowPassConfirm] = useState(false);
+  const [passBusy, setPassBusy] = useState(false);
+  const [saspayOn, setSaspayOn] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    void isSaspayEnabled().then(setSaspayOn);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const pendingRequests = myRequests.filter((r) => r.status === 'PENDING');
@@ -217,14 +226,11 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       return;
     }
 
-    const confirmMsg = sentinelPass.active 
-      ? `Voulez-vous renouveler votre Pass Sentinelle & Privilèges (${priceWithFees(SENTINEL_PASS_CONFIG.priceXof).toLocaleString()} XOF pour ${SENTINEL_PASS_CONFIG.durationDays} jours supplémentaires) prélevé sur votre compte crédit AfriSOS ?`
-      : `Voulez-vous acquérir le Pass Sentinelle & Privilèges (${priceWithFees(SENTINEL_PASS_CONFIG.priceXof).toLocaleString()} XOF pour ${SENTINEL_PASS_CONFIG.durationDays} jours) prélevé sur votre compte crédit AfriSOS ?`;
+    setShowPassConfirm(true);
+  };
 
-    if (!confirm(confirmMsg)) {
-      return;
-    }
-
+  const doSentinelPayment = async () => {
+    setPassBusy(true);
     await payOfferWithSaspay(
       { type: 'SENTINEL_PASS' },
       priceWithFees(SENTINEL_PASS_CONFIG.priceXof),
@@ -240,6 +246,8 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
         onError: (m) => alert(m)
       }
     );
+    setPassBusy(false);
+    setShowPassConfirm(false);
   };
 
   const handleConfirmWalletPayment = async () => {
@@ -391,15 +399,21 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     setTimeout(() => setCopiedId(null), 3000);
   };
 
-  const [saspayOn, setSaspayOn] = useState(false);
-  useEffect(() => {
-    if (!isOpen) return;
-    void isSaspayEnabled().then(setSaspayOn);
-  }, [isOpen]);
   const isWalletActive = walletSub.active || saspayOn;
   const shownPrice = (n: number) => (saspayOn ? priceWithFees(n) : n);
 
   return (
+    <>
+    <OfferConfirmModal
+      isOpen={showPassConfirm}
+      title={sentinelPass.active ? 'Prolonger mon Pass Sentinelle' : 'Pass Sentinelle & Privilèges'}
+      priceLabel={`${priceWithFees(SENTINEL_PASS_CONFIG.priceXof).toLocaleString('fr-FR')} FCFA`}
+      periodLabel={`pour ${SENTINEL_PASS_CONFIG.durationDays} jours`}
+      features={SENTINEL_PASS_CONFIG.features}
+      busy={passBusy}
+      onConfirm={doSentinelPayment}
+      onClose={() => setShowPassConfirm(false)}
+    />
     <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 light:bg-black/45 backdrop-blur-md animate-in fade-in duration-200">
       <div
         className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-[#D4AF37]/40 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-bottom-sheet afrisos-desktop-modal"
@@ -469,6 +483,14 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                       {formatXof(shownPrice(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof))}
                       <span className="text-xs text-gray-400 font-normal"> / {billingPeriod === 'monthly' ? 'mois' : 'an'}</span>
                     </div>
+                    <ul className="pt-2 space-y-1.5">
+                      {BUSINESS_PLANS[selectedPlanForCheckout].features.map((f, i) => (
+                        <li key={i} className="flex items-start gap-2 text-sm text-gray-200 light:text-[#171513]">
+                          <Check className="w-4 h-4 mt-0.5 shrink-0 text-emerald-400 light:text-emerald-700" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
 
                   <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs text-gray-300">
@@ -852,5 +874,6 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };

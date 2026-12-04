@@ -165,6 +165,38 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
     loadPacksAndPlan();
   }, [isOpen, loadPacksAndPlan]);
 
+  const [giftMode, setGiftMode] = useState<boolean>(Boolean(startAsGift));
+  const [giftEmail, setGiftEmail] = useState('');
+  const [waitingOrderId, setWaitingOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!waitingOrderId) return;
+    let stopped = false;
+    let tries = 0;
+    const tick = async () => {
+      tries += 1;
+      const state = await confirmPackPayment(waitingOrderId);
+      if (stopped) return;
+      if (state === 'PAID') {
+        setWaitingOrderId(null);
+        setFeedback({ type: 'success', message: 'Paiement reçu : ton Pack Sécurité est activé !' });
+        try {
+          setMyPlan(await getMyPlan());
+        } catch {
+          /* la bannière sera rafraîchie à la prochaine ouverture */
+        }
+        return;
+      }
+      if (tries >= 150) setWaitingOrderId(null);
+    };
+    void tick();
+    const id = window.setInterval(tick, 4000);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [waitingOrderId]);
+
   if (!isOpen) return null;
 
   const activePacks = packs
@@ -206,38 +238,6 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   };
 
   // Paiement direct Mobile Money (SasPay) : on attend la confirmation du serveur, puis le pack s'active tout seul.
-  const [giftMode, setGiftMode] = useState<boolean>(Boolean(startAsGift));
-  const [giftEmail, setGiftEmail] = useState('');
-  const [waitingOrderId, setWaitingOrderId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!waitingOrderId) return;
-    let stopped = false;
-    let tries = 0;
-    const tick = async () => {
-      tries += 1;
-      const state = await confirmPackPayment(waitingOrderId);
-      if (stopped) return;
-      if (state === 'PAID') {
-        setWaitingOrderId(null);
-        setFeedback({ type: 'success', message: 'Paiement reçu : ton Pack Sécurité est activé !' });
-        try {
-          setMyPlan(await getMyPlan());
-        } catch {
-          /* la bannière sera rafraîchie à la prochaine ouverture */
-        }
-        return;
-      }
-      if (tries >= 150) setWaitingOrderId(null);
-    };
-    void tick();
-    const id = window.setInterval(tick, 4000);
-    return () => {
-      stopped = true;
-      window.clearInterval(id);
-    };
-  }, [waitingOrderId]);
-
   const handleConfirmPurchase = async () => {
     if (!confirmingPack || submitting) return;
     const expectedPrice = priceWithFees(getSecurityPackEffectivePriceXof(confirmingPack));
@@ -514,6 +514,18 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                     {priceWithFees(getSecurityPackEffectivePriceXof(confirmingPack)).toLocaleString('fr-FR')} FCFA
                   </span>
                 </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800">
+                <p className="text-sm font-black text-gray-900 dark:text-white mb-1.5">Ce que tu obtiens :</p>
+                <ul className="space-y-1.5 text-sm text-gray-800 dark:text-gray-200">
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>Valable {confirmingPack.durationDays} jours</span></li>
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>Jusqu'à {confirmingPack.dailySosSmsLimit} alertes SOS par jour avec SMS automatiques</span></li>
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>Jusqu'à {confirmingPack.maxAutoContacts} contacts de confiance prévenus à chaque alerte</span></li>
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>{confirmingPack.totalSmsCap ? `${confirmingPack.totalSmsCap} SMS inclus au total` : `Jusqu'à ${confirmingPack.dailySosSmsLimit * confirmingPack.maxAutoContacts * confirmingPack.durationDays} SMS au maximum (plafond, pas une obligation)`}</span></li>
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>Si tu as déjà un pack actif, la durée s'ajoute à la suite</span></li>
+                </ul>
+                <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">Paiement direct par Mobile Money. L'alerte au fondateur, les numéros d'urgence et l'envoi manuel restent toujours gratuits.</p>
               </div>
 
               <label className="flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-gray-200 cursor-pointer">
