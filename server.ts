@@ -1,5 +1,6 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
+import { registerMySubscriptionsRoutes } from "./server/mySubscriptions";
 import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
 import { validateSchedule } from "./src/utils/maintenance";
 import { FOUNDER_SWITCHES, configValue, moduleValue, validateSwitchChange } from "./server/founderSwitches";
@@ -7370,6 +7371,15 @@ const familyTripWatch = registerFamilyTripRoutes(app, {
       if (sub && sub.endpoint && sub.keys) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body).catch(() => {});
     }
   }
+});
+
+registerMySubscriptionsRoutes(app, {
+  getDb: () => adminDb,
+  authenticate: (r) => authenticateFirebaseRequest(r),
+  rateLimit: async (scope, subject, max, windowMs) => {
+    try { return (await consumeFirestoreRateLimit({ scope, subject, max, windowMs } as any)).allowed; } catch { return false; }
+  },
+  runExpirationNow: () => runSubscriptionExpirationCron()
 });
 
 // Notification téléphone pour l'espace entreprise (messages d'équipe et SOS Flotte). Jamais bloquant.

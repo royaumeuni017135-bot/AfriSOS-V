@@ -127,3 +127,16 @@ describe('Lot "tout corriger" (trajet, favoris, sécurité)', () => {
     expect(s).toMatch(/phone_link_verify_user/);
   });
 });
+
+describe('Gérer mes abonnements', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('bouton dans la page des offres, routes serveur branchées, hooks avant le return anticipé', () => {
+    expect(read('src/components/OffersPage.tsx')).toMatch(/manage-subscriptions-btn/);
+    expect(read('server.ts')).toMatch(/registerMySubscriptionsRoutes\(app/);
+    const c = read('src/components/ManageSubscriptionsPage.tsx');
+    expect(c.indexOf('if (!isOpen) return null')).toBeGreaterThan(c.lastIndexOf('useEffect('));
+    const s = read('server/mySubscriptions.ts');
+    expect(s).toMatch(/confirm !== true/);
+    expect(s).toMatch(/Aucun remboursement|pas de remboursement/i);
+  });
+});

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
+import { ManageSubscriptionsPage } from './ManageSubscriptionsPage';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
 
 export type RayonId = 'me' | 'family' | 'biz';
@@ -187,6 +188,7 @@ interface OffersPageProps {
 /** Page plein écran « Toutes les offres », groupée par rayon. */
 export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenFamily }) => {
   const [rayon, setRayon] = useState<RayonId>('me');
+  const [showManage, setShowManage] = useState(false);
   const { visibleRayons, stateOf } = useRayonAccess();
 
   if (!isOpen) return null;
@@ -227,8 +229,19 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
           ))}
         </div>
 
+        <button
+          type="button"
+          onClick={() => setShowManage(true)}
+          data-testid="manage-subscriptions-btn"
+          className="w-full min-h-[48px] rounded-2xl border border-[#D4AF37]/60 text-[#D4AF37] light:text-[#A98720] text-sm font-extrabold cursor-pointer hover:bg-[#D4AF37]/10"
+        >
+          Gérer mes abonnements
+        </button>
+
         {rayonState !== 'open' ? <RayonNotice state={rayonState} /> : <RayonOffers rayon={activeRayon} onOpenFamily={() => { onClose(); onOpenFamily?.(); }} />}
       </main>
+
+      <ManageSubscriptionsPage isOpen={showManage} onClose={() => setShowManage(false)} onOpenFamily={() => { setShowManage(false); onClose(); onOpenFamily?.(); }} />
     </div>
   );
 };
