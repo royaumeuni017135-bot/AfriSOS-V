@@ -780,9 +780,17 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                           {priceWithFees(SENTINEL_PASS_CONFIG.priceXof).toLocaleString()} XOF
                         </span>
                       </div>
-                      <p className="text-xs text-gray-300">
-                        Accès prioritaire aux missions de vérification, insignes dorés et privilèges sentinelles pour {SENTINEL_PASS_CONFIG.durationDays} jours.
+                      <p className="text-xs text-gray-300 light:text-[#57524D]">
+                        Tous les privilèges Sentinelle inclus pendant {SENTINEL_PASS_CONFIG.durationDays} jours :
                       </p>
+                      <ul className="space-y-1.5 border-t border-white/10 light:border-[#E5E0D5] pt-2">
+                        {SENTINEL_PASS_CONFIG.features.map((feat, idx) => (
+                          <li key={idx} className="flex items-center gap-2 text-xs text-gray-300 light:text-[#171513]">
+                            <Check className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
                       <button
                         onClick={handleSentinelPassCheckout}
                         className="w-full min-h-[44px] py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:bg-[#E6C75A] transition-all cursor-pointer"

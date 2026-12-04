@@ -6,6 +6,10 @@ vi.mock('vite', () => ({
 }));
 
 import { handleWalletSpend } from '../../server';
+import { buildOfferDefs } from '../components/OffersPage';
+import { BUSINESS_PLANS } from '../config/businessPlans';
+import { SENTINEL_PASS_CONFIG } from '../config/sentinelPass';
+import { DEFAULT_FAMILY_PLANS } from '../config/familyPlans';
 
 function createInMemoryDb() {
   const store = new Map<string, Record<string, any>>();
@@ -286,5 +290,29 @@ describe('Parcours Offres & statut clair dans Famille et Pro', () => {
     expect(famView).toContain('family-plan-status-banner');
     expect(famView).toContain('void refreshCircle();');
     expect(famView).toContain('Vous êtes ${currentPlanInfo?.name}');
+  });
+
+  it('Offres indépendantes (Pro 10 500 F, Chauffeur, Ultra, Pass Sentinelle, Family) détaillent leurs vraies fonctionnalités et suivent la config Fondateur', () => {
+    const defs = buildOfferDefs(DEFAULT_FAMILY_PLANS);
+    const byId = Object.fromEntries(defs.map((d) => [d.id, d]));
+
+    expect(byId.pro.benefits?.length).toBeGreaterThanOrEqual(8);
+    expect(byId.pro.benefits?.join(' ')).toContain('10 membres');
+    expect(byId.pro.benefits?.join(' ')).toContain('150 km');
+    expect(byId.pro.benefits?.join(' ')).toContain('Pro Vérifié');
+    expect(BUSINESS_PLANS.PRO.features.length).toBeGreaterThanOrEqual(8);
+
+    expect(byId.chauffeur.benefits?.length).toBeGreaterThanOrEqual(6);
+    expect(byId.ultra.benefits?.length).toBeGreaterThanOrEqual(8);
+    expect(byId.sentinel_pass.benefits).toEqual(SENTINEL_PASS_CONFIG.features);
+
+    const customFamily = {
+      ...DEFAULT_FAMILY_PLANS,
+      PLUS: { ...DEFAULT_FAMILY_PLANS.PLUS, priceMonthlyXof: 2000, maxMembers: 6 },
+    };
+    const customDefs = buildOfferDefs(customFamily);
+    const fam = customDefs.find((d) => d.id === 'family')!;
+    expect(fam.price).toContain('2');
+    expect(fam.benefits?.join(' ')).toContain('6 membres');
   });
 });

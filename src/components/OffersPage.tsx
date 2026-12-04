@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown, Check } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
 import { FamilyPlansModal } from './Family/FamilyPlansModal';
@@ -8,6 +8,11 @@ import { PageHeader } from './Navigation/PageHeader';
 import { ManageSubscriptionsPage } from './ManageSubscriptionsPage';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
 import { SubscriptionPlanId } from '../types';
+import { BUSINESS_PLANS, formatXof } from '../config/businessPlans';
+import { PLAN_LIMITS } from '../shared/proLimits';
+import { SENTINEL_PASS_CONFIG } from '../config/sentinelPass';
+import { FAMILY_PLANS, FamilyPlanInfo, subscribeFamilyPlans } from '../config/familyPlans';
+import { DEFAULT_SECURITY_PACKS, priceWithFees } from '../config/securityPacks';
 
 export type RayonId = 'me' | 'family' | 'biz';
 
@@ -25,7 +30,7 @@ export const RAYON_MODULE_IDS: Record<RayonId, string> = {
 
 type OfferAction = 'packs' | 'gift' | 'plans' | 'family' | 'none';
 
-interface OfferDef {
+export interface OfferDef {
   id: string;
   /** Module du registre : le fondateur peut l'activer, le mettre « bientôt », en maintenance ou le masquer. */
   moduleId: string;
@@ -38,45 +43,206 @@ interface OfferDef {
   buyLabel: string;
   /** Offre pas encore vendable : toujours affichée comme « bientôt ». */
   upcoming?: boolean;
-  /** Avantages réels, montrés dans un pop-up avant d'aller plus loin. */
+  /** Avantages réels, montrés sur la carte et au complet dans le pop-up avant d'aller plus loin. */
   benefits?: string[];
 }
 
-export const OFFER_DEFS: OfferDef[] = [
-  { id: 'security_pack', moduleId: 'security_pack', rayon: 'me', title: 'Pack Sécurité', price: 'Dès 1 100 FCFA', Icon: ShieldCheck, action: 'packs', buyLabel: 'Acheter',
-    text: 'Plus de SOS par jour, SMS automatiques et plus de contacts de confiance prévenus. Tu peux aussi créer ton pack SMS sur mesure.',
-    benefits: ['Plus d\'alertes SOS par jour', 'SMS automatiques vers tes contacts de confiance vérifiés', 'Plus de contacts de confiance prévenus', 'Pack SMS sur mesure possible'] },
-  { id: 'gift_pack', moduleId: 'offer_gift_pack', rayon: 'me', title: 'Offrir un Pack Sécurité', price: 'Dès 1 100 FCFA', Icon: Gift, action: 'gift', buyLabel: 'Offrir',
-    text: 'Offre un Pack Sécurité à un proche : il le reçoit directement sur son compte AfriSOS.',
-    benefits: ['Ton proche reçoit le pack directement sur son compte AfriSOS', 'Tu donnes son e-mail ou son numéro (il doit avoir un compte)', 'Mêmes avantages qu\'un Pack Sécurité acheté pour soi'] },
-  { id: 'sentinel_pass', moduleId: 'offer_sentinel_pass', rayon: 'me', title: 'Pass Sentinelle & Privilèges', price: '3 200 FCFA / 30 jours', Icon: Shield, action: 'plans', buyLabel: 'Acheter',
-    text: 'Les avantages Sentinelle pendant 30 jours.',
-    benefits: ['Badge « Sentinelle Pass » sur ton profil', 'Carte numérique avec QR code', 'Tes signalements sont mis en avant'] },
-  { id: 'pass_trajet', moduleId: 'offer_pass_trajet', rayon: 'me', title: 'Pass Trajet / Taxi', price: 'Bientôt', Icon: Route, action: 'none', buyLabel: '', upcoming: true,
-    text: '1 à 7 jours : lien de suivi prolongé et alerte si tu n\'arrives pas à l\'heure.' },
-  { id: 'pack_etudiant', moduleId: 'offer_pack_etudiant', rayon: 'me', title: 'Pack Étudiant', price: 'Bientôt', Icon: GraduationCap, action: 'none', buyLabel: '', upcoming: true,
-    text: 'Prix réduit, par trimestre, pour les étudiants.' },
+const MIN_ACTIVE_PACK_PRICE = Math.min(
+  ...DEFAULT_SECURITY_PACKS.filter((p) => p.active !== false).map((p) => priceWithFees(p.priceXof))
+);
 
-  { id: 'family', moduleId: 'offer_family', rayon: 'family', title: 'Family (Plus, Pro, Max)', price: 'Dès 1 600 FCFA / mois', Icon: Users, action: 'family', buyLabel: 'Acheter',
-    text: 'Protège toute ta famille : de 5 à 15 membres selon le plan, avec une réduction pour un paiement à l\'année.',
-    benefits: ['Protège toute ta famille : de 5 à 15 membres selon le plan', 'Réduction si tu paies à l\'année'] },
-  { id: 'pack_famille_securite', moduleId: 'offer_pack_famille_securite', rayon: 'family', title: 'Pack Famille Sécurité', price: 'Bientôt', Icon: Home, action: 'none', buyLabel: '', upcoming: true,
-    text: 'Un seul paiement couvre toi et 3 à 5 proches.' },
-  { id: 'pack_aines', moduleId: 'offer_pack_aines', rayon: 'family', title: 'Pack Aînés / Parents', price: 'Bientôt', Icon: HeartPulse, action: 'none', buyLabel: '', upcoming: true,
-    text: 'Alerte si un parent ne donne plus signe de vie.' },
+export function buildOfferDefs(
+  familyPlans: Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo> = FAMILY_PLANS
+): OfferDef[] {
+  const paidFamily = (['PLUS', 'PRO', 'MAX'] as const).map((k) => familyPlans[k] || FAMILY_PLANS[k]);
+  const minFamilyMonthly = Math.min(...paidFamily.map((p) => priceWithFees(p.priceMonthlyXof)));
+  const minFamilyMembers = Math.min(...paidFamily.map((p) => p.maxMembers));
+  const maxFamilyMembers = Math.max(...paidFamily.map((p) => p.maxMembers));
 
-  { id: 'chauffeur', moduleId: 'offer_chauffeur', rayon: 'biz', title: 'Chauffeur Premium', price: '3 200 FCFA / mois', Icon: Car, action: 'plans', buyLabel: 'Acheter',
-    text: 'Alertes avancées en temps réel, zones à risque et contournements, SOS spécifique conducteurs.',
-    benefits: ['Alertes avancées en temps réel', 'Zones à risque et contournements', 'SOS spécifique pour les conducteurs'] },
-  { id: 'pro', moduleId: 'offer_pro', rayon: 'biz', title: 'Compte Pro & Indépendant', price: '10 500 FCFA / mois', Icon: Shield, action: 'plans', buyLabel: 'Acheter',
-    text: 'Outils professionnels et analytiques avancés, rapports de sécurité géolocalisés détaillés.',
-    benefits: ['Outils professionnels et analytiques avancés', 'Rapports de sécurité géolocalisés détaillés'] },
-  { id: 'ultra', moduleId: 'offer_ultra', rayon: 'biz', title: 'Offre Ultra (Flottes)', price: '47 300 FCFA / mois', Icon: Store, action: 'plans', buyLabel: 'Acheter',
-    text: 'Gestion multi-utilisateurs et flottes de véhicules pour compagnies de transport et sécurité.',
-    benefits: ['Gestion multi-utilisateurs (jusqu\'à 30 membres)', 'Gestion de flottes et véhicules', 'Rayon d\'alerte étendu et export CSV'] },
-  { id: 'pack_communaute', moduleId: 'offer_pack_communaute', rayon: 'biz', title: 'Pack Quartier / École / Association', price: 'Bientôt', Icon: Users, action: 'none', buyLabel: '', upcoming: true,
-    text: 'Une alerte pour tout un groupe : habitants, élèves ou membres.' },
-];
+  const chauffeurPlan = BUSINESS_PLANS.PREMIUM_CHAUFFEUR;
+  const proPlan = BUSINESS_PLANS.PRO;
+  const ultraPlan = BUSINESS_PLANS.ENTERPRISE;
+
+  return [
+    {
+      id: 'security_pack',
+      moduleId: 'security_pack',
+      rayon: 'me',
+      title: 'Pack Sécurité',
+      price: `Dès ${formatXof(MIN_ACTIVE_PACK_PRICE)}`,
+      Icon: ShieldCheck,
+      action: 'packs',
+      buyLabel: 'Acheter',
+      text: 'Plus d\'alertes SOS/jour, SMS automatiques vers 5 contacts vérifiés et packs sur mesure (10 à 10 000 SMS).',
+      benefits: [
+        'Jusqu\'à 5 à 12 alertes SOS par jour selon le pack (vs 2 en gratuit)',
+        'Jusqu\'à 5 contacts de confiance prévenus automatiquement par SMS (vs 3)',
+        'De 30 à 560 SMS serveur inclus selon la durée (7 j, 30 j, 90 j ou 365 j)',
+        'Pack SMS sur mesure : choisis de 10 à 10 000 SMS et la durée (1 à 365 j)',
+        'Remise volume sur le sur mesure (-20 % dès 5 000 F, -33 % dès 10 000 F)',
+        'Prolongation cumulative avant expiration sans perdre tes jours restants'
+      ]
+    },
+    {
+      id: 'gift_pack',
+      moduleId: 'offer_gift_pack',
+      rayon: 'me',
+      title: 'Offrir un Pack Sécurité',
+      price: `Dès ${formatXof(MIN_ACTIVE_PACK_PRICE)}`,
+      Icon: Gift,
+      action: 'gift',
+      buyLabel: 'Offrir',
+      text: 'Offre un Pack Sécurité à un proche : activation automatique sur son compte AfriSOS dès le paiement.',
+      benefits: [
+        'Ton proche reçoit le Pack Sécurité directement sur son compte AfriSOS',
+        'Envoi simple avec son adresse e-mail ou son numéro de téléphone',
+        'Mêmes avantages complets : SOS/jour augmentés, 5 contacts et quota SMS inclus',
+        'Activation automatique dès confirmation du paiement Mobile Money'
+      ]
+    },
+    {
+      id: 'sentinel_pass',
+      moduleId: 'offer_sentinel_pass',
+      rayon: 'me',
+      title: SENTINEL_PASS_CONFIG.name,
+      price: `${formatXof(priceWithFees(SENTINEL_PASS_CONFIG.priceXof))} / ${SENTINEL_PASS_CONFIG.durationDays} jours`,
+      Icon: Shield,
+      action: 'plans',
+      buyLabel: 'Acheter',
+      text: 'Carte QR vérifiée, badge Sentinelle Pass, « Alerter mon quartier », 1 SMS prioritaire/jour et rapport hebdo.',
+      benefits: [...SENTINEL_PASS_CONFIG.features]
+    },
+    {
+      id: 'pass_trajet',
+      moduleId: 'offer_pass_trajet',
+      rayon: 'me',
+      title: 'Pass Trajet / Taxi',
+      price: 'Bientôt',
+      Icon: Route,
+      action: 'none',
+      buyLabel: '',
+      upcoming: true,
+      text: '1 à 7 jours : lien de suivi prolongé et alerte si tu n\'arrives pas à l\'heure.'
+    },
+    {
+      id: 'pack_etudiant',
+      moduleId: 'offer_pack_etudiant',
+      rayon: 'me',
+      title: 'Pack Étudiant',
+      price: 'Bientôt',
+      Icon: GraduationCap,
+      action: 'none',
+      buyLabel: '',
+      upcoming: true,
+      text: 'Prix réduit, par trimestre, pour les étudiants.'
+    },
+
+    {
+      id: 'family',
+      moduleId: 'offer_family',
+      rayon: 'family',
+      title: 'Family (Plus, Pro, Max)',
+      price: `Dès ${formatXof(minFamilyMonthly)} / mois`,
+      Icon: Users,
+      action: 'family',
+      buyLabel: 'Acheter',
+      text: `Protège ta famille (${minFamilyMembers} à ${maxFamilyMembers} membres) : SOS partagé, position d'urgence, suivi de trajet et journal du cercle.`,
+      benefits: [
+        ...paidFamily.map(
+          (p) => `${p.name} : jusqu'à ${p.maxMembers} membres (${formatXof(priceWithFees(p.priceMonthlyXof))}/mois ou ${formatXof(priceWithFees(p.priceYearlyXof))}/an)`
+        ),
+        'Alerte SOS instantanée partagée avec toute la famille',
+        'Dernière position d\'urgence visible par tes proches lors d\'un SOS',
+        'Partage de trajet en direct et alerte automatique en cas d\'arrêt prolongé',
+        'Journal d\'activité du cercle familial en temps réel et réduction à l\'année'
+      ]
+    },
+    {
+      id: 'pack_famille_securite',
+      moduleId: 'offer_pack_famille_securite',
+      rayon: 'family',
+      title: 'Pack Famille Sécurité',
+      price: 'Bientôt',
+      Icon: Home,
+      action: 'none',
+      buyLabel: '',
+      upcoming: true,
+      text: 'Un seul paiement couvre toi et 3 à 5 proches.'
+    },
+    {
+      id: 'pack_aines',
+      moduleId: 'offer_pack_aines',
+      rayon: 'family',
+      title: 'Pack Aînés / Parents',
+      price: 'Bientôt',
+      Icon: HeartPulse,
+      action: 'none',
+      buyLabel: '',
+      upcoming: true,
+      text: 'Alerte si un parent ne donne plus signe de vie.'
+    },
+
+    {
+      id: 'chauffeur',
+      moduleId: 'offer_chauffeur',
+      rayon: 'biz',
+      title: chauffeurPlan.name,
+      price: `${formatXof(priceWithFees(chauffeurPlan.priceMonthlyXof))} / mois`,
+      Icon: Car,
+      action: 'plans',
+      buyLabel: 'Acheter',
+      text: `Chauffeurs VTC, taxis & indépendants : ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxVehicles} véhicules, rayon ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.alertRadiusKm} km, zones à risque, SOS Flotte et badge Vérifié.`,
+      benefits: [
+        ...chauffeurPlan.features,
+        `Tarif annuel avantageux : ${formatXof(priceWithFees(chauffeurPlan.priceYearlyXof))} / an (2 mois offerts)`
+      ]
+    },
+    {
+      id: 'pro',
+      moduleId: 'offer_pro',
+      rayon: 'biz',
+      title: 'Compte Pro & Indépendant',
+      price: `${formatXof(priceWithFees(proPlan.priceMonthlyXof))} / mois`,
+      Icon: Shield,
+      action: 'plans',
+      buyLabel: 'Acheter',
+      text: `Espace complet : ${PLAN_LIMITS.PRO.maxMembers} membres, ${PLAN_LIMITS.PRO.maxFleets} flottes, ${PLAN_LIMITS.PRO.maxVehicles} véhicules, carte en direct, SOS (${PLAN_LIMITS.PRO.alertRadiusKm} km), messagerie et badge Pro Vérifié.`,
+      benefits: [
+        ...proPlan.features,
+        `Tarif annuel avantageux : ${formatXof(priceWithFees(proPlan.priceYearlyXof))} / an (2 mois offerts)`
+      ]
+    },
+    {
+      id: 'ultra',
+      moduleId: 'offer_ultra',
+      rayon: 'biz',
+      title: 'Offre Ultra (Flottes)',
+      price: `${formatXof(priceWithFees(ultraPlan.priceMonthlyXof))} / mois`,
+      Icon: Store,
+      action: 'plans',
+      buyLabel: 'Acheter',
+      text: `Supervision grande échelle : ${PLAN_LIMITS.ENTERPRISE.maxMembers} membres, ${PLAN_LIMITS.ENTERPRISE.maxFleets} flottes, ${PLAN_LIMITS.ENTERPRISE.maxVehicles} véhicules, rayon ${PLAN_LIMITS.ENTERPRISE.alertRadiusKm} km, export CSV et badge Certifié.`,
+      benefits: [
+        ...ultraPlan.features,
+        `Tarif annuel avantageux : ${formatXof(priceWithFees(ultraPlan.priceYearlyXof))} / an (2 mois offerts)`
+      ]
+    },
+    {
+      id: 'pack_communaute',
+      moduleId: 'offer_pack_communaute',
+      rayon: 'biz',
+      title: 'Pack Quartier / École / Association',
+      price: 'Bientôt',
+      Icon: Users,
+      action: 'none',
+      buyLabel: '',
+      upcoming: true,
+      text: 'Une alerte pour tout un groupe : habitants, élèves ou membres.'
+    },
+  ];
+}
+
+export const OFFER_DEFS: OfferDef[] = buildOfferDefs();
 
 /** Accès à chaque rayon selon le registre de modules (actif / bientôt / maintenance / masqué). */
 export function useRayonAccess() {
@@ -102,12 +268,13 @@ export const RayonNotice: React.FC<{ state: 'soon' | 'maintenance' }> = ({ state
   </div>
 );
 
-const CARD = 'p-4 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 space-y-2.5';
+const CARD = 'p-4 rounded-2xl bg-gradient-to-r from-[#1F190B] to-[#0E0E0E] light:from-[#FFFDF8] light:to-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 space-y-3';
 const BTN = 'w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-[#050505] font-black text-sm flex items-center justify-center gap-2 shadow hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer';
 
 /** Offres d'un rayon. Chaque offre a son propre module : actif, bientôt, maintenance ou masqué. */
 export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }> = ({ rayon }) => {
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
+  const [familyPlans, setFamilyPlans] = useState<Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo>>(FAMILY_PLANS);
   const [showPlans, setShowPlans] = useState(false);
   const [plansInitialPlanId, setPlansInitialPlanId] = useState<SubscriptionPlanId | null>(null);
   const [plansInitialFocus, setPlansInitialFocus] = useState<'sentinel_pass' | 'plans' | null>(null);
@@ -115,6 +282,15 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
   const [showPacks, setShowPacks] = useState(false);
   const [giftMode, setGiftMode] = useState(false);
   const [infoOffer, setInfoOffer] = useState<OfferDef | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeFamilyPlans((plans) => {
+      setFamilyPlans(plans);
+    });
+    return () => unsub();
+  }, []);
+
+  const offerDefs = useMemo(() => buildOfferDefs(familyPlans), [familyPlans]);
 
   const stateFor = (o: OfferDef): 'open' | 'soon' | 'maintenance' | 'hidden' => {
     const raw = getModuleStatus(o.moduleId);
@@ -161,7 +337,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
   return (
     <>
       <div className="space-y-3">
-        {OFFER_DEFS.filter(o => o.rayon === rayon).map(o => {
+        {offerDefs.filter(o => o.rayon === rayon).map(o => {
           const st = stateFor(o);
           if (st === 'hidden') return null;
           if (st !== 'open') {
@@ -179,17 +355,34 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
               </div>
             );
           }
+          const previewBenefits = (o.benefits || []).slice(0, 4);
+          const remainingCount = Math.max(0, (o.benefits?.length || 0) - previewBenefits.length);
           return (
-            <div key={o.id} className={CARD}>
+            <div key={o.id} className={CARD} data-testid={`offer-card-${o.id}`}>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-sm font-bold text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-                  <o.Icon className="w-5 h-5" /> {o.title}
+                  <o.Icon className="w-5 h-5 shrink-0" /> {o.title}
                 </span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
                   {o.price}
                 </span>
               </div>
-              <p className="text-sm text-gray-300 light:text-[#171513]">{o.text}</p>
+              <p className="text-sm text-gray-300 light:text-[#171513] leading-relaxed">{o.text}</p>
+              {previewBenefits.length > 0 && (
+                <ul className="space-y-1.5 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
+                  {previewBenefits.map((b, idx) => (
+                    <li key={idx} className="flex items-start gap-2 text-xs text-gray-200 light:text-[#171513]">
+                      <Check className="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-400 light:text-emerald-700" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                  {remainingCount > 0 && (
+                    <li className="text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] pl-5">
+                      + {remainingCount} autre(s) avantage(s) inclus dans le récapitulatif
+                    </li>
+                  )}
+                </ul>
+              )}
               {o.action !== 'none' && (
                 <button type="button" onClick={() => (o.benefits?.length ? setInfoOffer(o) : onBuy(o))} className={BTN} data-testid={`offer-open-${o.id}`}>
                   {o.action === 'gift' ? <Gift className="w-4 h-4" /> : null}
