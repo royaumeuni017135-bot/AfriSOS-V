@@ -311,34 +311,9 @@ export class TripDecisionService {
           description: alt.description
         });
       }
-    } else if (situationsImpacts.length > 0 && (state === 'CRITIQUE' || state === 'FORTEMENT_PERTURBE')) {
-      // Calculate a geometric bypass alternative if primary has critical issues
-      const midLat = (origin.lat + destination.lat) / 2 + 0.015;
-      const midLng = (origin.lng + destination.lng) / 2 + 0.018;
-      const altDistKm = Math.round((routingResult.distanceKm + 2.2) * 10) / 10;
-      const altMins = Math.round(altDistKm * 2.2) + 5;
-
-      const altGeometry: [number, number][] = [
-        [origin.lat, origin.lng],
-        [midLat, midLng],
-        [destination.lat, destination.lng]
-      ];
-
-      alternativesList.push({
-        id: 'alt_bypass_1',
-        name: 'Itinéraire B (Voie de Contournement)',
-        distanceKm: altDistKm,
-        estimatedMinutes: altMins,
-        delayDifferenceMinutes: Math.max(4, altMins - routingResult.estimatedMinutes),
-        routeIndex: Math.min(92, baseScore + 25),
-        confidenceScore: 78,
-        state: 'CALME',
-        impactsCount: 0,
-        geometry: altGeometry,
-        waypoints: [origin, destination],
-        description: `Contourne le secteur perturbé (${situationsImpacts[0]?.title || 'incident principal'}).`
-      });
     }
+    // Pas d'itinéraire B inventé : sans vraie alternative de routage, on n'affiche aucun faux contournement
+    // (un indice de sécurité fabriqué serait une fausse information dans une application de sécurité).
 
     // Peu de signalements dans la zone : « rien à signaler » ne veut pas dire « sûr ».
     const sparseData = !hasInsufficientData && state === 'CALME' && totalZoneIncidents.length < 5;

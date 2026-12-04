@@ -153,7 +153,11 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   // Live Tracking & GPS Mode State
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [gpsUnavailable, setGpsUnavailable] = useState(false);
-  const [isLiveTracking, setIsLiveTracking] = useState(false);
+  // Le suivi reprend après un retour sur la page si un vrai trajet est en cours (pas un simple aperçu)
+  const [isLiveTracking, setIsLiveTracking] = useState<boolean>(() => {
+    const t = ProtectedTripRepository.getActiveTrip();
+    return Boolean(t && !String(t.id).startsWith('trip_preview'));
+  });
   const [currentGpsPoint, setCurrentGpsPoint] = useState<GeographicPoint | null>(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [mapPickerTarget, setMapPickerTarget] = useState<'origin' | 'dest' | 'fav' | null>(null);
@@ -422,7 +426,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 .finally(() => { syncInFlightRef.current = false; });
             }
           },
-          (err) => console.warn('[TripFollower] Geolocation warning:', err),
+          (err) => {
+            console.warn('[TripFollower] Geolocation warning:', err);
+            // Position refusée : on n'affiche plus « suivi actif » alors que rien n'est suivi
+            if (err && err.code === 1) {
+              setIsLiveTracking(false);
+              setGpsUnavailable(true);
+            }
+          },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
         );
       };
@@ -538,13 +549,20 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     const orig = selectedOrigin;
     if (!orig || !dest) return;
 
-    const trip = await TripProtectionService.startProtectedTrip(
-      orig,
-      dest,
-      incidents,
-      corridorRadiusKm
-    );
-    
+    let trip: ProtectedTrip;
+    try {
+      trip = await TripProtectionService.startProtectedTrip(
+        orig,
+        dest,
+        incidents,
+        corridorRadiusKm
+      );
+    } catch (err) {
+      console.warn('[TripFollower] Impossible de démarrer le trajet protégé:', err);
+      window.alert("Impossible de démarrer le suivi du trajet pour le moment. Réessaie dans un instant.");
+      return;
+    }
+
     setActiveTrip(trip);
     if (trip.analysis) setAnalysisResult(trip.analysis);
     setIsLiveTracking(true);
@@ -640,7 +658,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       id: `fav_${Date.now()}`,
       userId: firebaseUser?.uid,
       type: newFavType,
-      label: newFavLabel.trim() || (newFavType === 'HOME' ? 'Maison' : (newFavType === 'WORK' ? 'Travail' : 'École')),
+      label: newFavLabel.trim() || (newFavType === 'HOME' ? 'Maison' : (newFavType === 'WORK' ? 'Travail' : (newFavType === 'SCHOOL' ? 'École' : 'Autre lieu'))),
       point: selectedFavPoint,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -1683,11 +1701,12 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             </div>
 
             {/* Type selector */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {[
                 { id: 'HOME', label: 'Maison', icon: '🏠' },
                 { id: 'WORK', label: 'Travail', icon: '💼' },
-                { id: 'SCHOOL', label: 'École', icon: '🎓' }
+                { id: 'SCHOOL', label: 'École', icon: '🎓' },
+                { id: 'OTHER', label: 'Autre', icon: '📍' }
               ].map(t => (
                 <button
                   key={t.id}
