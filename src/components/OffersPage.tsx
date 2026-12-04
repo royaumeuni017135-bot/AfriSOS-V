@@ -109,7 +109,7 @@ export function buildOfferDefs(
       Icon: Shield,
       action: 'plans',
       buyLabel: 'Acheter',
-      text: 'Carte QR vérifiée, badge Sentinelle Pass, « Alerter mon quartier », 1 SMS prioritaire/jour et rapport hebdo.',
+      text: 'Carte QR vérifiée, badge Sentinelle Pass et mise en avant de tes signalements.',
       benefits: [...SENTINEL_PASS_CONFIG.features]
     },
     {

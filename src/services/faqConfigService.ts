@@ -296,7 +296,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_wallet_6',
         question: 'Que sont les jetons AfriSOS, sont-ils de l’argent ?',
-        answer: "Non. Les jetons ne sont pas de l’argent : ils ne peuvent jamais être retirés, vendus, échangés contre de l’argent ni transférés à une autre personne. Ils servent uniquement aux services, aux cosmétiques et aux avantages d’AfriSOS. Les jetons achetés ou dépensés ne sont pas remboursables, sauf erreur de notre part. Les jetons offerts (parrainage, campagnes, cadeaux) sont un bonus qu’AfriSOS peut annuler en cas de fraude ou de comptes multiples. Les prix et les offres peuvent changer.",
+        answer: "Non. Les jetons ne sont pas de l’argent : ils ne peuvent jamais être retirés, vendus, échangés contre de l’argent. Tu peux seulement en offrir à un proche avec un code cadeau : les jetons sont alors retirés de ton compte. Ils servent uniquement aux services, aux cosmétiques et aux avantages d’AfriSOS. Les jetons achetés ou dépensés ne sont pas remboursables, sauf erreur de notre part. Les jetons offerts (parrainage, campagnes, cadeaux) sont un bonus qu’AfriSOS peut annuler en cas de fraude ou de comptes multiples. Les prix et les offres peuvent changer.",
         keywords: ['jetons', 'jeton', 'tokens', 'remboursement', 'règles des jetons', 'boutique']
       }
     ]

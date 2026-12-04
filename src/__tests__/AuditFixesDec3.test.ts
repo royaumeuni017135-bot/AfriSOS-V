@@ -185,3 +185,16 @@ describe('Page Services : plus de solde Wallet', () => {
     expect(s).not.toMatch(/userWalletBalance|Solde Wallet|purchaseWithWallet/);
   });
 });
+
+describe('Pass Sentinelle : aucune promesse non livrée, règle des jetons exacte', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('la liste des avantages ne cite que ce qui existe', () => {
+    const s = read('src/config/sentinelPass.ts');
+    expect(s).not.toMatch(/Alerter mon quartier|SMS Prioritaires|Rapport Hebdomadaire/);
+    expect(read('src/components/OffersPage.tsx')).not.toMatch(/1 SMS prioritaire\/jour/);
+  });
+  it('la règle des jetons mentionne le code cadeau', () => {
+    expect(read('src/shared/tokenTerms.ts')).toMatch(/code cadeau/);
+    expect(read('src/shared/tokenTerms.ts')).not.toMatch(/ni transférés à une autre personne/);
+  });
+});
