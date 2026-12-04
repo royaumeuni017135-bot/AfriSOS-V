@@ -877,7 +877,7 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     description: 'Permet au fondateur d\'activer, annoncer « bientôt », mettre en maintenance ou masquer l\'offre « Pass Sentinelle (offre) ».',
     category: 'finance',
     parentId: 'monetization',
-    status: 'ACTIVE',
+    status: 'COMING_SOON',
     isCitizenVisible: true,
     route: 'monetization',
     componentName: 'MonetizationDrawer',

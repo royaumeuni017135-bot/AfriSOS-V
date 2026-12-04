@@ -241,8 +241,12 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   const handleConfirmPurchase = async () => {
     if (!confirmingPack || submitting) return;
     const expectedPrice = priceWithFees(getSecurityPackEffectivePriceXof(confirmingPack));
-    if (giftMode && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(giftEmail.trim())) {
-      setFeedback({ type: 'error', message: "Écris l'adresse e-mail de ton proche." });
+    const giftValue = giftEmail.trim();
+    const giftOk = giftValue.includes('@')
+      ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(giftValue)
+      : giftValue.replace(/[^0-9]/g, '').length >= 8;
+    if (giftMode && !giftOk) {
+      setFeedback({ type: 'error', message: "Écris l'e-mail ou le numéro de téléphone de ton proche." });
       return;
     }
 
@@ -518,10 +522,10 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
               </label>
               {giftMode && (
                 <input
-                  type="email"
+                  type="text"
                   value={giftEmail}
                   onChange={(e) => setGiftEmail(e.target.value)}
-                  placeholder="E-mail du proche (il doit avoir un compte)"
+                  placeholder="E-mail ou téléphone du proche (il doit avoir un compte)"
                   className="w-full p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm"
                 />
               )}

@@ -108,6 +108,8 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
       if (isSuperFounder) return 'open';
       return st === 'COMING_SOON' ? 'soon' : st === 'MAINTENANCE' ? 'maintenance' : 'open';
     }
+    // Le Pass Sentinelle reste verrouillé tant que le module Sentinelle n'est pas ouvert (sauf fondateur).
+    if (o.id === 'sentinel_pass' && !isSuperFounder && getModuleStatus('sentinel') !== 'ACTIVE') return 'soon';
     const st = raw || (o.upcoming ? 'COMING_SOON' : 'ACTIVE');
     if (st === 'HIDDEN' || st === 'INACTIVE') return isSuperFounder ? (o.upcoming ? 'soon' : 'open') : 'hidden';
     if (o.upcoming) return 'soon';

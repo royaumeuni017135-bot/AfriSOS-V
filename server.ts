@@ -483,10 +483,26 @@ const saspayDeps = {
   authenticate: (r: any) => authenticateFirebaseRequest(r),
   assertModule: (r: any) => assertModuleOperationalForCitizen(r, SASPAY_MODULE_ID, "Paiement SasPay", { defaultStatus: "COMING_SOON" }),
   getEffectivePrice: (pack: any, nowMs: number) => getEffectivePrice(pack, nowMs),
-  resolveUserByEmail: async (email: string) => {
+  resolveUserByContact: async (contact: string) => {
     try {
-      const u = await adminAuth.getUserByEmail(email);
-      return u?.uid ? String(u.uid) : null;
+      if (contact.includes("@")) {
+        const u = await adminAuth.getUserByEmail(contact);
+        return u?.uid ? String(u.uid) : null;
+      }
+      const digits = contact.replace(/[^0-9]/g, "");
+      // Numéro local ivoirien (10 chiffres) → +225, sinon on prend le numéro tel quel avec son indicatif.
+      const e164 = contact.trim().startsWith("+") || digits.length > 10 ? `+${digits}` : `+225${digits}`;
+      try {
+        const u = await adminAuth.getUserByPhoneNumber(e164);
+        if (u?.uid) return String(u.uid);
+      } catch { /* pas de compte Auth avec ce numéro : on regarde dans les profils */ }
+      for (const field of ["phone", "phoneNumber"]) {
+        for (const v of [e164, digits, digits.replace(/^225/, "")]) {
+          const q = await adminDb.collection("users").where(field, "==", v).limit(1).get();
+          if (!q.empty) return q.docs[0].id;
+        }
+      }
+      return null;
     } catch {
       return null;
     }
@@ -499,6 +515,9 @@ const saspayDeps = {
     if (type === "SENTINEL_PASS") {
       const m = await adminDb.collection("systemModules").doc("monetization_sentinel_pass").get();
       if (!m.exists || m.data()?.active !== true) throw new Error("Le Pass Sentinelle n'est pas disponible pour le moment.");
+      // Verrouillé tant que le module Sentinelle n'est pas ouvert (le fondateur reste autorisé).
+      const sentinelCheck = await assertModuleOperationalForCitizen(_r, "sentinel", "Réseau Sentinelles");
+      if (!sentinelCheck.allowed) throw new Error("Le Pass Sentinelle sera disponible à l'ouverture du Réseau Sentinelles.");
       return { netXof: SERVER_SENTINEL_PASS.priceXof, label: "Pass Sentinelle (30 jours)", intent: { type, itemId: "SENTINEL_PASS", period: "monthly" } };
     }
     if (type === "PLAN_SUBSCRIPTION") {

@@ -76,8 +76,8 @@ export interface SaspayDeps {
   resolveOffer?: (req: any, body: any, authUser: any) => Promise<{ netXof: number; label: string; intent: any }>;
   /** Active l'offre payée (même logique que l'achat par wallet). Retourne true si activée. */
   fulfillOffer?: (order: any, orderId: string) => Promise<boolean>;
-  /** Cadeau : retrouve le compte d'un proche par son e-mail (retourne son uid ou null). */
-  resolveUserByEmail?: (email: string) => Promise<string | null>;
+  /** Cadeau : retrouve le compte d'un proche par e-mail OU numéro de téléphone (retourne son uid ou null). */
+  resolveUserByContact?: (contact: string) => Promise<string | null>;
   onCredited?: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => void;
   /** express.raw(...) fourni par server.ts (le module n'importe pas express lui-même). */
   rawBodyParser?: () => RequestHandler;
@@ -497,14 +497,19 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
 
       // Cadeau : le pack est activé sur le compte du proche (retrouvé par e-mail), jamais sur un identifiant envoyé par le téléphone.
       let recipientUid: string | null = null;
-      const giftToEmail = typeof req.body?.giftToEmail === "string" ? req.body.giftToEmail.trim().toLowerCase() : "";
-      if (giftToEmail) {
-        if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(giftToEmail) || !deps.resolveUserByEmail) {
-          return res.status(400).json({ success: false, error: "Adresse e-mail du proche invalide." });
+      const giftTo = String(req.body?.giftTo ?? req.body?.giftToEmail ?? "").trim().slice(0, 120);
+      if (giftTo) {
+        const isEmail = giftTo.includes("@");
+        const digits = giftTo.replace(/[^0-9]/g, "");
+        const valid = isEmail
+          ? /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(giftTo)
+          : digits.length >= 8 && digits.length <= 15;
+        if (!valid || !deps.resolveUserByContact) {
+          return res.status(400).json({ success: false, error: "E-mail ou numéro de téléphone du proche invalide." });
         }
-        recipientUid = await deps.resolveUserByEmail(giftToEmail);
+        recipientUid = await deps.resolveUserByContact(isEmail ? giftTo.toLowerCase() : giftTo);
         if (!recipientUid) {
-          return res.status(404).json({ success: false, error: "Ce proche n'a pas encore de compte AfriSOS. Invite-le à s'inscrire d'abord." });
+          return res.status(404).json({ success: false, error: "Aucun compte AfriSOS trouvé pour ce contact. Invite ton proche à s'inscrire d'abord." });
         }
       }
 
@@ -550,7 +555,7 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
         kind: "SECURITY_PACK",
         packId,
         packData,
-        ...(recipientUid ? { recipientUid, recipientEmail: giftToEmail } : {}),
+        ...(recipientUid ? { recipientUid, giftTo } : {}),
         netPriceXof: net,
         tokens: 0,
         priceXof: payable,
