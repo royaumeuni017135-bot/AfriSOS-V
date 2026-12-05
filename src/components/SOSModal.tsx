@@ -326,15 +326,10 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const fallbackPositionText = hasRealGps
     ? (positionResult?.addressName || 'Position GPS en direct')
     : lastKnownPosition
-      ? `Dernier lieu connu : ${lastKnownPosition.addressName || lastKnownPosition.city || `${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)}`} (https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)})`
+      ? `Dernier lieu connu : ${lastKnownPosition.addressName || lastKnownPosition.city || `${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)}`} `
       : 'Position GPS indisponible';
 
   const accuracyStr = hasRealGps && positionResult?.accuracy ? `±${positionResult.accuracy}m` : 'Indisponible';
-  const mapsUrl = hasRealGps && positionResult 
-    ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}` 
-    : lastKnownPosition
-      ? `https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
-      : 'Position GPS indisponible (Activer la géolocalisation)';
   
   const user = UserRepository.get() || {
     id: auth?.currentUser?.uid || 'guest_user',
@@ -1108,7 +1103,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   const positionText = positionLink
                     ? `Position en direct : ${positionLink}`
                     : lastKnownPosition
-                      ? `Dernier lieu connu : https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
+                      ? `Dernier lieu connu : ${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)} (ouvre https://afrisos.online)`
                       : "Position indisponible";
                   const shortMsg = `${firstNameOnly} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
 
@@ -1232,7 +1227,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                       const positionText = positionLink
                         ? `Position en direct : ${positionLink}`
                         : lastKnownPosition
-                          ? `Dernier lieu connu : https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
+                          ? `Dernier lieu connu : ${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)} (ouvre https://afrisos.online)`
                           : "Position indisponible";
                       const shortMsg = `${firstNameOnly} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
 
