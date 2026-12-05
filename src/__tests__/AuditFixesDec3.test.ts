@@ -380,3 +380,14 @@ describe('Boutique : mode Fondateur/utilisateur, rayons séparés, menu ⋯ comp
     expect(b).toContain('showcase.tileImages');
   });
 });
+
+describe('Boutique : image téléversée et mise en tendance par rayon', () => {
+  const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+  const a = fs.readFileSync('src/components/Views/showcaseActions.ts', 'utf8');
+  it('menu ⋯ : changer l\'image et mettre en tendance', () => {
+    expect(b).toContain('Mettre en tendance');
+    expect(b).toContain('tile-image-input');
+    expect(a).toContain("'announcements/images'");
+    expect(a).toContain('toggleTrending');
+  });
+});
