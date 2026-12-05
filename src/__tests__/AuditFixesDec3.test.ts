@@ -254,3 +254,21 @@ describe('Pack Aînés réel', () => {
     expect(dash).toContain('<ElderCheckinCard />');
   });
 });
+
+describe('Pro SaaS : rappel de renouvellement, reçus, export', () => {
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const manage = fs.readFileSync('src/components/ManageSubscriptionsPage.tsx', 'utf8');
+  const alerts = fs.readFileSync('src/components/pro/ProAlertsTab.tsx', 'utf8');
+  it('le rappel part 7 jours avant la fin, une fois par échéance', () => {
+    expect(srv).toContain('renewalReminderDue(data, now)');
+    expect(srv).toContain('reminderForExpiry');
+  });
+  it('les reçus sont listés et ouvrables', () => {
+    expect(manage).toContain('/api/subscriptions/receipts');
+    expect(manage).toContain('data-testid="open-receipt"');
+  });
+  it("l'export CSV est réservé au propriétaire et aux administrateurs", () => {
+    expect(alerts).toContain("myRole === 'OWNER' || myRole === 'ADMIN'");
+    expect(alerts).toContain('export-alerts-csv');
+  });
+});

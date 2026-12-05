@@ -1,0 +1,13 @@
+import { renewalReminderDue, renewalReminderText } from "../../server/subscriptionReminder.ts";
+import assert from "node:assert";
+const now = Date.parse("2026-12-05T10:00:00Z");
+const d = (n: number) => new Date(now + n * 86400_000).toISOString();
+const sub = { status: "active", planId: "PRO", expiresAt: d(5) };
+assert.equal(renewalReminderDue(sub, now), true, "5 jours avant");
+assert.equal(renewalReminderDue({ ...sub, expiresAt: d(8) }, now), false, "trop tôt");
+assert.equal(renewalReminderDue({ ...sub, expiresAt: d(-1) }, now), false, "déjà expiré");
+assert.equal(renewalReminderDue({ ...sub, reminderForExpiry: sub.expiresAt }, now), false, "une seule fois par échéance");
+assert.equal(renewalReminderDue({ ...sub, expiresAt: d(5), reminderForExpiry: d(-20) }, now), true, "nouvelle échéance après renouvellement");
+assert.equal(renewalReminderDue({ ...sub, planId: "FREE" }, now), false);
+assert.ok(renewalReminderText(1).body.includes("1 jour."));
+console.log("ok");
