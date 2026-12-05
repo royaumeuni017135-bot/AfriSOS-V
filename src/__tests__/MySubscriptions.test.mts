@@ -10,3 +10,15 @@ assert.equal(a.length, 0, "expirés / gratuits / désactivés : rien d'actif");
 assert.equal(buildActive({ subscription: { planId: "FREE", status: "active", expiresAt: fut }, sentinelPass: null, securityPack: null, circles: [], nowMs: now }).length, 0);
 assert.match(planTitle("PRO", "yearly"), /annuel/);
 console.log("ok");
+
+// Pass Trajet dans « Gérer mes abonnements »
+{
+  const nowMs = Date.parse("2026-12-05T10:00:00Z");
+  const list = buildActive({ subscription: null, sentinelPass: null, securityPack: null, tripPass: { label: "Pass Trajet 7 jours", startsAt: "2026-12-05T09:00:00Z", expiresAt: "2026-12-12T09:00:00Z" }, circles: [], nowMs });
+  assert.equal(list.length, 1);
+  assert.equal(list[0].kind, "TRIP_PASS");
+  assert.equal(list[0].canCancel, true);
+  const expired = buildActive({ subscription: null, sentinelPass: null, securityPack: null, tripPass: { label: "x", expiresAt: "2026-12-01T09:00:00Z" }, circles: [], nowMs });
+  assert.equal(expired.length, 0, "un Pass expiré n'apparaît pas");
+  console.log("ok trip pass");
+}

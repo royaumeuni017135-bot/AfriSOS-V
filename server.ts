@@ -615,7 +615,7 @@ const saspayDeps = {
         const ledgerRef = db.collection("creditLedger").doc();
         tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
         tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
-        tx.set(ledgerRef, { id: ledgerRef.id, userId: uid, type: "PASS_PAYMENT", amount: -paid, description: `Achat ${opt.label}`, balanceAfter: newBalance, saspayOrderId: orderId, createdAt: nowIso });
+        tx.set(ledgerRef, { id: ledgerRef.id, userId: uid, type: "PASS_PAYMENT", amount: -paid, description: `Achat ${opt.label}`, validatedBy: opt.label, balanceAfter: newBalance, saspayOrderId: orderId, createdAt: nowIso });
         tx.set(entRef, { label: opt.label, startsAt, expiresAt, days: opt.days, orderId, updatedAt: nowIso });
         tx.set(idemRef, { createdAt: nowIso, uid, orderId });
       });
