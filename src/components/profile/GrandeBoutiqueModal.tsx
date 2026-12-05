@@ -55,6 +55,12 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
 
   const onlyTabs = single && initialTab ? tabs.filter((t) => t.id === initialTab) : tabs;
   const [tab, setTab] = useState<ShopTab | null>(initialTab || null);
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    if (!isOpen) { setWarm(false); return; }
+    const t = setTimeout(() => setWarm(true), 450);
+    return () => clearTimeout(t);
+  }, [isOpen]);
   const [balance, setBalance] = useState<number | null>(null);
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
@@ -93,7 +99,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl h-[94vh] sm:h-auto sm:max-h-[94vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#D4AF37]/50 bg-white dark:bg-[#0A0D14] shadow-2xl overflow-hidden"
+        className="w-full max-w-xl h-[94vh] sm:h-[85vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#D4AF37]/50 bg-white dark:bg-[#0A0D14] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 px-4 py-1.5 border-b border-gray-200 dark:border-gray-800">
@@ -134,7 +140,12 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
               ))}
             </div>}
 
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-2" style={{ WebkitOverflowScrolling: 'touch' }}>
+            <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-2" style={{ WebkitOverflowScrolling: 'touch' }}>
+              {!warm && (
+                <div className="absolute inset-0 z-10 flex items-center justify-center bg-white dark:bg-[#0A0D14]" data-testid="grande-boutique-loading">
+                  <span className="w-9 h-9 rounded-full border-[3px] border-[#D4AF37] border-t-transparent animate-spin" />
+                </div>
+              )}
               {activeTab === 'avatars' && (
                 <AvatarShopModal
                   key="avatars"

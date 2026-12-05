@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, Crown, ListChecks, UserRound, Flame, Pencil, Sparkles, Gift } from 'lucide-react';
+import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, UserRound, Flame, Pencil, Sparkles, Gift } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { saveShowcase, uploadShopImage, toggleTrending, setTileImage } from './showcaseActions';
@@ -19,7 +19,6 @@ import { GrandeBoutiqueModal, type ShopTab } from '../profile/GrandeBoutiqueModa
 import { prefetchStyleCatalog } from '../profile/StyleShopModal';
 import { SecurityPackModal } from '../SecurityPackModal';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
-import { ManageSubscriptionsPage } from '../ManageSubscriptionsPage';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface BoutiqueViewProps {
@@ -50,7 +49,7 @@ let showcaseCache: Showcase | null = null;
  * Aucun solde en FCFA n'est gardé : les jetons s'achètent directement par Mobile Money (SasPay),
  * puis servent à payer les articles des boutiques dédiées. Les offres et abonnements se paient aussi en direct.
  */
-export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans, onBack }) => {
+export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) => {
   const { user: authUser, isGuest } = useAuth();
   const { isModuleVisible, isModuleCitizenVisible, getModuleStatus, isSuperFounder, setModuleStatus } = useModuleRegistry();
   const raphaelShopSub = useSubFeature('raphael_shop');
@@ -65,13 +64,13 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
     return n;
   });
   const tileFileRef = useRef<HTMLInputElement>(null);
+  const [busyTile, setBusyTile] = useState<string | null>(null);
   const pendingTile = useRef<ShowcaseTarget | null>(null);
   const [tokenBalance, setTokenBalance] = useState(0);
   const [satchelOpen, setSatchelOpen] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab | null>(null);
   const [packsOpen, setPacksOpen] = useState(false);
   const [watcherOpen, setWatcherOpen] = useState(false);
-  const [manageOpen, setManageOpen] = useState(false);
   const [showcase, setShowcase] = useState<Showcase>(showcaseCache || DEFAULT_SHOWCASE);
   const [editorOpen, setEditorOpen] = useState(false);
   const { packs, save: savePacks } = useShopPacks();
@@ -126,7 +125,6 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
   const packStatus = rawPack !== 'ACTIVE' ? rawPack : rawMonet;
   const showPack = packStatus !== 'INACTIVE' && rawMonet !== 'INACTIVE' &&
     ((packStatus !== 'HIDDEN' && rawMonet !== 'HIDDEN' && cv('security_pack') && cv('monetization')) || isFounder);
-  const showOffers = rawMonet !== 'INACTIVE' && (rawMonet !== 'HIDDEN' || isFounder);
 
   // Le catalogue Style se charge pendant que la personne regarde la Boutique : il s'ouvre ensuite sans attente.
   useEffect(() => { if (!isGuest && showMainShop && showStyle) prefetchStyleCatalog(); }, [isGuest, showMainShop, showStyle]);
@@ -139,8 +137,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
 
   const protection: ShopCard[] = [];
   if (showPack) protection.push({ id: 'pack', title: 'Pack Sécurité', text: 'Plus de SOS et de SMS vers tes proches.', Icon: ShieldCheck, tone: 'from-red-500 to-rose-600', onClick: () => setPacksOpen(true) });
-  if (showOffers) protection.push({ id: 'offers', title: 'Offres & abonnements', text: 'Pass, Family, Aînés, Pro : tous les tarifs.', Icon: Crown, tone: 'from-yellow-500 to-amber-600', onClick: () => onOpenPlans?.() });
-  if (!isGuest) protection.push({ id: 'manage', title: 'Mes abonnements', text: 'Actifs, historique, reçus.', Icon: ListChecks, tone: 'from-slate-500 to-slate-700', onClick: () => setManageOpen(true) });
+  // Offres, abonnements et « Gérer mes abonnements » ont leur propre page (menu Offres) : pas de doublon ici.
 
   const tokensCard: ShopCard | null = showTokens && !isGuest
     ? { id: 'tokens', title: 'Jetons', text: 'Achète des jetons par Mobile Money.', Icon: Coins, tone: 'from-amber-400 to-yellow-600', onClick: () => setSatchelOpen(true) }
@@ -194,7 +191,12 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
     const current = moduleId ? (getModuleStatus(moduleId) || 'ACTIVE') : 'ACTIVE';
     return (
       <div key={c.id} className="relative">
-        <button type="button" onClick={c.onClick} data-testid={`boutique-${c.id}`} className={TILE}>
+        <button type="button" onClick={() => { setBusyTile(c.id); c.onClick(); setTimeout(() => setBusyTile((b) => (b === c.id ? null : b)), 800); }} data-testid={`boutique-${c.id}`} className={TILE} aria-busy={busyTile === c.id}>
+          {busyTile === c.id && (
+            <span className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--card)]/70" data-testid="tile-spinner">
+              <span className="w-7 h-7 rounded-full border-[3px] border-[#D4AF37] border-t-transparent animate-spin" />
+            </span>
+          )}
           {showcase.tileImages?.[c.id as ShowcaseTarget] ? (
             <span className="relative block h-20 w-full overflow-hidden">
               <img src={showcase.tileImages?.[c.id as ShowcaseTarget]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
@@ -368,7 +370,6 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
       {showWatcher && (
         <CustomWatcherNumberModal isOpen={watcherOpen} onClose={() => setWatcherOpen(false)} currentUser={authUser} />
       )}
-      <ManageSubscriptionsPage isOpen={manageOpen} onClose={() => setManageOpen(false)} onOpenFamily={() => { setManageOpen(false); onOpenPlans?.(); }} />
     </div>
   );
 };
