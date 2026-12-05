@@ -4,7 +4,7 @@ const normal = DEFAULT_TOKEN_PACKS.filter((p) => !isPromoPack(p));
 const promo = DEFAULT_TOKEN_PACKS.filter((p) => isPromoPack(p));
 assert.equal(TOKEN_VALUE_XOF, 5);
 for (const p of normal) assert.equal(Number(p.priceXof) / p.tokens, 5, p.id);
-assert.deepEqual(normal.map((p) => p.priceXof).sort((a, b) => a! - b!), [500, 1000, 2000, 5000, 10000]);
+assert.deepEqual(normal.map((p) => p.priceXof).sort((a, b) => a! - b!), [500, 1500, 3750, 10000]);
 assert.deepEqual(promo.map((p) => p.id).sort(), ['pack_2000', 'pack_300', 'pack_750']);
 assert.equal(isPromoPack({ tokens: 100, priceXof: 500, isSpecialOffer: true } as any), true);
 assert.equal(isPromoPack({ tokens: 100, priceXof: 400 } as any), true);

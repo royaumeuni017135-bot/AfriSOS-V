@@ -21299,14 +21299,17 @@ async function startServer() {
         return res.json({ success: true, packs: sortPacks(DEFAULT_TOKEN_PACKS) });
       }
 
-      // Une seule fois : ajoute les packs normaux (5 F le jeton) si la base ne les a pas encore.
+      // Une seule fois : packs normaux = prix barrés des promotions (5 F le jeton). Retire mes anciens essais.
       try {
-        const markerRef = adminDb.collection("appSettings").doc("tokenPacksNormalSeed");
+        const markerRef = adminDb.collection("appSettings").doc("tokenPacksNormalSeed2");
         const marker = await markerRef.get();
         if (!marker.exists) {
           const have = new Set<string>(snap.docs.map((d: any) => d.id));
           const nowIso = new Date().toISOString();
           const batch = adminDb.batch();
+          for (const oldId of ["normal_200", "normal_400", "normal_1000"]) {
+            if (have.has(oldId)) batch.delete(adminDb.collection("tokenPacks").doc(oldId));
+          }
           for (const pack of DEFAULT_TOKEN_PACKS) {
             if (String(pack.id).startsWith("normal_") && !have.has(pack.id)) {
               batch.set(adminDb.collection("tokenPacks").doc(pack.id), { ...pack, updatedAt: nowIso });
