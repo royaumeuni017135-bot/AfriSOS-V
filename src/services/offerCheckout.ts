@@ -2,6 +2,7 @@ import { getAuth } from 'firebase/auth';
 
 export type OfferIntent =
   | { type: 'SENTINEL_PASS' }
+  | { type: 'TRIP_PASS'; itemId: 'TRIP_PASS_1D' | 'TRIP_PASS_7D' }
   | { type: 'PLAN_SUBSCRIPTION'; itemId: string; billingPeriod: 'monthly' | 'yearly' }
   | { type: 'FAMILY_PLAN'; itemId: string; billingPeriod: 'monthly' | 'yearly'; targetId: string };
 

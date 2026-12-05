@@ -598,7 +598,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     if (familyChoice && familyChoice.recipientIds.length > 0) {
       const oName = (orig.name || 'Départ').split('(')[0].trim();
       const dName = (dest.name || 'Destination').split('(')[0].trim();
-      FamilyTripAlertService.start(familyChoice, oName, dName).then((r) => {
+      FamilyTripAlertService.start(familyChoice, oName, dName, trip.estimatedMinutes).then((r) => {
         NotificationService.dispatchNotification({
           type: 'alert',
           title: r.ok ? '🛡️ Proches prévenus' : '⚠️ Proches non prévenus',

@@ -31,7 +31,7 @@ export class FamilyTripAlertService {
     try { return JSON.parse(localStorage.getItem(KEY) || 'null')?.tripId || null; } catch { return null; }
   }
 
-  static async start(choice: TripAlertChoice, originName: string, destinationName: string): Promise<TripAlertResult> {
+  static async start(choice: TripAlertChoice, originName: string, destinationName: string, etaMinutes?: number): Promise<TripAlertResult> {
     if (!choice.circleId || choice.recipientIds.length === 0) return { ok: false, error: 'Aucun proche choisi.' };
     try {
       const token = await auth?.currentUser?.getIdToken();
@@ -46,6 +46,7 @@ export class FamilyTripAlertService {
           safetyWatch: choice.safetyWatch === true,
           originName,
           destinationName,
+          etaMinutes: Number.isFinite(etaMinutes) ? Math.round(etaMinutes as number) : undefined,
           tripKey: newTripKey()
         })
       });

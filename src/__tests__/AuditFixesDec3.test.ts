@@ -214,3 +214,22 @@ describe('Pro : zones à risque avancées réelles sur la carte', () => {
     expect(dash).toContain('riskIncidents={incidents}');
   });
 });
+
+describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const trips = fs.readFileSync('server/family/tripAlerts.ts', 'utf8');
+  const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+  it('le serveur recalcule le prix et active le Pass une seule fois', () => {
+    expect(srv).toContain('type === "TRIP_PASS"');
+    expect(srv).toContain('findTripPassOption(itemId)');
+    expect(srv).toContain('trippass_${orderId}');
+  });
+  it("l'alerte « pas arrivé » n'existe qu'avec un Pass actif", () => {
+    expect(trips).toContain('trip.passActive !== true');
+    expect(trips).toContain('tripPassActive(db, user.uid');
+  });
+  it("l'offre n'est plus « Bientôt » et ouvre le paiement direct", () => {
+    expect(offers).toContain("action: 'trip_pass'");
+    expect(offers).toContain('<TripPassModal');
+  });
+});
