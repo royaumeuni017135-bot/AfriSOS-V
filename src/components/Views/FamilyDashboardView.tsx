@@ -54,6 +54,7 @@ import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { OfferConfirmModal } from '../OfferConfirmModal';
 import { payOfferWithSaspay } from '../../services/offerCheckout';
+import { ElderCheckinCard } from '../Family/ElderCheckinCard';
 import { priceWithFees } from '../../config/securityPacks';
 
 
@@ -693,6 +694,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
 
       {/* Main Content Area */}
       <div className="space-y-4 w-full">
+
+        <ElderCheckinCard />
 
         {/* Status Messages Banner */}
         {error && (

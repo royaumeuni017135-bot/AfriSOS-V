@@ -56,7 +56,8 @@ import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/flee
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
 import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
 import { registerEnvVaultRoutes } from "./server/security/envVault";
-import { registerFamilyTripRoutes } from "./server/family/tripAlerts";
+import { registerFamilyTripRoutes, type FamilyTripDeps } from "./server/family/tripAlerts";
+import { registerEldersRoutes } from "./server/family/elders";
 import { registerProTeamNotifyRoutes, notifyTeamMembers } from "./server/pro/teamNotify";
 import { registerProtectionGiftRoutes } from "./server/gifts/protectionGifts";
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
@@ -576,15 +577,13 @@ const saspayDeps = {
       const net = period === "yearly" ? info.priceYearlyXof : info.priceMonthlyXof;
       return { netXof: net, label: `Family ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period, targetId: resolvedTargetId } };
     }
-    if (type === "TRIP_PASS") {
-      const { findTripPassOption } = await import("./src/config/tripPass");
-      const opt = findTripPassOption(itemId);
-      if (!opt) throw new Error("Formule Pass Trajet inconnue.");
+    if (type === "TRIP_PASS" || type === "AINES_PACK") {
+      const opt = await findEntitlementOffer(type, itemId);
+      if (!opt) throw new Error("Formule inconnue.");
       const founderTest = await verifySupremeFounder(_r).then((f: any) => Boolean(f?.authorized)).catch(() => false);
       if (!founderTest) {
-        const m = await adminDb.collection("systemModules").doc("offer_pass_trajet").get();
-        if (m.exists && m.data()?.status && m.data()?.status !== "ACTIVE") throw new Error("Le Pass Trajet n'est pas encore disponible.");
-        if (!m.exists) throw new Error("Le Pass Trajet n'est pas encore disponible.");
+        const m = await adminDb.collection("systemModules").doc(opt.moduleId).get();
+        if (!m.exists || (m.data()?.status && m.data()?.status !== "ACTIVE")) throw new Error("Cette offre n'est pas encore disponible.");
       }
       return { netXof: opt.netXof, label: opt.label, intent: { type, itemId: opt.id, period: "monthly" } };
     }
@@ -592,16 +591,16 @@ const saspayDeps = {
   },
   fulfillOffer: async (order: any, orderId: string) => {
     const intent = order?.intent || {};
-    if (intent.type === "TRIP_PASS") {
-      const { findTripPassOption, computeTripPassExpiry } = await import("./src/config/tripPass");
-      const opt = findTripPassOption(intent.itemId);
+    if (intent.type === "TRIP_PASS" || intent.type === "AINES_PACK") {
+      const opt = await findEntitlementOffer(intent.type, intent.itemId);
       const paid = Number(order.priceXof);
       if (!opt || !adminDb || !Number.isInteger(paid) || paid <= 0 || !order.uid) return false;
+      const { computeEntitlementExpiry } = await import("./src/config/tripPass");
       const db = adminDb;
       const uid = String(order.uid);
       await db.runTransaction(async (tx: any) => {
-        const idemRef = db.collection("idempotencyKeys").doc(`trippass_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120));
-        const entRef = db.collection("users").doc(uid).collection("entitlements").doc("tripPass");
+        const idemRef = db.collection("idempotencyKeys").doc(`ent_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120));
+        const entRef = db.collection("users").doc(uid).collection("entitlements").doc(opt.entitlementDoc);
         const canonicalRef = db.collection("creditAccounts").doc(uid);
         const legacyRef = db.collection("users").doc(uid).collection("creditAccount").doc("main");
         const [idem, ent, canon, legacy] = await Promise.all([tx.get(idemRef), tx.get(entRef), tx.get(canonicalRef), tx.get(legacyRef)]);
@@ -611,7 +610,7 @@ const saspayDeps = {
         const cur = canon.exists ? Number(canon.data()?.availableCredits ?? 0) : (legacy.exists ? Number(legacy.data()?.availableCredits ?? 0) : 0);
         const newBalance = Math.max(0, Math.floor(Number.isFinite(cur) ? cur : 0) - paid);
         const startsAt = ent.exists && Date.parse(String(ent.data()?.expiresAt || "")) > nowMs ? String(ent.data()?.startsAt || nowIso) : nowIso;
-        const expiresAt = computeTripPassExpiry(nowMs, opt.days, ent.exists ? String(ent.data()?.expiresAt || "") : null);
+        const expiresAt = computeEntitlementExpiry(nowMs, opt.days, ent.exists ? String(ent.data()?.expiresAt || "") : null);
         const ledgerRef = db.collection("creditLedger").doc();
         tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
         tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
@@ -7525,7 +7524,22 @@ registerScamPhotoRoutes(app, {
   lookupScam: (items) => lookupScamCommunity(items)
 });
 
-const familyTripWatch = registerFamilyTripRoutes(app, {
+/** Offres qui donnent un droit daté (users/{uid}/entitlements/<doc>) : Pass Trajet, Pack Aînés. */
+async function findEntitlementOffer(type: string, itemId: unknown): Promise<{ id: string; label: string; days: number; netXof: number; entitlementDoc: string; moduleId: string } | null> {
+  if (type === "TRIP_PASS") {
+    const { findTripPassOption } = await import("./src/config/tripPass");
+    const o = findTripPassOption(itemId);
+    return o ? { id: o.id, label: o.label, days: o.days, netXof: o.netXof, entitlementDoc: "tripPass", moduleId: "offer_pass_trajet" } : null;
+  }
+  if (type === "AINES_PACK") {
+    const { findAinesOption } = await import("./src/config/aines");
+    const o = findAinesOption(itemId);
+    return o ? { id: o.id, label: o.label, days: o.days, netXof: o.netXof, entitlementDoc: "aines", moduleId: "offer_pack_aines" } : null;
+  }
+  return null;
+}
+
+const familyTripDeps: FamilyTripDeps = {
   getDb: () => adminDb,
   authenticate: (r) => authenticateFirebaseRequest(r),
   rejectIfEmailUnverified: (rs, u) => rejectIfEmailUnverified(rs, u),
@@ -7544,7 +7558,9 @@ const familyTripWatch = registerFamilyTripRoutes(app, {
       if (sub && sub.endpoint && sub.keys) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body).catch(() => {});
     }
   }
-});
+};
+const familyTripWatch = registerFamilyTripRoutes(app, familyTripDeps);
+const eldersWatch = registerEldersRoutes(app, familyTripDeps);
 
 registerMySubscriptionsRoutes(app, {
   getDb: () => adminDb,
@@ -25382,6 +25398,7 @@ async function startServer() {
     setInterval(() => { void scrubExpiredSharedLocations(); }, 60 * 60 * 1000);
     setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
     setInterval(() => { void checkSmsPlanAlerts(); }, 60 * 60 * 1000);
+    setInterval(() => { void eldersWatch.checkElders().catch((e: any) => console.warn("[Aînés] surveillance:", e?.message || e)); }, 5 * 60 * 1000);
     setInterval(() => { void familyTripWatch.checkStalledTrips().catch((e: any) => console.warn("[Trajet proches] surveillance:", e?.message || e)); }, 2 * 60 * 1000);
     setTimeout(() => { void checkSmsPlanAlerts(); }, 90 * 1000);
   } else {

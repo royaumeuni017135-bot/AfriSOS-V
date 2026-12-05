@@ -3,7 +3,7 @@
 // « Résilier » = arrêter tout de suite l'abonnement (pas de remboursement) ; « Renouveler » = racheter pour prolonger.
 import type express from "express";
 
-export type SubKind = "PLAN" | "SENTINEL_PASS" | "SECURITY_PACK" | "FAMILY" | "TRIP_PASS";
+export type SubKind = "PLAN" | "SENTINEL_PASS" | "SECURITY_PACK" | "FAMILY" | "TRIP_PASS" | "AINES_PACK";
 
 export interface SubItem {
   id: string;
@@ -52,8 +52,8 @@ const LEDGER_TITLE: Record<string, string> = {
 };
 
 /** Construit la liste des abonnements actifs à partir des documents lus. Fonction pure, testée. */
-export function buildActive(input: { subscription: any; sentinelPass: any; securityPack: any; tripPass?: any; circles: any[]; nowMs: number }): SubItem[] {
-  const { subscription: s, sentinelPass: p, securityPack: k, tripPass: tp, circles, nowMs } = input;
+export function buildActive(input: { subscription: any; sentinelPass: any; securityPack: any; tripPass?: any; aines?: any; circles: any[]; nowMs: number }): SubItem[] {
+  const { subscription: s, sentinelPass: p, securityPack: k, tripPass: tp, aines: ai, circles, nowMs } = input;
   const out: SubItem[] = [];
   if (s && s.planId && s.planId !== "FREE" && s.status === "active" && isFuture(s.expiresAt, nowMs)) {
     out.push({ id: "plan", kind: "PLAN", title: planTitle(s.planId, s.billingPeriod), startedAt: iso(s.startedAt), expiresAt: iso(s.expiresAt), status: "active", canCancel: true, renew: "plans" });
@@ -66,6 +66,9 @@ export function buildActive(input: { subscription: any; sentinelPass: any; secur
   }
   if (tp && isFuture(tp.expiresAt, nowMs)) {
     out.push({ id: "trippass", kind: "TRIP_PASS", title: String(tp.label || "Pass Trajet").slice(0, 80), startedAt: iso(tp.startsAt), expiresAt: iso(tp.expiresAt), status: "active", canCancel: true, renew: "trip_pass" });
+  }
+  if (ai && isFuture(ai.expiresAt, nowMs)) {
+    out.push({ id: "aines", kind: "AINES_PACK", title: String(ai.label || "Pack Aînés").slice(0, 80), startedAt: iso(ai.startsAt), expiresAt: iso(ai.expiresAt), status: "active", canCancel: true, renew: "aines" });
   }
   for (const c of circles || []) {
     if (c && c.plan && c.plan !== "FREE" && c.active !== false && isFuture(c.expiryDate, nowMs)) {
@@ -87,11 +90,12 @@ export function registerMySubscriptionsRoutes(app: express.Express, deps: MySubs
       if (!db) return res.status(503).json({ success: false, error: "Base de données non disponible." });
       const uid = user.uid;
       const nowMs = nowDate().getTime();
-      const [sub, pass, pack, tripPassSnap, circles, ledger, orders, events] = await Promise.all([
+      const [sub, pass, pack, tripPassSnap, ainesSnap, circles, ledger, orders, events] = await Promise.all([
         db.collection("subscriptions").doc(uid).get().catch(() => null),
         db.collection("users").doc(uid).collection("sentinelPass").doc("current").get().catch(() => null),
         db.collection("users").doc(uid).collection("entitlements").doc("securityPack").get().catch(() => null),
         db.collection("users").doc(uid).collection("entitlements").doc("tripPass").get().catch(() => null),
+        db.collection("users").doc(uid).collection("entitlements").doc("aines").get().catch(() => null),
         db.collection("familyCircles").where("ownerId", "==", uid).limit(10).get().catch(() => null),
         db.collection("creditLedger").where("userId", "==", uid).limit(200).get().catch(() => null),
         db.collection("saspayOrders").where("uid", "==", uid).limit(100).get().catch(() => null),
@@ -102,6 +106,7 @@ export function registerMySubscriptionsRoutes(app: express.Express, deps: MySubs
         sentinelPass: pass?.exists ? pass.data() : null,
         securityPack: pack?.exists ? pack.data() : null,
         tripPass: tripPassSnap?.exists ? tripPassSnap.data() : null,
+        aines: ainesSnap?.exists ? ainesSnap.data() : null,
         circles: (circles?.docs || []).map((d: any) => ({ id: d.id, ...d.data() })),
         nowMs
       });
@@ -173,6 +178,13 @@ export function registerMySubscriptionsRoutes(app: express.Express, deps: MySubs
         const d: any = snap.exists ? snap.data() : null;
         if (!d || !isFuture(d.expiresAt, now.getTime())) return res.status(404).json({ success: false, error: "Aucun Pass Trajet actif." });
         title = "Pass Trajet résilié";
+        await ref.update({ expiresAt: past, cancelledAt: nowIso, updatedAt: nowIso });
+      } else if (kind === "AINES_PACK") {
+        const ref = db.collection("users").doc(uid).collection("entitlements").doc("aines");
+        const snap = await ref.get();
+        const d: any = snap.exists ? snap.data() : null;
+        if (!d || !isFuture(d.expiresAt, now.getTime())) return res.status(404).json({ success: false, error: "Aucun Pack Aînés actif." });
+        title = "Pack Aînés résilié";
         await ref.update({ expiresAt: past, cancelledAt: nowIso, updatedAt: nowIso });
       } else {
         return res.status(400).json({ success: false, error: "Ce type d'abonnement ne se résilie pas ici." });
