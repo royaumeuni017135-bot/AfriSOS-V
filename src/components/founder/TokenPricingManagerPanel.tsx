@@ -935,7 +935,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                       onChange={(e) => updateLocalPack(pack.id, { isSpecialOffer: e.target.checked })}
                       className="rounded accent-rose-600"
                     />
-                    <span className="text-rose-600 dark:text-rose-400">🔥 Offre Spéciale</span>
+                    <span className="text-rose-600 dark:text-rose-400">🔥 Promotion (section Promotions de la Boutique)</span>
                   </label>
 
                   <label className="flex items-center gap-1.5 cursor-pointer">

@@ -58,6 +58,21 @@ export interface TokenPackConfig {
   updatedBy?: string;
 }
 
+/** Valeur réelle d'un jeton : 5 F CFA. */
+export const TOKEN_VALUE_XOF = 5;
+
+/**
+ * Un pack est une « Promotion » si le Fondateur l'a coché « Offre Spéciale », s'il a un prix/jetons barrés
+ * ou si le jeton y coûte moins que sa valeur réelle (5 F). Sinon c'est un pack normal.
+ */
+export function isPromoPack(p: Pick<TokenPackConfig, 'tokens' | 'priceXof' | 'basePrice' | 'offerPrice' | 'originalPriceXof' | 'originalTokens' | 'isSpecialOffer' | 'offerEndsAt'>): boolean {
+  if (p.isSpecialOffer) return true;
+  if (p.originalPriceXof && p.priceXof && p.originalPriceXof > p.priceXof) return true;
+  if (p.originalTokens && p.originalTokens < p.tokens) return true;
+  const price = Number(p.offerPrice ?? p.priceXof ?? p.basePrice ?? 0);
+  return price > 0 && p.tokens > 0 && price / p.tokens < TOKEN_VALUE_XOF - 0.0001;
+}
+
 /**
  * Détermine si une offre promotionnelle est active à l'instant `now`.
  * Une offre est active si offerPrice (ou priceXof/priceTokens lorsqu'un prix barré originalPriceXof/originalPriceTokens existe)
@@ -224,6 +239,75 @@ export const DEFAULT_TOKEN_PACKS: TokenPackConfig[] = [
     active: true,
     sortOrder: 4
   },
+  {
+    id: 'normal_200',
+    tokens: 200,
+    originalTokens: null,
+    basePrice: 1000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 1000,
+    originalPriceXof: null,
+    label: 'Pack Découverte',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 11
+  },
+  {
+    id: 'normal_400',
+    tokens: 400,
+    originalTokens: null,
+    basePrice: 2000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 2000,
+    originalPriceXof: null,
+    label: 'Pack Standard',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 12
+  },
+  {
+    id: 'normal_1000',
+    tokens: 1000,
+    originalTokens: null,
+    basePrice: 5000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 5000,
+    originalPriceXof: null,
+    label: 'Pack Confort',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 15
+  },
+  {
+    id: 'normal_2000',
+    tokens: 2000,
+    originalTokens: null,
+    basePrice: 10000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 10000,
+    originalPriceXof: null,
+    label: 'Pack Premium',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 20
+  }
+
 ];
 
 export interface AvatarCategory {

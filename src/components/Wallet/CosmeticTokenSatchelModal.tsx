@@ -7,7 +7,7 @@ import {
 import { getAuth } from 'firebase/auth';
 import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive } from '../../config/avatarShop';
+import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive, isPromoPack } from '../../config/avatarShop';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
@@ -82,6 +82,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const pendingIdempotencyKeyRef = React.useRef<string | null>(null);
   const userManuallySelectedRef = React.useRef<boolean>(false);
+  const [packTab, setPackTab] = useState<'NORMAL' | 'PROMO'>('NORMAL');
   const tokenPacksRef = React.useRef<TokenPackConfig[]>(tokenPacks);
   tokenPacksRef.current = tokenPacks;
 
@@ -152,6 +153,26 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
       selectSmallestPackCoveringMissing(tokenPacksRef.current, requiredMissingTokens)
     );
   }, [isOpen, requiredMissingTokens]);
+
+  // Le pack choisi doit toujours être l'un de ceux affichés dans la catégorie ouverte (jamais un pack caché).
+  useEffect(() => {
+    if (tokenPacks.length === 0) return;
+    const cat = (p: TokenPackConfig) => (isPromoPack(p) ? 'PROMO' : 'NORMAL');
+    if (!userManuallySelectedRef.current && requiredMissingTokens && requiredMissingTokens > 0) {
+      const sel = tokenPacks.find((p) => p.id === selectedPack?.id);
+      if (sel && cat(sel) !== packTab) setPackTab(cat(sel));
+      return;
+    }
+    const list = tokenPacks.filter((p) => cat(p) === packTab);
+    if (list.length > 0 && !list.some((p) => p.id === selectedPack?.id)) {
+      setSelectedPack(selectSmallestPackCoveringMissing(list, requiredMissingTokens));
+    }
+  }, [tokenPacks, packTab, selectedPack?.id]);
+
+  // Une seule fois à l'ouverture : le serveur ajoute les packs normaux manquants.
+  useEffect(() => {
+    if (isOpen) fetch('/api/tokens/packs').catch(() => {});
+  }, [isOpen]);
 
   // Firestore live sync for Dynamic Token Packs & Special Offers
   useEffect(() => {
@@ -471,8 +492,35 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
             <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono">Conversion Instantanée</span>
           </div>
 
+          {(() => {
+            const promoCount = tokenPacks.filter((p) => isPromoPack(p)).length;
+            const tabBtn = (id: 'NORMAL' | 'PROMO', label: string) => (
+              <button
+                type="button"
+                key={id}
+                role="tab"
+                aria-selected={packTab === id}
+                data-testid={`satchel-tab-${id.toLowerCase()}`}
+                onClick={() => { userManuallySelectedRef.current = true; pendingIdempotencyKeyRef.current = null; setPackTab(id); }}
+                className={`min-h-[44px] rounded-xl text-xs font-black border cursor-pointer ${packTab === id ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-200'}`}
+              >{label}</button>
+            );
+            return (
+              <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Catégories de packs">
+                {tabBtn('NORMAL', 'Packs normaux')}
+                {tabBtn('PROMO', `🔥 Promotions${promoCount ? ` (${promoCount})` : ''}`)}
+              </div>
+            );
+          })()}
+          <p className="text-[11px] text-gray-600 dark:text-gray-400">1 jeton = 5 F CFA (prix normal).</p>
+          {tokenPacks.filter((p) => (isPromoPack(p) ? 'PROMO' : 'NORMAL') === packTab).length === 0 && (
+            <p className="text-xs text-gray-700 dark:text-gray-300 p-3 rounded-xl bg-white dark:bg-[#141414] border border-gray-200 dark:border-gray-800" data-testid="satchel-empty-tab">
+              {packTab === 'PROMO' ? 'Aucune promotion en ce moment.' : 'Aucun pack normal disponible.'}
+            </p>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {tokenPacks.map((pack) => {
+            {tokenPacks.filter((p) => (isPromoPack(p) ? 'PROMO' : 'NORMAL') === packTab).map((pack) => {
               const isSelected = selectedPack?.id === pack.id;
               const effectivePrice = getEffectivePrice(pack);
               const offerActive = isOfferActive(pack);

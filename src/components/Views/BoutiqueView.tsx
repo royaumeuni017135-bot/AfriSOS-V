@@ -40,7 +40,7 @@ interface ShopCard {
   tone: string;
 }
 
-const TILE = 'relative w-full overflow-hidden rounded-3xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--gold)]/60 flex flex-col items-start gap-2 text-left active:scale-[0.98] transition-all cursor-pointer min-h-[132px]';
+const TILE = 'relative w-full overflow-hidden rounded-3xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--gold)]/60 flex flex-col items-start gap-2 text-left active:scale-[0.98] transition-all cursor-pointer min-h-[96px]';
 
 /** Dernière vitrine reçue : la Boutique s'affiche tout de suite avec elle à la réouverture. */
 let showcaseCache: Showcase | null = null;
@@ -99,13 +99,20 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
 
   const realFounder = isSuperFounder || isSupremeFounder(authUser) || PublicationService.isFounder(authUser?.email, authUser);
   const isFounder = realFounder && founderView;
-  const visible = (id: string) => (isFounder ? (typeof isModuleVisible === 'function' ? isModuleVisible(id) : false) : isModuleCitizenVisible(id));
+  // En « Mode utilisateur », le Fondateur est jugé comme un citoyen : un module Masqué ou Désactivé disparaît vraiment.
+  const cv = (id: string): boolean => {
+    if (isFounder) return isModuleCitizenVisible(id);
+    if (!realFounder) return isModuleCitizenVisible(id);
+    const st = getModuleStatus(id) || 'ACTIVE';
+    return st !== 'HIDDEN' && st !== 'INACTIVE';
+  };
+  const visible = (id: string) => (isFounder ? (typeof isModuleVisible === 'function' ? isModuleVisible(id) : false) : cv(id));
 
   // Mêmes règles d'affichage que l'ancien Portefeuille (chaque module garde son interrupteur Fondateur).
   const rawSatchel = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
   const rawAvatarShop = getModuleStatus('avatar_shop') || 'ACTIVE';
   const satchelStatus = rawSatchel !== 'ACTIVE' ? rawSatchel : rawAvatarShop;
-  const satchelCitizenVisible = isModuleCitizenVisible('cosmetic_token_satchel') && isModuleCitizenVisible('avatar_shop');
+  const satchelCitizenVisible = cv('cosmetic_token_satchel') && cv('avatar_shop');
   const showTokens = !(satchelStatus === 'INACTIVE' || rawAvatarShop === 'INACTIVE' || ((satchelStatus === 'HIDDEN' || rawAvatarShop === 'HIDDEN' || !satchelCitizenVisible) && !isFounder));
 
   const showMainShop = !isGuest && visible('main_shop');
@@ -118,7 +125,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
   const rawMonet = getModuleStatus('monetization') || 'ACTIVE';
   const packStatus = rawPack !== 'ACTIVE' ? rawPack : rawMonet;
   const showPack = packStatus !== 'INACTIVE' && rawMonet !== 'INACTIVE' &&
-    ((packStatus !== 'HIDDEN' && rawMonet !== 'HIDDEN' && isModuleCitizenVisible('security_pack') && isModuleCitizenVisible('monetization')) || isFounder);
+    ((packStatus !== 'HIDDEN' && rawMonet !== 'HIDDEN' && cv('security_pack') && cv('monetization')) || isFounder);
   const showOffers = rawMonet !== 'INACTIVE' && (rawMonet !== 'HIDDEN' || isFounder);
 
   // Le catalogue Style se charge pendant que la personne regarde la Boutique : il s'ouvre ensuite sans attente.
@@ -188,21 +195,27 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
     return (
       <div key={c.id} className="relative">
         <button type="button" onClick={c.onClick} data-testid={`boutique-${c.id}`} className={TILE}>
-          <span className={`relative flex h-24 w-full items-center justify-center bg-gradient-to-br ${c.tone} overflow-hidden`}>
-            {showcase.tileImages?.[c.id as ShowcaseTarget]
-              ? <img src={showcase.tileImages[c.id as ShowcaseTarget]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
-              : <c.Icon className="w-12 h-12 text-white/95 drop-shadow" />}
-          </span>
-          <span className="block px-3 pb-3 space-y-1">
-            <span className="block text-sm font-black text-[var(--text-primary)] leading-tight">{c.title}</span>
+          {showcase.tileImages?.[c.id as ShowcaseTarget] ? (
+            <span className="relative block h-20 w-full overflow-hidden">
+              <img src={showcase.tileImages?.[c.id as ShowcaseTarget]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
+              <span className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/50 to-transparent" />
+            </span>
+          ) : (
+            <span className={`mx-3 mt-3 w-10 h-10 rounded-xl bg-gradient-to-br ${c.tone} flex items-center justify-center text-white shadow-sm`}>
+              <c.Icon className="w-5 h-5" />
+            </span>
+          )}
+          <span className="block px-3 pb-2.5 space-y-0.5">
+            <span className="block text-[13px] font-black text-[var(--text-primary)] leading-tight">{c.title}</span>
             <span className="block text-xs leading-snug text-[var(--text-secondary)]">{c.text}</span>
+            {isFounder && !showcase.tileImages?.[c.id as ShowcaseTarget] && <span className="block text-xs font-bold text-[var(--gold)]">📷 Photo : menu ⋯</span>}
           </span>
           {isFounder && moduleId && current !== 'ACTIVE' && (
-            <span className="absolute left-3 top-3 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{STATUS_FR[current] || current}</span>
+            <span className="absolute left-2 top-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{STATUS_FR[current] || current}</span>
           )}
         </button>
         {isFounder && (
-          <div className="absolute right-2 top-2">
+          <div className="absolute right-0 top-0">
             <StatusDotsMenu
               current={current}
               choices={moduleId ? STATUS_CHOICES : []}

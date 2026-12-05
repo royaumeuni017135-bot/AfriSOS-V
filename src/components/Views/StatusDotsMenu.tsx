@@ -49,8 +49,8 @@ export const StatusDotsMenu: React.FC<Props> = ({ current, choices, onPick, extr
 
   return (
     <div ref={ref} className="relative" data-founder-menu="true">
-      <button type="button" aria-label={`${label} : options`} aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle(); }} data-testid={testId} className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center bg-black/55 text-white border border-white/20 cursor-pointer">
-        <MoreVertical className="w-5 h-5" />
+      <button type="button" aria-label={`${label} : options`} aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggle(); }} data-testid={testId} className="min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer">
+        <span className="w-7 h-7 rounded-full flex items-center justify-center bg-black/55 text-white border border-white/20"><MoreVertical className="w-4 h-4" /></span>
       </button>
       {open && (
         <div role="menu" style={{ position: 'fixed', top: pos.top, left: pos.left, width: 212 }} className="z-[10050] rounded-2xl bg-[var(--card)] text-[var(--text-primary)] border border-[var(--gold)]/50 shadow-2xl p-2" onClick={(e) => e.stopPropagation()}>
