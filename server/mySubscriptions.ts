@@ -52,6 +52,22 @@ const LEDGER_TITLE: Record<string, string> = {
 };
 
 /** Construit la liste des abonnements actifs à partir des documents lus. Fonction pure, testée. */
+export interface Receipt { number: string; label: string; at: string; netXof: number; feesXof: number; totalXof: number; test: boolean }
+
+/** Reçu de paiement (pas une facture fiscale) pour une commande SasPay payée. Pur : testable. */
+export function buildReceipt(orderId: string, o: any): Receipt | null {
+  if (!o || o.status !== "CREDITED") return null;
+  const total = Number(o.priceXof);
+  if (!Number.isFinite(total) || total <= 0) return null;
+  const at = iso(o.creditedAt || o.createdAt) || "";
+  const net = Number.isFinite(Number(o.netPriceXof)) && Number(o.netPriceXof) > 0 ? Number(o.netPriceXof) : total;
+  const label = String(o.label || o.packData?.label || "Achat AfriSOS").slice(0, 100);
+  return {
+    number: `AFS-${(at || "0000").slice(0, 4)}-${String(orderId).replace(/[^A-Za-z0-9]/g, "").slice(0, 8).toUpperCase()}`,
+    label, at, netXof: Math.min(net, total), feesXof: Math.max(0, total - net), totalXof: total, test: o.sandbox === true
+  };
+}
+
 export function buildActive(input: { subscription: any; sentinelPass: any; securityPack: any; tripPass?: any; aines?: any; circles: any[]; nowMs: number }): SubItem[] {
   const { subscription: s, sentinelPass: p, securityPack: k, tripPass: tp, aines: ai, circles, nowMs } = input;
   const out: SubItem[] = [];
@@ -131,6 +147,22 @@ export function registerMySubscriptionsRoutes(app: express.Express, deps: MySubs
     } catch (err: any) {
       console.error("[Mes abonnements]", err?.message || err);
       return res.status(500).json({ success: false, error: "Impossible de charger tes abonnements pour le moment." });
+    }
+  });
+
+  app.get("/api/subscriptions/receipts", async (req, res) => {
+    try {
+      const user = await deps.authenticate(req);
+      if (!user?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      const db = deps.getDb();
+      if (!db) return res.status(503).json({ success: false, error: "Base de données non disponible." });
+      const snap = await db.collection("saspayOrders").where("uid", "==", user.uid).limit(200).get();
+      const receipts = snap.docs.map((d: any) => buildReceipt(d.id, d.data())).filter(Boolean) as Receipt[];
+      receipts.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      return res.json({ success: true, receipts: receipts.slice(0, 100) });
+    } catch (err: any) {
+      console.error("[Reçus]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Impossible de charger tes reçus." });
     }
   });
 

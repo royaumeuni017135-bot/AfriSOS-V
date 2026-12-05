@@ -1,0 +1,11 @@
+import { buildCsv, buildAlertsCsv } from "../utils/csvExport.ts";
+import assert from "node:assert";
+const c = buildCsv(["a", "b"], [["=HYPERLINK(\"x\")", 'dit "oui"'], ["+1", "ok\nligne"]]);
+assert.ok(c.startsWith("﻿"));
+assert.ok(c.includes(`"'=HYPERLINK(""x"")"`), "formule neutralisée");
+assert.ok(c.includes(`"'+1"`));
+assert.ok(c.includes('"dit ""oui"""'));
+assert.ok(c.includes('"ok ligne"'), "retours à la ligne retirés");
+const a = buildAlertsCsv([{ createdAt: "2026-12-05", type: "SOS", triggeredByName: "Awa", message: "Aide", status: "OPEN" }]);
+assert.ok(a.includes('"Ouverte"'));
+console.log("ok");

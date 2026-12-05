@@ -58,6 +58,7 @@ import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/s
 import { registerEnvVaultRoutes } from "./server/security/envVault";
 import { registerFamilyTripRoutes, type FamilyTripDeps } from "./server/family/tripAlerts";
 import { registerEldersRoutes } from "./server/family/elders";
+import { renewalReminderDue, renewalReminderText } from "./server/subscriptionReminder";
 import { registerProTeamNotifyRoutes, notifyTeamMembers } from "./server/pro/teamNotify";
 import { registerProtectionGiftRoutes } from "./server/gifts/protectionGifts";
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
@@ -6817,6 +6818,18 @@ async function runSubscriptionExpirationCron() {
             }
           } catch (e) {
             console.warn(`[Subscription Expiration Cron] Erreur réinitialisation entreprise pour ${uid}:`, e);
+          }
+        } else if (renewalReminderDue(data, now)) {
+          const t = renewalReminderText(Math.ceil((expTime - now) / (24 * 3600_000)));
+          try {
+            await adminDb.collection("subscriptions").doc(uid).update({ reminderForExpiry: data.expiresAt });
+            await adminDb.collection("users").doc(uid).collection("notifications").doc(`sub_reminder_${String(data.expiresAt).slice(0, 10)}`).set({
+              id: `sub_reminder_${String(data.expiresAt).slice(0, 10)}`, title: t.title, message: t.body, type: "activity", severity: "faible",
+              iconName: "Bell", read: false, createdAt: nowIso, metadata: { kind: "subscription_reminder" }
+            }, { merge: true });
+            await proTeamSendPush(uid, { title: t.title, body: t.body, tag: "afrisos_sub_reminder", url: "/?route=notifications" });
+          } catch (e) {
+            console.warn(`[Subscription Expiration Cron] Rappel non envoyé pour ${uid}:`, e);
           }
         }
       }
