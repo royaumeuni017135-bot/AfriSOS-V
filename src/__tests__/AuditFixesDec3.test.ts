@@ -401,7 +401,7 @@ describe('Jetons : packs normaux (5 F) et promotions séparés', () => {
     expect(m).toContain('isPromoPack');
   });
   it('le serveur ajoute les packs normaux une fois', () => {
-    expect(srv).toContain('tokenPacksNormalSeed');
+    expect(srv).toContain('tokenPacksNormalSeed2');
   });
   it('mode utilisateur : un module masqué disparaît même pour le Fondateur', () => {
     expect(bt).toContain("st !== 'HIDDEN' && st !== 'INACTIVE'");
