@@ -19,6 +19,9 @@ interface Props {
   /** Onglets réellement disponibles (chaque sous-boutique garde son propre interrupteur). */
   showAvatars: boolean;
   showStyle: boolean;
+  /** false = boutique du profil (Avatars + Style seulement). Raphaël vit dans la grande Boutique. */
+  allowRaphael?: boolean;
+  title?: string;
   avatarProps?: {
     userAvatarUrl?: string;
     currentFrameId?: string;
@@ -35,13 +38,13 @@ interface Props {
  * (achat transactionnel, déjà-possédé refusé, un seul portefeuille de jetons). Donc pas de double achat ni de désynchronisation.
  */
 export const GrandeBoutiqueModal: React.FC<Props> = ({
-  isOpen, onClose, userId, isFounder = false, showAvatars, showStyle, avatarProps, onChanged, initialTab
+  isOpen, onClose, userId, isFounder = false, showAvatars, showStyle, avatarProps, onChanged, initialTab, allowRaphael = true, title = 'Boutique'
 }) => {
   const registry = useModuleRegistry();
   const shopSub = useSubFeature('raphael_shop');
   const skillsMod: any = registry.getModule ? registry.getModule('raphael_skills') : undefined;
   const skillsMode = (skillsMod?.mode as string) || (skillsMod?.status as string) || 'COMING_SOON';
-  const showRaphael = isFounder || (shopSub.visible && shopSub.active && Boolean(shopSub.module) && skillsMode === 'ACTIVE');
+  const showRaphael = allowRaphael && (isFounder || (shopSub.visible && shopSub.active && Boolean(shopSub.module) && skillsMode === 'ACTIVE'));
 
   const tabs: Array<{ id: ShopTab; label: string; icon: string }> = [];
   if (showAvatars) tabs.push({ id: 'avatars', label: 'Avatars', icon: '🧑‍🎤' });
@@ -82,7 +85,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
       className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Boutique"
+      aria-label={title}
       data-testid="grande-boutique"
       onClick={onClose}
     >
@@ -91,7 +94,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 px-4 py-1.5 border-b border-gray-200 dark:border-gray-800">
-          <h2 className="text-base font-black font-serif text-[#171513] dark:text-white">Boutique</h2>
+          <h2 className="text-base font-black font-serif text-[#171513] dark:text-white">{title}</h2>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-black/60 border border-[#D4AF37]/50 text-[#8A6A12] dark:text-[#D4AF37] font-black text-xs" data-testid="grande-boutique-balance">
               <Coins className="w-3.5 h-3.5" />
