@@ -329,7 +329,8 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
       }
       const pack = packSnap.data() || {};
       const priceXof = deps.getEffectivePrice(pack, Date.now());
-      const tokens = Number(pack.tokens);
+      const { packTotalTokens } = await import("../src/config/avatarShop");
+      const tokens = packTotalTokens(pack as any); // jetons du pack + bonus (5 % normal, 10 % promo par défaut)
       if (!Number.isInteger(priceXof) || priceXof <= 0 || !Number.isInteger(tokens) || tokens <= 0) {
         return res.status(400).json({ success: false, error: "Configuration du pack invalide." });
       }

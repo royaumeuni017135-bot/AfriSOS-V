@@ -442,3 +442,13 @@ describe('Raphaël : compétences en liste compacte + fiche centrée', () => {
     expect(r).not.toContain('Valider & Débloquer');
   });
 });
+
+describe('Jetons offerts (bonus) sur les packs', () => {
+  it('le serveur crédite jetons + bonus et le client affiche le bonus', () => {
+    const sp = fs.readFileSync('server/saspay.ts', 'utf8');
+    const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+    expect(sp).toContain('packTotalTokens(pack as any)');
+    expect(m).toContain('expectedTokens: packTotalTokens(selectedPack)');
+    expect(m).toContain('satchel-bonus-');
+  });
+});

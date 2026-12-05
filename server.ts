@@ -21301,13 +21301,13 @@ async function startServer() {
 
       // Une seule fois : packs normaux = prix barrés des promotions (5 F le jeton). Retire mes anciens essais.
       try {
-        const markerRef = adminDb.collection("appSettings").doc("tokenPacksNormalSeed2");
+        const markerRef = adminDb.collection("appSettings").doc("tokenPacksNormalSeed3");
         const marker = await markerRef.get();
         if (!marker.exists) {
           const have = new Set<string>(snap.docs.map((d: any) => d.id));
           const nowIso = new Date().toISOString();
           const batch = adminDb.batch();
-          for (const oldId of ["normal_200", "normal_400", "normal_1000"]) {
+          for (const oldId of ["normal_200", "normal_400"]) {
             if (have.has(oldId)) batch.delete(adminDb.collection("tokenPacks").doc(oldId));
           }
           for (const pack of DEFAULT_TOKEN_PACKS) {
@@ -21368,6 +21368,7 @@ async function startServer() {
         popular,
         isSpecialOffer,
         specialOfferLabel,
+        bonusPercent,
         offerEndsAt,
         active,
         sortOrder
@@ -21417,6 +21418,7 @@ async function startServer() {
         popular: Boolean(popular),
         isSpecialOffer: Boolean(isSpecialOffer || hasReducedPrice),
         specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
+        bonusPercent: (bonusPercent === null || bonusPercent === undefined || bonusPercent === "" || !Number.isFinite(Number(bonusPercent)) || Number(bonusPercent) < 0) ? null : Math.min(100, Math.round(Number(bonusPercent))),
         offerEndsAt: offerEndsAt ? String(offerEndsAt).trim() : null,
         active: active !== false,
         sortOrder: Number.isFinite(Number(sortOrder)) ? Number(sortOrder) : 99,
