@@ -96,7 +96,7 @@ const DossierDetails: React.FC<{ a: any; viewDoc: (k: string) => void; onSaveMar
   const [notes, setNotes] = useState<string>(v.notes || '');
   if (!d) return <p className="text-[11px] break-words">{a.description}</p>;
   const docs: Record<string, string> = a.docs || { id_front: a.idDocKey, selfie: a.selfieKey, activity_proof: a.proofKey };
-  const mapUrl = typeof a.lat === 'number' && typeof a.lng === 'number' ? `https://www.google.com/maps?q=${a.lat},${a.lng}` : null;
+  const mapUrl = typeof a.lat === 'number' && typeof a.lng === 'number' ? `${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}` : null;
   const row = (k: string, val: any) => (val ? <p className="text-[11px] break-words"><span className="text-[#B8B3A5] light:text-[#756F66]">{k} : </span>{String(val)}</p> : null);
   const mark = (key: 'identity' | 'rccm' | 'location', label: string) => (
     <label className="flex items-center gap-2 text-[11px]">
@@ -122,9 +122,9 @@ const DossierDetails: React.FC<{ a: any; viewDoc: (k: string) => void; onSaveMar
       )}
       <p className="text-[11px] break-words">{a.description}</p>
       {mapUrl && (
-        <a href={mapUrl} target="_blank" rel="noopener noreferrer" className="inline-block text-[11px] font-bold text-[#D4AF37] underline">
-          📍 Voir la position GPS sur la carte{a.gpsAccuracy ? ` (±${a.gpsAccuracy} m)` : ''}
-        </a>
+        <p className="text-[11px] font-bold text-[#D4AF37]">
+          📍 Position GPS : {mapUrl}{a.gpsAccuracy ? ` (±${a.gpsAccuracy} m)` : ''}
+        </p>
       )}
       <div className="flex flex-wrap gap-1.5">
         {DOSSIER_DOCS.filter(def => docs[def.id]).map(def => (

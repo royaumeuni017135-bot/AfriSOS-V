@@ -7,7 +7,6 @@ import {
   AlertTriangle, 
   Calendar, 
   User, 
-  ExternalLink, 
   RefreshCw, 
   Compass, 
   Crosshair, 
@@ -542,22 +541,13 @@ export const SharedPositionView: React.FC<SharedPositionViewProps> = ({ onBackTo
                 firstName={publicFirstName} 
               />
 
-              {/* Barre secondaire : coordonnées + bouton « Itinéraire » vers Google Maps en option secondaire */}
+              {/* Barre secondaire : coordonnées (on reste sur la carte AfriSOS) */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-3 rounded-2xl bg-[#FFFFFF] dark:bg-[#0E0E0E] border border-[#E5E0D5] dark:border-gray-800 shadow-sm text-xs">
                 <div className="flex items-center gap-2 text-[11px] text-[#57524D] dark:text-gray-400 font-mono truncate">
                   <Compass className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37] shrink-0" />
                   <span>{lat.toFixed(6)}, {lng.toFixed(6)}</span>
                 </div>
 
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3.5 py-2 rounded-xl border border-[#E5E0D5] dark:border-gray-700 bg-[#F7F4EC] dark:bg-[#171717] text-[#171513] dark:text-gray-200 font-bold text-xs flex items-center justify-center gap-1.5 hover:border-[#D4AF37] transition-colors shrink-0"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-[#A98720] dark:text-[#D4AF37]" />
-                  <span>Itinéraire (Google Maps)</span>
-                </a>
               </div>
             </div>
 
