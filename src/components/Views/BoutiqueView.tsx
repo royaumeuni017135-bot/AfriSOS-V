@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, Crown, ListChecks, ChevronRight, UserRound } from 'lucide-react';
+import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, Crown, ListChecks, UserRound, Flame, Pencil, Sparkles } from 'lucide-react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../../config/firebase';
+import { DEFAULT_SHOWCASE, SHOWCASE_DOC, Showcase, ShowcaseItem, ShowcaseTarget, sanitizeShowcase, visibleItems } from '../../config/boutiqueShowcase';
+import { ShopShowcaseEditor } from './ShopShowcaseEditor';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
@@ -23,15 +27,19 @@ interface BoutiqueViewProps {
 }
 
 interface ShopCard {
-  id: string;
+  id: ShowcaseTarget;
   title: string;
   text: string;
   Icon: React.ComponentType<{ className?: string }>;
   onClick: () => void;
-  badge?: string;
+  /** Dégradé de l'icône (couleurs fixes : lisible en thème clair et sombre). */
+  tone: string;
 }
 
-const CARD = 'w-full p-4 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--gold)]/60 flex items-center gap-3 text-left active:scale-[0.99] transition-all cursor-pointer min-h-[64px]';
+const TILE = 'relative w-full p-3.5 rounded-3xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--gold)]/60 flex flex-col items-start gap-2.5 text-left active:scale-[0.98] transition-all cursor-pointer min-h-[132px]';
+
+/** Dernière vitrine reçue : la Boutique s'affiche tout de suite avec elle à la réouverture. */
+let showcaseCache: Showcase | null = null;
 
 /**
  * Boutique unique d'AfriSOS : remplace l'ancien Portefeuille.
@@ -49,6 +57,20 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
   const [packsOpen, setPacksOpen] = useState(false);
   const [watcherOpen, setWatcherOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
+  const [showcase, setShowcase] = useState<Showcase>(showcaseCache || DEFAULT_SHOWCASE);
+  const [editorOpen, setEditorOpen] = useState(false);
+
+  useEffect(() => {
+    let unsub: (() => void) | undefined;
+    try {
+      unsub = onSnapshot(
+        doc(db, SHOWCASE_DOC.collection, SHOWCASE_DOC.id),
+        (snap) => { const v = sanitizeShowcase(snap.exists() ? snap.data() : null); showcaseCache = v; setShowcase(v); },
+        () => { /* vitrine indisponible : on garde l'affichage par défaut */ }
+      );
+    } catch { /* ignoré */ }
+    return () => { try { unsub?.(); } catch { /* ignoré */ } };
+  }, []);
 
   useEffect(() => {
     if (!userId || isGuest) { setTokenBalance(0); return; }
@@ -83,30 +105,45 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
   useEffect(() => { if (!isGuest && showMainShop && showStyle) prefetchStyleCatalog(); }, [isGuest, showMainShop, showStyle]);
 
   const cosmetics: ShopCard[] = [];
-  if (showMainShop && showAvatars) cosmetics.push({ id: 'avatars', title: 'Avatars', text: 'Avatars 3D, cadres et auras, payés avec tes jetons.', Icon: UserRound, onClick: () => setShopTab('avatars') });
-  if (showMainShop && showStyle) cosmetics.push({ id: 'style', title: 'Style', text: 'Personnalise l\'apparence de ton profil, payé avec tes jetons.', Icon: Palette, onClick: () => setShopTab('style') });
-  if (showMainShop && showRaphael) cosmetics.push({ id: 'raphael', title: 'Raphaël', text: 'Les compétences de ton assistant, payées avec tes jetons.', Icon: Bot, onClick: () => setShopTab('raphael') });
-  if (showWatcher) cosmetics.push({ id: 'watcher', title: 'Numéro de Veilleur', text: 'Choisis un numéro d\'exception pour ton pseudo public.', Icon: Hash, onClick: () => setWatcherOpen(true) });
+  if (showMainShop && showAvatars) cosmetics.push({ id: 'avatars', title: 'Avatars', text: 'Avatars 3D, cadres et auras.', Icon: UserRound, tone: 'from-fuchsia-500 to-purple-600', onClick: () => setShopTab('avatars') });
+  if (showMainShop && showStyle) cosmetics.push({ id: 'style', title: 'Style', text: 'Change l\'apparence de ton profil.', Icon: Palette, tone: 'from-sky-500 to-indigo-600', onClick: () => setShopTab('style') });
+  if (showMainShop && showRaphael) cosmetics.push({ id: 'raphael', title: 'Raphaël', text: 'Les compétences de ton assistant.', Icon: Bot, tone: 'from-emerald-500 to-teal-600', onClick: () => setShopTab('raphael') });
+  if (showWatcher) cosmetics.push({ id: 'watcher', title: 'Numéro de Veilleur', text: 'Un numéro d\'exception pour ton pseudo.', Icon: Hash, tone: 'from-amber-500 to-orange-600', onClick: () => setWatcherOpen(true) });
 
   const protection: ShopCard[] = [];
-  if (showPack) protection.push({ id: 'pack', title: 'Pack Sécurité', text: 'Plus de SOS et de SMS automatiques vers tes contacts de confiance.', Icon: ShieldCheck, onClick: () => setPacksOpen(true) });
-  if (showOffers) protection.push({ id: 'offers', title: 'Offres & abonnements', text: 'Pass, plans Family, Chauffeur, Pro : tous les tarifs en un endroit.', Icon: Crown, onClick: () => onOpenPlans?.() });
-  if (!isGuest) protection.push({ id: 'manage', title: 'Gérer mes abonnements', text: 'Tes abonnements actifs, l\'historique, résilier ou renouveler.', Icon: ListChecks, onClick: () => setManageOpen(true) });
+  if (showPack) protection.push({ id: 'pack', title: 'Pack Sécurité', text: 'Plus de SOS et de SMS vers tes proches.', Icon: ShieldCheck, tone: 'from-red-500 to-rose-600', onClick: () => setPacksOpen(true) });
+  if (showOffers) protection.push({ id: 'offers', title: 'Offres & abonnements', text: 'Pass, Family, Aînés, Pro : tous les tarifs.', Icon: Crown, tone: 'from-yellow-500 to-amber-600', onClick: () => onOpenPlans?.() });
+  if (!isGuest) protection.push({ id: 'manage', title: 'Mes abonnements', text: 'Actifs, historique, reçus.', Icon: ListChecks, tone: 'from-slate-500 to-slate-700', onClick: () => setManageOpen(true) });
 
-  const renderCard = (c: ShopCard) => (
-    <button key={c.id} type="button" onClick={c.onClick} data-testid={`boutique-${c.id}`} className={CARD}>
-      <span className="w-11 h-11 rounded-xl bg-[var(--gold)]/15 border border-[var(--gold)]/35 flex items-center justify-center shrink-0 text-[var(--gold)]">
-        <c.Icon className="w-5 h-5" />
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className="block text-sm font-black text-[var(--text-primary)]">{c.title}</span>
-        <span className="block text-xs leading-snug text-[var(--text-secondary)] mt-0.5">{c.text}</span>
-      </span>
-      <ChevronRight className="w-5 h-5 text-[var(--text-secondary)] shrink-0" />
-    </button>
-  );
+  const tokensCard: ShopCard | null = showTokens && !isGuest
+    ? { id: 'tokens', title: 'Jetons', text: 'Achète des jetons par Mobile Money.', Icon: Coins, tone: 'from-amber-400 to-yellow-600', onClick: () => setSatchelOpen(true) }
+    : null;
+  const allCards: ShopCard[] = [...(tokensCard ? [tokensCard] : []), ...cosmetics, ...protection];
+  const byTarget = new Map<string, ShopCard>(allCards.map((c) => [c.id, c]));
+  const available = new Set<string>(allCards.map((c) => c.id));
+
+  const openTarget = (t: ShowcaseTarget) => byTarget.get(t)?.onClick();
+
+  // Tendances choisies par le Fondateur ; sinon les rayons ouverts, mis en avant automatiquement.
+  const custom = visibleItems(showcase.items, available);
+  const trending: Array<{ key: string; title: string; subtitle: string; tag: string; imageUrl: string; target: ShowcaseTarget; Icon: React.ComponentType<{ className?: string }>; tone: string }> =
+    custom.length > 0
+      ? custom.map((it: ShowcaseItem) => {
+          const c = byTarget.get(it.target)!;
+          return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl, target: it.target, Icon: c.Icon, tone: c.tone };
+        })
+      : [...cosmetics, ...protection].filter((c) => c.id !== 'manage').slice(0, 4).map((c, i) => ({ key: `auto-${c.id}`, title: c.title, subtitle: c.text, tag: i === 0 ? '🔥 Tendance' : '', imageUrl: '', target: c.id, Icon: c.Icon, tone: c.tone }));
 
   const sectionTitle = 'text-xs font-extrabold uppercase tracking-wider text-[var(--gold)] px-1';
+  const renderTile = (c: ShopCard) => (
+    <button key={c.id} type="button" onClick={c.onClick} data-testid={`boutique-${c.id}`} className={TILE}>
+      <span className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${c.tone} flex items-center justify-center text-white shadow-md`}>
+        <c.Icon className="w-6 h-6" />
+      </span>
+      <span className="block text-sm font-black text-[var(--text-primary)] leading-tight">{c.title}</span>
+      <span className="block text-xs leading-snug text-[var(--text-secondary)]">{c.text}</span>
+    </button>
+  );
 
   return (
     <div id="page-container-boutique" data-testid="boutique-page" className="w-full flex flex-col pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)]">
@@ -119,49 +156,75 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
           </div>
         )}
 
-        {showTokens && (
-          <section className="space-y-2" aria-label="Jetons">
-            <h2 className={sectionTitle}>Mes jetons</h2>
-            <div className="p-4 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/40 space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="w-12 h-12 rounded-2xl bg-[var(--gold)]/15 border border-[var(--gold)]/35 flex items-center justify-center text-[var(--gold)] shrink-0"><Coins className="w-6 h-6" /></span>
-                <div className="min-w-0">
-                  <p className="text-xs text-[var(--text-secondary)]">Ton solde</p>
-                  <p className="text-3xl font-serif font-black text-[var(--gold)] leading-none" data-testid="boutique-token-balance">
-                    {tokenBalance.toLocaleString('fr-FR')} <span className="text-sm font-mono text-[var(--text-primary)]">jetons</span>
-                  </p>
-                </div>
+        {/* Bandeau d'accueil */}
+        <section aria-label="Bienvenue" className="relative overflow-hidden rounded-3xl p-5 bg-gradient-to-br from-[#2A2108] via-[#4A3A0E] to-[#8A6A12] text-white border border-[var(--gold)]/40" data-testid="boutique-hero">
+          <Sparkles className="absolute -right-3 -top-3 w-24 h-24 text-white/10" aria-hidden="true" />
+          <h2 className="relative text-xl font-serif font-black leading-tight">{showcase.bannerTitle}</h2>
+          <p className="relative text-sm text-white/90 mt-1 leading-snug">{showcase.bannerText}</p>
+          {showTokens && !isGuest && (
+            <div className="relative mt-4 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-white/80">Ton solde</p>
+                <p className="text-2xl font-serif font-black text-[#F3D77A] leading-none" data-testid="boutique-token-balance">
+                  {tokenBalance.toLocaleString('fr-FR')} <span className="text-sm font-mono text-white">jetons</span>
+                </p>
               </div>
-              <p className="text-xs leading-snug text-[var(--text-secondary)]">
-                Les jetons servent à payer les articles de la boutique. Tu les achètes directement par Mobile Money : aucun argent n'est gardé sur ton compte.
-              </p>
               <button
                 type="button"
                 onClick={() => setSatchelOpen(true)}
-                disabled={isGuest}
                 data-testid="boutique-buy-tokens"
-                className="w-full min-h-[48px] rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+                className="min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-[#D4AF37] text-black font-extrabold text-sm flex items-center gap-2 active:scale-95 transition-all cursor-pointer shrink-0"
               >
                 <ShoppingBag className="w-4 h-4" /> Acheter des jetons
               </button>
-              <TokenTermsNotice />
+            </div>
+          )}
+        </section>
+
+        {isFounder && (
+          <button type="button" onClick={() => setEditorOpen(true)} data-testid="showcase-edit-btn" className="w-full min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+            <Pencil className="w-4 h-4" /> Modifier la vitrine (Fondateur)
+          </button>
+        )}
+
+        {/* Tendances */}
+        {trending.length > 0 && (
+          <section className="space-y-2" aria-label="Tendances" data-testid="boutique-trending">
+            <h2 className={`${sectionTitle} flex items-center gap-1.5`}><Flame className="w-4 h-4" /> Tendances</h2>
+            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
+              {trending.map((t) => (
+                <button key={t.key} type="button" onClick={() => openTarget(t.target)} data-testid="trending-card" className="snap-start shrink-0 w-[210px] rounded-3xl overflow-hidden bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--gold)]/60 text-left active:scale-[0.98] transition-all cursor-pointer">
+                  <span className={`relative flex h-28 items-center justify-center bg-gradient-to-br ${t.tone}`}>
+                    {t.imageUrl
+                      ? <img src={t.imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
+                      : <t.Icon className="w-12 h-12 text-white/95" />}
+                    {t.tag && <span className="absolute left-2 top-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{t.tag}</span>}
+                  </span>
+                  <span className="block p-3">
+                    <span className="block text-sm font-black text-[var(--text-primary)] leading-tight">{t.title}</span>
+                    {t.subtitle && <span className="block text-xs leading-snug text-[var(--text-secondary)] mt-1">{t.subtitle}</span>}
+                  </span>
+                </button>
+              ))}
             </div>
           </section>
         )}
 
         {cosmetics.length > 0 && (
-          <section className="space-y-2" aria-label="Cosmétiques et profil">
+          <section className="space-y-2" aria-label="Apparence et profil">
             <h2 className={sectionTitle}>Apparence et profil</h2>
-            <div className="space-y-2">{cosmetics.map(renderCard)}</div>
+            <div className="grid grid-cols-2 gap-3">{cosmetics.map(renderTile)}</div>
           </section>
         )}
 
         {protection.length > 0 && (
           <section className="space-y-2" aria-label="Protection et abonnements">
             <h2 className={sectionTitle}>Protection et abonnements</h2>
-            <div className="space-y-2">{protection.map(renderCard)}</div>
+            <div className="grid grid-cols-2 gap-3">{protection.map(renderTile)}</div>
           </section>
         )}
+
+        {showTokens && !isGuest && <div className="px-1"><TokenTermsNotice /></div>}
 
         {!showTokens && cosmetics.length === 0 && protection.length === 0 && (
           <p className="text-sm text-[var(--text-secondary)] p-3" data-testid="boutique-empty">La boutique ouvrira bientôt.</p>
@@ -187,6 +250,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
         initialTab={shopTab || undefined}
         avatarProps={{ userAvatarUrl: (authUser as any)?.avatar, currentFrameId: (authUser as any)?.avatarFrameId, currentAuraId: (authUser as any)?.avatarAuraId, currentAccessoryId: (authUser as any)?.avatarAccessoryId }}
       />
+      {isFounder && <ShopShowcaseEditor key={editorOpen ? 'open' : 'closed'} isOpen={editorOpen} initial={showcase} onClose={() => setEditorOpen(false)} />}
       <SecurityPackModal isOpen={packsOpen} onClose={() => setPacksOpen(false)} />
       {showWatcher && (
         <CustomWatcherNumberModal isOpen={watcherOpen} onClose={() => setWatcherOpen(false)} currentUser={authUser} />
