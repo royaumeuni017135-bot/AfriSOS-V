@@ -407,3 +407,10 @@ describe('Jetons : packs normaux (5 F) et promotions séparés', () => {
     expect(bt).toContain("st !== 'HIDDEN' && st !== 'INACTIVE'");
   });
 });
+
+describe('Rayon Raphaël : un seul défilement', () => {
+  it('la boutique intégrée ne crée pas un 2e défilement', () => {
+    const r = fs.readFileSync('src/components/Copilot/RaphaelSkillShopModal.tsx', 'utf8');
+    expect(r).toContain("embedded ? '' : 'flex-1 overflow-y-auto overscroll-contain'");
+  });
+});

@@ -93,7 +93,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[94vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#D4AF37]/50 bg-white dark:bg-[#0A0D14] shadow-2xl overflow-hidden"
+        className="w-full max-w-xl h-[94vh] sm:h-auto sm:max-h-[94vh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#D4AF37]/50 bg-white dark:bg-[#0A0D14] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 px-4 py-1.5 border-b border-gray-200 dark:border-gray-800">
@@ -134,7 +134,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
               ))}
             </div>}
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-2">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-2" style={{ WebkitOverflowScrolling: 'touch' }}>
               {activeTab === 'avatars' && (
                 <AvatarShopModal
                   key="avatars"
