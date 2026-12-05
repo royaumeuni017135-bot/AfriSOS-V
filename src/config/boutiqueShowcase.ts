@@ -27,13 +27,16 @@ export interface Showcase {
   bannerTitle: string;
   bannerText: string;
   items: ShowcaseItem[];
+  /** Image de chaque rayon (adresse https), choisie par le Fondateur. */
+  tileImages: Partial<Record<ShowcaseTarget, string>>;
 }
 
 export const MAX_SHOWCASE_ITEMS = 8;
 export const DEFAULT_SHOWCASE: Showcase = {
   bannerTitle: 'Bienvenue dans la Boutique',
   bannerText: 'Avatars, styles, compétences de Raphaël et protection pour toi et tes proches.',
-  items: []
+  items: [],
+  tileImages: {}
 };
 
 const TARGET_IDS = new Set<string>(SHOWCASE_TARGETS.map((t) => t.id));
@@ -47,6 +50,13 @@ export function safeImageUrl(v: unknown): string {
     const u = new URL(s);
     return u.protocol === 'https:' ? u.toString() : '';
   } catch { return ''; }
+}
+
+export function sanitizeTileImages(raw: unknown): Partial<Record<ShowcaseTarget, string>> {
+  const r: any = raw && typeof raw === 'object' ? raw : {};
+  const out: Partial<Record<ShowcaseTarget, string>> = {};
+  for (const t of SHOWCASE_TARGETS) { const u = safeImageUrl(r[t.id]); if (u) out[t.id] = u; }
+  return out;
 }
 
 /** Nettoie ce qui vient de la base (ou du formulaire) : jamais de plantage, jamais de contenu dangereux. */
@@ -63,7 +73,8 @@ export function sanitizeShowcase(raw: unknown): Showcase {
   return {
     bannerTitle: clip(r.bannerTitle, 60) || DEFAULT_SHOWCASE.bannerTitle,
     bannerText: clip(r.bannerText, 140) || DEFAULT_SHOWCASE.bannerText,
-    items
+    items,
+    tileImages: sanitizeTileImages(r.tileImages)
   };
 }
 

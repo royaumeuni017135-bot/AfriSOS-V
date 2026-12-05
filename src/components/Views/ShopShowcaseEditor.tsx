@@ -60,6 +60,17 @@ export const ShopShowcaseEditor: React.FC<Props> = ({ isOpen, initial, onClose }
             <input className={FIELD} maxLength={140} value={draft.bannerText} onChange={(e) => setDraft({ ...draft, bannerText: e.target.value })} />
           </div>
 
+          <div className="space-y-2" data-testid="showcase-tile-images">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--gold)]">Image de chaque rayon</p>
+            {SHOWCASE_TARGETS.map((t) => (
+              <div key={t.id} className="space-y-1">
+                <label className="block text-xs font-bold text-[var(--text-secondary)]">{t.label}</label>
+                <input className={FIELD} maxLength={600} placeholder="https://… (facultatif)" value={draft.tileImages?.[t.id] || ''} onChange={(e) => setDraft({ ...draft, tileImages: { ...(draft.tileImages || {}), [t.id]: e.target.value } })} />
+                {draft.tileImages?.[t.id] && !safeImageUrl(draft.tileImages[t.id]) && <p className="text-xs text-red-400">Adresse refusée : https:// obligatoire</p>}
+              </div>
+            ))}
+          </div>
+
           <div className="space-y-3">
             <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--gold)]">Articles tendance ({draft.items.length}/{MAX_SHOWCASE_ITEMS})</p>
             {draft.items.length === 0 && <p className="text-xs text-[var(--text-secondary)]">Aucun article : la Boutique montre alors automatiquement ses rayons ouverts.</p>}

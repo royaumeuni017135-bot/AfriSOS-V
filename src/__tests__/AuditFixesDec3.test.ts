@@ -350,11 +350,33 @@ describe('Boutique du profil = spécifique au profil', () => {
   const profile = fs.readFileSync('src/components/Views/ProfileView.tsx', 'utf8');
   const grande = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
   it('ne montre pas Raphaël dans la boutique du profil', () => {
-    expect(profile).toContain('allowRaphael={false}');
+    expect(profile).not.toContain('GrandeBoutiqueModal');
+    expect(profile).toContain('StyleShopModal');
     expect(grande).toContain('allowRaphael && (');
   });
   it('ne contient plus le Numéro de Veilleur dans le profil', () => {
     expect(profile).not.toContain('CustomWatcherNumberModal');
     expect(profile).not.toContain('Changer mon numéro');
+  });
+});
+
+describe('Boutique : mode Fondateur/utilisateur, rayons séparés, menu ⋯ compact', () => {
+  const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+  const m = fs.readFileSync('src/components/Views/StatusDotsMenu.tsx', 'utf8');
+  const g = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
+  it('interrupteur Fondateur / utilisateur', () => {
+    expect(b).toContain('founder-view-toggle');
+    expect(b).toContain('const isFounder = realFounder && founderView');
+  });
+  it('chaque rayon s\'ouvre seul', () => {
+    expect(b).toContain('single');
+    expect(g).toContain('single = false');
+  });
+  it('menu ⋯ placé dans l\'écran (jamais coupé)', () => {
+    expect(m).toContain("position: 'fixed'");
+    expect(m).toContain('window.innerWidth');
+  });
+  it('images des rayons pilotées par le Fondateur', () => {
+    expect(b).toContain('showcase.tileImages');
   });
 });
