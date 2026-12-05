@@ -414,3 +414,18 @@ describe('Rayon Raphaël : un seul défilement', () => {
     expect(r).toContain("embedded ? '' : 'flex-1 overflow-y-auto overscroll-contain'");
   });
 });
+
+describe('Boutique : pas d\'abonnements en doublon, petit rond doré au clic', () => {
+  const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+  const g = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
+  it('plus de tuiles Offres / Mes abonnements', () => {
+    expect(b).not.toContain("id: 'offers'");
+    expect(b).not.toContain("id: 'manage'");
+    expect(b).not.toContain('ManageSubscriptionsPage');
+  });
+  it('rond doré au clic et à l\'ouverture d\'un rayon', () => {
+    expect(b).toContain('tile-spinner');
+    expect(g).toContain('grande-boutique-loading');
+    expect(g).toContain('sm:h-[85vh]');
+  });
+});
