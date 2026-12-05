@@ -315,127 +315,6 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
             </button>
           </div>
 
-          {/* MON OFFRE ACTUELLE, MON SOLDE & UTILISATION DU JOUR */}
-          <div className="p-4 bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] space-y-3 shrink-0">
-            {/* Mon offre actuelle */}
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-black/60 border border-amber-300 dark:border-[#D4AF37]/35 shadow-xs space-y-1">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[10px] font-mono font-extrabold uppercase text-amber-800 dark:text-[#D4AF37] flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
-                  Mon offre actuelle
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase border ${
-                    myPlan.effective.plan === 'pack'
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700'
-                  }`}
-                >
-                  {myPlan.effective.plan === 'pack' && myPlan.entitlement
-                    ? myPlan.entitlement.label
-                    : 'Offre Gratuite'}
-                </span>
-              </div>
-
-              {myPlan.effective.plan === 'pack' && myPlan.entitlement ? (() => {
-                const matchingPack = activePacks.find((p) => p.id === myPlan.entitlement?.packId);
-                const activePackDurationDays =
-                  matchingPack?.durationDays ||
-                  Math.max(
-                    1,
-                    Math.round(
-                      (new Date(myPlan.entitlement.expiresAt).getTime() -
-                        new Date(myPlan.entitlement.startsAt).getTime()) /
-                        (1000 * 60 * 60 * 24)
-                    )
-                  );
-                return (
-                  <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-1 text-xs mt-1">
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                      <span>• Durée :</span>
-                      <span className="font-mono font-bold text-gray-900 dark:text-white">{activePackDurationDays} jours</span>
-                    </div>
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                      <span>• Alertes SOS par jour :</span>
-                      <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                      <span>• Contacts prévenus par alerte :</span>
-                      <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                      <span>• SMS par jour :</span>
-                      <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
-                      <span>{Number(myPlan.entitlement.smsCapTotal) > 0 ? '• SMS restants dans ton pack :' : '• SMS sur toute la durée :'}</span>
-                      <span data-testid="active-pack-sms-left" className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
-                        {Number(myPlan.entitlement.smsCapTotal) > 0
-                          ? `${Math.max(0, Number(myPlan.entitlement.smsCapTotal) - Math.max(0, Number(myPlan.entitlement.smsUsed) || 0))} sur ${myPlan.entitlement.smsCapTotal}`
-                          : `jusqu'à ${effectiveDailyLimit * effectiveMaxContacts * activePackDurationDays} (plafond, pas une obligation)`}
-                      </span>
-                    </div>
-                    <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1 pt-1 border-t border-emerald-500/20">
-                      <Calendar className="w-3 h-3" />
-                      <span>
-                        Actif jusqu'au{' '}
-                        {new Date(myPlan.entitlement.expiresAt).toLocaleDateString('fr-FR')}
-                      </span>
-                    </p>
-                  </div>
-                );
-              })() : (
-                <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-1 text-xs mt-1">
-                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                    <span>• Alertes SOS par jour :</span>
-                    <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                    <span>• Contacts prévenus par alerte :</span>
-                    <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                    <span>• SMS par jour :</span>
-                    <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
-                    <span>• Durée :</span>
-                    <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
-                      sans limite (gratuit)
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Solde & Utilisation du jour */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
-                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
-                  <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Paiement
-                </span>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-xs sm:text-sm font-serif font-black text-gray-900 dark:text-white">
-                    Mobile Money
-                  </span>
-                  <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">
-                    direct
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
-                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
-                  <MessageSquare className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Suivi quotidien
-                </span>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-xs sm:text-sm font-serif font-black text-amber-600 dark:text-[#D4AF37]">
-                    Alertes aujourd'hui : {myPlan.usedToday} sur {effectiveDailyLimit}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
 
           {/* ESSAI GRATUIT (affiché seulement si le Fondateur l'a activé et que l'essai n'a pas été utilisé) */}
           {myPlan.trial?.available && (
@@ -574,6 +453,127 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
 
           {/* LISTE DES PACKS ACTIFS */}
           <div className="p-4 overflow-y-auto flex-1 space-y-3 bg-[#FAF8F5] dark:bg-[#0A0A0A]">
+          {/* MON OFFRE ACTUELLE (dans la zone qui défile : l'écran laisse la place aux offres) */}
+          <div className="p-2.5 rounded-2xl bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border border-amber-200/60 dark:border-[#2A2A2A] space-y-2">
+            {/* Mon offre actuelle */}
+            <div className="p-2.5 rounded-xl bg-white dark:bg-black/60 border border-amber-300 dark:border-[#D4AF37]/35 shadow-xs space-y-1">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[10px] font-mono font-extrabold uppercase text-amber-800 dark:text-[#D4AF37] flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
+                  Mon offre actuelle
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase border ${
+                    myPlan.effective.plan === 'pack'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700'
+                  }`}
+                >
+                  {myPlan.effective.plan === 'pack' && myPlan.entitlement
+                    ? myPlan.entitlement.label
+                    : 'Offre Gratuite'}
+                </span>
+              </div>
+
+              {myPlan.effective.plan === 'pack' && myPlan.entitlement ? (() => {
+                const matchingPack = activePacks.find((p) => p.id === myPlan.entitlement?.packId);
+                const activePackDurationDays =
+                  matchingPack?.durationDays ||
+                  Math.max(
+                    1,
+                    Math.round(
+                      (new Date(myPlan.entitlement.expiresAt).getTime() -
+                        new Date(myPlan.entitlement.startsAt).getTime()) /
+                        (1000 * 60 * 60 * 24)
+                    )
+                  );
+                return (
+                  <div className="p-2 rounded-lg bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-0.5 text-[11px] mt-1">
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Durée :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">{activePackDurationDays} jours</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Alertes SOS par jour :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Contacts prévenus par alerte :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• SMS par jour :</span>
+                      <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
+                      <span>{Number(myPlan.entitlement.smsCapTotal) > 0 ? '• SMS restants dans ton pack :' : '• SMS sur toute la durée :'}</span>
+                      <span data-testid="active-pack-sms-left" className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
+                        {Number(myPlan.entitlement.smsCapTotal) > 0
+                          ? `${Math.max(0, Number(myPlan.entitlement.smsCapTotal) - Math.max(0, Number(myPlan.entitlement.smsUsed) || 0))} sur ${myPlan.entitlement.smsCapTotal}`
+                          : `jusqu'à ${effectiveDailyLimit * effectiveMaxContacts * activePackDurationDays} (plafond, pas une obligation)`}
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1 pt-1 border-t border-emerald-500/20">
+                      <Calendar className="w-3 h-3" />
+                      <span>
+                        Actif jusqu'au{' '}
+                        {new Date(myPlan.entitlement.expiresAt).toLocaleDateString('fr-FR')}
+                      </span>
+                    </p>
+                  </div>
+                );
+              })() : (
+                <div className="p-2 rounded-lg bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-0.5 text-[11px] mt-1">
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• Alertes SOS par jour :</span>
+                    <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• Contacts prévenus par alerte :</span>
+                    <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• SMS par jour :</span>
+                    <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
+                    <span>• Durée :</span>
+                    <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
+                      sans limite (gratuit)
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Solde & Utilisation du jour */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="p-2 rounded-xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
+                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
+                  <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Paiement
+                </span>
+                <div className="flex items-baseline gap-1 mt-1">
+                  <span className="text-xs sm:text-sm font-serif font-black text-gray-900 dark:text-white">
+                    Mobile Money
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">
+                    direct
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-2 rounded-xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
+                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
+                  <MessageSquare className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Suivi quotidien
+                </span>
+                <div className="flex items-baseline gap-1 mt-1">
+                  <span className="text-xs sm:text-sm font-serif font-black text-amber-600 dark:text-[#D4AF37]">
+                    Alertes aujourd'hui : {myPlan.usedToday} sur {effectiveDailyLimit}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
             {/* Aide : Comment ça marche ? (bulle) */}
             <div className="flex">
               <InfoBubble label="Comment ça marche ?" title="Pack Sécurité" testId="pack-help">
