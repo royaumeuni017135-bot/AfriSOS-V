@@ -514,11 +514,15 @@ const saspayDeps = {
     const period = normalizeBillingPeriod(body?.billingPeriod);
     if (!adminDb) throw new Error("Base de données non disponible.");
     if (type === "SENTINEL_PASS") {
-      const m = await adminDb.collection("systemModules").doc("monetization_sentinel_pass").get();
-      if (!m.exists || m.data()?.active !== true) throw new Error("Le Pass Sentinelle n'est pas disponible pour le moment.");
-      // Verrouillé tant que le module Sentinelle n'est pas ouvert (le fondateur reste autorisé).
-      const sentinelCheck = await assertModuleOperationalForCitizen(_r, "sentinel", "Réseau Sentinelles");
-      if (!sentinelCheck.allowed) throw new Error("Le Pass Sentinelle sera disponible à l'ouverture du Réseau Sentinelles.");
+      // Le fondateur peut tout tester, même module fermé.
+      const founderTest = await verifySupremeFounder(_r).then((f: any) => Boolean(f?.authorized)).catch(() => false);
+      if (!founderTest) {
+        const m = await adminDb.collection("systemModules").doc("monetization_sentinel_pass").get();
+        if (!m.exists || m.data()?.active !== true) throw new Error("Le Pass Sentinelle n'est pas disponible pour le moment.");
+        // Verrouillé tant que le module Sentinelle n'est pas ouvert.
+        const sentinelCheck = await assertModuleOperationalForCitizen(_r, "sentinel", "Réseau Sentinelles");
+        if (!sentinelCheck.allowed) throw new Error("Le Pass Sentinelle sera disponible à l'ouverture du Réseau Sentinelles.");
+      }
       return { netXof: SERVER_SENTINEL_PASS.priceXof, label: "Pass Sentinelle (30 jours)", intent: { type, itemId: "SENTINEL_PASS", period: "monthly" } };
     }
     if (type === "PLAN_SUBSCRIPTION") {
