@@ -198,3 +198,19 @@ describe('Pass Sentinelle : aucune promesse non livrée, règle des jetons exact
     expect(read('src/shared/tokenTerms.ts')).not.toMatch(/ni transférés à une autre personne/);
   });
 });
+
+describe('Pro : zones à risque avancées réelles sur la carte', () => {
+  const map = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
+  const dash = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  const app = fs.readFileSync('src/App.tsx', 'utf8');
+  it('la carte Pro dessine des cercles pour les signalements élevés/critiques récents', () => {
+    expect(map).toContain('riskIncidents');
+    expect(map).toContain("i.severity !== 'eleve' && i.severity !== 'critique'");
+    expect(map).toContain('L.circle');
+    expect(map).toContain('escapeHtml(z.title');
+  });
+  it('les incidents sont transmis de App au tableau Pro puis à la carte', () => {
+    expect(app).toMatch(/<ProDashboardView\s+incidents=\{incidents\}/);
+    expect(dash).toContain('riskIncidents={incidents}');
+  });
+});

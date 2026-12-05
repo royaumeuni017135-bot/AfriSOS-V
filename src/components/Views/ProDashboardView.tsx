@@ -75,11 +75,14 @@ export type ProWorkspaceTab = 'accueil' | 'equipe' | 'vehicules' | 'carte' | 'al
 interface ProDashboardViewProps {
   onBack: () => void;
   onOpenPlans: () => void;
+  /** Signalements citoyens pour la couche « zones à risque avancées » de la carte Pro. */
+  incidents?: import('../../types').Incident[];
 }
 
 export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   onBack,
-  onOpenPlans
+  onOpenPlans,
+  incidents
 }) => {
   const { firebaseUser, user } = useAuth();
   const { planId: realPlanId, userPlan: realUserPlan, isFounder, clearSimulatedPlan } = useEffectivePlan();
@@ -1058,6 +1061,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             <ProMapTab
               positions={livePositions}
               alerts={fleetAlerts}
+              riskIncidents={incidents}
               myRole={myRole}
               isOnDuty={isOnDuty}
               isSubmittingDuty={isSubmittingDuty}

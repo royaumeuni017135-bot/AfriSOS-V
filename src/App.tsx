@@ -2190,6 +2190,7 @@ function MainAppContent() {
           <ViewScrollContainer viewKey="sec_pro" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="pro_dashboard" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ProDashboardView
+                incidents={incidents}
                 onOpenPlans={() => {
                   window.history.pushState({ modal: 'monetization' }, '');
                   setIsMonetizationOpen(true);
