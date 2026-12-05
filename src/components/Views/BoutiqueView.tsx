@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, Crown, ListChecks, UserRound, Flame, Pencil, Sparkles, Gift } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
+import { saveShowcase, uploadShopImage, toggleTrending, setTileImage } from './showcaseActions';
 import { DEFAULT_SHOWCASE, SHOWCASE_DOC, Showcase, ShowcaseItem, ShowcaseTarget, sanitizeShowcase, visibleItems } from '../../config/boutiqueShowcase';
 import { ShopShowcaseEditor } from './ShopShowcaseEditor';
 import { StatusDotsMenu } from './StatusDotsMenu';
@@ -63,6 +64,8 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
     try { localStorage.setItem('afrisos_boutique_founder_view', n ? '1' : '0'); } catch { /* ignoré */ }
     return n;
   });
+  const tileFileRef = useRef<HTMLInputElement>(null);
+  const pendingTile = useRef<ShowcaseTarget | null>(null);
   const [tokenBalance, setTokenBalance] = useState(0);
   const [satchelOpen, setSatchelOpen] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab | null>(null);
@@ -147,7 +150,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
     custom.length > 0
       ? custom.map((it: ShowcaseItem) => {
           const c = byTarget.get(it.target)!;
-          return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl, target: it.target, Icon: c.Icon, tone: c.tone };
+          return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl || showcase.tileImages?.[it.target] || '', target: it.target, Icon: c.Icon, tone: c.tone };
         })
       : [...cosmetics, ...protection].filter((c) => c.id !== 'manage').slice(0, 4).map((c, i) => ({ key: `auto-${c.id}`, title: c.title, subtitle: c.text, tag: i === 0 ? '🔥 Tendance' : '', imageUrl: '', target: c.id, Icon: c.Icon, tone: c.tone }));
 
@@ -164,6 +167,20 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
     { value: 'HIDDEN', label: 'Masqué', hint: 'Invisible pour les citoyens' }
   ];
   const STATUS_FR: Record<string, string> = { ACTIVE: 'Actif', MAINTENANCE: 'Maintenance', COMING_SOON: 'Bientôt', HIDDEN: 'Masqué', INACTIVE: 'Désactivé' };
+
+  const persist = async (next: Showcase, okMsg: string) => {
+    try { await saveShowcase(next); showcaseCache = sanitizeShowcase(next); setShowcase(showcaseCache); setStatusNote(okMsg); }
+    catch { setStatusNote("Enregistrement impossible : vérifie que tu es connecté en Fondateur et que les règles Firestore sont publiées."); }
+  };
+  const onTileFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]; const target = pendingTile.current;
+    e.target.value = ''; pendingTile.current = null;
+    if (!file || !target) return;
+    setStatusNote('Téléversement de l\'image…');
+    const r = await uploadShopImage(file);
+    if (!r.ok) { setStatusNote(r.error); return; }
+    await persist(setTileImage(showcase, target, r.url), 'Image enregistrée.');
+  };
 
   const renderTile = (c: ShopCard) => {
     const moduleId = TILE_MODULE[c.id];
@@ -184,11 +201,16 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
             <span className="absolute left-3 top-3 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{STATUS_FR[current] || current}</span>
           )}
         </button>
-        {isFounder && moduleId && (
+        {isFounder && (
           <div className="absolute right-2 top-2">
             <StatusDotsMenu
               current={current}
-              choices={STATUS_CHOICES}
+              choices={moduleId ? STATUS_CHOICES : []}
+              extras={[
+                { label: '🖼️ Changer l\'image', onClick: () => { pendingTile.current = c.id as ShowcaseTarget; tileFileRef.current?.click(); } },
+                ...(showcase.tileImages?.[c.id as ShowcaseTarget] ? [{ label: 'Retirer l\'image', onClick: () => persist(setTileImage(showcase, c.id as ShowcaseTarget, ''), 'Image retirée.') }] : []),
+                { label: showcase.items.some((i) => i.target === c.id) ? '🔥 Retirer des tendances' : '🔥 Mettre en tendance', onClick: () => persist(toggleTrending(showcase, c.id as ShowcaseTarget, c.title, c.text), 'Tendances mises à jour.') }
+              ]}
               label={c.title}
               testId={`tile-menu-${c.id}`}
               onPick={async (v) => {
@@ -305,6 +327,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
         )}
       </div>
 
+      {isFounder && <input ref={tileFileRef} type="file" accept="image/*" className="hidden" onChange={onTileFile} data-testid="tile-image-input" />}
       <CosmeticTokenSatchelModal
         isOpen={satchelOpen}
         onClose={() => setSatchelOpen(false)}

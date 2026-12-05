@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, Save } from 'lucide-react';
-import { doc, setDoc } from 'firebase/firestore';
-import { db } from '../../config/firebase';
-import { MAX_SHOWCASE_ITEMS, SHOWCASE_DOC, SHOWCASE_TARGETS, Showcase, ShowcaseItem, safeImageUrl, sanitizeShowcase } from '../../config/boutiqueShowcase';
+import { uploadShopImage, saveShowcase } from './showcaseActions';
+import { MAX_SHOWCASE_ITEMS, SHOWCASE_TARGETS, Showcase, ShowcaseItem, safeImageUrl } from '../../config/boutiqueShowcase';
 
 interface Props {
   isOpen: boolean;
@@ -30,14 +29,24 @@ export const ShopShowcaseEditor: React.FC<Props> = ({ isOpen, initial, onClose }
       [items[i], items[j]] = [items[j], items[i]];
       return { ...d, items };
     });
+  const pickFile = (apply: (url: string) => void) => {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = async () => {
+      const f = inp.files?.[0]; if (!f) return;
+      setMsg('Téléversement…');
+      const r = await uploadShopImage(f);
+      if (r.ok) { apply(r.url); setMsg('Image prête : appuie sur Enregistrer.'); } else setMsg(r.error);
+    };
+    inp.click();
+  };
   const add = () =>
     setDraft((d) => d.items.length >= MAX_SHOWCASE_ITEMS ? d : ({ ...d, items: [...d.items, { id: `it${Date.now()}`, title: 'Nouvel article', subtitle: '', tag: '🔥 Tendance', imageUrl: '', target: 'avatars' }] }));
 
   const save = async () => {
     setSaving(true); setMsg(null);
     try {
-      const clean = sanitizeShowcase(draft);
-      await setDoc(doc(db, SHOWCASE_DOC.collection, SHOWCASE_DOC.id), { ...clean, updatedAt: new Date().toISOString() });
+      await saveShowcase(draft);
       setMsg('Vitrine enregistrée.');
       setTimeout(onClose, 600);
     } catch {
@@ -66,6 +75,8 @@ export const ShopShowcaseEditor: React.FC<Props> = ({ isOpen, initial, onClose }
               <div key={t.id} className="space-y-1">
                 <label className="block text-xs font-bold text-[var(--text-secondary)]">{t.label}</label>
                 <input className={FIELD} maxLength={600} placeholder="https://… (facultatif)" value={draft.tileImages?.[t.id] || ''} onChange={(e) => setDraft({ ...draft, tileImages: { ...(draft.tileImages || {}), [t.id]: e.target.value } })} />
+                <button type="button" onClick={() => pickFile((u) => setDraft((d) => ({ ...d, tileImages: { ...(d.tileImages || {}), [t.id]: u } })))} className="w-full min-h-[44px] rounded-xl border border-[var(--gold)]/60 text-[var(--gold)] text-xs font-bold cursor-pointer">📷 Choisir une image sur mon téléphone</button>
+                {draft.tileImages?.[t.id] && <img src={draft.tileImages[t.id]} alt="" className="h-16 w-full object-cover rounded-lg" referrerPolicy="no-referrer" />}
                 {draft.tileImages?.[t.id] && !safeImageUrl(draft.tileImages[t.id]) && <p className="text-xs text-red-400">Adresse refusée : https:// obligatoire</p>}
               </div>
             ))}
@@ -80,6 +91,7 @@ export const ShopShowcaseEditor: React.FC<Props> = ({ isOpen, initial, onClose }
                 <input className={FIELD} maxLength={90} placeholder="Sous-titre" value={it.subtitle} onChange={(e) => setItem(i, { subtitle: e.target.value })} />
                 <input className={FIELD} maxLength={16} placeholder="Étiquette (ex : 🔥 Tendance, Nouveau)" value={it.tag} onChange={(e) => setItem(i, { tag: e.target.value })} />
                 <input className={FIELD} maxLength={600} placeholder="Image : adresse https://… (facultatif)" value={it.imageUrl} onChange={(e) => setItem(i, { imageUrl: e.target.value })} />
+                <button type="button" onClick={() => pickFile((u) => setItem(i, { imageUrl: u }))} className="w-full min-h-[44px] rounded-xl border border-[var(--gold)]/60 text-[var(--gold)] text-xs font-bold cursor-pointer">📷 Choisir une image sur mon téléphone</button>
                 {it.imageUrl && !safeImageUrl(it.imageUrl) && <p className="text-xs text-red-400">Adresse refusée : elle doit commencer par https://</p>}
                 <select className={FIELD} value={it.target} onChange={(e) => setItem(i, { target: e.target.value as ShowcaseItem['target'] })}>
                   {SHOWCASE_TARGETS.map((t) => <option key={t.id} value={t.id}>Ouvre : {t.label}</option>)}
