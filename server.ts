@@ -5537,6 +5537,18 @@ async function loadPersistedEngineSecrets() {
   }
 }
 
+
+/** SMS SOS : jamais de lien Google Maps. Lien de suivi en direct AfriSOS (/s/<shareId>) ; sinon coordonnées en texte + portail. */
+export function buildSosSmsPositionText(sosData: any): string {
+  const shareId = typeof sosData?.shareId === "string" ? sosData.shareId.trim() : "";
+  if (shareId && /^[A-Za-z0-9_-]{6,80}$/.test(shareId)) return `Suivi en direct : https://afrisos.online/s/${shareId}`;
+  const lat = Number(sosData?.location?.lat), lng = Number(sosData?.location?.lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
+    return `Position : ${lat.toFixed(5)}, ${lng.toFixed(5)} - ouvre https://afrisos.online`;
+  }
+  return "Position indisponible";
+}
+
 const notifiedSosCache = new Set<string>();
 
 /**
@@ -17794,9 +17806,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // Clean text for optimal characters count & removing accents
     const firstName = (sosData?.userName || "Un proche").split(' ')[0];
     const zoneName = sosData?.city || "Sa position";
-    const positionText = sosData?.location?.lat 
-      ? `Position : https://maps.google.com/?q=${sosData.location.lat.toFixed(5)},${sosData.location.lng.toFixed(5)}`
-      : "Position indisponible";
+    const positionText = buildSosSmsPositionText(sosData);
     const rawMessage = `${firstName} a declenche une alerte SOS AfriSOS a ${zoneName}. ${positionText}. Appelle-le ou prevenez les secours (170/180/185).`;
     const messageToSend = cleanSmsText(rawMessage);
 
@@ -18107,9 +18117,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
         : new EmptySmsProvider();
     const firstName = String(sosData?.userName || "Un proche").split(' ')[0];
     const zoneName = sosData?.city || "Sa position";
-    const positionText = sosData?.location?.lat
-      ? `Position : https://maps.google.com/?q=${Number(sosData.location.lat).toFixed(5)},${Number(sosData.location.lng).toFixed(5)}`
-      : "Position indisponible";
+    const positionText = buildSosSmsPositionText(sosData);
     const messageToSend = cleanSmsText(`${firstName} a declenche une alerte SOS AfriSOS a ${zoneName}. ${positionText}. Appelle-le ou prevenez les secours (170/180/185).`);
     stage = "envoi";
     const g = await sendSmsGuarded("SOS", smsProvider, normalizePhoneNumber(decryptedPhone.trim().replace(/\s+/g, "")), messageToSend, { sosId: sosId || undefined, contactId });
