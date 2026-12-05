@@ -320,3 +320,28 @@ describe('Boutique accueillante + vitrine pilotée par le Fondateur', () => {
     expect(read('src/config/boutiqueShowcase.ts')).toContain("u.protocol === 'https:'");
   });
 });
+
+describe('Packs de la Boutique : catalogue du Fondateur, masqués par défaut, achat réel', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('le serveur recalcule le prix et livre de vrais droits datés, une seule fois', () => {
+    const s = read('server.ts');
+    expect(s).toContain('type === "SHOP_PACK"');
+    expect(s).toContain('pack.status !== "ACTIVE"');
+    expect(s).toContain('isStudentEmail(authUser?.email)');
+    expect(s).toContain('intent.type === "SHOP_PACK"');
+    expect(s).toContain('PACK_COMPONENTS as any');
+  });
+  it('la Boutique offre le menu ⋯ de statut et la gestion des packs au Fondateur seulement', () => {
+    const b = read('src/components/Views/BoutiqueView.tsx');
+    expect(b).toContain('setModuleStatus(moduleId');
+    expect(b).toMatch(/\{isFounder && moduleId && \(/);
+    expect(b).toContain('{isFounder && <PacksManager');
+    expect(b).toContain('<PacksSection');
+  });
+  it('les packs de départ sont masqués et les avantages viennent des composants réels', () => {
+    const c = read('src/config/shopPacks.ts');
+    expect(c).toContain('export const DEFAULT_PACKS');
+    expect(c).toContain('packBenefits');
+    expect(c).not.toMatch(/status: 'ACTIVE', components/);
+  });
+});
