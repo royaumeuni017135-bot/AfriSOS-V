@@ -491,7 +491,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     if (notif.type === 'wallet') {
       return {
         emoji: '🪙',
-        label: 'Portefeuille',
+        label: 'Paiements',
         icon: <Coins className="w-4 h-4 text-[#D4AF37]" />,
         iconBoxClass: 'bg-[#D4AF37]/15 border-[#D4AF37]/30 text-[#D4AF37]',
         badgeClass: 'bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/30'

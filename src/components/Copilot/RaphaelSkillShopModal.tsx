@@ -453,7 +453,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
                   <h3 className="text-base font-black font-serif text-[#171513] dark:text-white">
                     Confirmer l'acquisition
                   </h3>
-                  <span className="text-[10px] font-mono text-gray-400">Transaction Wallet sécurisée</span>
+                  <span className="text-[10px] font-mono text-gray-400">Transaction sécurisée</span>
                 </div>
               </div>
 

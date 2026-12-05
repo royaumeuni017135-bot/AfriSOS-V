@@ -322,7 +322,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
     if (o.id === 'sentinel_pass' && !isSuperFounder && getModuleStatus('sentinel') !== 'ACTIVE') return 'soon';
     // Chaque offre est liée à son module : tant que celui-ci n'est pas ouvert, l'offre reste « Bientôt ».
     const parentModule: Record<string, string> = {
-      pass_trajet: 'trip_protection',
+      pass_trajet: 'family_trip_alerts',
       family: 'family',
       pack_famille_securite: 'family',
       pack_aines: 'family',

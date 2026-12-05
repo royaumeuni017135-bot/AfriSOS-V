@@ -34,7 +34,7 @@ const BUG_CATEGORIES = [
   'Carte & Géolocalisation GPS',
   'Signalement & Médias',
   'Trajet protégé',
-  'Wallet & Recharges',
+  'Boutique & Paiements',
   'SOS & Urgences',
   'Connexion & Compte',
   'Autre anomalie'
@@ -47,7 +47,7 @@ const MODULE_OPTIONS = [
   'Trajet protégé',
   'Fil d\'actualités / Publications',
   'Notifications',
-  'Wallet / Portefeuille',
+  'Boutique / Jetons',
   'Profil & Paramètres',
   'Bouton SOS',
   'Autre'

@@ -40,7 +40,6 @@ import { useFamilyCircle } from '../../hooks/useFamilyCircle';
 import { FamilySettingsModal } from '../Family/FamilySettingsModal';
 import { FamilyPlansModal } from '../Family/FamilyPlansModal';
 import { FAMILY_PLANS, subscribeFamilyPlans, FamilyPlanInfo } from '../../config/familyPlans';
-import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { SOSEmergencyType, SOSAlertData, ProtectedTrip, FamilyMember, FamilyInvitation, FamilyPermissions, FamilyRole, FamilyCircle } from '../../types';
@@ -144,7 +143,6 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   const [myActiveTrip, setMyActiveTrip] = useState<ProtectedTrip | null>(null);
 
   const userId = currentUser.uid || currentUser.id || '';
-  const { balance: walletBalance } = useWalletBalance(userId);
 
   // Handlers for Family Citizen Test Mode
   const handleStartOrRestartFamilyTestMode = () => {
@@ -1266,7 +1264,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 </div>
                 <div>
                   <span className="text-xs font-black text-[#171513] dark:text-white block">Abonnement</span>
-                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Tarifs & recharges avec Wallet</span>
+                  <span className="text-[9px] text-gray-400 light:text-[#6B6661] block truncate">Tarifs & paiement direct Mobile Money</span>
                 </div>
               </button>
             </div>
@@ -1777,13 +1775,10 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   </div>
                 )}
 
-                {/* Wallet Balance Info Widget */}
-                <div className="p-3.5 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-amber-500/20 light:border-amber-300 flex justify-between items-center gap-2">
-                  <div className="flex items-center gap-2">
-                    <Wallet className="w-4 h-4 text-[#D4AF37]" />
-                    <span className="text-xs text-gray-300 light:text-[#171513] font-medium">Solde Wallet AfriSOS</span>
-                  </div>
-                  <span className="text-xs font-mono font-black text-[#D4AF37]">{walletBalance.toLocaleString()} FCFA</span>
+                {/* Paiement direct */}
+                <div className="p-3.5 rounded-2xl bg-black/50 light:bg-[#FAF7F0] border border-amber-500/20 light:border-amber-300 flex items-center gap-2">
+                  <Wallet className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                  <span className="text-xs text-gray-300 light:text-[#171513] font-medium">Paiement direct par Mobile Money. Aucun solde à recharger.</span>
                 </div>
 
                 {/* Note if not owner */}
