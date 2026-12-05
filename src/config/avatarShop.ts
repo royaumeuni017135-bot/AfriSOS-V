@@ -52,6 +52,8 @@ export interface TokenPackConfig {
   popular?: boolean;
   isSpecialOffer?: boolean;
   specialOfferLabel?: string | null;
+  /** Jetons offerts en plus, en %. Absent = 5 % (pack normal) ou 10 % (promotion). */
+  bonusPercent?: number | null;
   active: boolean;
   sortOrder: number;
   updatedAt?: string;
@@ -71,6 +73,20 @@ export function isPromoPack(p: Pick<TokenPackConfig, 'tokens' | 'priceXof' | 'ba
   if (p.originalTokens && p.originalTokens < p.tokens) return true;
   const price = Number(p.offerPrice ?? p.priceXof ?? p.basePrice ?? 0);
   return price > 0 && p.tokens > 0 && price / p.tokens < TOKEN_VALUE_XOF - 0.0001;
+}
+
+/** Bonus « surprise » en %, choisi par le Fondateur ; à défaut 5 % (normal) ou 10 % (promotion). */
+export function packBonusPercent(p: Parameters<typeof isPromoPack>[0] & { bonusPercent?: number | null }): number {
+  const b = Number(p.bonusPercent);
+  if (p.bonusPercent !== null && p.bonusPercent !== undefined && Number.isFinite(b) && b >= 0) return Math.min(b, 100);
+  return isPromoPack(p) ? 10 : 5;
+}
+export function packBonusTokens(p: Parameters<typeof packBonusPercent>[0]): number {
+  return Math.floor((Number(p.tokens) || 0) * packBonusPercent(p) / 100);
+}
+/** Jetons réellement crédités : jetons du pack + bonus. */
+export function packTotalTokens(p: Parameters<typeof packBonusPercent>[0]): number {
+  return (Number(p.tokens) || 0) + packBonusTokens(p);
 }
 
 /**
@@ -272,6 +288,23 @@ export const DEFAULT_TOKEN_PACKS: TokenPackConfig[] = [
     specialOfferLabel: null,
     active: true,
     sortOrder: 13
+  },
+  {
+    id: 'normal_1000',
+    tokens: 1000,
+    originalTokens: null,
+    basePrice: 5000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 5000,
+    originalPriceXof: null,
+    label: 'Coffre Confort',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 14
   },
   {
     id: 'normal_2000',

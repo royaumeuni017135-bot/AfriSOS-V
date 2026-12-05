@@ -7,7 +7,7 @@ import {
 import { getAuth } from 'firebase/auth';
 import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive, isPromoPack } from '../../config/avatarShop';
+import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive, isPromoPack, packBonusTokens, packBonusPercent, packTotalTokens } from '../../config/avatarShop';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
@@ -302,7 +302,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
       setLoading(true);
       const r = await saspayAuthedFetch('/api/saspay/checkout', {
         method: 'POST',
-        body: { packId: selectedPack.id, expectedPriceXof: selectedEffectivePrice, expectedTokens: selectedPack.tokens }
+        body: { packId: selectedPack.id, expectedPriceXof: selectedEffectivePrice, expectedTokens: packTotalTokens(selectedPack) }
       });
       if (!r.ok || !r.data?.checkoutUrl) {
         throw new Error(r.data?.error || r.data?.message || 'Le paiement n\'a pas pu démarrer.');
@@ -584,6 +584,11 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                       </span>
                       <span className="text-xs text-gray-600 dark:text-gray-400 font-mono">Jetons</span>
                     </div>
+                    {packBonusTokens(pack) > 0 && (
+                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold" data-testid={`satchel-bonus-${pack.id}`}>
+                        🎁 +{packBonusTokens(pack).toLocaleString('fr-FR')} offerts (+{packBonusPercent(pack)} %)
+                      </span>
+                    )}
                     <span className="text-[10px] font-bold text-gray-700 dark:text-gray-400 uppercase tracking-wide block">
                       {pack.label}
                     </span>
