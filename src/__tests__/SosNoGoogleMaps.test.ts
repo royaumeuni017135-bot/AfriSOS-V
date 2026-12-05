@@ -17,3 +17,11 @@ describe('SOS : aucun lien Google Maps dans les messages envoyés aux proches', 
     expect(src).toContain('https://afrisos.online/s/${shareId}');
   });
 });
+
+describe('On reste sur la carte AfriSOS', () => {
+  it('aucun lien Google Maps dans le code de l\'application', () => {
+    for (const f of ['src/components/Views/SharedPositionView.tsx', 'src/components/founder/PartnerApplicationsCenter.tsx']) {
+      expect(read(f)).not.toMatch(/maps\.google\.com|google\.com\/maps/);
+    }
+  });
+});
