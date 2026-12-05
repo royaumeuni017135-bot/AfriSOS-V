@@ -429,3 +429,16 @@ describe('Boutique : pas d\'abonnements en doublon, petit rond doré au clic', (
     expect(g).toContain('sm:h-[85vh]');
   });
 });
+
+describe('Raphaël : compétences en liste compacte + fiche centrée', () => {
+  const r = fs.readFileSync('src/components/Copilot/RaphaelSkillShopModal.tsx', 'utf8');
+  it('liste = nom + prix, fiche au milieu avec Acheter / Annuler', () => {
+    expect(r).toContain('raphael-skill-list');
+    expect(r).toContain('raphael-skill-detail');
+    expect(r).toContain('raphael-skill-buy');
+    expect(r).toContain('items-center justify-center');
+  });
+  it('un seul achat, pas de double confirmation', () => {
+    expect(r).not.toContain('Valider & Débloquer');
+  });
+});
