@@ -21,6 +21,8 @@ interface Props {
   showStyle: boolean;
   /** false = boutique du profil (Avatars + Style seulement). Raphaël vit dans la grande Boutique. */
   allowRaphael?: boolean;
+  /** true = un seul rayon (celui de initialTab), sans onglets. */
+  single?: boolean;
   title?: string;
   avatarProps?: {
     userAvatarUrl?: string;
@@ -38,7 +40,7 @@ interface Props {
  * (achat transactionnel, déjà-possédé refusé, un seul portefeuille de jetons). Donc pas de double achat ni de désynchronisation.
  */
 export const GrandeBoutiqueModal: React.FC<Props> = ({
-  isOpen, onClose, userId, isFounder = false, showAvatars, showStyle, avatarProps, onChanged, initialTab, allowRaphael = true, title = 'Boutique'
+  isOpen, onClose, userId, isFounder = false, showAvatars, showStyle, avatarProps, onChanged, initialTab, allowRaphael = true, single = false, title = 'Boutique'
 }) => {
   const registry = useModuleRegistry();
   const shopSub = useSubFeature('raphael_shop');
@@ -51,12 +53,13 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
   if (showStyle) tabs.push({ id: 'style', label: 'Style', icon: '🎨' });
   if (showRaphael) tabs.push({ id: 'raphael', label: 'Raphaël', icon: '🤖' });
 
+  const onlyTabs = single && initialTab ? tabs.filter((t) => t.id === initialTab) : tabs;
   const [tab, setTab] = useState<ShopTab | null>(initialTab || null);
   const [balance, setBalance] = useState<number | null>(null);
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
 
-  const activeTab: ShopTab | null = tab && tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? null);
+  const activeTab: ShopTab | null = tab && onlyTabs.some((t) => t.id === tab) ? tab : (onlyTabs[0]?.id ?? null);
 
   // Un seul solde de jetons, en direct, partagé par tous les onglets.
   useEffect(() => {
@@ -106,11 +109,11 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
           </div>
         </div>
 
-        {tabs.length === 0 ? (
+        {onlyTabs.length === 0 ? (
           <p className="p-6 text-xs text-center text-[#57524D] dark:text-[#CBD5E1]">Aucune boutique n'est ouverte pour le moment.</p>
         ) : (
           <>
-            <div className="grid gap-1.5 p-1.5 border-b border-gray-200 dark:border-gray-800" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} role="tablist" aria-label="Sous-boutiques">
+            {!single && <div className="grid gap-1.5 p-1.5 border-b border-gray-200 dark:border-gray-800" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} role="tablist" aria-label="Sous-boutiques">
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -129,7 +132,7 @@ export const GrandeBoutiqueModal: React.FC<Props> = ({
                   <span>{t.label}</span>
                 </button>
               ))}
-            </div>
+            </div>}
 
             <div className="flex-1 min-h-0 overflow-y-auto p-2">
               {activeTab === 'avatars' && (

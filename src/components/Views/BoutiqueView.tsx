@@ -39,7 +39,7 @@ interface ShopCard {
   tone: string;
 }
 
-const TILE = 'relative w-full p-3.5 rounded-3xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--gold)]/60 flex flex-col items-start gap-2.5 text-left active:scale-[0.98] transition-all cursor-pointer min-h-[132px]';
+const TILE = 'relative w-full overflow-hidden rounded-3xl bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--gold)]/60 flex flex-col items-start gap-2 text-left active:scale-[0.98] transition-all cursor-pointer min-h-[132px]';
 
 /** Dernière vitrine reçue : la Boutique s'affiche tout de suite avec elle à la réouverture. */
 let showcaseCache: Showcase | null = null;
@@ -54,6 +54,15 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
   const { isModuleVisible, isModuleCitizenVisible, getModuleStatus, isSuperFounder, setModuleStatus } = useModuleRegistry();
   const raphaelShopSub = useSubFeature('raphael_shop');
 
+  // Interrupteur Fondateur : « Mode utilisateur » = je vois la Boutique exactement comme un citoyen.
+  const [founderView, setFounderView] = useState<boolean>(() => {
+    try { return localStorage.getItem('afrisos_boutique_founder_view') !== '0'; } catch { return true; }
+  });
+  const toggleFounderView = () => setFounderView((v) => {
+    const n = !v;
+    try { localStorage.setItem('afrisos_boutique_founder_view', n ? '1' : '0'); } catch { /* ignoré */ }
+    return n;
+  });
   const [tokenBalance, setTokenBalance] = useState(0);
   const [satchelOpen, setSatchelOpen] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab | null>(null);
@@ -85,8 +94,9 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
     return () => { try { unsub?.(); } catch { /* ignoré */ } };
   }, [userId, isGuest]);
 
-  const isFounder = isSuperFounder || isSupremeFounder(authUser) || PublicationService.isFounder(authUser?.email, authUser);
-  const visible = (id: string) => (typeof isModuleVisible === 'function' ? isModuleVisible(id) : false);
+  const realFounder = isSuperFounder || isSupremeFounder(authUser) || PublicationService.isFounder(authUser?.email, authUser);
+  const isFounder = realFounder && founderView;
+  const visible = (id: string) => (isFounder ? (typeof isModuleVisible === 'function' ? isModuleVisible(id) : false) : isModuleCitizenVisible(id));
 
   // Mêmes règles d'affichage que l'ancien Portefeuille (chaque module garde son interrupteur Fondateur).
   const rawSatchel = getModuleStatus('cosmetic_token_satchel') || 'COMING_SOON';
@@ -98,7 +108,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
   const showMainShop = !isGuest && visible('main_shop');
   const showAvatars = visible('avatar_shop');
   const showStyle = visible('style_shop');
-  const showRaphael = isFounder || (raphaelShopSub.visible && raphaelShopSub.active);
+  const showRaphael = isFounder || (raphaelShopSub.visible && raphaelShopSub.active && (!realFounder || getModuleStatus('raphael_shop') === 'ACTIVE'));
   const showWatcher = !isGuest && visible('custom_watcher_numbers');
 
   const rawPack = getModuleStatus('security_pack') || 'COMING_SOON';
@@ -161,11 +171,15 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
     return (
       <div key={c.id} className="relative">
         <button type="button" onClick={c.onClick} data-testid={`boutique-${c.id}`} className={TILE}>
-          <span className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${c.tone} flex items-center justify-center text-white shadow-md`}>
-            <c.Icon className="w-6 h-6" />
+          <span className={`relative flex h-24 w-full items-center justify-center bg-gradient-to-br ${c.tone} overflow-hidden`}>
+            {showcase.tileImages?.[c.id as ShowcaseTarget]
+              ? <img src={showcase.tileImages[c.id as ShowcaseTarget]} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
+              : <c.Icon className="w-12 h-12 text-white/95 drop-shadow" />}
           </span>
-          <span className="block text-sm font-black text-[var(--text-primary)] leading-tight">{c.title}</span>
-          <span className="block text-xs leading-snug text-[var(--text-secondary)]">{c.text}</span>
+          <span className="block px-3 pb-3 space-y-1">
+            <span className="block text-sm font-black text-[var(--text-primary)] leading-tight">{c.title}</span>
+            <span className="block text-xs leading-snug text-[var(--text-secondary)]">{c.text}</span>
+          </span>
           {isFounder && moduleId && current !== 'ACTIVE' && (
             <span className="absolute left-3 top-3 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{STATUS_FR[current] || current}</span>
           )}
@@ -223,6 +237,13 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
             </div>
           )}
         </section>
+
+        {realFounder && (
+          <button type="button" onClick={toggleFounderView} data-testid="founder-view-toggle" aria-pressed={founderView} className="w-full min-h-[48px] rounded-2xl border border-[var(--gold)]/70 bg-[var(--card)] text-[var(--text-primary)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+            {founderView ? '👑 Mode Fondateur : je modifie' : '👤 Mode utilisateur : je vois comme un citoyen'}
+            <span className="text-xs text-[var(--gold)] underline">Changer</span>
+          </button>
+        )}
 
         {isFounder && (
           <div className="space-y-2">
@@ -294,6 +315,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
       />
       <GrandeBoutiqueModal
         key={shopTab || 'none'}
+        single
         isOpen={shopTab !== null}
         onClose={() => setShopTab(null)}
         userId={userId}
