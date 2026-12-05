@@ -74,7 +74,7 @@ const CATEGORY_INFO_MAP: Record<string, { title: string; description: string; de
   carte: { title: '🗺️ Carte & Radars', description: 'Incidents temps réel, zones de vigilance & filtres', defaultOrder: 2 },
   trajet: { title: '🛡️ Protection de Trajet', description: 'Accompagnement intelligent, checkpoints & déviations', defaultOrder: 3 },
   notifications: { title: '🔔 Alertes & Notifications', description: 'Canaux d’alerte, push, sonneries & périmètre', defaultOrder: 4 },
-  wallet: { title: '💳 Wallet & Portefeuille', description: 'Recharges Mobile Money, retraits & commissions', defaultOrder: 5 },
+  wallet: { title: '🛍️ Boutique & Paiements', description: 'Jetons, offres, abonnements et reçus', defaultOrder: 5 },
   compte: { title: '👤 Compte & Profil', description: 'Connexion Google, identité, score de confiance & profil', defaultOrder: 6 },
   business: { title: '💼 Abonnements & Espace Pro', description: 'Flottes, convois, surveillance d’entreprises et formules business', defaultOrder: 7 },
   pro: { title: '💼 Abonnements & Espace Pro', description: 'Flottes, convois, surveillance d’entreprises et formules business', defaultOrder: 7 },
@@ -579,7 +579,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
               type="text" 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher une question (ex: Wallet, SOS, Trajet, GPS, PWA)..."
+              placeholder="Rechercher une question (ex: Boutique, SOS, Trajet, GPS, PWA)..."
               className="w-full pl-10 pr-16 py-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white placeholder-gray-400 focus:border-[#D4AF37] outline-none shadow-xs transition-all"
             />
             {searchQuery && (

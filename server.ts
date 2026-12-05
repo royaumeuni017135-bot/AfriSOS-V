@@ -619,6 +619,7 @@ const saspayDeps = {
         tx.set(entRef, { label: opt.label, startsAt, expiresAt, days: opt.days, orderId, updatedAt: nowIso });
         tx.set(idemRef, { createdAt: nowIso, uid, orderId });
       });
+      await sendOfferReceipt(order, orderId, `Achat ${opt.label}`, `Valable ${opt.days} jour${opt.days > 1 ? "s" : ""} à partir de l'activation`);
       return true;
     }
     const fakeReq: any = {
@@ -637,7 +638,12 @@ const saspayDeps = {
     await handleWalletSpend(fakeReq, fakeRes);
     // Déjà traité (réessai) = activé.
     const dup = String(payload?.error || "").startsWith("IDEMPOTENCY_DUPLICATE");
-    return (code === 200 && payload?.success === true) || dup;
+    const okSpend = (code === 200 && payload?.success === true) || dup;
+    // Le reçu des plans Family est déjà envoyé par l'achat lui-même ; on envoie ici celui des autres offres.
+    if (okSpend && intent.type !== "FAMILY_PLAN") {
+      await sendOfferReceipt(order, orderId, `Achat ${String(order.label || "AfriSOS").slice(0, 80)}`, "Payé directement par Mobile Money");
+    }
+    return okSpend;
   },
   onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => {
     if (info.kind === "OFFER") return; // le reçu est géré à l'activation de l'offre
@@ -7536,6 +7542,21 @@ registerScamPhotoRoutes(app, {
   getAi: () => getGeminiClient(),
   lookupScam: (items) => lookupScamCommunity(items)
 });
+
+/** Reçu par e-mail d'un achat d'offre payé par SasPay. Idempotent (une seule fois par commande) et jamais bloquant. */
+async function sendOfferReceipt(order: any, orderId: string, title: string, detail: string): Promise<void> {
+  try {
+    await createReceiptAndSend({
+      userId: String(order.uid),
+      kind: "OFFER",
+      title,
+      amountXof: Number(order.priceXof),
+      reference: orderId,
+      detail,
+      dedupeKey: `offer_${orderId}`
+    });
+  } catch { /* un reçu manqué ne doit jamais gêner l'achat */ }
+}
 
 /** Offres qui donnent un droit daté (users/{uid}/entitlements/<doc>) : Pass Trajet, Pack Aînés. */
 async function findEntitlementOffer(type: string, itemId: unknown): Promise<{ id: string; label: string; days: number; netXof: number; entitlementDoc: string; moduleId: string } | null> {
@@ -28370,7 +28391,7 @@ async function deliverReceiptEmail(receiptId: string): Promise<{ ok: boolean; st
 /** Crée le reçu puis tente l'envoi. Ne lève JAMAIS d'erreur : un échec de reçu ne doit pas gêner l'achat. */
 async function createReceiptAndSend(params: {
   userId: string;
-  kind: "TOPUP" | "SECURITY_PACK" | "TOKEN_PACK" | "MANUAL_CREDIT" | "FAMILY_PLAN";
+  kind: "TOPUP" | "SECURITY_PACK" | "TOKEN_PACK" | "MANUAL_CREDIT" | "FAMILY_PLAN" | "OFFER";
   title: string;
   amountXof: number;
   reference?: string;

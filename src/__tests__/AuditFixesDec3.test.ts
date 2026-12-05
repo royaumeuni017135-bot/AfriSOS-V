@@ -272,3 +272,28 @@ describe('Pro SaaS : rappel de renouvellement, reçus, export', () => {
     expect(alerts).toContain('export-alerts-csv');
   });
 });
+
+describe('Lancement Pass Trajet : reçu e-mail, plus de « Wallet », achat utile', () => {
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const modal = fs.readFileSync('src/components/TripPassModal.tsx', 'utf8');
+  const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+  const faq = fs.readFileSync('src/services/faqConfigService.ts', 'utf8');
+  const family = fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8');
+  it('chaque offre payée par SasPay envoie son reçu (une seule fois par commande)', () => {
+    expect(srv).toContain('async function sendOfferReceipt');
+    expect(srv).toContain('dedupeKey: `offer_${orderId}`');
+    expect(srv).toContain('intent.type !== "FAMILY_PLAN"');
+  });
+  it('le Pass Trajet ne se vend pas à quelqu\'un sans proche dans son cercle', () => {
+    expect(modal).toContain('needsRelatives');
+    expect(modal).toContain('disabled={busy || needsRelatives}');
+  });
+  it('le Pass Trajet suit le module des alertes de trajet', () => {
+    expect(offers).toContain("pass_trajet: 'family_trip_alerts'");
+  });
+  it("plus de mention « Wallet » côté citoyen (FAQ, Famille)", () => {
+    expect(faq).not.toContain('Comment consulter mon solde Wallet');
+    expect(family).not.toContain('Solde Wallet AfriSOS');
+    expect(family).not.toContain('recharges avec Wallet');
+  });
+});

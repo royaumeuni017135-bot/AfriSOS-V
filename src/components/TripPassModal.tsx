@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Route, X, Check, CheckCircle2, AlertCircle } from 'lucide-react';
 import { TRIP_PASS_OPTIONS, TripPassOption } from '../config/tripPass';
 import { priceWithFees } from '../config/securityPacks';
 import { payOfferWithSaspay } from '../services/offerCheckout';
 import { useAuth } from '../context/AuthContext';
+import { useModuleRegistry } from '../context/ModuleRegistryContext';
+import { FamilyService } from '../services/FamilyService';
 import { assertEmailVerifiedForAction } from '../utils/emailVerificationGuard';
 
 interface TripPassModalProps {
@@ -21,12 +23,25 @@ const BENEFITS = [
 /** Pass Trajet : une seule fenêtre : avantages, durée, prix final, puis paiement direct Mobile Money. */
 export const TripPassModal: React.FC<TripPassModalProps> = ({ isOpen, onClose }) => {
   const { firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
+  const { isSuperFounder } = useModuleRegistry();
+  const [hasRelatives, setHasRelatives] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<TripPassOption['id']>('TRIP_PASS_7D');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  useEffect(() => {
+    let alive = true;
+    if (!isOpen || !firebaseUser?.uid || isGuest) { setHasRelatives(null); return; }
+    FamilyService.getUserCircle(firebaseUser.uid)
+      .then((c) => { if (alive) setHasRelatives(!!c && (c.members || []).some((m: any) => m.userId && m.userId !== firebaseUser.uid && m.status === 'ACTIVE')); })
+      .catch(() => { if (alive) setHasRelatives(null); });
+    return () => { alive = false; };
+  }, [isOpen, firebaseUser?.uid, isGuest]);
+
   if (!isOpen) return null;
+  // Le Pass prévient les proches du Cercle familial : sans proche dans le cercle, il ne servirait à rien (le fondateur peut tout tester).
+  const needsRelatives = hasRelatives === false && !isSuperFounder;
 
   const buy = async () => {
     setError(null);
@@ -95,6 +110,11 @@ export const TripPassModal: React.FC<TripPassModalProps> = ({ isOpen, onClose })
               );
             })}
           </div>
+          {needsRelatives && (
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-200 light:text-amber-900 text-xs" data-testid="trip-pass-needs-relatives">
+              Pour que le Pass serve, ajoute d'abord au moins un proche à ton Cercle familial (menu Famille). Ensuite reviens ici.
+            </div>
+          )}
           <p className="text-xs text-gray-400 light:text-[#57524D]">Paiement direct par Mobile Money. Le prix affiché est le prix final.</p>
           {error && (
             <div className="p-3 rounded-2xl bg-red-950/80 light:bg-red-50 border border-red-500/50 text-red-300 light:text-red-800 text-xs flex items-center gap-2">
@@ -109,7 +129,7 @@ export const TripPassModal: React.FC<TripPassModalProps> = ({ isOpen, onClose })
           <button
             type="button"
             onClick={buy}
-            disabled={busy}
+            disabled={busy || needsRelatives}
             data-testid="trip-pass-buy"
             className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-[#E6C65A] via-[#D4AF37] to-[#C59F2D] text-black font-black text-sm disabled:opacity-50 cursor-pointer"
           >
