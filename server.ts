@@ -21284,7 +21284,7 @@ async function startServer() {
       }
 
       const founderCheck = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
-      const snap = await adminDb.collection("tokenPacks").get();
+      let snap = await adminDb.collection("tokenPacks").get();
 
       if (snap.empty) {
         const nowIso = new Date().toISOString();
@@ -21297,6 +21297,27 @@ async function startServer() {
         }
         await batch.commit();
         return res.json({ success: true, packs: sortPacks(DEFAULT_TOKEN_PACKS) });
+      }
+
+      // Une seule fois : ajoute les packs normaux (5 F le jeton) si la base ne les a pas encore.
+      try {
+        const markerRef = adminDb.collection("appSettings").doc("tokenPacksNormalSeed");
+        const marker = await markerRef.get();
+        if (!marker.exists) {
+          const have = new Set<string>(snap.docs.map((d: any) => d.id));
+          const nowIso = new Date().toISOString();
+          const batch = adminDb.batch();
+          for (const pack of DEFAULT_TOKEN_PACKS) {
+            if (String(pack.id).startsWith("normal_") && !have.has(pack.id)) {
+              batch.set(adminDb.collection("tokenPacks").doc(pack.id), { ...pack, updatedAt: nowIso });
+            }
+          }
+          batch.set(markerRef, { seededAt: nowIso });
+          await batch.commit();
+          snap = await adminDb.collection("tokenPacks").get();
+        }
+      } catch (seedErr) {
+        console.warn("[Token Packs] ajout des packs normaux impossible:", (seedErr as any)?.message || seedErr);
       }
 
       const packs: any[] = [];

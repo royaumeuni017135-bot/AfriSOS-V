@@ -391,3 +391,19 @@ describe('Boutique : image téléversée et mise en tendance par rayon', () => {
     expect(a).toContain('toggleTrending');
   });
 });
+
+describe('Jetons : packs normaux (5 F) et promotions séparés', () => {
+  const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const bt = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+  it('deux catégories dans l\'écran des jetons', () => {
+    expect(m).toContain('satchel-tab-');
+    expect(m).toContain('isPromoPack');
+  });
+  it('le serveur ajoute les packs normaux une fois', () => {
+    expect(srv).toContain('tokenPacksNormalSeed');
+  });
+  it('mode utilisateur : un module masqué disparaît même pour le Fondateur', () => {
+    expect(bt).toContain("st !== 'HIDDEN' && st !== 'INACTIVE'");
+  });
+});
