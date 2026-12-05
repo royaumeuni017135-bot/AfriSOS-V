@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, Crown, ListChecks, UserRound, Flame, Pencil, Sparkles } from 'lucide-react';
+import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, Crown, ListChecks, UserRound, Flame, Pencil, Sparkles, Gift } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { DEFAULT_SHOWCASE, SHOWCASE_DOC, Showcase, ShowcaseItem, ShowcaseTarget, sanitizeShowcase, visibleItems } from '../../config/boutiqueShowcase';
 import { ShopShowcaseEditor } from './ShopShowcaseEditor';
+import { StatusDotsMenu } from './StatusDotsMenu';
+import { PackModal, PacksManager, PacksSection, useShopPacks } from './ShopPacks';
+import type { ShopPack } from '../../config/shopPacks';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
@@ -48,7 +51,7 @@ let showcaseCache: Showcase | null = null;
  */
 export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans, onBack }) => {
   const { user: authUser, isGuest } = useAuth();
-  const { isModuleVisible, isModuleCitizenVisible, getModuleStatus, isSuperFounder } = useModuleRegistry();
+  const { isModuleVisible, isModuleCitizenVisible, getModuleStatus, isSuperFounder, setModuleStatus } = useModuleRegistry();
   const raphaelShopSub = useSubFeature('raphael_shop');
 
   const [tokenBalance, setTokenBalance] = useState(0);
@@ -59,6 +62,10 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
   const [manageOpen, setManageOpen] = useState(false);
   const [showcase, setShowcase] = useState<Showcase>(showcaseCache || DEFAULT_SHOWCASE);
   const [editorOpen, setEditorOpen] = useState(false);
+  const { packs, save: savePacks } = useShopPacks();
+  const [openPack, setOpenPack] = useState<ShopPack | null>(null);
+  const [packsMgrOpen, setPacksMgrOpen] = useState(false);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
 
   useEffect(() => {
     let unsub: (() => void) | undefined;
@@ -135,15 +142,51 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
       : [...cosmetics, ...protection].filter((c) => c.id !== 'manage').slice(0, 4).map((c, i) => ({ key: `auto-${c.id}`, title: c.title, subtitle: c.text, tag: i === 0 ? '🔥 Tendance' : '', imageUrl: '', target: c.id, Icon: c.Icon, tone: c.tone }));
 
   const sectionTitle = 'text-xs font-extrabold uppercase tracking-wider text-[var(--gold)] px-1';
-  const renderTile = (c: ShopCard) => (
-    <button key={c.id} type="button" onClick={c.onClick} data-testid={`boutique-${c.id}`} className={TILE}>
-      <span className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${c.tone} flex items-center justify-center text-white shadow-md`}>
-        <c.Icon className="w-6 h-6" />
-      </span>
-      <span className="block text-sm font-black text-[var(--text-primary)] leading-tight">{c.title}</span>
-      <span className="block text-xs leading-snug text-[var(--text-secondary)]">{c.text}</span>
-    </button>
-  );
+  // Module du registre qui pilote chaque tuile (le Fondateur change son statut avec le « ⋯ »).
+  const TILE_MODULE: Partial<Record<ShowcaseTarget, string>> = {
+    tokens: 'cosmetic_token_satchel', avatars: 'avatar_shop', style: 'style_shop', raphael: 'raphael_shop',
+    watcher: 'custom_watcher_numbers', pack: 'security_pack', offers: 'monetization'
+  };
+  const STATUS_CHOICES = [
+    { value: 'ACTIVE', label: 'Actif', hint: 'Visible et utilisable par tous' },
+    { value: 'MAINTENANCE', label: 'Maintenance', hint: 'Écran « en maintenance »' },
+    { value: 'COMING_SOON', label: 'Bientôt', hint: 'Écran « bientôt disponible »' },
+    { value: 'HIDDEN', label: 'Masqué', hint: 'Invisible pour les citoyens' }
+  ];
+  const STATUS_FR: Record<string, string> = { ACTIVE: 'Actif', MAINTENANCE: 'Maintenance', COMING_SOON: 'Bientôt', HIDDEN: 'Masqué', INACTIVE: 'Désactivé' };
+
+  const renderTile = (c: ShopCard) => {
+    const moduleId = TILE_MODULE[c.id];
+    const current = moduleId ? (getModuleStatus(moduleId) || 'ACTIVE') : 'ACTIVE';
+    return (
+      <div key={c.id} className="relative">
+        <button type="button" onClick={c.onClick} data-testid={`boutique-${c.id}`} className={TILE}>
+          <span className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${c.tone} flex items-center justify-center text-white shadow-md`}>
+            <c.Icon className="w-6 h-6" />
+          </span>
+          <span className="block text-sm font-black text-[var(--text-primary)] leading-tight">{c.title}</span>
+          <span className="block text-xs leading-snug text-[var(--text-secondary)]">{c.text}</span>
+          {isFounder && moduleId && current !== 'ACTIVE' && (
+            <span className="absolute left-3 top-3 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{STATUS_FR[current] || current}</span>
+          )}
+        </button>
+        {isFounder && moduleId && (
+          <div className="absolute right-2 top-2">
+            <StatusDotsMenu
+              current={current}
+              choices={STATUS_CHOICES}
+              label={c.title}
+              testId={`tile-menu-${c.id}`}
+              onPick={async (v) => {
+                const r = await setModuleStatus(moduleId, v as any);
+                setStatusNote(r.success ? `« ${c.title} » : ${STATUS_FR[v] || v}.` : `Changement impossible : ${r.error || 'erreur'}`);
+              }}
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div id="page-container-boutique" data-testid="boutique-page" className="w-full flex flex-col pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)]">
@@ -182,9 +225,17 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
         </section>
 
         {isFounder && (
-          <button type="button" onClick={() => setEditorOpen(true)} data-testid="showcase-edit-btn" className="w-full min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
-            <Pencil className="w-4 h-4" /> Modifier la vitrine (Fondateur)
-          </button>
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setEditorOpen(true)} data-testid="showcase-edit-btn" className="min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+                <Pencil className="w-4 h-4" /> Vitrine
+              </button>
+              <button type="button" onClick={() => setPacksMgrOpen(true)} data-testid="packs-manage-btn" className="min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+                <Gift className="w-4 h-4" /> Packs ({packs.length})
+              </button>
+            </div>
+            {statusNote && <p className="text-xs font-semibold text-[var(--gold)] px-1" role="status" data-testid="tile-status-note">{statusNote}</p>}
+          </div>
         )}
 
         {/* Tendances */}
@@ -209,6 +260,8 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
             </div>
           </section>
         )}
+
+        <PacksSection packs={packs} onOpen={setOpenPack} />
 
         {cosmetics.length > 0 && (
           <section className="space-y-2" aria-label="Apparence et profil">
@@ -251,6 +304,8 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onOpenPlans,
         avatarProps={{ userAvatarUrl: (authUser as any)?.avatar, currentFrameId: (authUser as any)?.avatarFrameId, currentAuraId: (authUser as any)?.avatarAuraId, currentAccessoryId: (authUser as any)?.avatarAccessoryId }}
       />
       {isFounder && <ShopShowcaseEditor key={editorOpen ? 'open' : 'closed'} isOpen={editorOpen} initial={showcase} onClose={() => setEditorOpen(false)} />}
+      {isFounder && <PacksManager isOpen={packsMgrOpen} packs={packs} save={savePacks} onClose={() => setPacksMgrOpen(false)} />}
+      <PackModal pack={openPack} isFounder={isFounder} onClose={() => setOpenPack(null)} />
       <SecurityPackModal isOpen={packsOpen} onClose={() => setPacksOpen(false)} />
       {showWatcher && (
         <CustomWatcherNumberModal isOpen={watcherOpen} onClose={() => setWatcherOpen(false)} currentUser={authUser} />

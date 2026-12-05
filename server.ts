@@ -578,6 +578,20 @@ const saspayDeps = {
       const net = period === "yearly" ? info.priceYearlyXof : info.priceMonthlyXof;
       return { netXof: net, label: `Family ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period, targetId: resolvedTargetId } };
     }
+    if (type === "SHOP_PACK") {
+      const { effectivePacks, PACKS_DOC, isStudentEmail } = await import("./src/config/shopPacks");
+      const catalog = await adminDb.collection(PACKS_DOC.collection).doc(PACKS_DOC.id).get();
+      const pack = effectivePacks(catalog.exists ? catalog.data() : undefined).find((p: any) => p.id === itemId);
+      if (!pack) throw new Error("Ce pack n'existe pas.");
+      const founderTest = await verifySupremeFounder(_r).then((f: any) => Boolean(f?.authorized)).catch(() => false);
+      if (!founderTest) {
+        if (pack.status !== "ACTIVE") throw new Error("Ce pack n'est pas disponible pour le moment.");
+        if (pack.audience === "student" && !(authUser?.email_verified === true && isStudentEmail(authUser?.email))) {
+          throw new Error("Ce pack est réservé aux étudiants : connecte-toi avec ton adresse e-mail d'école ou d'université (vérifiée).");
+        }
+      }
+      return { netXof: pack.priceNetXof, label: pack.title, intent: { type, itemId: pack.id, period: "monthly", components: pack.components } };
+    }
     if (type === "TRIP_PASS" || type === "AINES_PACK") {
       const opt = await findEntitlementOffer(type, itemId);
       if (!opt) throw new Error("Formule inconnue.");
@@ -592,6 +606,47 @@ const saspayDeps = {
   },
   fulfillOffer: async (order: any, orderId: string) => {
     const intent = order?.intent || {};
+    if (intent.type === "SHOP_PACK") {
+      const { PACK_COMPONENTS, MAX_COMPONENT_DAYS } = await import("./src/config/shopPacks");
+      const { computeEntitlementExpiry } = await import("./src/config/tripPass");
+      const paid = Number(order.priceXof);
+      const comps = (Array.isArray(intent.components) ? intent.components : [])
+        .map((c: any) => ({ kind: String(c?.kind), days: Math.round(Number(c?.days)) }))
+        .filter((c: any) => c.kind in PACK_COMPONENTS && Number.isFinite(c.days) && c.days >= 1 && c.days <= MAX_COMPONENT_DAYS);
+      if (!adminDb || !Number.isInteger(paid) || paid <= 0 || !order.uid || comps.length === 0) return false;
+      const db = adminDb;
+      const uid = String(order.uid);
+      const label = String(order.label || "Pack AfriSOS").slice(0, 80);
+      await db.runTransaction(async (tx: any) => {
+        const idemRef = db.collection("idempotencyKeys").doc(`ent_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120));
+        const canonicalRef = db.collection("creditAccounts").doc(uid);
+        const legacyRef = db.collection("users").doc(uid).collection("creditAccount").doc("main");
+        const entRefs = comps.map((c: any) => db.collection("users").doc(uid).collection("entitlements").doc((PACK_COMPONENTS as any)[c.kind].entitlementDoc));
+        const [idem, canon, legacy, ...ents] = await Promise.all([tx.get(idemRef), tx.get(canonicalRef), tx.get(legacyRef), ...entRefs.map((r: any) => tx.get(r))]);
+        if (idem.exists) return;
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const cur = canon.exists ? Number(canon.data()?.availableCredits ?? 0) : (legacy.exists ? Number(legacy.data()?.availableCredits ?? 0) : 0);
+        const newBalance = Math.max(0, Math.floor(Number.isFinite(cur) ? cur : 0) - paid);
+        const ledgerRef = db.collection("creditLedger").doc();
+        tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, userId: uid, type: "PASS_PAYMENT", amount: -paid, description: `Achat ${label}`, validatedBy: label, balanceAfter: newBalance, saspayOrderId: orderId, createdAt: nowIso });
+        comps.forEach((c: any, i: number) => {
+          const ent = ents[i];
+          const active = ent.exists && Date.parse(String(ent.data()?.expiresAt || "")) > nowMs;
+          tx.set(entRefs[i], {
+            label: `${(PACK_COMPONENTS as any)[c.kind].label} (${label})`,
+            startsAt: active ? String(ent.data()?.startsAt || nowIso) : nowIso,
+            expiresAt: computeEntitlementExpiry(nowMs, c.days, ent.exists ? String(ent.data()?.expiresAt || "") : null),
+            days: c.days, orderId, updatedAt: nowIso
+          });
+        });
+        tx.set(idemRef, { createdAt: nowIso, uid, orderId });
+      });
+      await sendOfferReceipt(order, orderId, `Achat ${label}`, `Contient : ${comps.map((c: any) => `${(PACK_COMPONENTS as any)[c.kind].label} ${c.days} j`).join(", ")}`);
+      return true;
+    }
     if (intent.type === "TRIP_PASS" || intent.type === "AINES_PACK") {
       const opt = await findEntitlementOffer(intent.type, intent.itemId);
       const paid = Number(order.priceXof);
