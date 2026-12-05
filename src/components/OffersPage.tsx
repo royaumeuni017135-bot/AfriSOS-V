@@ -3,6 +3,9 @@ import { Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPu
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
 import { FamilyPlansModal } from './Family/FamilyPlansModal';
+import { TripPassModal } from './TripPassModal';
+import { TRIP_PASS_OPTIONS } from '../config/tripPass';
+import { priceWithFees as tripPriceWithFees } from '../config/securityPacks';
 import { OfferConfirmModal } from './OfferConfirmModal';
 import { PageHeader } from './Navigation/PageHeader';
 import { ManageSubscriptionsPage } from './ManageSubscriptionsPage';
@@ -28,7 +31,7 @@ export const RAYON_MODULE_IDS: Record<RayonId, string> = {
   biz: 'offers_rayon_biz'
 };
 
-type OfferAction = 'packs' | 'gift' | 'plans' | 'family' | 'none';
+type OfferAction = 'packs' | 'gift' | 'plans' | 'family' | 'trip_pass' | 'none';
 
 export interface OfferDef {
   id: string;
@@ -117,12 +120,17 @@ export function buildOfferDefs(
       moduleId: 'offer_pass_trajet',
       rayon: 'me',
       title: 'Pass Trajet / Taxi',
-      price: 'Bientôt',
+      price: `Dès ${tripPriceWithFees(TRIP_PASS_OPTIONS[0].netXof).toLocaleString('fr-FR')} FCFA`,
       Icon: Route,
-      action: 'none',
-      buyLabel: '',
-      upcoming: true,
-      text: '1 à 7 jours : lien de suivi prolongé et alerte si tu n\'arrives pas à l\'heure.'
+      action: 'trip_pass',
+      buyLabel: 'Acheter',
+      text: 'Trajet suivi jusqu\'à 72 h et alerte à tes proches si tu n\'arrives pas à l\'heure.',
+      benefits: [
+        'Suivi de ton trajet jusqu\'à 72 h (au lieu de 12 h)',
+        'Si tu n\'es pas arrivé(e) à l\'heure prévue (+15 min), tes proches choisis sont prévenus',
+        'Marche avec le partage de trajet de ton Cercle familial',
+        'Aucune position envoyée : seulement « pas arrivé(e) »'
+      ]
     },
     {
       id: 'pack_etudiant',
@@ -279,6 +287,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
   const [plansInitialPlanId, setPlansInitialPlanId] = useState<SubscriptionPlanId | null>(null);
   const [plansInitialFocus, setPlansInitialFocus] = useState<'sentinel_pass' | 'plans' | null>(null);
   const [showFamilyPlans, setShowFamilyPlans] = useState(false);
+  const [showTripPass, setShowTripPass] = useState(false);
   const [showPacks, setShowPacks] = useState(false);
   const [giftMode, setGiftMode] = useState(false);
   const [infoOffer, setInfoOffer] = useState<OfferDef | null>(null);
@@ -343,6 +352,9 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
     }
     else if (o.action === 'family') {
       setShowFamilyPlans(true);
+    }
+    else if (o.action === 'trip_pass') {
+      setShowTripPass(true);
     }
   };
 
@@ -423,6 +435,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
         initialFocus={plansInitialFocus}
         onClose={() => { setShowPlans(false); setPlansInitialPlanId(null); setPlansInitialFocus(null); }}
       />
+      <TripPassModal isOpen={showTripPass} onClose={() => setShowTripPass(false)} />
       <FamilyPlansModal isOpen={showFamilyPlans} onClose={() => setShowFamilyPlans(false)} />
       <SecurityPackModal
         key={giftMode ? 'gift' : 'buy'}

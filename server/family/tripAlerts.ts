@@ -23,6 +23,27 @@ export const STALL_MS = 15 * 60_000;
 export const SILENT_MS = 20 * 60_000;
 /** Un trajet « actif » oublié (appli fermée) est clos après 12 h. */
 export const TRIP_MAX_MS = 12 * 3600_000;
+/** Pass Trajet : suivi prolongé jusqu'à 72 h et alerte « pas arrivé à l'heure ». */
+export const TRIP_PASS_MAX_MS = 72 * 3600_000;
+/** Marge après l'heure d'arrivée prévue avant de prévenir les proches. */
+export const LATE_GRACE_MS = 15 * 60_000;
+
+/** Alerte « pas arrivé à l'heure » (Pass Trajet) : une seule fois, jamais si le trajet est terminé. Fonction pure. */
+export function lateDecision(trip: any, nowMs: number): boolean {
+  if (!trip || trip.status !== "ACTIVE" || trip.passActive !== true || trip.lateAlertedAt) return false;
+  const eta = Date.parse(trip.etaAt || "");
+  return Number.isFinite(eta) && nowMs >= eta + LATE_GRACE_MS;
+}
+
+/** Le Pass Trajet de cette personne est-il en cours de validité ? */
+export async function tripPassActive(db: any, uid: string, nowMs: number): Promise<boolean> {
+  try {
+    const snap = await db.collection("users").doc(uid).collection("entitlements").doc("tripPass").get();
+    if (!snap.exists) return false;
+    const exp = Date.parse(String(snap.data()?.expiresAt || ""));
+    return Number.isFinite(exp) && exp > nowMs;
+  } catch { return false; }
+}
 
 /** Décide quelle alerte envoyer (ou aucune). Fonction pure, testée. */
 export function stallDecision(trip: any, nowMs: number): "STALLED" | "SILENT" | null {
@@ -50,7 +71,7 @@ export function tripIdFor(uid: string, tripKey: string): string {
 }
 
 /** Texte de départ / arrivée / arrêt (sans position, sans détail inutile). */
-export type TripNotifyKind = "START" | "ARRIVED" | "CANCELLED" | "STALLED" | "SILENT";
+export type TripNotifyKind = "START" | "ARRIVED" | "CANCELLED" | "STALLED" | "SILENT" | "LATE";
 
 export function tripMessages(kind: TripNotifyKind, name: string, origin: string, dest: string, notifyArrival: boolean) {
   if (kind === "START") {
@@ -64,6 +85,9 @@ export function tripMessages(kind: TripNotifyKind, name: string, origin: string,
   }
   if (kind === "STALLED") {
     return { title: `⚠️ ${name} ne bouge plus`, body: `${name} est arrêté(e) depuis un moment pendant son trajet vers ${dest || "sa destination"}. Appelle-le/la pour vérifier que tout va bien.` };
+  }
+  if (kind === "LATE") {
+    return { title: `⏰ ${name} n'est pas encore arrivé(e)`, body: `${name} devait arriver à ${dest || "destination"} et n'a pas encore terminé son trajet. Appelle-le/la pour vérifier que tout va bien.` };
   }
   if (kind === "SILENT") {
     return { title: `⚠️ Plus de nouvelles de ${name}`, body: `Le suivi du trajet de ${name} vers ${dest || "sa destination"} ne répond plus (téléphone éteint ou sans réseau ?). Appelle-le/la pour vérifier.` };
@@ -81,8 +105,8 @@ export function registerFamilyTripRoutes(app: express.Express, deps: FamilyTripD
         id,
         title: m.title,
         message: m.body,
-        type: kind === "STALLED" || kind === "SILENT" ? "alert" : "activity",
-        severity: kind === "STALLED" || kind === "SILENT" ? "eleve" : "faible",
+        type: kind === "STALLED" || kind === "SILENT" || kind === "LATE" ? "alert" : "activity",
+        severity: kind === "STALLED" || kind === "SILENT" || kind === "LATE" ? "eleve" : "faible",
         iconName: "Users",
         read: false,
         createdAt: nowIso(),
@@ -158,8 +182,15 @@ export function registerFamilyTripRoutes(app: express.Express, deps: FamilyTripD
         return res.status(400).json({ success: false, error: "Aucun des proches choisis ne peut être prévenu (ils ont coupé les alertes de trajet ou ne sont plus dans le cercle)." });
       }
 
+      // Pass Trajet : heure d'arrivée prévue (alerte « pas arrivé ») et suivi prolongé. Sans Pass : rien de tout ça.
+      const passActive = await tripPassActive(db, user.uid, (deps.now ? deps.now() : new Date()).getTime());
+      const etaMin = Number(req.body?.etaMinutes);
+      const etaAt = passActive && Number.isFinite(etaMin) && etaMin >= 1 && etaMin <= 72 * 60
+        ? new Date((deps.now ? deps.now() : new Date()).getTime() + Math.round(etaMin) * 60_000).toISOString()
+        : null;
+
       const trip = {
-        id: tripId, ownerId: user.uid, ownerName, circleId, recipientIds: eligible, skippedCount: skipped,
+        id: tripId, passActive, etaAt, lateAlertedAt: null, ownerId: user.uid, ownerName, circleId, recipientIds: eligible, skippedCount: skipped,
         notifyArrival, safetyWatch, originName, destinationName, status: "ACTIVE", startedAt: nowIso(), endedAt: null,
         lastPingAt: nowIso(), lastMovedAt: nowIso(), alertedAt: null
       };
@@ -242,9 +273,25 @@ export function registerFamilyTripRoutes(app: express.Express, deps: FamilyTripD
     for (const doc of snap.docs) {
       const trip: any = doc.data();
       const started = Date.parse(trip.startedAt || "");
-      if (Number.isFinite(started) && nowMs - started >= TRIP_MAX_MS) {
+      const maxMs = trip.passActive === true ? TRIP_PASS_MAX_MS : TRIP_MAX_MS;
+      if (Number.isFinite(started) && nowMs - started >= maxMs) {
         await doc.ref.update({ status: "EXPIRED", endedAt: new Date(nowMs).toISOString() }).catch(() => {});
         continue;
+      }
+      if (lateDecision(trip, nowMs)) {
+        const lateFirst = await db.runTransaction(async (tx: any) => {
+          const cur = await tx.get(doc.ref);
+          const d: any = cur.data();
+          if (!cur.exists || d?.status !== "ACTIVE" || d?.lateAlertedAt) return false;
+          tx.update(doc.ref, { lateAlertedAt: new Date(nowMs).toISOString() });
+          return true;
+        });
+        if (lateFirst) {
+          for (const rid of trip.recipientIds || []) {
+            await notify(db, rid, `ft_late_${trip.id}`, "LATE", firstNameOf(trip.ownerName), trip, trip.circleId);
+          }
+          sent++;
+        }
       }
       const kind = stallDecision(trip, nowMs);
       if (!kind) continue;

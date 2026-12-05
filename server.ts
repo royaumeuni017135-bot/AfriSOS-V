@@ -576,10 +576,51 @@ const saspayDeps = {
       const net = period === "yearly" ? info.priceYearlyXof : info.priceMonthlyXof;
       return { netXof: net, label: `Family ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period, targetId: resolvedTargetId } };
     }
+    if (type === "TRIP_PASS") {
+      const { findTripPassOption } = await import("./src/config/tripPass");
+      const opt = findTripPassOption(itemId);
+      if (!opt) throw new Error("Formule Pass Trajet inconnue.");
+      const founderTest = await verifySupremeFounder(_r).then((f: any) => Boolean(f?.authorized)).catch(() => false);
+      if (!founderTest) {
+        const m = await adminDb.collection("systemModules").doc("offer_pass_trajet").get();
+        if (m.exists && m.data()?.status && m.data()?.status !== "ACTIVE") throw new Error("Le Pass Trajet n'est pas encore disponible.");
+        if (!m.exists) throw new Error("Le Pass Trajet n'est pas encore disponible.");
+      }
+      return { netXof: opt.netXof, label: opt.label, intent: { type, itemId: opt.id, period: "monthly" } };
+    }
     throw new Error("Type d'offre inconnu.");
   },
   fulfillOffer: async (order: any, orderId: string) => {
     const intent = order?.intent || {};
+    if (intent.type === "TRIP_PASS") {
+      const { findTripPassOption, computeTripPassExpiry } = await import("./src/config/tripPass");
+      const opt = findTripPassOption(intent.itemId);
+      const paid = Number(order.priceXof);
+      if (!opt || !adminDb || !Number.isInteger(paid) || paid <= 0 || !order.uid) return false;
+      const db = adminDb;
+      const uid = String(order.uid);
+      await db.runTransaction(async (tx: any) => {
+        const idemRef = db.collection("idempotencyKeys").doc(`trippass_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120));
+        const entRef = db.collection("users").doc(uid).collection("entitlements").doc("tripPass");
+        const canonicalRef = db.collection("creditAccounts").doc(uid);
+        const legacyRef = db.collection("users").doc(uid).collection("creditAccount").doc("main");
+        const [idem, ent, canon, legacy] = await Promise.all([tx.get(idemRef), tx.get(entRef), tx.get(canonicalRef), tx.get(legacyRef)]);
+        if (idem.exists) return;
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const cur = canon.exists ? Number(canon.data()?.availableCredits ?? 0) : (legacy.exists ? Number(legacy.data()?.availableCredits ?? 0) : 0);
+        const newBalance = Math.max(0, Math.floor(Number.isFinite(cur) ? cur : 0) - paid);
+        const startsAt = ent.exists && Date.parse(String(ent.data()?.expiresAt || "")) > nowMs ? String(ent.data()?.startsAt || nowIso) : nowIso;
+        const expiresAt = computeTripPassExpiry(nowMs, opt.days, ent.exists ? String(ent.data()?.expiresAt || "") : null);
+        const ledgerRef = db.collection("creditLedger").doc();
+        tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, userId: uid, type: "PASS_PAYMENT", amount: -paid, description: `Achat ${opt.label}`, balanceAfter: newBalance, saspayOrderId: orderId, createdAt: nowIso });
+        tx.set(entRef, { label: opt.label, startsAt, expiresAt, days: opt.days, orderId, updatedAt: nowIso });
+        tx.set(idemRef, { createdAt: nowIso, uid, orderId });
+      });
+      return true;
+    }
     const fakeReq: any = {
       body: { type: intent.type, itemId: intent.itemId, targetId: intent.targetId, period: intent.period, idempotencyKey: `saspay_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) },
       headers: {},
