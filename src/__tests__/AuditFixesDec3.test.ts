@@ -345,3 +345,16 @@ describe('Packs de la Boutique : catalogue du Fondateur, masqués par défaut, a
     expect(c).not.toMatch(/status: 'ACTIVE', components/);
   });
 });
+
+describe('Boutique du profil = spécifique au profil', () => {
+  const profile = fs.readFileSync('src/components/Views/ProfileView.tsx', 'utf8');
+  const grande = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
+  it('ne montre pas Raphaël dans la boutique du profil', () => {
+    expect(profile).toContain('allowRaphael={false}');
+    expect(grande).toContain('allowRaphael && (');
+  });
+  it('ne contient plus le Numéro de Veilleur dans le profil', () => {
+    expect(profile).not.toContain('CustomWatcherNumberModal');
+    expect(profile).not.toContain('Changer mon numéro');
+  });
+});
