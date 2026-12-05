@@ -4,6 +4,7 @@ import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
 import { FamilyPlansModal } from './Family/FamilyPlansModal';
 import { TripPassModal } from './TripPassModal';
+import { AinesModal } from './Family/AinesModal';
 import { TRIP_PASS_OPTIONS } from '../config/tripPass';
 import { priceWithFees as tripPriceWithFees } from '../config/securityPacks';
 import { OfferConfirmModal } from './OfferConfirmModal';
@@ -31,7 +32,7 @@ export const RAYON_MODULE_IDS: Record<RayonId, string> = {
   biz: 'offers_rayon_biz'
 };
 
-type OfferAction = 'packs' | 'gift' | 'plans' | 'family' | 'trip_pass' | 'none';
+type OfferAction = 'packs' | 'gift' | 'plans' | 'family' | 'trip_pass' | 'aines' | 'none';
 
 export interface OfferDef {
   id: string;
@@ -182,12 +183,17 @@ export function buildOfferDefs(
       moduleId: 'offer_pack_aines',
       rayon: 'family',
       title: 'Pack Aînés / Parents',
-      price: 'Bientôt',
+      price: `${tripPriceWithFees(1500).toLocaleString('fr-FR')} FCFA / 30 jours`,
       Icon: HeartPulse,
-      action: 'none',
-      buyLabel: '',
-      upcoming: true,
-      text: 'Alerte si un parent ne donne plus signe de vie.'
+      action: 'aines',
+      buyLabel: 'Acheter',
+      text: 'Un « Je vais bien » par jour : ta famille est prévenue si ton parent ne répond pas.',
+      benefits: [
+        'Ton parent appuie chaque jour sur « Je vais bien »',
+        "S'il n'a pas répondu 2 h après son heure limite, ta famille est prévenue (une fois par jour)",
+        "Il accepte le suivi lui-même et peut l'arrêter quand il veut",
+        "Aucune position n'est envoyée"
+      ]
     },
 
     {
@@ -288,6 +294,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
   const [plansInitialFocus, setPlansInitialFocus] = useState<'sentinel_pass' | 'plans' | null>(null);
   const [showFamilyPlans, setShowFamilyPlans] = useState(false);
   const [showTripPass, setShowTripPass] = useState(false);
+  const [showAines, setShowAines] = useState(false);
   const [showPacks, setShowPacks] = useState(false);
   const [giftMode, setGiftMode] = useState(false);
   const [infoOffer, setInfoOffer] = useState<OfferDef | null>(null);
@@ -355,6 +362,9 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
     }
     else if (o.action === 'trip_pass') {
       setShowTripPass(true);
+    }
+    else if (o.action === 'aines') {
+      setShowAines(true);
     }
   };
 
@@ -435,6 +445,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
         initialFocus={plansInitialFocus}
         onClose={() => { setShowPlans(false); setPlansInitialPlanId(null); setPlansInitialFocus(null); }}
       />
+      <AinesModal isOpen={showAines} onClose={() => setShowAines(false)} />
       <TripPassModal isOpen={showTripPass} onClose={() => setShowTripPass(false)} />
       <FamilyPlansModal isOpen={showFamilyPlans} onClose={() => setShowFamilyPlans(false)} />
       <SecurityPackModal

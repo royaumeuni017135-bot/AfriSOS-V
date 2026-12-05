@@ -1,0 +1,16 @@
+import { elderAlertDecision } from "../../server/family/eldersCore.ts";
+import assert from "node:assert";
+const day = "2026-12-05";
+const at = (h: number, m = 0) => Date.parse(`${day}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`);
+const base = { active: true, consent: true, deadlineHour: 10, alertedDay: null, lastCheckinAt: null, acceptedAt: "2026-12-01T08:00:00Z" };
+assert.equal(elderAlertDecision(base, true, at(11, 59)), false, "avant la fin du délai de grâce (10 h + 2 h)");
+assert.equal(elderAlertDecision(base, true, at(12, 0)), true, "après 12 h sans « Je vais bien »");
+assert.equal(elderAlertDecision({ ...base, lastCheckinAt: `${day}T07:00:00Z` }, true, at(13)), false, "confirmé aujourd'hui");
+assert.equal(elderAlertDecision({ ...base, lastCheckinAt: "2026-12-04T20:00:00Z" }, true, at(13)), true, "confirmation d'hier ne compte pas");
+assert.equal(elderAlertDecision({ ...base, alertedDay: day }, true, at(13)), false, "une seule alerte par jour");
+assert.equal(elderAlertDecision({ ...base, consent: false }, true, at(13)), false, "sans accord du parent : jamais");
+assert.equal(elderAlertDecision({ ...base, active: false }, true, at(13)), false, "suivi arrêté");
+assert.equal(elderAlertDecision(base, false, at(13)), false, "Pack expiré : plus d'alerte");
+assert.equal(elderAlertDecision({ ...base, acceptedAt: `${day}T11:00:00Z` }, true, at(13)), false, "accepté après l'heure limite du jour");
+assert.equal(elderAlertDecision({ ...base, deadlineHour: null }, true, at(13)), false);
+console.log("ok");

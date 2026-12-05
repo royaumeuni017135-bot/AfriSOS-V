@@ -221,8 +221,9 @@ describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   it('le serveur recalcule le prix et active le Pass une seule fois', () => {
     expect(srv).toContain('type === "TRIP_PASS"');
+    expect(srv).toContain('findEntitlementOffer(type, itemId)');
     expect(srv).toContain('findTripPassOption(itemId)');
-    expect(srv).toContain('trippass_${orderId}');
+    expect(srv).toContain('ent_${orderId}');
   });
   it("l'alerte « pas arrivé » n'existe qu'avec un Pass actif", () => {
     expect(trips).toContain('trip.passActive !== true');
@@ -231,5 +232,25 @@ describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
   it("l'offre n'est plus « Bientôt » et ouvre le paiement direct", () => {
     expect(offers).toContain("action: 'trip_pass'");
     expect(offers).toContain('<TripPassModal');
+  });
+});
+
+describe('Pack Aînés réel', () => {
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const el = fs.readFileSync('server/family/elders.ts', 'utf8');
+  const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+  const dash = fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8');
+  it('achat serveur + surveillance toutes les 5 min', () => {
+    expect(srv).toContain('type === "AINES_PACK"');
+    expect(srv).toContain('eldersWatch.checkElders()');
+  });
+  it("le parent doit accepter et l'abonné doit avoir un Pack actif", () => {
+    expect(el).toContain('doc.consent !== true');
+    expect(el).toContain('Il faut un Pack Aînés actif.');
+    expect(el).toContain('Seul le responsable du cercle');
+  });
+  it("l'offre n'est plus « Bientôt » ; la carte du parent est dans Famille", () => {
+    expect(offers).toContain("action: 'aines'");
+    expect(dash).toContain('<ElderCheckinCard />');
   });
 });

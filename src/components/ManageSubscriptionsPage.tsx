@@ -6,9 +6,10 @@ import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
 import { FamilyPlansModal } from './Family/FamilyPlansModal';
 import { TripPassModal } from './TripPassModal';
+import { AinesModal } from './Family/AinesModal';
 
-type RenewTarget = 'plans' | 'packs' | 'sentinel' | 'family' | 'trip_pass';
-interface SubItem { id: string; kind: 'PLAN' | 'SENTINEL_PASS' | 'SECURITY_PACK' | 'FAMILY' | 'TRIP_PASS'; title: string; startedAt: string | null; expiresAt: string | null; canCancel: boolean; renew: RenewTarget }
+type RenewTarget = 'plans' | 'packs' | 'sentinel' | 'family' | 'trip_pass' | 'aines';
+interface SubItem { id: string; kind: 'PLAN' | 'SENTINEL_PASS' | 'SECURITY_PACK' | 'FAMILY' | 'TRIP_PASS' | 'AINES_PACK'; title: string; startedAt: string | null; expiresAt: string | null; canCancel: boolean; renew: RenewTarget }
 interface HistoryItem { id: string; title: string; at: string; amountXof: number | null; kind: 'PURCHASE' | 'GIFT' | 'CANCELLED' }
 
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
@@ -39,6 +40,7 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
   const [showPacks, setShowPacks] = useState(false);
   const [showFamilyPlans, setShowFamilyPlans] = useState(false);
   const [showTripPass, setShowTripPass] = useState(false);
+  const [showAines, setShowAines] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -85,6 +87,7 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
     else if (item.renew === 'packs') setShowPacks(true);
     else if (item.renew === 'family') setShowFamilyPlans(true);
     else if (item.renew === 'trip_pass') setShowTripPass(true);
+    else if (item.renew === 'aines') setShowAines(true);
     else onClose();
   };
 
@@ -182,6 +185,7 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
         onClose={() => { setShowPlans(false); setPlansFocus(null); void load(); }}
       />
       <TripPassModal isOpen={showTripPass} onClose={() => setShowTripPass(false)} />
+      <AinesModal isOpen={showAines} onClose={() => setShowAines(false)} />
       <FamilyPlansModal
         isOpen={showFamilyPlans}
         onClose={() => { setShowFamilyPlans(false); void load(); }}
