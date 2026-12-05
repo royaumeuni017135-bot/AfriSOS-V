@@ -268,7 +268,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
         )}
 
         {/* CORPS DE LA BOUTIQUE */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4" style={{ WebkitOverflowScrolling: 'touch' }}>
+        <div className={`${embedded ? '' : 'flex-1 overflow-y-auto overscroll-contain'} p-4 sm:p-6 space-y-4`} style={embedded ? undefined : { WebkitOverflowScrolling: 'touch' }}>
           <p className="text-xs text-[#57524D] dark:text-gray-400 leading-relaxed">
             Débloquez des techniques cognitives ou d'analyse avancées directement avec vos jetons (sacoche), sans attendre les paliers de niveau ou d'XP. Les fonctions vitales de secours restent gratuites et libres pour tous.
           </p>
