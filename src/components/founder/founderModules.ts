@@ -310,10 +310,10 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
   },
   { 
     id: 'finance', 
-    label: '💰 Finances & Trésorerie', 
+    label: '🛍️ Boutique & Finances', 
     icon: Wallet, 
     badgeKey: 'finance',
-    desc: 'Recharges, retraits & flux',
+    desc: 'Boutique, offres & paiements',
     category: 'finance',
     categoryLabel: 'Wallet / Finance',
     colorHex: '#10B981',

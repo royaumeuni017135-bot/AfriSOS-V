@@ -297,3 +297,26 @@ describe('Lancement Pass Trajet : reçu e-mail, plus de « Wallet », achat util
     expect(family).not.toContain('recharges avec Wallet');
   });
 });
+
+describe('Boutique accueillante + vitrine pilotée par le Fondateur', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('la Boutique a un bandeau, des tendances et des tuiles (plus une liste)', () => {
+    const b = read('src/components/Views/BoutiqueView.tsx');
+    expect(b).toContain('data-testid="boutique-hero"');
+    expect(b).toContain('data-testid="boutique-trending"');
+    expect(b).toContain('grid grid-cols-2 gap-3');
+  });
+  it("seul le Fondateur voit le bouton d'édition, sur la page même", () => {
+    const b = read('src/components/Views/BoutiqueView.tsx');
+    expect(b).toMatch(/\{isFounder && \(\s*<button[^>]*showcase-edit-btn/);
+    expect(b).toContain('{isFounder && <ShopShowcaseEditor');
+  });
+  it('la vitrine est stockée dans appSettings (lecture publique, écriture Fondateur)', () => {
+    expect(read('src/config/boutiqueShowcase.ts')).toContain("id: 'boutiqueShowcase'");
+    const rules = read('firestore.rules');
+    expect(rules).toMatch(/match \/appSettings\/\{docId\} \{\s*allow read: if true;\s*allow write: if isFounder\(\);/);
+  });
+  it('les images de la vitrine doivent être en https', () => {
+    expect(read('src/config/boutiqueShowcase.ts')).toContain("u.protocol === 'https:'");
+  });
+});

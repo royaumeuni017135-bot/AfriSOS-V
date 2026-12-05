@@ -38,7 +38,7 @@ export const FOUNDER_TAB_MODULES: Partial<Record<FounderTab, { ids: string[]; no
   },
   finance: {
     ids: ['wallet', 'monetization', 'security_pack', 'offers_rayon_me', 'offers_rayon_family', 'offers_rayon_biz', 'offer_gift_pack', 'offer_sentinel_pass', 'offer_pass_trajet', 'offer_pack_etudiant', 'offer_family', 'offer_pack_famille_securite', 'offer_pack_aines', 'offer_chauffeur', 'offer_pro', 'offer_ultra', 'offer_pack_communaute'],
-    note: "Portefeuille, abonnements et Pack Sécurité."
+    note: "Boutique (la vitrine se modifie depuis la Boutique elle-même), offres, abonnements et Pack Sécurité."
   },
   sentinels: { ids: ['sentinel'], note: "Espace Sentinelle." },
   intelligence: { ids: ['intelligence'], note: "Centre de renseignement citoyen." },
