@@ -16,7 +16,8 @@ describe('Boutique de Raphaël', () => {
   });
   it('les compétences pas encore activées sont visibles en « Bientôt disponible »', () => {
     expect(src).not.toContain('if (!node.enabled) return false;');
-    expect(src).toContain('BIENTÔT DISPONIBLE');
+    expect(src).toContain('Bientôt disponible.');
+    expect(src).toContain('raphael-skill-detail');
   });
   it('tous les hooks restent avant le return conditionnel', () => {
     const after = src.slice(src.indexOf('if (!isOpen) return null;'));
