@@ -145,7 +145,7 @@ const LegalTextView = lazyView(() => import('./components/Views/LegalTextView').
 const PwaDiagnosticView = lazyView(() => import('./components/Views/PwaDiagnosticView').then((m) => ({ default: m.PwaDiagnosticView })));
 const IntelligenceView = lazyView(() => import('./components/Views/IntelligenceView').then((m) => ({ default: m.IntelligenceView })));
 const ProDashboardView = lazyView(() => import('./components/Views/ProDashboardView').then((m) => ({ default: m.ProDashboardView })));
-const WalletView = lazyView(() => import('./components/Views/WalletView').then((m) => ({ default: m.WalletView })));
+const BoutiqueView = lazyView(() => import('./components/Views/BoutiqueView').then((m) => ({ default: m.BoutiqueView })));
 const FamilyDashboardView = lazyView(() => import('./components/Views/FamilyDashboardView').then((m) => ({ default: m.FamilyDashboardView })));
 const TripProtectionView = lazyView(() => import('./components/Views/TripProtectionView').then((m) => ({ default: m.TripProtectionView })));
 const ServicesView = lazyView(() => import('./components/Views/ServicesView').then((m) => ({ default: m.ServicesView })));
@@ -1723,7 +1723,7 @@ function MainAppContent() {
       )}
       
       {/* PWA DIAGNOSTIC VIEW ROUTE */}
-      {window.location.pathname === '/pwa-diagnostic' && (
+      {window.location.pathname === '/pwa-diagnostic' && isSuperFounder && (
         <PwaDiagnosticView onBack={() => {
           window.location.href = '/';
         }} />
@@ -2190,6 +2190,7 @@ function MainAppContent() {
           <ViewScrollContainer viewKey="sec_pro" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="pro_dashboard" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ProDashboardView
+                incidents={incidents}
                 onOpenPlans={() => {
                   window.history.pushState({ modal: 'monetization' }, '');
                   setIsMonetizationOpen(true);
@@ -2204,7 +2205,7 @@ function MainAppContent() {
         {secondaryView === 'wallet' && (
           <ViewScrollContainer viewKey="sec_wallet" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="wallet" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
-              <WalletView
+              <BoutiqueView
                 userId={user.id}
                 userName={user.name}
                 onOpenPlans={() => {
@@ -2750,6 +2751,7 @@ function MainAppContent() {
 
       <MonetizationDrawer
         isOpen={isMonetizationOpen}
+        onOpenFamily={() => changeView('family')}
         onClose={() => {
           setIsMonetizationOpen(false);
           if (monetizationFromDrawerRef.current) {

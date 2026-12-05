@@ -179,6 +179,7 @@ export const CommentsBottomSheet: React.FC<CommentsBottomSheetProps> = ({
         {
           id: firebaseUser.uid,
           name: getPublicAuthorName(user),
+          publicPseudo: user.publicPseudo,
           avatar: getSafePublicAvatar(user, user.publicAvatar),
           avatarFrameId: user.avatarFrameId,
           avatarAuraId: user.avatarAuraId,

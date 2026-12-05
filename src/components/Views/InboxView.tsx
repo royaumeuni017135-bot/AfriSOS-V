@@ -581,7 +581,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   Lieux Surveillés
                 </h3>
                 <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-                  Alerte automatique en cas d'incident à moins de 2 km
+                  Alerte automatique en cas d'incident dans le rayon choisi (1 à 5 km)
                 </p>
               </div>
             </div>
@@ -600,7 +600,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
           <div className="flex flex-wrap gap-2 pt-0.5">
             {monitoredPlaces.length === 0 ? (
               <p className="text-[11px] text-gray-400 light:text-[#6B6661] italic">
-                Aucun lieu surveillé configuré. Ajoutez votre domicile ou bureau pour recevoir une alerte dès qu'un incident survient dans un rayon de 2 km.
+                Aucun lieu surveillé configuré. Ajoutez votre domicile ou bureau pour recevoir une alerte dès qu'un incident survient dans le rayon que vous choisissez (1 à 5 km).
               </p>
             ) : (
               monitoredPlaces.map((place) => {

@@ -1,0 +1,235 @@
+import { describe, it, expect } from 'vitest';
+import * as fs from 'node:fs';
+
+describe('Audit du 3 décembre : corrections', () => {
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const modal = fs.readFileSync('src/components/SecurityPackModal.tsx', 'utf8');
+
+  it('un commentaire ne peut pas être créé déjà épinglé ou déjà aimé (hors fondateur)', () => {
+    expect(rules).toMatch(/!\('pinned' in request\.resource\.data\) && !\('pinnedAt' in request\.resource\.data\)/);
+    expect(rules).toMatch(/!\('likedBy' in request\.resource\.data\) && !\('likesCount' in request\.resource\.data\)/);
+  });
+  it('un cercle familial ne peut contenir que son créateur à la création', () => {
+    expect(rules).toMatch(/memberIds', \[request\.auth\.uid\]\)\.hasOnly\(\[request\.auth\.uid\]\)/);
+  });
+  it('l\'abonnement push n\'accepte que les vrais services de notification', () => {
+    expect(srv).toMatch(/isAllowedPushEndpoint\(String\(subscription\.endpoint\)\)/);
+    expect(srv).toMatch(/fcm\.googleapis\.com/);
+    expect(srv).toMatch(/\.push\.services\.mozilla\.com/);
+  });
+  it('le mode test (VITEST) ne désactive jamais la protection en production', () => {
+    expect(srv).toMatch(/Boolean\(process\.env\.VITEST\) && process\.env\.NODE_ENV !== "production"/);
+  });
+  it('l\'aide du Pack Sécurité est exacte : 1 alerte, contacts vérifiés, SMS inclus restants', () => {
+    expect(modal).toMatch(/1 alerte SOS = 1 alerte comptée/);
+    expect(modal).toMatch(/active-pack-sms-left/);
+    expect(modal).not.toMatch(/900 SMS au maximum/);
+  });
+});
+
+describe('Fil communautaire et votes', () => {
+  it('le fil communautaire garde les publications expirées visibles', () => {
+    const v = fs.readFileSync('src/components/Views/PublicationsView.tsx', 'utf8');
+    expect(v).toMatch(/includeExpired: true/);
+  });
+  it('un vote de citoyen ne rouvre pas un incident rejeté ou résolu', () => {
+    const r = fs.readFileSync('firestore.rules', 'utf8');
+    expect(r).toMatch(/in \['rejete', 'resolu'\]\)/);
+  });
+});
+
+describe('Filtres du fil communautaire', () => {
+  const v = fs.readFileSync('src/components/Views/PublicationsView.tsx', 'utf8');
+  it('« En cours » est le premier filtre et le filtre par défaut', () => {
+    expect(v).toMatch(/initialFilter === 'ALL' \? 'ONGOING' : initialFilter/);
+    expect(v.indexOf('data-testid="filter-ongoing"')).toBeGreaterThan(0);
+    expect(v.indexOf('data-testid="filter-ongoing"')).toBeLessThan(v.indexOf("onClick={() => setFilter('ALL')}"));
+  });
+  it('« Tous » et « Expiré » reçoivent aussi les éléments expirés', () => {
+    expect(v).toMatch(/includeExpired: true/);
+    expect(v).toMatch(/case 'ONGOING':\s+items = allFeedItems\.filter\(isOngoingItem\)/);
+  });
+});
+
+describe('Boutons J\'aime en mode sombre', () => {
+  it('icône et chiffre utilisent le même vert clair quand la vidéo est aimée', () => {
+    const v = fs.readFileSync('src/components/VoteButtons.tsx', 'utf8');
+    expect(v).not.toMatch(/dark:text-emerald-400' : ''/);
+    expect((v.match(/dark:text-emerald-300/g) || []).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('Diagnostic PWA, lieux surveillés, protection de trajet', () => {
+  it('la page /pwa-diagnostic est réservée au fondateur suprême', () => {
+    const a = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(a).toMatch(/'\/pwa-diagnostic' && isSuperFounder/);
+  });
+  it('un repli HTML sur /sw.js n\'est plus jugé valide', () => {
+    const v = fs.readFileSync('src/components/Views/PwaDiagnosticView.tsx', 'utf8');
+    expect(v).toMatch(/swMime\.includes\('text'\) && !swMime\.includes\('html'\)/);
+  });
+  it('les textes des lieux surveillés sont exacts', () => {
+    const i = fs.readFileSync('src/components/Views/InboxView.tsx', 'utf8');
+    expect(i).not.toMatch(/à moins de 2 km/);
+    const al = fs.readFileSync('src/components/Views/AlertsView.tsx', 'utf8');
+    expect(al).toMatch(/ajoutez-les aussi dans Notifications/);
+  });
+  it('les modules de Protection de Trajet sont mieux séparés', () => {
+    const t = fs.readFileSync('src/components/Views/TripProtectionView.tsx', 'utf8');
+    expect((t.match(/px-2\.5 sm:px-4 py-3 space-y-5 w-full/g) || []).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('Protection de Trajet : corrections', () => {
+  const dec = fs.readFileSync('src/services/TripDecisionService.ts', 'utf8');
+  const view = fs.readFileSync('src/components/Views/TripProtectionView.tsx', 'utf8');
+  const repo = fs.readFileSync('src/repositories/ProtectedTripRepository.ts', 'utf8');
+  it('plus de faux « Itinéraire B » avec un indice de sécurité inventé', () => {
+    expect(dec).not.toMatch(/Voie de Contournement/);
+    expect(dec).not.toMatch(/alt_bypass_1/);
+  });
+  it('le suivi reprend après un retour sur la page et s\'arrête si le GPS est refusé', () => {
+    expect(view).toMatch(/useState<boolean>\(\(\) => \{\s+const t = ProtectedTripRepository\.getActiveTrip\(\)/);
+    expect(view).toMatch(/err\.code === 1/);
+  });
+  it('un échec au démarrage du trajet est annoncé', () => {
+    expect(view).toMatch(/Impossible de démarrer le suivi du trajet/);
+  });
+  it('le compteur de trajets n\'est plus gonflé toutes les 15 secondes', () => {
+    expect(repo).toMatch(/if \(isNewTrip\) this\.incrementMobilityAnalytics\(trip\)/);
+  });
+  it('le type de lieu « Autre » est proposé', () => {
+    expect(view).toMatch(/id: 'OTHER', label: 'Autre'/);
+  });
+});
+
+describe('Lot "tout corriger" (trajet, favoris, sécurité)', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('alerte proches : accord explicite, une seule alerte, surveillance serveur', () => {
+    const t = read('server/family/tripAlerts.ts');
+    expect(t).toMatch(/safetyWatch !== true/);
+    expect(t).toMatch(/alertedAt/);
+    expect(read('server.ts')).toMatch(/familyTripWatch\.checkStalledTrips/);
+    expect(read('src/components/Family/FamilyTripShare.tsx')).toMatch(/safety-watch-consent/);
+  });
+  it('alternative choisie = alternative suivie', () => {
+    expect(read('src/services/TripProtectionService.ts')).toMatch(/followedAlternativeId/);
+  });
+  it('favoris : limite, doublons, vraies coordonnées', () => {
+    const r = read('src/repositories/FavoriteRepository.ts');
+    expect(r).toMatch(/MAX_FAVORITES/);
+    expect(read('src/components/Views/ProfileView.tsx')).not.toMatch(/5\.3489 \+ \(Math\.random/);
+  });
+  it('sécurité : clé wallet liée au compte, anti-devinette liaison téléphone', () => {
+    const s = read('server.ts');
+    expect(s).toMatch(/wallet_\$\{uid\}_\$\{idempotencyKey\}/);
+    expect(s).toMatch(/phone_link_verify_user/);
+  });
+});
+
+describe('Gérer mes abonnements', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('bouton dans la page des offres, routes serveur branchées, hooks avant le return anticipé', () => {
+    expect(read('src/components/OffersPage.tsx')).toMatch(/manage-subscriptions-btn/);
+    expect(read('server.ts')).toMatch(/registerMySubscriptionsRoutes\(app/);
+    const c = read('src/components/ManageSubscriptionsPage.tsx');
+    expect(c.indexOf('if (!isOpen) return null')).toBeGreaterThan(c.lastIndexOf('useEffect('));
+    const s = read('server/mySubscriptions.ts');
+    expect(s).toMatch(/confirm !== true/);
+    expect(s).toMatch(/Aucun remboursement|pas de remboursement/i);
+  });
+});
+
+describe('Boutique unique et pop-up des avantages', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('la route wallet ouvre la Boutique, sans solde FCFA', () => {
+    expect(read('src/App.tsx')).toMatch(/<BoutiqueView/);
+    const b = read('src/components/Views/BoutiqueView.tsx');
+    expect(b).toMatch(/directOnly/);
+    expect(b).not.toMatch(/availableCredits|Recharger/);
+    expect(b).toMatch(/PageHeader/);
+  });
+  it('jetons : mode paiement direct sans crédit FCFA', () => {
+    const s = read('src/components/Wallet/CosmeticTokenSatchelModal.tsx');
+    expect(s).toMatch(/directOnly \? null/);
+    expect(s).toMatch(/!directOnly &&/);
+  });
+  it('chaque offre à avantages ouvre d\'abord le pop-up', () => {
+    const o = read('src/components/OffersPage.tsx');
+    expect(o).toMatch(/setInfoOffer\(o\)/);
+    expect(o).toMatch(/benefits:/);
+  });
+});
+
+describe('Pop-ups de boutique : en-têtes compacts et Style instantané', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('en mode intégré, Avatars, Raphaël et Style cachent leur propre en-tête', () => {
+    expect(read('src/components/Avatars/AvatarShopModal.tsx')).toMatch(/\{!embedded && \(\s*<div className="p-4 border-b/);
+    expect(read('src/components/Copilot/RaphaelSkillShopModal.tsx')).toMatch(/\{!embedded && \(/);
+    expect(read('src/components/profile/StyleShopModal.tsx')).toMatch(/\{!embedded && \(/);
+  });
+  it('Style : catalogue mis en cache et préchargé', () => {
+    const s = read('src/components/profile/StyleShopModal.tsx');
+    expect(s).toMatch(/catalogCache/);
+    expect(s).toMatch(/export function prefetchStyleCatalog/);
+    expect(read('src/components/Views/BoutiqueView.tsx')).toMatch(/prefetchStyleCatalog\(\)/);
+  });
+});
+
+describe('Page Services : plus de solde Wallet', () => {
+  it('jetons affichés, aucun blocage « solde insuffisant », paiement direct au prestataire', () => {
+    const s = require('fs').readFileSync(require('path').resolve(__dirname, '../../src/components/Views/ServicesView.tsx'), 'utf8');
+    expect(s).toMatch(/services-token-card/);
+    expect(s).toMatch(/services-direct-pay/);
+    expect(s).not.toMatch(/userWalletBalance|Solde Wallet|purchaseWithWallet/);
+  });
+});
+
+describe('Pass Sentinelle : aucune promesse non livrée, règle des jetons exacte', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('la liste des avantages ne cite que ce qui existe', () => {
+    const s = read('src/config/sentinelPass.ts');
+    expect(s).not.toMatch(/Alerter mon quartier|SMS Prioritaires|Rapport Hebdomadaire/);
+    expect(read('src/components/OffersPage.tsx')).not.toMatch(/1 SMS prioritaire\/jour/);
+  });
+  it('la règle des jetons mentionne le code cadeau', () => {
+    expect(read('src/shared/tokenTerms.ts')).toMatch(/code cadeau/);
+    expect(read('src/shared/tokenTerms.ts')).not.toMatch(/ni transférés à une autre personne/);
+  });
+});
+
+describe('Pro : zones à risque avancées réelles sur la carte', () => {
+  const map = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
+  const dash = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  const app = fs.readFileSync('src/App.tsx', 'utf8');
+  it('la carte Pro dessine des cercles pour les signalements élevés/critiques récents', () => {
+    expect(map).toContain('riskIncidents');
+    expect(map).toContain("i.severity !== 'eleve' && i.severity !== 'critique'");
+    expect(map).toContain('L.circle');
+    expect(map).toContain('escapeHtml(z.title');
+  });
+  it('les incidents sont transmis de App au tableau Pro puis à la carte', () => {
+    expect(app).toMatch(/<ProDashboardView\s+incidents=\{incidents\}/);
+    expect(dash).toContain('riskIncidents={incidents}');
+  });
+});
+
+describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const trips = fs.readFileSync('server/family/tripAlerts.ts', 'utf8');
+  const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+  it('le serveur recalcule le prix et active le Pass une seule fois', () => {
+    expect(srv).toContain('type === "TRIP_PASS"');
+    expect(srv).toContain('findTripPassOption(itemId)');
+    expect(srv).toContain('trippass_${orderId}');
+  });
+  it("l'alerte « pas arrivé » n'existe qu'avec un Pass actif", () => {
+    expect(trips).toContain('trip.passActive !== true');
+    expect(trips).toContain('tripPassActive(db, user.uid');
+  });
+  it("l'offre n'est plus « Bientôt » et ouvre le paiement direct", () => {
+    expect(offers).toContain("action: 'trip_pass'");
+    expect(offers).toContain('<TripPassModal');
+  });
+});

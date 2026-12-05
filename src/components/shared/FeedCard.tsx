@@ -50,6 +50,7 @@ import { PublicBadgeService, PublicBadge } from '../../services/PublicBadgeServi
 import { UserAvatar } from './UserAvatar';
 import { FounderNameBadge } from './FounderNameBadge';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useCommentCount } from '../../hooks/useCommentCount';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { PREVIEW_POSTERLESS_VIDEOS } from '../../config/mediaPreview';
 
@@ -504,7 +505,8 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
   const isDerivedFromIncident = Boolean(pub.isDerivedFromIncident || pub.incidentId || (pub.id && pub.id.startsWith('inc_')));
   const parsed = parseCardText(pub.title, pub.caption, pub.details);
 
-  const commentsCount = pub.comments?.length || pub.commentsCount || 0;
+  // Nombre de commentaires en temps réel (sous-collection), repli sur la valeur reçue avec la publication
+  const commentsCount = useCommentCount(pub.id, pub.comments?.length || pub.commentsCount || 0);
   const likesCount = isDerivedFromIncident && typeof pub.confirmationsCount === 'number'
     ? pub.confirmationsCount
     : typeof pub.likesCount === 'number'

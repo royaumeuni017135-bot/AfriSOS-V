@@ -10,6 +10,8 @@ export interface TripAlertChoice {
   circleId: string;
   recipientIds: string[];
   notifyArrival: boolean;
+  /** Accord explicite : prévenir les proches si la personne s'arrête ou ne répond plus. */
+  safetyWatch?: boolean;
 }
 
 export interface TripAlertResult {
@@ -29,7 +31,7 @@ export class FamilyTripAlertService {
     try { return JSON.parse(localStorage.getItem(KEY) || 'null')?.tripId || null; } catch { return null; }
   }
 
-  static async start(choice: TripAlertChoice, originName: string, destinationName: string): Promise<TripAlertResult> {
+  static async start(choice: TripAlertChoice, originName: string, destinationName: string, etaMinutes?: number): Promise<TripAlertResult> {
     if (!choice.circleId || choice.recipientIds.length === 0) return { ok: false, error: 'Aucun proche choisi.' };
     try {
       const token = await auth?.currentUser?.getIdToken();
@@ -41,8 +43,10 @@ export class FamilyTripAlertService {
           circleId: choice.circleId,
           recipientIds: choice.recipientIds,
           notifyArrival: choice.notifyArrival,
+          safetyWatch: choice.safetyWatch === true,
           originName,
           destinationName,
+          etaMinutes: Number.isFinite(etaMinutes) ? Math.round(etaMinutes as number) : undefined,
           tripKey: newTripKey()
         })
       });
@@ -53,6 +57,21 @@ export class FamilyTripAlertService {
     } catch {
       return { ok: false, error: 'Connexion impossible. Tes proches n\'ont pas été prévenus.' };
     }
+  }
+
+  /** Signal de vie (sans position) : « je bouge » ou « je ne bouge pas ». Silencieux en cas d'échec. */
+  static async ping(moved: boolean): Promise<void> {
+    const tripId = this.getActiveTripId();
+    if (!tripId) return;
+    try {
+      const token = await auth?.currentUser?.getIdToken();
+      if (!token) return;
+      await fetch('/api/family/trip/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ tripId, moved })
+      });
+    } catch { /* silencieux */ }
   }
 
   static async end(status: 'ARRIVED' | 'CANCELLED'): Promise<void> {

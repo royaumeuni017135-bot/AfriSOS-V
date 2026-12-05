@@ -793,6 +793,7 @@ export class PublicationService {
     author: { 
       id: string; 
       name: string; 
+      publicPseudo?: string;
       avatar?: string; 
       level?: string; 
       avatarFrameId?: string; 

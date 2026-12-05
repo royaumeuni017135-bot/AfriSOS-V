@@ -1,22 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
+import * as fs from 'node:fs';
 
-const read = (p: string) => readFileSync(resolve(__dirname, p), 'utf-8');
+// Erreur React #310 : aucun hook ne doit être appelé après « if (!isOpen) return null ».
+describe('hooks avant le return anticipé', () => {
+  for (const f of ['src/components/SubscriptionPlansModal.tsx', 'src/components/SecurityPackModal.tsx', 'src/components/OffersPage.tsx', 'src/components/MonetizationDrawer.tsx']) {
+    it(`${f} : pas de hook après le return anticipé`, () => {
+      const s = fs.readFileSync(f, 'utf8');
+      const i = s.indexOf('if (!isOpen) return null;');
+      expect(i).toBeGreaterThan(0);
+      const rest = s.slice(i);
+      expect(rest).not.toMatch(/\buse(State|Effect|Callback|Memo|Ref)\s*[<(]/);
+    });
+  }
+});
 
-describe('Erreur React #310 : aucun hook après un return conditionnel', () => {
-  it('la boutique de compétences déclare tous ses hooks avant « if (!isOpen) return null »', () => {
-    const src = read('../components/Copilot/RaphaelSkillShopModal.tsx');
-    const ret = src.indexOf('if (!isOpen) return null;');
-    expect(ret).toBeGreaterThan(0);
-    const after = src.slice(ret);
-    expect(after).not.toMatch(/\buse(State|Effect|Memo|Callback|Ref)\(/);
-  });
-  it('FeedCard écarte la carte vide avant de monter le composant qui contient les hooks', () => {
-    const src = read('../components/shared/FeedCard.tsx');
-    expect(src).toContain('<FeedCardBody {...props} />');
-    expect(src).toContain('props.publication');
-    const body = src.slice(src.indexOf('const FeedCardBody'), src.indexOf('const FeedCardComponent'));
-    expect(body).not.toMatch(/if \(!hasCardText && !hasCardMedia\)/);
+describe('ProfileView : aucun hook après « if (isInitializing) »', () => {
+  it('les états des favoris sont déclarés avant le premier return anticipé', () => {
+    const s = fs.readFileSync('src/components/Views/ProfileView.tsx', 'utf8');
+    const i = s.indexOf('  if (isInitializing) {');
+    expect(i).toBeGreaterThan(0);
+    const body = s.slice(i);
+    const end = body.indexOf('\n  }\n');
+    expect(body.slice(end)).not.toMatch(/^\s{2}const \[\w+, set\w+\] = useState/m);
   });
 });

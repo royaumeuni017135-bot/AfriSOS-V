@@ -27,19 +27,30 @@ const Preview: React.FC<{ item: StyleItem }> = ({ item }) => {
   return <span className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg border-2" style={{ borderColor: item.value }}><span className="afri-ambiance-float inline-block">{item.emoji}</span> Aperçu</span>;
 };
 
+type CatalogItems = Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>;
+interface CatalogCache { items: CatalogItems; owned: string[]; equipped: Record<string, string | null>; balance: number }
+// Dernier catalogue connu : la boutique s'affiche tout de suite, puis se met à jour en arrière-plan.
+let catalogCache: CatalogCache | null = null;
+
+/** À appeler en avance (ex. quand la Boutique s'ouvre) pour que l'onglet Style s'affiche instantanément. */
+export function prefetchStyleCatalog(): void {
+  StyleService.catalog().then((r) => { catalogCache = { items: r.items as CatalogItems, owned: r.owned, equipped: r.equipped, balance: r.balance }; }).catch(() => {});
+}
+
 export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, embedded = false }) => {
   const [kind, setKind] = useState<StyleKind>('nameColor');
-  const [items, setItems] = useState<Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>>([]);
-  const [owned, setOwned] = useState<string[]>([]);
-  const [equipped, setEquipped] = useState<Record<string, string | null>>({});
-  const [balance, setBalance] = useState(0);
+  const [items, setItems] = useState<CatalogItems>(catalogCache?.items || []);
+  const [loaded, setLoaded] = useState(!!catalogCache);
+  const [owned, setOwned] = useState<string[]>(catalogCache?.owned || []);
+  const [equipped, setEquipped] = useState<Record<string, string | null>>(catalogCache?.equipped || {});
+  const [balance, setBalance] = useState(catalogCache?.balance || 0);
   const [msg, setMsg] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     StyleService.catalog()
-      .then((r) => { setItems(r.items); setOwned(r.owned); setEquipped(r.equipped); setBalance(r.balance); setMsg(''); })
-      .catch((e) => setMsg(e.message));
+      .then((r) => { catalogCache = { items: r.items as CatalogItems, owned: r.owned, equipped: r.equipped, balance: r.balance }; setItems(r.items); setOwned(r.owned); setEquipped(r.equipped); setBalance(r.balance); setMsg(''); setLoaded(true); })
+      .catch((e) => { setMsg(e.message); setLoaded(true); });
   }, []);
   useEffect(() => { if (isOpen) load(); }, [isOpen, load]);
 
@@ -56,6 +67,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, em
   return (
     <div className={embedded ? 'w-full' : 'fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm'} onClick={embedded ? undefined : onClose} role={embedded ? undefined : 'dialog'} aria-modal={embedded ? undefined : true} aria-label="Boutique de style">
       <div className={embedded ? 'w-full flex flex-col rounded-2xl border border-[#D4AF37]/40 bg-white dark:bg-[#111] overflow-hidden' : 'w-full max-w-md max-h-[88vh] flex flex-col rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#111] shadow-2xl overflow-hidden'} onClick={(e) => e.stopPropagation()}>
+        {!embedded && (
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-800">
           <div>
             <h3 className="text-sm font-black text-gray-900 dark:text-white">Boutique de style</h3>
@@ -63,6 +75,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, em
           </div>
           <button type="button" onClick={onClose} aria-label="Fermer" className="p-2 text-gray-500 cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
+        )}
         <div className="flex gap-1.5 px-4 py-2.5 overflow-x-auto">
           {PUBLIC_STYLE_KINDS.filter((k) => k.id !== 'voice' || items.some((i) => i.kind === 'voice')).map((k) => (
             <button key={k.id} type="button" onClick={() => setKind(k.id)} className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border cursor-pointer ${kind === k.id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'}`}>{k.label}</button>
@@ -77,7 +90,8 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, em
           {kind === 'voice' && current && (
             <button type="button" onClick={() => act('none', () => StyleService.equip(kind, null), 'Voix par défaut remise.')} className="text-[11px] font-bold text-red-500 cursor-pointer">Revenir à la voix par défaut</button>
           )}
-          {list.length === 0 && <p className="text-xs text-gray-500">Rien à afficher dans cette catégorie.</p>}
+          {!loaded && list.length === 0 && <p className="text-xs text-gray-500" data-testid="style-loading">Chargement…</p>}
+          {loaded && list.length === 0 && <p className="text-xs text-gray-500">Rien à afficher dans cette catégorie.</p>}
           {list.map((it) => {
             const isOwned = owned.includes(it.id);
             const isOn = current === it.id;

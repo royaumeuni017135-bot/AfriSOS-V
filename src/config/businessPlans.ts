@@ -29,16 +29,18 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
   PREMIUM_CHAUFFEUR: {
     id: 'PREMIUM_CHAUFFEUR',
     name: PLAN_DISPLAY_NAMES.PREMIUM_CHAUFFEUR,
-    tagline: 'Pour les chauffeurs professionnels, taxis et VTC',
+    tagline: 'Pour les chauffeurs professionnels, taxis, VTC et livreurs indépendants',
     priceMonthlyXof: PLAN_PRICING.PREMIUM_CHAUFFEUR.monthly,
     priceYearlyXof: PLAN_PRICING.PREMIUM_CHAUFFEUR.yearly,
     currency: 'FCFA',
     features: [
-      `${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxMembers} membre (vous)`,
-      `Jusqu'à ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxVehicles} véhicules enregistrés`,
-      `Rayon d'alerte : ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.alertRadiusKm} km`,
-      'Statut En service / Hors service et SOS Flotte',
-      'Accès à la demande de badge Chauffeur Vérifié'
+      `${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxMembers} membre dédié (conducteur / indépendant)`,
+      `Jusqu'à ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxVehicles} véhicules enregistrés et suivi Actif / Inactif`,
+      `Rayon d'alerte étendu à ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.alertRadiusKm} km (5× le plan Découverte)`,
+      'Statut En service / Hors service et bouton SOS Flotte en 1 geste',
+      'Carte en direct et suivi des alertes autour de vos trajets',
+      'Accès aux zones à risque avancées et alertes routières en temps réel',
+      'Éligibilité à la demande de badge officiel « Chauffeur Vérifié »'
     ],
     limits: {
       maxActiveAlertsRadiusKm: PLAN_LIMITS.PREMIUM_CHAUFFEUR.alertRadiusKm,
@@ -53,18 +55,21 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
   PRO: {
     id: 'PRO',
     name: PLAN_DISPLAY_NAMES.PRO,
-    tagline: 'Pour les professionnels et petites flottes',
+    tagline: 'Pilotage d\'équipe complet pour indépendants, TPE et petites flottes',
     priceMonthlyXof: PLAN_PRICING.PRO.monthly,
     priceYearlyXof: PLAN_PRICING.PRO.yearly,
     currency: 'FCFA',
     features: [
-      `Jusqu'à ${PLAN_LIMITS.PRO.maxMembers} membres inclus`,
-      `${PLAN_LIMITS.PRO.maxFleets} flottes et jusqu'à ${PLAN_LIMITS.PRO.maxVehicles} véhicules`,
-      'Attribution des véhicules aux chauffeurs',
-      'Carte en direct des agents en service',
-      'Gestion des alertes SOS de la flotte (Ouverte, Prise en charge, Clôturée)',
-      `Rayon d'alerte : ${PLAN_LIMITS.PRO.alertRadiusKm} km`,
-      'Accès à la demande de badge Pro Vérifié'
+      `Jusqu'à ${PLAN_LIMITS.PRO.maxMembers} membres inclus avec gestion des rôles (Admin, Terrain, Membre)`,
+      `${PLAN_LIMITS.PRO.maxFleets} flottes d'intervention et jusqu'à ${PLAN_LIMITS.PRO.maxVehicles} véhicules / unités`,
+      'Attribution véhicule ↔ chauffeur et suivi de disponibilité en temps réel',
+      'Carte en direct des agents en service et positions GPS de l\'équipe',
+      'Gestion complète des alertes SOS de la flotte (Ouverte, Prise en charge, Clôturée)',
+      `Rayon d'alerte étendu à ${PLAN_LIMITS.PRO.alertRadiusKm} km autour de vos équipes`,
+      'Code d\'invitation d\'équipe (AFS-PRO) et messagerie interne d\'annonces',
+      'Tableau de bord 6 onglets (Accueil, Équipe, Véhicules, Carte, Alertes, Réglages)',
+      'Accès aux zones à risque avancées et alertes de zone',
+      'Éligibilité à la demande de badge officiel « Pro Vérifié »'
     ],
     limits: {
       maxActiveAlertsRadiusKm: PLAN_LIMITS.PRO.alertRadiusKm,
@@ -83,13 +88,16 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
     priceYearlyXof: PLAN_PRICING.ENTERPRISE.yearly,
     currency: 'FCFA',
     features: [
-      `Jusqu'à ${PLAN_LIMITS.ENTERPRISE.maxMembers} membres inclus`,
-      `${PLAN_LIMITS.ENTERPRISE.maxFleets} flottes et jusqu'à ${PLAN_LIMITS.ENTERPRISE.maxVehicles} véhicules`,
-      'Carte en direct des agents en service et attribution des véhicules',
+      `Jusqu'à ${PLAN_LIMITS.ENTERPRISE.maxMembers} membres inclus avec gouvernance complète des rôles`,
+      `${PLAN_LIMITS.ENTERPRISE.maxFleets} flottes et jusqu'à ${PLAN_LIMITS.ENTERPRISE.maxVehicles} véhicules / unités supervisés`,
+      'Attribution véhicule ↔ chauffeur et suivi de disponibilité en temps réel',
+      'Carte en direct des agents en service et supervision multi-flottes',
       'Gestion complète des alertes SOS de la flotte (prise en charge et clôture)',
-      `Rayon d'alerte : ${PLAN_LIMITS.ENTERPRISE.alertRadiusKm} km`,
-      'Accès à la demande de badge Entreprise Certifiée',
-      'Export complet des données de la flotte (CSV)'
+      `Rayon d'alerte maximal de ${PLAN_LIMITS.ENTERPRISE.alertRadiusKm} km (couverture nationale / corridors)`,
+      "Code d'invitation d'équipe (AFS-PRO) et messagerie interne d'annonces",
+      'Accès aux zones à risque avancées et alertes de zone',
+      'Export complet des données de la flotte en CSV (exclusif Ultra)',
+      'Éligibilité à la demande de badge officiel « Entreprise Certifiée »'
     ],
     limits: {
       maxActiveAlertsRadiusKm: PLAN_LIMITS.ENTERPRISE.alertRadiusKm,

@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { useFamilyCircle } from '../../hooks/useFamilyCircle';
 import { FamilySettingsModal } from '../Family/FamilySettingsModal';
+import { FamilyPlansModal } from '../Family/FamilyPlansModal';
 import { FAMILY_PLANS, subscribeFamilyPlans, FamilyPlanInfo } from '../../config/familyPlans';
 import { useWalletBalance } from '../../hooks/useWalletBalance';
 import { SOSRepository } from '../../repositories/SOSRepository';
@@ -51,6 +52,9 @@ import { FOUNDER_EMAIL } from '../../config/founder';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
+import { OfferConfirmModal } from '../OfferConfirmModal';
+import { payOfferWithSaspay } from '../../services/offerCheckout';
+import { priceWithFees } from '../../config/securityPacks';
 
 
 interface FamilyDashboardViewProps {
@@ -89,7 +93,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
     startFreeTrial,
     broadcastSos,
     updateRole,
-    leaveCircle
+    leaveCircle,
+    refreshCircle
   } = useFamilyCircle(currentUser);
 
   const [familyPlansMap, setFamilyPlansMap] = useState<Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo>>(() => ({ ...FAMILY_PLANS }));
@@ -128,6 +133,8 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
   // Billing cycle toggle: 'monthly' | 'yearly'
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
+  const [pendingPlan, setPendingPlan] = useState<'PLUS' | 'PRO' | 'MAX' | null>(null);
+  const [showFamilyPlansModal, setShowFamilyPlansModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [panelErrorMessage, setPanelErrorMessage] = useState<string | null>(null);
 
@@ -610,15 +617,20 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         await updatePlan(planId);
         setSuccessMessage(`Votre abonnement a bien été mis à niveau vers : ${targetPlanInfo.name} !`);
       } else {
-        const price = billingCycle === 'monthly' ? targetPlanInfo.priceMonthlyXof : targetPlanInfo.priceYearlyXof;
-        if (walletBalance < price) {
-          throw new Error(`Solde Wallet insuffisant. Votre solde actuel est de ${walletBalance.toLocaleString('fr-FR')} FCFA mais ${price.toLocaleString('fr-FR')} FCFA sont requis.`);
-        }
-
-        const idempotencyKey = `idem_fam_${circle.id}_${planId}_${billingCycle}_${Date.now()}`;
-        await purchasePlanWithWallet(planId, billingCycle, idempotencyKey);
-
-        setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé et réglé avec succès depuis votre Wallet ! Un reçu vous a été envoyé.`);
+        const net = billingCycle === 'monthly' ? targetPlanInfo.priceMonthlyXof : targetPlanInfo.priceYearlyXof;
+        // Paiement direct Mobile Money : la page de paiement s'ouvre, le plan s'active tout seul après paiement.
+        await payOfferWithSaspay(
+          { type: 'FAMILY_PLAN', itemId: planId, billingPeriod: billingCycle, targetId: circle.id },
+          priceWithFees(net),
+          {
+            onWaiting: () => setSuccessMessage('Page de paiement ouverte. Ton abonnement s\'activera tout seul après le paiement.'),
+            onPaid: () => {
+              setSuccessMessage(`Abonnement ${targetPlanInfo.name} activé ! Un reçu t'a été envoyé.`);
+              void refreshCircle();
+            },
+            onError: (m) => setPanelErrorMessage(m)
+          }
+        );
       }
       setTimeout(() => setSuccessMessage(null), 5000);
     } catch (err: any) {
@@ -777,7 +789,28 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         {/* ========================================================= */}
         {!circle ? (
           <div className="space-y-4 pt-2">
-            
+            {/* Statut abonnement Family avant création de cercle */}
+            <div
+              data-testid="family-plan-status-banner"
+              className="p-4 rounded-3xl bg-[#121216] light:bg-white border border-[#D4AF37]/40 flex items-center justify-between gap-3 flex-wrap shadow-md"
+            >
+              <div>
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-gray-400 light:text-[#6B6661] block">
+                  Mon abonnement Family
+                </span>
+                <p className="text-xs font-black text-[#D4AF37] light:text-[#A98720]">
+                  Aucun abonnement payant actif (Gratuit · 2 membres max)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFamilyPlansModal(true)}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-amber-400 text-stone-950 font-black text-xs cursor-pointer transition-all"
+              >
+                Souscrire (Plus, Pro, Max)
+              </button>
+            </div>
+
             {/* Elegant Promo Card */}
             <div className="p-6 rounded-3xl bg-gradient-to-br from-[#1A150B] via-[#0E0E10] to-[#050505] light:from-[#FFFDF7] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/40 light:border-[#D4AF37]/50 shadow-xl space-y-4 relative overflow-hidden">
               <Shield className="absolute -right-6 -bottom-6 w-32 h-32 text-[#D4AF37]/5 pointer-events-none" />
@@ -1050,7 +1083,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
                   <span className="text-xs text-gray-500 light:text-[#6B6661] font-bold block leading-none">Abonnement</span>
                   <span className="text-[10px] uppercase font-black text-amber-400 light:text-[#A98720] mt-1.5 block truncate">
-                    {currentPlanInfo?.name} {circle.isTrial ? '(Essai)' : ''}
+                    {circle.plan === 'FREE' ? 'Gratuit (aucun forfait)' : `Vous êtes ${currentPlanInfo?.name}${circle.isTrial ? ' (Essai)' : ''}`}
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-gray-900 light:border-[#E5E0D5]">
@@ -1699,14 +1732,20 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                 </div>
 
                 {/* Active subscription expiration info */}
-                {circle.plan !== 'FREE' && circle.expiryDate && (
-                  <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 light:text-amber-800 text-xs flex items-center justify-between gap-2">
+                {circle.plan !== 'FREE' ? (
+                  <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 light:text-amber-800 text-xs flex items-center justify-between gap-2 flex-wrap">
                     <span className="font-bold">
-                      {circle.isTrial ? '🎁 Essai gratuit actif' : `Abonnement ${currentPlanInfo?.name} actif`}
+                      {circle.isTrial ? '🎁 Essai gratuit Family Plus actif' : `Vous êtes ${currentPlanInfo?.name}`}
                     </span>
-                    <span className="font-mono text-[10px]">
-                      Expire le {new Date(circle.expiryDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </span>
+                    {circle.expiryDate && (
+                      <span className="font-mono text-[10px]">
+                        Expire le {new Date(circle.expiryDate).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-2xl bg-white/5 light:bg-[#FAF7F0] border border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#57524D] text-xs font-semibold">
+                    Statut actuel : Aucun abonnement payant actif (Formule gratuite · 2 membres max).
                   </div>
                 )}
 
@@ -1758,13 +1797,30 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                   </div>
                 )}
 
+                {pendingPlan && (() => {
+                  const info = familyPlansMap[pendingPlan] || FAMILY_PLANS[pendingPlan];
+                  const net = billingCycle === 'monthly' ? info.priceMonthlyXof : info.priceYearlyXof;
+                  return (
+                    <OfferConfirmModal
+                      isOpen
+                      title={`Family ${info.name}`}
+                      priceLabel={`${priceWithFees(net).toLocaleString('fr-FR')} FCFA`}
+                      periodLabel={billingCycle === 'monthly' ? 'par mois' : 'par an'}
+                      features={[`Jusqu'à ${info.maxMembers} membres dans ton cercle`, ...info.features]}
+                      busy={updatingPlan !== null}
+                      onConfirm={async () => { await handleUpgrade(pendingPlan); setPendingPlan(null); }}
+                      onClose={() => setPendingPlan(null)}
+                    />
+                  );
+                })()}
+
                 {/* Plans List Stack (No Horizontal Scroll) */}
                 <div className="space-y-4">
                   {(Object.keys(familyPlansMap) as Array<'FREE' | 'PLUS' | 'PRO' | 'MAX'>).map((planKey) => {
                     const planInfo = familyPlansMap[planKey] || FAMILY_PLANS[planKey];
                     const isCurrent = circle.plan === planKey;
-                    const price = billingCycle === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof;
-                    const isSufficient = planKey === 'FREE' || walletBalance >= price;
+                    const price = planKey === 'FREE' ? 0 : priceWithFees(billingCycle === 'monthly' ? planInfo.priceMonthlyXof : planInfo.priceYearlyXof);
+                    const isSufficient = true;
 
                     return (
                       <div
@@ -1816,7 +1872,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                             </button>
                           ) : (
                             <button
-                              onClick={() => handleUpgrade(planKey)}
+                              onClick={() => (planKey === 'FREE' ? handleUpgrade(planKey) : setPendingPlan(planKey as 'PLUS' | 'PRO' | 'MAX'))}
                               disabled={!isOwner || updatingPlan !== null || !isSufficient}
                               className={`w-full py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
                                 !isOwner
@@ -1832,7 +1888,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
                                 ? 'Solde insuffisant'
                                 : planKey === 'FREE'
                                 ? 'Revenir au plan Gratuit'
-                                : `Payer ${price.toLocaleString()} FCFA`}
+                                : `Acheter · ${price.toLocaleString()} FCFA`}
                             </button>
                           )}
                         </div>
@@ -1855,6 +1911,11 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
         onRemoveMember={removeMember}
         onUpdatePermissions={updatePermissions}
         onLeaveCircle={leaveCircle}
+      />
+      <FamilyPlansModal
+        isOpen={showFamilyPlansModal}
+        onClose={() => { setShowFamilyPlansModal(false); void refreshCircle(); }}
+        onSubscribed={() => { void refreshCircle(); }}
       />
     </div>
   );

@@ -14,7 +14,10 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   onOpenPlans
 }) => {
   const planInfo = BUSINESS_PLANS[userPlan.planId] || BUSINESS_PLANS.FREE;
-  const isPaidPlan = userPlan.planId === 'PRO' || userPlan.planId === 'ENTERPRISE';
+  const isPaidPlan =
+    userPlan.planId === 'PREMIUM_CHAUFFEUR' ||
+    userPlan.planId === 'PRO' ||
+    userPlan.planId === 'ENTERPRISE';
 
   // Calculate days remaining dynamically from expiresAt
   const calculateDaysRemaining = (): number => {
@@ -36,22 +39,22 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   return (
     <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-[#D4AF37]/40 shadow-xs space-y-4">
       {/* Header row */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 shrink-0">
             <Crown className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="text-[10px] font-mono text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase tracking-wider block">
-              Forfait Actuel
+              Statut d'abonnement
             </span>
-            <h3 className="text-sm font-serif font-black text-[#171513] dark:text-white">
-              {planInfo.name}
+            <h3 className="text-sm font-serif font-black text-[#171513] dark:text-white truncate">
+              {isPaidPlan ? `Vous êtes ${planInfo.name}` : 'Aucun abonnement payant (Découverte gratuit)'}
             </h3>
           </div>
         </div>
 
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
           {isPaidPlan ? (userPlan.billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel') : 'Gratuit'}
         </span>
       </div>
@@ -109,7 +112,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
         rightIcon={<ArrowRight className="w-4 h-4" />}
         className="w-full"
       >
-        <span>Changer de forfait</span>
+        <span>{isPaidPlan ? 'Changer ou prolonger mon forfait' : 'Souscrire à une offre'}</span>
       </ProButton>
     </div>
   );

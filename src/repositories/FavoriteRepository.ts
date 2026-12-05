@@ -9,7 +9,24 @@ const SYNCED_IDS_KEY = 'afrisos_favorites_synced_ids_v1';
 // Collection à part (et non « favoritePlaces ») : les lieux surveillés de cette dernière déclenchent des alertes serveur.
 const REMOTE_COLLECTION = 'profileFavorites';
 
+export const MAX_FAVORITES = 30;
+const norm = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+export const isValidCoord = (lat: unknown, lng: unknown): boolean =>
+  typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) &&
+  Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+
 export class FavoriteRepository {
+  /** Raison du refus (texte pour la personne) ou null si l'ajout est possible. */
+  static addRefusal(fav: Pick<FavoritePlace, 'label' | 'address' | 'lat' | 'lng' | 'customName'>): string | null {
+    if (!isValidCoord(fav.lat, fav.lng)) return "Cette adresse n'a pas pu être localisée. Ajoute le quartier ou la ville.";
+    const all = this.getAll();
+    if (all.length >= MAX_FAVORITES) return `Tu as atteint la limite de ${MAX_FAVORITES} lieux favoris. Supprime-en un pour en ajouter.`;
+    if (all.some(f => norm(f.address) === norm(fav.address) && norm(f.label) === norm(fav.label) && norm(f.customName) === norm(fav.customName))) {
+      return 'Ce lieu est déjà dans tes favoris.';
+    }
+    return null;
+  }
+
   private static getIsolatedKey(): string {
     try {
       const user = UserRepository.get();
@@ -55,6 +72,7 @@ export class FavoriteRepository {
 
   static add(fav: Omit<FavoritePlace, 'id'>): FavoritePlace[] {
     const all = this.getAll();
+    if (this.addRefusal(fav as any)) return all;
     const newFav: FavoritePlace = {
       ...fav,
       id: `fav_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`

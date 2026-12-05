@@ -1008,7 +1008,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
             <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
               <div>
                 <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">Lieux Surveillés (Sentinelle)</h3>
-                <p className="text-[10px] text-gray-400 light:text-[#7A746E]">Recevez des alertes ciblées dès qu'un danger touche vos adresses clés.</p>
+                <p className="text-[10px] text-gray-400 light:text-[#7A746E]">Vos adresses clés, gardées ici comme repères. Pour être alerté automatiquement, ajoutez-les aussi dans Notifications → Lieux surveillés.</p>
               </div>
               <button
                 onClick={() => setShowAddFavModal(true)}

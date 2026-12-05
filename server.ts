@@ -1,9 +1,11 @@
 import { consumeRaphaelQuota } from "./server/security/raphaelQuota";
 import { publicErrorMessage } from "./server/security/publicError";
+import { registerMySubscriptionsRoutes } from "./server/mySubscriptions";
 import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
 import { validateSchedule } from "./src/utils/maintenance";
 import { FOUNDER_SWITCHES, configValue, moduleValue, validateSwitchChange } from "./server/founderSwitches";
-import { PUBLIC_PAGES, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
+import { PUBLIC_PAGES, SAFETY_NOTICE, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
+import { applyOverrides, htmlToText, sanitizeOverride, pathKey, type OverrideMap } from "./server/seoPagesEdit";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
@@ -414,9 +416,26 @@ app.get("/sitemap.xml", (req, res) => {
   if (isNonProductionHost(req.headers.host)) return res.status(404).type("text/plain").send("Not found");
   res.type("application/xml; charset=utf-8").send(buildSitemapXml(new Date().toISOString().slice(0, 10)));
 });
+// Textes modifiés par le Fondateur (publicConfig/seoPages), relus au plus toutes les 60 s ; en cas de souci on garde les textes d'origine.
+let seoOverridesCache: { at: number; data: OverrideMap } = { at: 0, data: {} };
+async function getSeoOverrides(force = false): Promise<OverrideMap> {
+  if (!force && Date.now() - seoOverridesCache.at < 60_000) return seoOverridesCache.data;
+  try {
+    if (!adminDb) return seoOverridesCache.data;
+    const snap = await adminDb.collection("publicConfig").doc("seoPages").get();
+    const pages = snap.exists ? (snap.data()?.pages || {}) : {};
+    seoOverridesCache = { at: Date.now(), data: pages as OverrideMap };
+  } catch (err) {
+    console.warn("[SEO] lecture des textes modifiés impossible:", (err as any)?.message || err);
+    seoOverridesCache = { ...seoOverridesCache, at: Date.now() };
+  }
+  return seoOverridesCache.data;
+}
 for (const seoPage of PUBLIC_PAGES) {
-  app.get([seoPage.path, `${seoPage.path}/`], (_req, res) => {
-    res.type("text/html; charset=utf-8").send(renderPublicPage(seoPage));
+  app.get([seoPage.path, `${seoPage.path}/`], async (_req, res) => {
+    const overrides = await getSeoOverrides();
+    const page = applyOverrides(PUBLIC_PAGES, overrides, SAFETY_NOTICE).find((p) => p.path === seoPage.path) || seoPage;
+    res.type("text/html; charset=utf-8").send(renderPublicPage(page));
   });
 }
 const PORT = Number(process.env.PORT) || 3000;
@@ -465,7 +484,174 @@ const saspayDeps = {
   authenticate: (r: any) => authenticateFirebaseRequest(r),
   assertModule: (r: any) => assertModuleOperationalForCitizen(r, SASPAY_MODULE_ID, "Paiement SasPay", { defaultStatus: "COMING_SOON" }),
   getEffectivePrice: (pack: any, nowMs: number) => getEffectivePrice(pack, nowMs),
+  resolveUserByContact: async (contact: string) => {
+    try {
+      if (contact.includes("@")) {
+        const u = await adminAuth.getUserByEmail(contact);
+        return u?.uid ? String(u.uid) : null;
+      }
+      const digits = contact.replace(/[^0-9]/g, "");
+      // Numéro local ivoirien (10 chiffres) → +225, sinon on prend le numéro tel quel avec son indicatif.
+      const e164 = contact.trim().startsWith("+") || digits.length > 10 ? `+${digits}` : `+225${digits}`;
+      try {
+        const u = await adminAuth.getUserByPhoneNumber(e164);
+        if (u?.uid) return String(u.uid);
+      } catch { /* pas de compte Auth avec ce numéro : on regarde dans les profils */ }
+      for (const field of ["phone", "phoneNumber"]) {
+        for (const v of [e164, digits, digits.replace(/^225/, "")]) {
+          const q = await adminDb.collection("users").where(field, "==", v).limit(1).get();
+          if (!q.empty) return q.docs[0].id;
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+  resolveOffer: async (_r: any, body: any, authUser: any) => {
+    const type = String(body?.type || "");
+    const itemId = String(body?.itemId || "");
+    const period = normalizeBillingPeriod(body?.billingPeriod);
+    if (!adminDb) throw new Error("Base de données non disponible.");
+    if (type === "SENTINEL_PASS") {
+      // Le fondateur peut tout tester, même module fermé.
+      const founderTest = await verifySupremeFounder(_r).then((f: any) => Boolean(f?.authorized)).catch(() => false);
+      if (!founderTest) {
+        const m = await adminDb.collection("systemModules").doc("monetization_sentinel_pass").get();
+        if (!m.exists || m.data()?.active !== true) throw new Error("Le Pass Sentinelle n'est pas disponible pour le moment.");
+        // Verrouillé tant que le module Sentinelle n'est pas ouvert.
+        const sentinelCheck = await assertModuleOperationalForCitizen(_r, "sentinel", "Réseau Sentinelles");
+        if (!sentinelCheck.allowed) throw new Error("Le Pass Sentinelle sera disponible à l'ouverture du Réseau Sentinelles.");
+      }
+      return { netXof: SERVER_SENTINEL_PASS.priceXof, label: "Pass Sentinelle (30 jours)", intent: { type, itemId: "SENTINEL_PASS", period: "monthly" } };
+    }
+    if (type === "PLAN_SUBSCRIPTION") {
+      const plan = SERVER_BUSINESS_PLANS[itemId as keyof typeof SERVER_BUSINESS_PLANS];
+      if (!plan) throw new Error("Forfait inconnu.");
+      const net = period === "yearly" ? plan.priceYearlyXof : plan.priceMonthlyXof;
+      if (!net || net <= 0) throw new Error("Tarif non configuré (offre sur mesure).");
+      return { netXof: net, label: `Abonnement ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period } };
+    }
+    if (type === "FAMILY_PLAN") {
+      const requestedTargetId = String(body?.targetId || "").trim();
+      if (itemId === "FREE" || !Object.prototype.hasOwnProperty.call(SERVER_FAMILY_PLANS, itemId)) {
+        throw new Error("Formule Family inconnue.");
+      }
+      const cfgSnap = await adminDb.collection("pricing_config").doc("family_plans").get();
+      const info = resolveFamilyPlan(itemId as keyof typeof SERVER_FAMILY_PLANS, cfgSnap.exists ? cfgSnap.data() : null);
+      let resolvedTargetId = "";
+      if (requestedTargetId) {
+        const circle = await adminDb.collection("familyCircles").doc(requestedTargetId).get();
+        if (!circle.exists || circle.data()?.ownerId !== authUser.uid) {
+          throw new Error("Seul le propriétaire du cercle peut acheter cette formule.");
+        }
+        if (circle.data()?.status === "BLOCKED") {
+          throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
+        }
+        const currentMembers = Array.isArray(circle.data()?.memberIds) ? circle.data()!.memberIds.length : 0;
+        if (currentMembers > info.maxMembers) {
+          throw new Error(`Cette formule accepte ${info.maxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
+        }
+        resolvedTargetId = requestedTargetId;
+      } else {
+        const ownedSnap = await adminDb.collection("familyCircles").where("ownerId", "==", authUser.uid).limit(1).get();
+        if (!ownedSnap.empty) {
+          const circleDoc = ownedSnap.docs[0];
+          const circleData = circleDoc.data();
+          if (circleData?.status === "BLOCKED") {
+            throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
+          }
+          const currentMembers = Array.isArray(circleData?.memberIds) ? circleData.memberIds.length : 0;
+          if (currentMembers > info.maxMembers) {
+            throw new Error(`Cette formule accepte ${info.maxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
+          }
+          resolvedTargetId = circleDoc.id;
+        } else {
+          const memberSnap = await adminDb.collection("familyCircles").where("memberIds", "array-contains", authUser.uid).limit(1).get();
+          if (!memberSnap.empty && memberSnap.docs[0].data()?.ownerId !== authUser.uid) {
+            throw new Error("Tu fais déjà partie d'un cercle familial : seul son propriétaire peut acheter ou modifier sa formule.");
+          }
+        }
+      }
+      const net = period === "yearly" ? info.priceYearlyXof : info.priceMonthlyXof;
+      return { netXof: net, label: `Family ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period, targetId: resolvedTargetId } };
+    }
+    if (type === "TRIP_PASS") {
+      const { findTripPassOption } = await import("./src/config/tripPass");
+      const opt = findTripPassOption(itemId);
+      if (!opt) throw new Error("Formule Pass Trajet inconnue.");
+      const founderTest = await verifySupremeFounder(_r).then((f: any) => Boolean(f?.authorized)).catch(() => false);
+      if (!founderTest) {
+        const m = await adminDb.collection("systemModules").doc("offer_pass_trajet").get();
+        if (m.exists && m.data()?.status && m.data()?.status !== "ACTIVE") throw new Error("Le Pass Trajet n'est pas encore disponible.");
+        if (!m.exists) throw new Error("Le Pass Trajet n'est pas encore disponible.");
+      }
+      return { netXof: opt.netXof, label: opt.label, intent: { type, itemId: opt.id, period: "monthly" } };
+    }
+    throw new Error("Type d'offre inconnu.");
+  },
+  fulfillOffer: async (order: any, orderId: string) => {
+    const intent = order?.intent || {};
+    if (intent.type === "TRIP_PASS") {
+      const { findTripPassOption, computeTripPassExpiry } = await import("./src/config/tripPass");
+      const opt = findTripPassOption(intent.itemId);
+      const paid = Number(order.priceXof);
+      if (!opt || !adminDb || !Number.isInteger(paid) || paid <= 0 || !order.uid) return false;
+      const db = adminDb;
+      const uid = String(order.uid);
+      await db.runTransaction(async (tx: any) => {
+        const idemRef = db.collection("idempotencyKeys").doc(`trippass_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120));
+        const entRef = db.collection("users").doc(uid).collection("entitlements").doc("tripPass");
+        const canonicalRef = db.collection("creditAccounts").doc(uid);
+        const legacyRef = db.collection("users").doc(uid).collection("creditAccount").doc("main");
+        const [idem, ent, canon, legacy] = await Promise.all([tx.get(idemRef), tx.get(entRef), tx.get(canonicalRef), tx.get(legacyRef)]);
+        if (idem.exists) return;
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const cur = canon.exists ? Number(canon.data()?.availableCredits ?? 0) : (legacy.exists ? Number(legacy.data()?.availableCredits ?? 0) : 0);
+        const newBalance = Math.max(0, Math.floor(Number.isFinite(cur) ? cur : 0) - paid);
+        const startsAt = ent.exists && Date.parse(String(ent.data()?.expiresAt || "")) > nowMs ? String(ent.data()?.startsAt || nowIso) : nowIso;
+        const expiresAt = computeTripPassExpiry(nowMs, opt.days, ent.exists ? String(ent.data()?.expiresAt || "") : null);
+        const ledgerRef = db.collection("creditLedger").doc();
+        tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, userId: uid, type: "PASS_PAYMENT", amount: -paid, description: `Achat ${opt.label}`, balanceAfter: newBalance, saspayOrderId: orderId, createdAt: nowIso });
+        tx.set(entRef, { label: opt.label, startsAt, expiresAt, days: opt.days, orderId, updatedAt: nowIso });
+        tx.set(idemRef, { createdAt: nowIso, uid, orderId });
+      });
+      return true;
+    }
+    const fakeReq: any = {
+      body: { type: intent.type, itemId: intent.itemId, targetId: intent.targetId, period: intent.period, idempotencyKey: `saspay_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) },
+      headers: {},
+      _testAuthUser: { uid: order.uid, email_verified: true },
+      _skipModuleCheck: true,
+      _priceOverrideXof: Number(order.priceXof)
+    };
+    let code = 200;
+    let payload: any = null;
+    const fakeRes: any = {
+      status(c: number) { code = c; return fakeRes; },
+      json(b: any) { payload = b; return fakeRes; }
+    };
+    await handleWalletSpend(fakeReq, fakeRes);
+    // Déjà traité (réessai) = activé.
+    const dup = String(payload?.error || "").startsWith("IDEMPOTENCY_DUPLICATE");
+    return (code === 200 && payload?.success === true) || dup;
+  },
   onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => {
+    if (info.kind === "OFFER") return; // le reçu est géré à l'activation de l'offre
+    if (info.kind === "SECURITY_PACK") {
+      void createReceiptAndSend({
+        userId: info.uid,
+        kind: "SECURITY_PACK",
+        title: "Achat Pack Sécurité (Mobile Money)",
+        amountXof: info.priceXof,
+        detail: "Payé directement par Mobile Money",
+        dedupeKey: `saspay_${info.orderId}`
+      });
+      return;
+    }
     const isTopup = info.kind === "WALLET_TOPUP";
     void createReceiptAndSend({
       userId: info.uid,
@@ -2111,14 +2297,34 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
   }
 
   try {
+    let effectiveFamilyTargetId = (targetId && typeof targetId === "string" && targetId.trim()) ? targetId.trim() : "";
+    let autoCreateFamilyCircle = false;
+    if (type === "FAMILY_PLAN" && !effectiveFamilyTargetId) {
+      const ownedSnap = await db.collection("familyCircles").where("ownerId", "==", uid).limit(1).get();
+      if (!ownedSnap.empty) {
+        effectiveFamilyTargetId = ownedSnap.docs[0].id;
+      } else {
+        const memberSnap = await db.collection("familyCircles").where("memberIds", "array-contains", uid).limit(1).get();
+        if (!memberSnap.empty && memberSnap.docs[0].data()?.ownerId !== uid) {
+          return res.status(400).json({
+            success: false,
+            error: "Seul le propriétaire du cercle peut acheter ou modifier l'abonnement familial."
+          });
+        }
+        effectiveFamilyTargetId = `circle_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        autoCreateFamilyCircle = true;
+      }
+    }
+
     const result = await db.runTransaction(async (transaction: any) => {
-      const idempotencyRef = db.collection("idempotencyKeys").doc(idempotencyKey);
+      // Clé liée au compte : personne ne peut « réserver » la clé d'un autre.
+      const idempotencyRef = db.collection("idempotencyKeys").doc(`wallet_${uid}_${idempotencyKey}`);
       const moduleRef = db.collection("systemModules").doc("monetization_sentinel_pass");
       const skillDocRef = (itemId && typeof itemId === "string") ? db.collection("raphaelSkillTree").doc(itemId) : null;
       const promoRef = cleanPromoCode ? db.collection("promoCodes").doc(cleanPromoCode) : null;
       const promoRedemptionRef = cleanPromoCode ? db.collection("promoRedemptions").doc(`${cleanPromoCode}_${uid}`) : null;
       const accountRef = db.collection("creditAccounts").doc(uid);
-      const circleRef = (targetId && typeof targetId === "string") ? db.collection("familyCircles").doc(targetId) : null;
+      const circleRef = effectiveFamilyTargetId ? db.collection("familyCircles").doc(effectiveFamilyTargetId) : null;
       const subRef = db.collection("subscriptions").doc(uid);
       const progressRef = db.collection("users").doc(uid).collection("raphaelProgress").doc("state");
 
@@ -2157,12 +2363,16 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       const accountSnap = await transaction.get(accountRef);
 
       let circleSnap = null;
+      let familyOwnerSnap: any = null;
       let familyPricingSnap: any = null;
       let familyMaxMembers: number | null = null;
       let familyPlanName = "";
       if (type === "FAMILY_PLAN") {
-        if (!targetId) throw new Error("ID du cercle familial manquant.");
-        circleSnap = await transaction.get(circleRef!);
+        if (!effectiveFamilyTargetId || !circleRef) throw new Error("ID du cercle familial manquant.");
+        circleSnap = await transaction.get(circleRef);
+        if (autoCreateFamilyCircle && (!circleSnap || !circleSnap.exists)) {
+          familyOwnerSnap = await transaction.get(db.collection("users").doc(uid));
+        }
         familyPricingSnap = await transaction.get(db.collection("pricing_config").doc("family_plans"));
       }
 
@@ -2266,6 +2476,9 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       }
 
       price = Math.round(price);
+      // Paiement direct Mobile Money : le prix payé (frais inclus) est fixé par le serveur, jamais par le client.
+      const priceOverride = Number((req as any)._priceOverrideXof);
+      if (Number.isInteger(priceOverride) && priceOverride > 0) price = priceOverride;
 
       let promoDataToUpdate: any = null;
       if (cleanPromoCode) {
@@ -2342,17 +2555,20 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       const newAvailable = Math.round(availableCredits - price);
 
       if (type === "FAMILY_PLAN") {
-        if (!circleSnap || !circleSnap.exists) throw new Error("Cercle familial introuvable.");
-        const circleData = circleSnap.data();
-        if (circleData?.ownerId !== uid) {
-          throw new Error("Seul le propriétaire du cercle peut acheter ou modifier l'abonnement familial.");
-        }
-        if (circleData?.status === "BLOCKED") {
-          throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
-        }
-        const currentMembers = Array.isArray(circleData?.memberIds) ? circleData.memberIds.length : 0;
-        if (familyMaxMembers !== null && currentMembers > familyMaxMembers) {
-          throw new Error(`Cette formule accepte ${familyMaxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
+        if (circleSnap && circleSnap.exists) {
+          const circleData = circleSnap.data();
+          if (circleData?.ownerId !== uid) {
+            throw new Error("Seul le propriétaire du cercle peut acheter ou modifier l'abonnement familial.");
+          }
+          if (circleData?.status === "BLOCKED") {
+            throw new Error("Ce cercle familial est suspendu : l'achat est impossible.");
+          }
+          const currentMembers = Array.isArray(circleData?.memberIds) ? circleData.memberIds.length : 0;
+          if (familyMaxMembers !== null && currentMembers > familyMaxMembers) {
+            throw new Error(`Cette formule accepte ${familyMaxMembers} membres, mais ton cercle en compte ${currentMembers}. Choisis une formule plus grande.`);
+          }
+        } else if (!autoCreateFamilyCircle) {
+          throw new Error("Cercle familial introuvable.");
         }
       }
 
@@ -2388,7 +2604,7 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         type: ledgerType,
         amount: price,
         currency: "XOF",
-        relatedEntityId: targetId || itemId,
+        relatedEntityId: effectiveFamilyTargetId || targetId || itemId,
         status: "VALIDATED",
         validatedBy: description,
         createdAt: now.toISOString()
@@ -2423,17 +2639,74 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
       transaction.set(db.collection("creditLedger").doc(ledgerId), ledgerEntry);
 
       if (type === "FAMILY_PLAN") {
-        transaction.update(circleRef!, {
-          plan: itemId,
-          maxMembers: familyMaxMembers,
-          active: true,
-          isTrial: false,
-          startDate: familyStartDate,
-          expiryDate,
-          billingPeriod,
-          transactionId: ledgerId,
-          updatedAt: now.toISOString()
-        });
+        if (circleSnap && circleSnap.exists) {
+          transaction.update(circleRef!, {
+            plan: itemId,
+            maxMembers: familyMaxMembers,
+            active: true,
+            isTrial: false,
+            startDate: familyStartDate,
+            expiryDate,
+            billingPeriod,
+            transactionId: ledgerId,
+            updatedAt: now.toISOString()
+          });
+        } else {
+          const ownerData: any = familyOwnerSnap && familyOwnerSnap.exists ? familyOwnerSnap.data() : {};
+          const ownerName = String(ownerData?.displayName || ownerData?.name || authUser?.name || "Responsable de Famille").slice(0, 80);
+          const ownerEmail = String(ownerData?.email || authUser?.email || "");
+          const ownerPhone = String(ownerData?.phone || ownerData?.phoneNumber || "");
+          const nowIso = now.toISOString();
+          transaction.set(circleRef!, {
+            id: effectiveFamilyTargetId,
+            code: `AFS-FAM-${Math.floor(100000 + Math.random() * 900000)}`,
+            ownerId: uid,
+            name: "Ma Famille",
+            description: "",
+            plan: itemId,
+            maxMembers: familyMaxMembers,
+            active: true,
+            isTrial: false,
+            startDate: familyStartDate,
+            expiryDate,
+            billingPeriod,
+            transactionId: ledgerId,
+            status: "ACTIVE",
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            members: [
+              {
+                id: `mem_${Date.now()}_owner`,
+                userId: uid,
+                circleId: effectiveFamilyTargetId,
+                name: ownerName,
+                email: ownerEmail,
+                phone: ownerPhone,
+                role: "OWNER",
+                status: "ACTIVE",
+                permissions: {
+                  locationOnSos: true,
+                  locationOnActiveRoute: true,
+                  emergencyAlerts: true,
+                  routeAlerts: true
+                },
+                joinedAt: nowIso
+              }
+            ],
+            invitations: [],
+            memberIds: [uid],
+            activityLog: [
+              {
+                id: `act_init_${Date.now()}`,
+                type: "system",
+                text: `Cercle familial créé avec l'abonnement ${familyPlanName || `Family ${itemId}`}.`,
+                createdAt: nowIso,
+                actorId: uid,
+                actorName: ownerName
+              }
+            ]
+          });
+        }
       } else if (type === "SHOP_SERVICE") {
         const srvId = `srv_${Date.now()}`;
         const servicePurchase = {
@@ -2526,7 +2799,7 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         expiryDate,
         finalPrice: price,
         billingPeriod,
-        ...(type === "FAMILY_PLAN" ? { maxMembers: familyMaxMembers, familyPlanName } : {})
+        ...(type === "FAMILY_PLAN" ? { maxMembers: familyMaxMembers, familyPlanName, circleId: effectiveFamilyTargetId } : {})
       };
     });
 
@@ -5264,6 +5537,18 @@ async function loadPersistedEngineSecrets() {
   }
 }
 
+
+/** SMS SOS : jamais de lien Google Maps. Lien de suivi en direct AfriSOS (/s/<shareId>) ; sinon coordonnées en texte + portail. */
+export function buildSosSmsPositionText(sosData: any): string {
+  const shareId = typeof sosData?.shareId === "string" ? sosData.shareId.trim() : "";
+  if (shareId && /^[A-Za-z0-9_-]{6,80}$/.test(shareId)) return `Suivi en direct : https://afrisos.online/s/${shareId}`;
+  const lat = Number(sosData?.location?.lat), lng = Number(sosData?.location?.lng);
+  if (Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)) {
+    return `Position : ${lat.toFixed(5)}, ${lng.toFixed(5)} - ouvre https://afrisos.online`;
+  }
+  return "Position indisponible";
+}
+
 const notifiedSosCache = new Set<string>();
 
 /**
@@ -7240,7 +7525,7 @@ registerScamPhotoRoutes(app, {
   lookupScam: (items) => lookupScamCommunity(items)
 });
 
-registerFamilyTripRoutes(app, {
+const familyTripWatch = registerFamilyTripRoutes(app, {
   getDb: () => adminDb,
   authenticate: (r) => authenticateFirebaseRequest(r),
   rejectIfEmailUnverified: (rs, u) => rejectIfEmailUnverified(rs, u),
@@ -7259,6 +7544,15 @@ registerFamilyTripRoutes(app, {
       if (sub && sub.endpoint && sub.keys) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body).catch(() => {});
     }
   }
+});
+
+registerMySubscriptionsRoutes(app, {
+  getDb: () => adminDb,
+  authenticate: (r) => authenticateFirebaseRequest(r),
+  rateLimit: async (scope, subject, max, windowMs) => {
+    try { return (await consumeFirestoreRateLimit({ scope, subject, max, windowMs } as any)).allowed; } catch { return false; }
+  },
+  runExpirationNow: () => runSubscriptionExpirationCron()
 });
 
 // Notification téléphone pour l'espace entreprise (messages d'équipe et SOS Flotte). Jamais bloquant.
@@ -9694,6 +9988,14 @@ app.post("/api/phone/link/verify", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
     return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  }
+
+  // Anti-devinette : plafond par compte, en plus des 5 essais par code.
+  try {
+    const vRl = await consumeFirestoreRateLimit({ scope: "phone_link_verify_user", subject: authUser.uid, max: 20, windowMs: 60 * 60 * 1000 } as any);
+    if (!vRl.allowed) return res.status(429).json({ success: false, error: "RATE_LIMIT_EXCEEDED", message: "Trop de tentatives. Réessaie plus tard." });
+  } catch {
+    return res.status(503).json({ success: false, error: "RATE_LIMIT_UNAVAILABLE", message: "Vérification anti-abus indisponible." });
   }
 
   const { phone, code } = req.body;
@@ -14749,6 +15051,52 @@ app.post("/api/founder/switches", async (req, res) => {
 });
 
 // ── « Tableau rapide » (lecture seule, Fondateur seulement) ──
+// Pages publiques : le Fondateur lit / modifie les textes (vérification serveur, texte simple converti en HTML sûr)
+app.get("/api/founder/seo-pages", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  const overrides = await getSeoOverrides(true);
+  return res.json({
+    success: true,
+    pages: PUBLIC_PAGES.map((p) => {
+      const o = overrides[pathKey(p.path)];
+      const custom = Boolean(o && o.bodyText);
+      return {
+        path: p.path,
+        customized: custom,
+        title: custom ? o!.title : p.title,
+        description: custom ? o!.description : p.description,
+        heading: custom ? o!.heading : p.heading,
+        bodyText: custom ? o!.bodyText : htmlToText(p.body, SAFETY_NOTICE),
+        original: { title: p.title, description: p.description, heading: p.heading, bodyText: htmlToText(p.body, SAFETY_NOTICE) }
+      };
+    })
+  });
+});
+app.post("/api/founder/seo-pages", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const path = String(req.body?.path || "");
+    const page = PUBLIC_PAGES.find((p) => p.path === path);
+    if (!page) return res.status(400).json({ success: false, error: "Page inconnue." });
+    const key = pathKey(page.path);
+    if (req.body?.reset === true) {
+      await adminDb.collection("publicConfig").doc("seoPages").set({ pages: { [key]: FieldValue.delete() } }, { merge: true });
+    } else {
+      const clean = sanitizeOverride(req.body);
+      if (!clean.ok) return res.status(400).json({ success: false, error: clean.error });
+      await adminDb.collection("publicConfig").doc("seoPages").set(
+        { pages: { [key]: { ...clean.value, updatedAt: new Date().toISOString() } } }, { merge: true });
+    }
+    await getSeoOverrides(true);
+    return res.json({ success: true });
+  } catch (err) {
+    console.error("[SEO] enregistrement impossible:", (err as any)?.message || err);
+    return res.status(500).json({ success: false, error: "Enregistrement impossible." });
+  }
+});
+
 app.get("/api/founder/quick-status", async (req, res) => {
   const f = await verifyFounderAuth(req);
   if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
@@ -14999,6 +15347,18 @@ app.get("/api/notifications/vapid-public-key", (_req, res) => {
 });
 
 // 2. Register / Subscribe Push Notification Endpoint
+/** Services Web Push connus (Chrome/Android, Firefox, Safari, Edge). */
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return false;
+    const h = u.hostname.toLowerCase();
+    const okExact = ["fcm.googleapis.com", "android.googleapis.com", "web.push.apple.com"];
+    const okSuffix = [".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"];
+    return okExact.includes(h) || okSuffix.some((suf) => h.endsWith(suf));
+  } catch { return false; }
+}
+
 app.post("/api/notifications/subscribe", async (req, res) => {
   const authUser = await authenticateFirebaseRequest(req);
   if (!authUser) {
@@ -15009,6 +15369,12 @@ app.post("/api/notifications/subscribe", async (req, res) => {
   const { subscription, userAgent } = req.body || {};
   if (!subscription || !subscription.endpoint || !subscription.keys || !subscription.keys.p256dh || !subscription.keys.auth) {
     res.status(400).json({ error: "Format de subscription Web Push invalide." });
+    return;
+  }
+
+  // Sécurité : seuls les vrais services de notification des navigateurs sont acceptés (évite d'envoyer des requêtes vers une adresse choisie par l'utilisateur).
+  if (!isAllowedPushEndpoint(String(subscription.endpoint))) {
+    res.status(400).json({ error: "Adresse d'abonnement push non reconnue." });
     return;
   }
 
@@ -17440,9 +17806,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // Clean text for optimal characters count & removing accents
     const firstName = (sosData?.userName || "Un proche").split(' ')[0];
     const zoneName = sosData?.city || "Sa position";
-    const positionText = sosData?.location?.lat 
-      ? `Position : https://maps.google.com/?q=${sosData.location.lat.toFixed(5)},${sosData.location.lng.toFixed(5)}`
-      : "Position indisponible";
+    const positionText = buildSosSmsPositionText(sosData);
     const rawMessage = `${firstName} a declenche une alerte SOS AfriSOS a ${zoneName}. ${positionText}. Appelle-le ou prevenez les secours (170/180/185).`;
     const messageToSend = cleanSmsText(rawMessage);
 
@@ -17753,9 +18117,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
         : new EmptySmsProvider();
     const firstName = String(sosData?.userName || "Un proche").split(' ')[0];
     const zoneName = sosData?.city || "Sa position";
-    const positionText = sosData?.location?.lat
-      ? `Position : https://maps.google.com/?q=${Number(sosData.location.lat).toFixed(5)},${Number(sosData.location.lng).toFixed(5)}`
-      : "Position indisponible";
+    const positionText = buildSosSmsPositionText(sosData);
     const messageToSend = cleanSmsText(`${firstName} a declenche une alerte SOS AfriSOS a ${zoneName}. ${positionText}. Appelle-le ou prevenez les secours (170/180/185).`);
     stage = "envoi";
     const g = await sendSmsGuarded("SOS", smsProvider, normalizePhoneNumber(decryptedPhone.trim().replace(/\s+/g, "")), messageToSend, { sosId: sosId || undefined, contactId });
@@ -18538,7 +18900,7 @@ export const badgesCheckRateLimiter = rateLimit({
 
 export async function handleCheckBadges(req: express.Request, res: express.Response): Promise<void> {
   try {
-    const isVitest = Boolean(process.env.VITEST);
+    const isVitest = Boolean(process.env.VITEST) && process.env.NODE_ENV !== "production";
     const authUser = isVitest && (req as any).badgeTestAuthUser !== undefined
       ? (req as any).badgeTestAuthUser
       : await authenticateFirebaseRequest(req);
@@ -25020,6 +25382,7 @@ async function startServer() {
     setInterval(() => { void scrubExpiredSharedLocations(); }, 60 * 60 * 1000);
     setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
     setInterval(() => { void checkSmsPlanAlerts(); }, 60 * 60 * 1000);
+    setInterval(() => { void familyTripWatch.checkStalledTrips().catch((e: any) => console.warn("[Trajet proches] surveillance:", e?.message || e)); }, 2 * 60 * 1000);
     setTimeout(() => { void checkSmsPlanAlerts(); }, 90 * 1000);
   } else {
     console.log("[Purge Automatique Comptes] Désactivée via DISABLE_BACKGROUND_JOBS=true.");

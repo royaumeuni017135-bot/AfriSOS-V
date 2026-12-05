@@ -294,9 +294,10 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
   return (
     <div data-desktop-overlay={embedded ? undefined : "true"} className={embedded ? "w-full" : "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200"} role={embedded ? undefined : "dialog"}>
-      <div className={embedded ? "w-full bg-[#0E0E0E] text-white rounded-2xl overflow-hidden flex flex-col h-[72vh] border-2 border-[#D4AF37]/40" : "w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40 afrisos-desktop-modal"}>
+      <div className={embedded ? "w-full bg-[#0E0E0E] text-white rounded-2xl overflow-hidden flex flex-col h-[calc(94dvh-132px)] border-2 border-[#D4AF37]/40" : "w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40 afrisos-desktop-modal"}>
         
-        {/* Header */}
+        {/* Header (masqué dans la Grande Boutique, qui a déjà le sien) */}
+        {!embedded && (
         <div className="p-4 border-b border-[#2A2A2A] bg-[#141414] flex items-center justify-between sticky top-0 z-20">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] shadow-xs">
@@ -318,7 +319,9 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
           </div>
         </div>
 
-        <div className="px-3 pt-2 shrink-0"><TokenTermsNotice /></div>
+        )}
+
+        {!embedded && <div className="px-3 pt-2 shrink-0"><TokenTermsNotice /></div>}
         {/* Bannières de Statut de Gouvernance */}
         {avatarModuleStatus === 'MAINTENANCE' && (
           <div className="p-3 bg-amber-950/80 border-b border-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-2 shrink-0">
@@ -340,7 +343,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
         )}
 
         {/* Navigation & Search */}
-        <div className="px-4 pt-4 pb-2 space-y-3 bg-[#141414] border-b border-[#2A2A2A]">
+        <div className={`px-4 ${embedded ? 'pt-2' : 'pt-4'} pb-2 space-y-2 bg-[#141414] border-b border-[#2A2A2A]`}>
           {/* Main Tabs */}
           <div className="flex p-1 bg-black/60 rounded-2xl border border-[#2A2A2A] shadow-inner overflow-x-auto no-scrollbar">
             {(['AVATAR', 'FRAME', 'AURA', 'ACCESSORY'] as const).map(t => (

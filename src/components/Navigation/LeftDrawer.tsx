@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { PUBLIC_SEO_PAGES } from '../../config/publicSeoPages';
+import { PublicPagesEditorModal } from '../founder/PublicPagesEditorModal';
 import { parseAppLink, APP_LINK_ERRORS } from '../../utils/openAppLink';
 import { QuickPanelModal } from '../founder/QuickPanelModal';
 import { 
@@ -179,6 +180,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const [expandedCountry, setExpandedCountry] = useState<string>('CI');
   const [searchQuery, setSearchQuery] = useState('');
   const [isPublicPagesOpen, setIsPublicPagesOpen] = useState(false);
+  const [editingPage, setEditingPage] = useState<{ path: string; label: string } | null>(null);
   const [isOpenLinkOpen, setIsOpenLinkOpen] = useState(false);
   const [isQuickOpen, setIsQuickOpen] = useState(false);
   const [openLinkValue, setOpenLinkValue] = useState('');
@@ -348,18 +350,27 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           <h3 className="text-sm font-black text-white light:text-[#171513]">Pages publiques</h3>
           <button type="button" onClick={() => setIsPublicPagesOpen(false)} aria-label="Fermer" className="px-3 py-1.5 rounded-full bg-white/10 light:bg-black/5 text-xs font-bold text-white light:text-[#171513] cursor-pointer">Fermer ✕</button>
         </div>
-        <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Ces pages sont lues par Google. Touche pour les ouvrir dans un nouvel onglet.</p>
+        <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Ces pages sont lues par Google. Touche le nom pour l'ouvrir, ou « Modifier » pour changer ses textes.</p>
         {PUBLIC_SEO_PAGES.map((pg) => (
-          <button
-            key={pg.path}
-            type="button"
-            data-testid={`public-page-${pg.path.slice(1)}`}
-            onClick={() => { try { window.open(pg.path, '_blank', 'noopener'); } catch { window.location.assign(pg.path); } }}
-            className="w-full min-h-[44px] px-4 rounded-xl bg-[#D4AF37] text-black text-xs font-black text-left flex items-center justify-between cursor-pointer active:scale-95 transition-all"
-          >
-            <span>{pg.label}</span>
-            <span className="font-mono text-[10px] opacity-70">{pg.path}</span>
-          </button>
+          <div key={pg.path} className="flex items-stretch gap-2">
+            <button
+              type="button"
+              data-testid={`public-page-${pg.path.slice(1)}`}
+              onClick={() => { try { window.open(pg.path, '_blank', 'noopener'); } catch { window.location.assign(pg.path); } }}
+              className="flex-1 min-w-0 min-h-[44px] px-4 rounded-xl bg-[#D4AF37] text-black text-xs font-black text-left flex items-center justify-between gap-2 cursor-pointer active:scale-[0.98] transition-transform"
+            >
+              <span className="truncate">{pg.label}</span>
+              <span className="font-mono text-[10px] opacity-70 shrink-0 hidden min-[400px]:inline">{pg.path}</span>
+            </button>
+            <button
+              type="button"
+              data-testid={`public-page-edit-${pg.path.slice(1)}`}
+              onClick={() => setEditingPage({ path: pg.path, label: pg.label })}
+              className="shrink-0 min-h-[44px] px-3 rounded-xl bg-white/10 light:bg-black/5 border border-[#D4AF37]/40 text-white light:text-[#171513] text-xs font-black cursor-pointer active:scale-95 transition-transform"
+            >
+              Modifier
+            </button>
+          </div>
         ))}
       </div>
     </div>,
@@ -411,9 +422,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     document.body
   ) : null;
 
+  const pageEditorModal = editingPage && showPublicPages ? <PublicPagesEditorModal path={editingPage.path} label={editingPage.label} onClose={() => setEditingPage(null)} /> : null;
+
   const quickModal = isQuickOpen && showPublicPages ? <QuickPanelModal onClose={() => setIsQuickOpen(false)} /> : null;
 
-  if (!isOpen) return (<>{publicPagesModal}{openLinkModal}{quickModal}</>);
+  if (!isOpen) return (<>{publicPagesModal}{openLinkModal}{quickModal}{pageEditorModal}</>);
 
   return (
     <div className="drawer fixed inset-0 z-[9999] flex animate-in fade-in duration-200">
@@ -1031,14 +1044,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
-                            Wallet
+                            Boutique
                           </span>
                           {isSuperFounder && (
                             <FounderStatusBadge status={getModuleStatus('wallet')} />
                           )}
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                          Crédit prépayé & services
+                          Jetons, offres & abonnements
                         </span>
                       </div>
                     </div>
@@ -1409,6 +1422,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       {publicPagesModal}
       {openLinkModal}
       {quickModal}
+      {pageEditorModal}
     </div>
   );
 };

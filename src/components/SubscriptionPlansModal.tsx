@@ -35,7 +35,9 @@ import {
   logAnalyticsEvent
 } from '../services/businessService';
 import { SubscriptionService } from '../services/SubscriptionService';
-import { purchasePlanWithWallet } from '../services/walletService';
+import { payOfferWithSaspay, isSaspayEnabled } from '../services/offerCheckout';
+import { priceWithFees } from '../config/securityPacks';
+import { OfferConfirmModal } from './OfferConfirmModal';
 import { MediaUploadService } from '../services/MediaUploadService';
 import { useWalletBalance } from '../hooks/useWalletBalance';
 import { useSubFeature } from '../context/ModuleRegistryContext';
@@ -62,6 +64,8 @@ interface SubscriptionPlansModalProps {
   isOpen: boolean;
   onClose: () => void;
   onPlanChanged?: () => void;
+  initialPlanId?: SubscriptionPlanId | null;
+  initialFocus?: 'sentinel_pass' | 'plans' | null;
 }
 
 const PAYMENT_METHODS_LIST: { id: SubscriptionPaymentMethod; name: string }[] = [
@@ -74,7 +78,9 @@ const PAYMENT_METHODS_LIST: { id: SubscriptionPaymentMethod; name: string }[] = 
 export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   isOpen,
   onClose,
-  onPlanChanged
+  onPlanChanged,
+  initialPlanId = null,
+  initialFocus = null
 }) => {
   const { firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
   const plansSub = useSubFeature('monetization_plans');
@@ -157,6 +163,24 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     };
   }, [firebaseUser?.uid]);
 
+  const [showPassConfirm, setShowPassConfirm] = useState(false);
+  const [passBusy, setPassBusy] = useState(false);
+  const [saspayOn, setSaspayOn] = useState(false);
+  useEffect(() => {
+    if (!isOpen) {
+      setSelectedPlanForCheckout(null);
+      setShowPassConfirm(false);
+      setCheckoutError(null);
+      return;
+    }
+    void isSaspayEnabled().then(setSaspayOn);
+    if (initialFocus === 'sentinel_pass' && isSentinelPassOffered && !isGuest && firebaseUser) {
+      setShowPassConfirm(true);
+    } else if (initialPlanId && initialPlanId !== 'FREE' && plansSub.active && !isGuest && firebaseUser) {
+      setSelectedPlanForCheckout(initialPlanId);
+    }
+  }, [isOpen, initialPlanId, initialFocus, isSentinelPassOffered, plansSub.active, isGuest, firebaseUser]);
+
   if (!isOpen) return null;
 
   const pendingRequests = myRequests.filter((r) => r.status === 'PENDING');
@@ -171,7 +195,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       alert("⚠️ Les souscriptions aux forfaits sont momentanément suspendues par la municipalité.");
       return;
     }
-    if (planId === userPlan.planId) return;
+    if (planId === 'FREE' && planId === userPlan.planId) return;
 
     if (planId === 'FREE') {
       if (userPlan.planId !== 'FREE') {
@@ -216,75 +240,60 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
       return;
     }
 
-    const confirmMsg = sentinelPass.active 
-      ? `Voulez-vous renouveler votre Pass Sentinelle & Privilèges (${SENTINEL_PASS_CONFIG.priceXof.toLocaleString()} XOF pour ${SENTINEL_PASS_CONFIG.durationDays} jours supplémentaires) prélevé sur votre compte crédit AfriSOS ?`
-      : `Voulez-vous acquérir le Pass Sentinelle & Privilèges (${SENTINEL_PASS_CONFIG.priceXof.toLocaleString()} XOF pour ${SENTINEL_PASS_CONFIG.durationDays} jours) prélevé sur votre compte crédit AfriSOS ?`;
+    setShowPassConfirm(true);
+  };
 
-    if (!confirm(confirmMsg)) {
-      return;
-    }
-
-    try {
-      const token = await firebaseUser.getIdToken();
-      const idempotencyKey = `pass_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const res = await fetch('/api/wallet/spend', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+  const doSentinelPayment = async () => {
+    setPassBusy(true);
+    await payOfferWithSaspay(
+      { type: 'SENTINEL_PASS' },
+      priceWithFees(SENTINEL_PASS_CONFIG.priceXof),
+      {
+        onWaiting: () => setSuccessMessage("Page de paiement ouverte. Ton Pass s'activera tout seul après le paiement."),
+        onPaid: () => {
+          setSuccessMessage(sentinelPass.active
+            ? "Félicitations ! Votre Pass Sentinelle a été renouvelé avec succès."
+            : "Félicitations ! Votre Pass Sentinelle & Privilèges est désormais actif.");
+          if (onPlanChanged) onPlanChanged();
+          setTimeout(() => setSuccessMessage(null), 5000);
         },
-        body: JSON.stringify({
-          type: 'SENTINEL_PASS',
-          itemId: 'SENTINEL_PASS',
-          idempotencyKey
-        })
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setSuccessMessage(sentinelPass.active 
-          ? "Félicitations ! Votre Pass Sentinelle a été renouvelé avec succès." 
-          : "Félicitations ! Votre Pass Sentinelle & Privilèges est désormais actif.");
-        if (onPlanChanged) onPlanChanged();
-        setTimeout(() => setSuccessMessage(null), 5000);
-      } else {
-        alert(data.error || "Échec de l'achat du Pass Sentinelle (crédit insuffisant ou erreur serveur).");
+        onError: (m) => alert(m)
       }
-    } catch (err: any) {
-      alert(`Erreur réseau : ${err.message || err}`);
-    }
+    );
+    setPassBusy(false);
+    setShowPassConfirm(false);
   };
 
   const handleConfirmWalletPayment = async () => {
-    if (!selectedPlanForCheckout || !firebaseUser?.uid) return;
-    setCheckoutError(null);
-    setIsSubmitting(true);
-
-    const plan = BUSINESS_PLANS[selectedPlanForCheckout];
-    const price = billingPeriod === 'monthly' ? plan.priceMonthlyXof : plan.priceYearlyXof;
-
-    if (!creditAccount || creditAccount.availableCredits < price) {
-      setCheckoutError(`Solde insuffisant. Votre solde actuel est de ${creditAccount?.availableCredits.toLocaleString() || 0} XOF.`);
-      setIsSubmitting(false);
+    if (!selectedPlanForCheckout) return;
+    if (isGuest || !firebaseUser?.uid) {
+      triggerAuthRequiredModal("Pour souscrire à un abonnement AfriSOS, vous devez vous connecter avec votre compte Google.");
       return;
     }
-
+    if (!assertEmailVerifiedForAction({ user: firebaseUser })) {
+      return;
+    }
+    setCheckoutError(null);
+    setIsSubmitting(true);
+    const plan = BUSINESS_PLANS[selectedPlanForCheckout];
+    const net = billingPeriod === 'monthly' ? plan.priceMonthlyXof : plan.priceYearlyXof;
     try {
-      const idempotencyKey = `plan_${firebaseUser.uid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20)}_${selectedPlanForCheckout}_${billingPeriod}_${Date.now()}`.slice(0, 64);
-      const res = await purchasePlanWithWallet(
-        firebaseUser.uid,
-        selectedPlanForCheckout,
-        billingPeriod,
-        idempotencyKey
+      await payOfferWithSaspay(
+        { type: 'PLAN_SUBSCRIPTION', itemId: selectedPlanForCheckout, billingPeriod },
+        priceWithFees(net),
+        {
+          onWaiting: () => {
+            setSelectedPlanForCheckout(null);
+            setSuccessMessage(`Page de paiement ouverte. Ton abonnement ${plan.name} s'activera tout seul après le paiement.`);
+          },
+          onPaid: () => {
+            setSuccessMessage(`Félicitations ! Votre abonnement ${plan.name} est désormais actif.`);
+            if (onPlanChanged) onPlanChanged();
+            setTimeout(() => setSuccessMessage(null), 5000);
+          },
+          onError: (m) => setCheckoutError(m)
+        }
       );
-
-      if (res.success) {
-        setSuccessMessage(`Félicitations ! Votre abonnement ${plan.name} est désormais actif.`);
-        setSelectedPlanForCheckout(null);
-        if (onPlanChanged) onPlanChanged();
-        setTimeout(() => setSuccessMessage(null), 5000);
-      } else {
-        setCheckoutError(res.error || "Une erreur est survenue lors du paiement.");
-      }
     } catch (err: any) {
       setCheckoutError(err.message || "Erreur réseau.");
     } finally {
@@ -411,9 +420,21 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     setTimeout(() => setCopiedId(null), 3000);
   };
 
-  const isWalletActive = walletSub.active;
+  const isWalletActive = walletSub.active || saspayOn;
+  const shownPrice = (n: number) => (saspayOn ? priceWithFees(n) : n);
 
   return (
+    <>
+    <OfferConfirmModal
+      isOpen={showPassConfirm}
+      title={sentinelPass.active ? 'Prolonger mon Pass Sentinelle' : 'Pass Sentinelle & Privilèges'}
+      priceLabel={`${priceWithFees(SENTINEL_PASS_CONFIG.priceXof).toLocaleString('fr-FR')} FCFA`}
+      periodLabel={`pour ${SENTINEL_PASS_CONFIG.durationDays} jours`}
+      features={SENTINEL_PASS_CONFIG.features}
+      busy={passBusy}
+      onConfirm={doSentinelPayment}
+      onClose={() => setShowPassConfirm(false)}
+    />
     <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 light:bg-black/45 backdrop-blur-md animate-in fade-in duration-200">
       <div
         className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-[#D4AF37]/40 light:border-[#E5E0D5] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-bottom-sheet afrisos-desktop-modal"
@@ -480,18 +501,21 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                       {BUSINESS_PLANS[selectedPlanForCheckout].name}
                     </div>
                     <div className="text-xl font-black text-[#D4AF37] light:text-[#A98720]">
-                      {formatXof(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof)}
+                      {formatXof(shownPrice(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof))}
                       <span className="text-xs text-gray-400 font-normal"> / {billingPeriod === 'monthly' ? 'mois' : 'an'}</span>
                     </div>
+                    <ul className="pt-2 space-y-1.5">
+                      {BUSINESS_PLANS[selectedPlanForCheckout].features.map((f, i) => (
+                        <li key={i} className="flex items-start gap-2 text-sm text-gray-200 light:text-[#171513]">
+                          <Check className="w-4 h-4 mt-0.5 shrink-0 text-emerald-400 light:text-emerald-700" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex items-center justify-between">
-                     <div>
-                        <span className="text-[10px] text-gray-400 uppercase font-bold block">Votre Solde Wallet</span>
-                        <span className="text-lg font-black text-white">
-                          {creditAccount?.availableCredits.toLocaleString('fr-FR') || 0} <span className="text-xs">XOF</span>
-                        </span>
-                     </div>
+                  <div className="p-4 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs text-gray-300">
+                    Paiement direct par Mobile Money (Orange, MTN, Moov, Wave). Frais inclus dans le prix.
                   </div>
 
                   {checkoutError && (
@@ -516,7 +540,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                       <ShieldCheck className="w-5 h-5" />
                     )}
                     <span>
-                      {isSubmitting ? 'Paiement sécurisé en cours...' : "Confirmer le paiement et s'abonner"}
+                      {isSubmitting ? 'Ouverture du paiement...' : 'Acheter'}
                     </span>
                   </button>
                   <p className="text-[10px] text-gray-500 text-center px-4 leading-relaxed">
@@ -753,18 +777,26 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                           )}
                         </span>
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40">
-                          {SENTINEL_PASS_CONFIG.priceXof.toLocaleString()} XOF
+                          {priceWithFees(SENTINEL_PASS_CONFIG.priceXof).toLocaleString()} XOF
                         </span>
                       </div>
-                      <p className="text-xs text-gray-300">
-                        Accès prioritaire aux missions de vérification, insignes dorés et privilèges sentinelles pour {SENTINEL_PASS_CONFIG.durationDays} jours.
+                      <p className="text-xs text-gray-300 light:text-[#57524D]">
+                        Tous les privilèges Sentinelle inclus pendant {SENTINEL_PASS_CONFIG.durationDays} jours :
                       </p>
+                      <ul className="space-y-1.5 border-t border-white/10 light:border-[#E5E0D5] pt-2">
+                        {SENTINEL_PASS_CONFIG.features.map((feat, idx) => (
+                          <li key={idx} className="flex items-center gap-2 text-xs text-gray-300 light:text-[#171513]">
+                            <Check className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
                       <button
                         onClick={handleSentinelPassCheckout}
                         className="w-full min-h-[44px] py-2 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 shadow hover:bg-[#E6C75A] transition-all cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5" /> 
-                        {sentinelPass.active ? 'Prolonger mon Pass' : 'Acquérir le Pass Sentinelle'}
+                        {sentinelPass.active ? 'Prolonger mon Pass' : 'Acheter le Pass'}
                       </button>
                       {sentinelPass.active && sentinelPass.expiresAt && (
                         <p className="text-[9px] text-gray-400 text-center">
@@ -808,7 +840,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                               <span
                                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${plan.badgeColor}`}
                               >
-                                {planKey === 'FREE' ? 'Gratuit' : formatXof(price)}
+                                {planKey === 'FREE' ? 'Gratuit' : formatXof(shownPrice(price))}
                               </span>
                             </div>
                             <p className="text-xs text-gray-400 light:text-[#57524D] mt-0.5">{plan.tagline}</p>
@@ -871,5 +903,6 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };
