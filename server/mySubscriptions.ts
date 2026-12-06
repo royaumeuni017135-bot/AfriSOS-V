@@ -61,7 +61,7 @@ export function buildReceipt(orderId: string, o: any): Receipt | null {
   if (!Number.isFinite(total) || total <= 0) return null;
   const at = iso(o.creditedAt || o.createdAt) || "";
   const net = Number.isFinite(Number(o.netPriceXof)) && Number(o.netPriceXof) > 0 ? Number(o.netPriceXof) : total;
-  const label = String(o.label || o.packData?.label || "Achat AfriSOS").slice(0, 100);
+  const label = String(o.label || o.packData?.label || (Number(o.tokens) > 0 ? "Achat de jetons" : "Achat AfriSOS")).slice(0, 100);
   return {
     number: `AFS-${(at || "0000").slice(0, 4)}-${String(orderId).replace(/[^A-Za-z0-9]/g, "").slice(0, 8).toUpperCase()}`,
     label, at, netXof: Math.min(net, total), feesXof: Math.max(0, total - net), totalXof: total, test: o.sandbox === true
