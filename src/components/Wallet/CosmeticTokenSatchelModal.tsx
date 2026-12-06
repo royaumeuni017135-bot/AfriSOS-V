@@ -7,7 +7,7 @@ import {
 import { getAuth } from 'firebase/auth';
 import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive, isPromoPack, packBonusTokens, packBonusPercent, packTotalTokens } from '../../config/avatarShop';
+import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive, isPromoPack, packTotalTokens } from '../../config/avatarShop';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
@@ -189,6 +189,9 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
             loaded.push({ ...data, id: d.id });
           }
         });
+        // Les packs normaux officiels sont toujours proposés, même s'ils ne sont pas encore copiés dans la base.
+        const ids = new Set(loaded.map((p) => p.id));
+        for (const dp of DEFAULT_TOKEN_PACKS) if (dp.id.startsWith('normal_') && !ids.has(dp.id) && dp.active !== false) loaded.push(dp);
         const sorted = sortTokenPacks(loaded);
         if (sorted.length > 0) {
           setTokenPacks(sorted);
@@ -512,7 +515,6 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               </div>
             );
           })()}
-          <p className="text-[11px] text-gray-600 dark:text-gray-400">1 jeton = 5 F CFA (prix normal).</p>
           {tokenPacks.filter((p) => (isPromoPack(p) ? 'PROMO' : 'NORMAL') === packTab).length === 0 && (
             <p className="text-xs text-gray-700 dark:text-gray-300 p-3 rounded-xl bg-white dark:bg-[#141414] border border-gray-200 dark:border-gray-800" data-testid="satchel-empty-tab">
               {packTab === 'PROMO' ? 'Aucune promotion en ce moment.' : 'Aucun pack normal disponible.'}
@@ -584,11 +586,6 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                       </span>
                       <span className="text-xs text-gray-600 dark:text-gray-400 font-mono">Jetons</span>
                     </div>
-                    {packBonusTokens(pack) > 0 && (
-                      <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold" data-testid={`satchel-bonus-${pack.id}`}>
-                        🎁 +{packBonusTokens(pack).toLocaleString('fr-FR')} offerts (+{packBonusPercent(pack)} %)
-                      </span>
-                    )}
                     <span className="text-[10px] font-bold text-gray-700 dark:text-gray-400 uppercase tracking-wide block">
                       {pack.label}
                     </span>

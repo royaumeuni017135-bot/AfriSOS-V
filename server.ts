@@ -714,6 +714,23 @@ const saspayDeps = {
       return;
     }
     const isTopup = info.kind === "WALLET_TOPUP";
+    if (!isTopup && adminDb) {
+      // Notification de reçu dans l'application (en plus de l'e-mail) : achat de jetons.
+      void (async () => {
+        try {
+          const o: any = (await adminDb.collection("saspayOrders").doc(info.orderId).get()).data() || {};
+          const bonus = Number(o.bonusTokens) || 0;
+          const nid = `receipt_${info.orderId}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+          await adminDb.collection("users").doc(info.uid).collection("notifications").doc(nid).set({
+            id: nid,
+            title: "Achat confirmé ✅",
+            message: `${info.tokens} jetons ajoutés à ta sacoche${bonus > 0 ? ` (dont ${bonus} offerts 🎁)` : ""}. Ton reçu est dans « Gérer mes abonnements ».`,
+            type: "info", iconName: "Receipt", read: false, createdAt: new Date().toISOString(),
+            metadata: { kind: "purchase_receipt", orderId: info.orderId }
+          }, { merge: true });
+        } catch { /* non bloquant */ }
+      })();
+    }
     void createReceiptAndSend({
       userId: info.uid,
       kind: isTopup ? "TOPUP" : "TOKEN_PACK",

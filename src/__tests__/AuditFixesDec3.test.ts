@@ -449,6 +449,8 @@ describe('Jetons offerts (bonus) sur les packs', () => {
     const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
     expect(sp).toContain('packTotalTokens(pack as any)');
     expect(m).toContain('expectedTokens: packTotalTokens(selectedPack)');
-    expect(m).toContain('satchel-bonus-');
+    expect(m).not.toContain('satchel-bonus-');
+    expect(m).not.toContain('1 jeton =');
+    expect(m).toContain("dp.id.startsWith('normal_')");
   });
 });
