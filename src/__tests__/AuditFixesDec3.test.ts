@@ -623,3 +623,11 @@ describe('Espace Pro : choix Chauffeur indépendant ou Entreprise', () => {
     expect(dashC).toContain('if (isChauffeur) return tab.id !== \'equipe\'');
   });
 });
+
+describe('Pass Sentinelle : mise en avant réelle', () => {
+  it('à gravité égale, les signalements du Pass passent en premier', () => {
+    const sv = fs.readFileSync('src/components/Views/SentinelView.tsx', 'utf8');
+    expect(sv).toContain('Mise en avant du Pass Sentinelle');
+    expect(sv).toContain('pB - pA');
+  });
+});
