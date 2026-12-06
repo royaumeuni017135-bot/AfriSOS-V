@@ -484,3 +484,12 @@ describe('Notifications : Famille à part, bouton dans l\'en-tête', () => {
     expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("afrisos_inbox_filter");
   });
 });
+
+describe('Page Famille : cloche de notifications dédiée', () => {
+  it('la cloche est dans l\'en-tête Famille et ne montre que la famille', () => {
+    expect(fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8')).toContain('<FamilyNotificationsButton />');
+    const b = fs.readFileSync('src/components/Family/FamilyNotificationsButton.tsx', 'utf8');
+    expect(b).toContain('isFamilyNotification');
+    expect(b).toContain('family-bell');
+  });
+});

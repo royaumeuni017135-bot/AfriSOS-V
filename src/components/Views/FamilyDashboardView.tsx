@@ -54,6 +54,7 @@ import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard
 import { OfferConfirmModal } from '../OfferConfirmModal';
 import { payOfferWithSaspay } from '../../services/offerCheckout';
 import { ElderCheckinCard } from '../Family/ElderCheckinCard';
+import { FamilyNotificationsButton } from '../Family/FamilyNotificationsButton';
 import { priceWithFees } from '../../config/securityPacks';
 
 
@@ -669,6 +670,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
               isActive={founderTestModeEnabled}
               onToggle={handleToggleFounderTestMode}
             />
+            <FamilyNotificationsButton />
             {circle && (
               <>
                 <span className="px-[8px] py-[2px] rounded-full text-[9px] leading-[12px] font-bold font-mono bg-amber-500/15 text-amber-400 border border-amber-500/30 hidden sm:inline-block whitespace-nowrap">
