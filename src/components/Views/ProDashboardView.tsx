@@ -27,6 +27,7 @@ import {
 import { ProDashboardSkeleton } from '../pro/ProDashboardSkeleton';
 import { ProHeader } from '../pro/ProHeader';
 import { ProSubscriptionCard } from '../pro/ProSubscriptionCard';
+import { ProInvoices } from '../pro/ProInvoices';
 import { ProStats } from '../pro/ProStats';
 import { ProFleet } from '../pro/ProFleet';
 import { ProTeam } from '../pro/ProTeam';
@@ -1191,7 +1192,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               <ProSubscriptionCard 
                 userPlan={simData ? { ...realUserPlan, planId: effectivePlanId } : realUserPlan} 
                 onOpenPlans={onOpenPlans} 
+                canRenew={myRole === 'OWNER' && !simData}
+                onRenewed={() => { void loadProData(); }}
               />
+
+              {myRole === 'OWNER' && !simData && <ProInvoices />}
 
               {/* Passer au niveau supérieur */}
               <div className="pt-2 space-y-3">

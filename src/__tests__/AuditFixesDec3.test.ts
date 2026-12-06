@@ -573,3 +573,24 @@ describe('Pro SaaS étape 3 : écrans par rôle, rapport mensuel, simulateur de 
     for (const r of ['OWNER', 'ADMIN', 'FIELD_ORGANIZER', 'MEMBER', 'LECTEUR']) expect(sw).toContain(r);
   });
 });
+
+describe('Pro SaaS étape 4 : facturation et renouvellement en un clic', () => {
+  const card = fs.readFileSync('src/components/pro/ProSubscriptionCard.tsx', 'utf8');
+  const inv = fs.readFileSync('src/components/pro/ProInvoices.tsx', 'utf8');
+  const dash4 = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  it('le renouvellement passe par SasPay avec prix net + frais, sans promesse de prélèvement automatique', () => {
+    expect(card).toContain('payOfferWithSaspay');
+    expect(card).toContain('priceWithFees');
+    expect(card).toContain('Pas de prélèvement automatique');
+    expect(card).not.toMatch(/renouvellement automatique activé/i);
+  });
+  it('le propriétaire seul voit le renouvellement et les factures', () => {
+    expect(dash4).toContain("canRenew={myRole === 'OWNER' && !simData}");
+    expect(dash4).toContain("myRole === 'OWNER' && !simData && <ProInvoices />");
+  });
+  it('les factures montrent net, frais et total et gèrent thème clair/sombre', () => {
+    expect(inv).toContain('frais de paiement');
+    expect(inv).toContain('dark:text-white');
+    expect(inv).toContain('dark:bg-[#0A0D14]');
+  });
+});

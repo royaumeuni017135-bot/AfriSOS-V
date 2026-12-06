@@ -1,18 +1,28 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Crown, AlertTriangle, ArrowRight, RefreshCw } from 'lucide-react';
 import { UserPlan } from '../../types';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { ProButton } from './ProButton';
+import { priceWithFees } from '../../config/securityPacks';
+import { payOfferWithSaspay } from '../../services/offerCheckout';
+import { splitInvoice } from '../../utils/proBilling';
 
 interface ProSubscriptionCardProps {
   userPlan: UserPlan;
   onOpenPlans: () => void;
+  /** Propriétaire uniquement : permet de renouveler en un clic. */
+  canRenew?: boolean;
+  onRenewed?: () => void;
 }
 
 export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   userPlan,
-  onOpenPlans
+  onOpenPlans,
+  canRenew = false,
+  onRenewed
 }) => {
+  const [renewBusy, setRenewBusy] = useState(false);
+  const [renewMsg, setRenewMsg] = useState<string | null>(null);
   const planInfo = BUSINESS_PLANS[userPlan.planId] || BUSINESS_PLANS.FREE;
   const isPaidPlan =
     userPlan.planId === 'PREMIUM_CHAUFFEUR' ||
@@ -103,6 +113,47 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Détail du prix et renouvellement en un clic (pas de renouvellement automatique) */}
+      {isPaidPlan && (() => {
+        const net = userPlan.billingPeriod === 'yearly' ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        if (!net || net <= 0) return null;
+        const inv = splitInvoice(net, priceWithFees(net));
+        return (
+          <div className="space-y-2" data-testid="pro-renew-block">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]" data-testid="pro-renew-breakdown">
+              Prochain paiement : {inv.netXof.toLocaleString('fr-FR')} F + frais de paiement {inv.feesXof.toLocaleString('fr-FR')} F = <strong className="text-[#171513] dark:text-white">{inv.totalXof.toLocaleString('fr-FR')} F</strong>. Pas de prélèvement automatique : vous renouvelez quand vous le souhaitez, les jours restants sont conservés.
+            </p>
+            {canRenew && (
+              <ProButton
+                variant="primary"
+                isLoading={renewBusy}
+                data-testid="pro-renew-btn"
+                onClick={async () => {
+                  setRenewBusy(true);
+                  setRenewMsg(null);
+                  await payOfferWithSaspay(
+                    { type: 'PLAN_SUBSCRIPTION', itemId: userPlan.planId, billingPeriod: userPlan.billingPeriod === 'yearly' ? 'yearly' : 'monthly' },
+                    inv.totalXof,
+                    {
+                      onWaiting: () => setRenewMsg("Page de paiement ouverte. Votre abonnement sera prolongé tout seul après le paiement."),
+                      onPaid: () => { setRenewMsg('Abonnement prolongé. Merci !'); onRenewed?.(); },
+                      onError: (m) => setRenewMsg(m)
+                    }
+                  );
+                  setRenewBusy(false);
+                }}
+                className="w-full min-h-[44px]"
+              >
+                <span>Renouveler maintenant ({inv.totalXof.toLocaleString('fr-FR')} F)</span>
+              </ProButton>
+            )}
+            {renewMsg && (
+              <p className="text-xs font-bold text-[#8A6A12] dark:text-[#D4AF37]" role="status" data-testid="pro-renew-msg">{renewMsg}</p>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Action Button */}
       <ProButton
