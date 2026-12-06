@@ -608,3 +608,18 @@ describe('Pro SaaS étape 5 : avantages réellement livrés', () => {
     expect(b).not.toContain('alertes routières en temps réel');
   });
 });
+
+describe('Espace Pro : choix Chauffeur indépendant ou Entreprise', () => {
+  const srvC = fs.readFileSync('server.ts', 'utf8');
+  const modalC = fs.readFileSync('src/components/pro/ProModals.tsx', 'utf8');
+  const dashC = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  it('le serveur enregistre le type de compte et interdit les membres à un chauffeur seul', () => {
+    expect(srvC).toContain('accountType,');
+    expect(srvC).toContain('Un compte chauffeur indépendant n\'a pas d\'équipe');
+  });
+  it('le formulaire propose le choix et l\'accueil chauffeur existe', () => {
+    expect(modalC).toContain('account-type-choice');
+    expect(dashC).toContain('chauffeur-home-card');
+    expect(dashC).toContain('if (isChauffeur) return tab.id !== \'equipe\'');
+  });
+});

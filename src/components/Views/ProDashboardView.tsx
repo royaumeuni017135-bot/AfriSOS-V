@@ -81,12 +81,15 @@ interface ProDashboardViewProps {
   onOpenPlans: () => void;
   /** Signalements citoyens pour la couche « zones à risque avancées » de la carte Pro. */
   incidents?: import('../../types').Incident[];
+  /** Chauffeur indépendant : raccourci vers le Trajet protégé. */
+  onOpenTripProtection?: () => void;
 }
 
 export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   onBack,
   onOpenPlans,
-  incidents
+  incidents,
+  onOpenTripProtection
 }) => {
   const { firebaseUser, user } = useAuth();
   const { planId: realPlanId, userPlan: realUserPlan, isFounder, clearSimulatedPlan } = useEffectivePlan();
@@ -286,9 +289,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   }, [simSector, simData, businessAccount?.sector]);
 
   // Handlers
-  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string) => {
+  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE') => {
     try {
-      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel);
+      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel, accountType);
       setBusinessAccount(newBiz);
       await loadProData();
     } catch (err: any) {
@@ -380,6 +383,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const isReadOnly = myRole === 'LECTEUR';
+  const isChauffeur = businessAccount?.accountType === 'CHAUFFEUR';
   const myGpsConsent = Boolean(myMemberRecord?.gpsConsent?.given);
 
   const handleGpsConsent = async (accept: boolean, thenStartDuty: boolean = false) => {
@@ -752,6 +756,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 { id: 'reglages', label: 'Réglages', icon: Settings }
               ] as const
             ).filter((tab) => {
+              if (isChauffeur) return tab.id !== 'equipe';
               if (myRole === 'MEMBER') return tab.id !== 'equipe';
               if (myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') return tab.id !== 'reglages';
               return true;
@@ -885,13 +890,29 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               </div>
 
               {/* Rapport mensuel : propriétaire et administrateur */}
-              {(myRole === 'OWNER' || myRole === 'ADMIN') && (
+              {!isChauffeur && (myRole === 'OWNER' || myRole === 'ADMIN') && (
                 <ProMonthlyReport
                   companyName={businessAccount.companyName}
                   alerts={fleetAlerts}
                   members={members}
                   vehicles={vehicles}
                 />
+              )}
+
+              {/* Chauffeur indépendant : ses outils */}
+              {isChauffeur && (
+                <div className="p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 space-y-3" data-testid="chauffeur-home-card">
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">Mon espace chauffeur</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
+                    {vehicles.length > 0 ? `${vehicles.length} véhicule(s) enregistré(s).` : 'Ajoutez votre véhicule dans l’onglet Véhicules.'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => setActiveTab('alertes')} className="min-h-[44px] rounded-2xl bg-red-600 text-white text-xs font-black" data-testid="chauffeur-sos">SOS en un geste</button>
+                    {onOpenTripProtection && (
+                      <button type="button" onClick={onOpenTripProtection} className="min-h-[44px] rounded-2xl border border-[#D4AF37] text-[#171513] dark:text-white text-xs font-black" data-testid="chauffeur-trip">Trajet protégé</button>
+                    )}
+                  </div>
+                </div>
               )}
 
               {/* Agent : sa fiche du jour */}
@@ -924,7 +945,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               )}
 
               {/* 4 jauges en grille 2x2 (Membres, Véhicules, Flottes, Alertes Flotte) */}
-              {myRole !== 'MEMBER' && (<ProStats
+              {myRole !== 'MEMBER' && !isChauffeur && (<ProStats
                 vehiclesCount={vehicles.length}
                 maxVehicles={maxVehicles}
                 membersCount={members.length}
@@ -936,7 +957,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               />)}
 
               {/* Actions rapides en grille 2x2 (propriétaire et administrateur) */}
-              {(myRole === 'OWNER' || myRole === 'ADMIN') && (<div className="space-y-2">
+              {!isChauffeur && (myRole === 'OWNER' || myRole === 'ADMIN') && (<div className="space-y-2">
                 <h4 className="text-sm font-bold text-[#171513] dark:text-white px-1">Actions rapides</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <ProButton

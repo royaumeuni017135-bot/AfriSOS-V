@@ -2200,6 +2200,7 @@ function MainAppContent() {
             <ModuleStatusGuard moduleId="pro_dashboard" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ProDashboardView
                 incidents={incidents}
+                onOpenTripProtection={() => changeView('trip-protection')}
                 onOpenPlans={() => {
                   window.history.pushState({ modal: 'monetization' }, '');
                   setIsMonetizationOpen(true);
