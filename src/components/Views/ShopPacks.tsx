@@ -8,7 +8,7 @@ import { payOfferWithSaspay } from '../../services/offerCheckout';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import {
   PACKS_DOC, PACK_COMPONENTS, PACK_STATUSES, MAX_PACKS, MAX_COMPONENT_DAYS, ShopPack, PackStatus, PackComponentKind,
-  effectivePacks, packBenefits, packBuyable, packVisibleToCitizen, sanitizePacks, isStudentEmail
+  effectivePacks, packBenefits, packBuyable, packsToShow, sanitizePacks, isStudentEmail
 } from '../../config/shopPacks';
 import { StatusDotsMenu } from './StatusDotsMenu';
 
@@ -212,9 +212,9 @@ export const PacksManager: React.FC<{ isOpen: boolean; packs: ShopPack[]; save: 
   );
 };
 
-/** Rayon « Packs » côté citoyen : seulement les packs visibles. */
-export const PacksSection: React.FC<{ packs: ShopPack[]; onOpen: (p: ShopPack) => void }> = ({ packs, onOpen }) => {
-  const shown = useMemo(() => packs.filter(packVisibleToCitizen), [packs]);
+/** Rayon « Packs » : un citoyen ne voit que les packs visibles ; le Fondateur en Mode Fondateur voit tout (les packs masqués sont marqués). */
+export const PacksSection: React.FC<{ packs: ShopPack[]; onOpen: (p: ShopPack) => void; asFounder?: boolean }> = ({ packs, onOpen, asFounder = false }) => {
+  const shown = useMemo(() => packsToShow(packs, asFounder), [packs, asFounder]);
   if (shown.length === 0) return null;
   return (
     <section className="space-y-2" aria-label="Packs" data-testid="boutique-packs">
@@ -226,7 +226,7 @@ export const PacksSection: React.FC<{ packs: ShopPack[]; onOpen: (p: ShopPack) =
             <span className="flex-1 min-w-0">
               <span className="block text-sm font-black text-[var(--text-primary)]">{p.title}</span>
               {p.tagline && <span className="block text-xs text-[var(--text-secondary)] leading-snug">{p.tagline}</span>}
-              <span className="block text-sm font-black text-[var(--gold)] mt-1">{priceWithFees(p.priceNetXof).toLocaleString('fr-FR')} FCFA{p.status !== 'ACTIVE' ? ` · ${statusLabel(p.status)}` : ''}</span>
+              <span className="block text-sm font-black text-[var(--gold)] mt-1">{priceWithFees(p.priceNetXof).toLocaleString('fr-FR')} FCFA{p.status !== 'ACTIVE' ? ` · ${statusLabel(p.status)}` : ''}{asFounder && p.status === 'HIDDEN' ? ' · 🙈 invisible aux citoyens' : ''}</span>
             </span>
           </button>
         ))}

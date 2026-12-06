@@ -108,3 +108,7 @@ export function isStudentEmail(email: unknown): boolean {
 
 export function packVisibleToCitizen(p: ShopPack): boolean { return p.status !== 'HIDDEN'; }
 export function packBuyable(p: ShopPack): boolean { return p.status === 'ACTIVE'; }
+/** Packs affichés dans la Boutique : le Fondateur (Mode Fondateur) voit tout, y compris les packs masqués ; un citoyen, ou le Fondateur en Mode utilisateur, ne voit que les packs non masqués. */
+export function packsToShow(packs: ShopPack[], asFounder: boolean): ShopPack[] {
+  return asFounder ? packs : packs.filter(packVisibleToCitizen);
+}

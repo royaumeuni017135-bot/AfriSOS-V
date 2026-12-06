@@ -324,7 +324,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
           </section>
         )}
 
-        <PacksSection packs={packs} onOpen={setOpenPack} />
+        <PacksSection packs={packs} onOpen={setOpenPack} asFounder={isFounder} />
 
         {shownCosmetics.length > 0 && (
           <section className="space-y-2" aria-label="Apparence et profil">
