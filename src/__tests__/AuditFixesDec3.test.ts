@@ -493,3 +493,19 @@ describe('Page Famille : cloche de notifications dédiée', () => {
     expect(b).toContain('family-bell');
   });
 });
+
+describe('Raphaël par branches ; Boutique sans répétition', () => {
+  it('compétences classées par les 5 branches avec les icônes de l\'arbre', () => {
+    const r = fs.readFileSync('src/components/Copilot/RaphaelSkillShopModal.tsx', 'utf8');
+    const v = fs.readFileSync('src/components/Copilot/raphaelSkillVisuals.ts', 'utf8');
+    expect(r).toContain('raphael-branch-');
+    for (const b of ['mobility', 'safety', 'community', 'voice', 'cognition']) expect(v).toContain(`id: '${b}'`);
+    expect(v).toContain('spatial_intelligence: Compass');
+  });
+  it('Tendances = choix du Fondateur seulement, sans doublon en dessous', () => {
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).not.toContain("key: `auto-");
+    expect(b).toContain('shownCosmetics');
+    expect(b).toContain('shownProtection');
+  });
+});

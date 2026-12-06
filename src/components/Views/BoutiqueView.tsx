@@ -148,15 +148,17 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
 
   const openTarget = (t: ShowcaseTarget) => byTarget.get(t)?.onClick();
 
-  // Tendances choisies par le Fondateur ; sinon les rayons ouverts, mis en avant automatiquement.
+  // Tendances = uniquement ce que le Fondateur met en avant (rien d'automatique : pas de répétition).
   const custom = visibleItems(showcase.items, available);
   const trending: Array<{ key: string; title: string; subtitle: string; tag: string; imageUrl: string; target: ShowcaseTarget; Icon: React.ComponentType<{ className?: string }>; tone: string }> =
-    custom.length > 0
-      ? custom.map((it: ShowcaseItem) => {
-          const c = byTarget.get(it.target)!;
-          return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl || showcase.tileImages?.[it.target] || '', target: it.target, Icon: c.Icon, tone: c.tone };
-        })
-      : [...cosmetics, ...protection].filter((c) => c.id !== 'manage').slice(0, 4).map((c, i) => ({ key: `auto-${c.id}`, title: c.title, subtitle: c.text, tag: i === 0 ? '🔥 Tendance' : '', imageUrl: '', target: c.id, Icon: c.Icon, tone: c.tone }));
+    custom.map((it: ShowcaseItem) => {
+      const c = byTarget.get(it.target)!;
+      return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl || showcase.tileImages?.[it.target] || '', target: it.target, Icon: c.Icon, tone: c.tone };
+    });
+  // Un rayon mis en tendance n'est plus répété en dessous (le Fondateur garde tout pour pouvoir le gérer).
+  const featured = new Set<string>(custom.map((it) => it.target));
+  const shownCosmetics = isFounder ? cosmetics : cosmetics.filter((c) => !featured.has(c.id));
+  const shownProtection = isFounder ? protection : protection.filter((c) => !featured.has(c.id));
 
   const sectionTitle = 'text-xs font-extrabold uppercase tracking-wider text-[var(--gold)] px-1';
   // Module du registre qui pilote chaque tuile (le Fondateur change son statut avec le « ⋯ »).
@@ -212,6 +214,9 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
             <span className="block text-xs leading-snug text-[var(--text-secondary)]">{c.text}</span>
             {isFounder && !showcase.tileImages?.[c.id as ShowcaseTarget] && <span className="block text-xs font-bold text-[var(--gold)]">📷 Photo : menu ⋯</span>}
           </span>
+          {isFounder && featured.has(c.id) && (
+            <span className="absolute left-2 bottom-2 px-2 py-0.5 rounded-full bg-[var(--gold)] text-black text-xs font-bold">🔥 En tendance</span>
+          )}
           {isFounder && moduleId && current !== 'ACTIVE' && (
             <span className="absolute left-2 top-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{STATUS_FR[current] || current}</span>
           )}
@@ -321,17 +326,17 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
 
         <PacksSection packs={packs} onOpen={setOpenPack} />
 
-        {cosmetics.length > 0 && (
+        {shownCosmetics.length > 0 && (
           <section className="space-y-2" aria-label="Apparence et profil">
             <h2 className={sectionTitle}>Apparence et profil</h2>
-            <div className="grid grid-cols-2 gap-3">{cosmetics.map(renderTile)}</div>
+            <div className="grid grid-cols-2 gap-3">{shownCosmetics.map(renderTile)}</div>
           </section>
         )}
 
-        {protection.length > 0 && (
+        {shownProtection.length > 0 && (
           <section className="space-y-2" aria-label="Protection et abonnements">
             <h2 className={sectionTitle}>Protection et abonnements</h2>
-            <div className="grid grid-cols-2 gap-3">{protection.map(renderTile)}</div>
+            <div className="grid grid-cols-2 gap-3">{shownProtection.map(renderTile)}</div>
           </section>
         )}
 
