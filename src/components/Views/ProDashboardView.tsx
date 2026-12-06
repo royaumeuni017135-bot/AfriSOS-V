@@ -30,6 +30,8 @@ import { ProSubscriptionCard } from '../pro/ProSubscriptionCard';
 import { ProStats } from '../pro/ProStats';
 import { ProFleet } from '../pro/ProFleet';
 import { ProTeam } from '../pro/ProTeam';
+import { ProMonthlyReport } from '../pro/ProMonthlyReport';
+import { ProRoleSwitcher } from '../pro/ProRoleSwitcher';
 import { ProSettings } from '../pro/ProSettings';
 import { ProMapTab } from '../pro/ProMapTab';
 import { ProAlertsTab } from '../pro/ProAlertsTab';
@@ -127,7 +129,16 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   const [members, setMembers] = useState<BusinessMember[]>([]);
   const [livePositions, setLivePositions] = useState<FleetLivePosition[]>([]);
   const [fleetAlerts, setFleetAlerts] = useState<FleetAlert[]>([]);
-  const [myRole, setMyRole] = useState<MemberRole>('OWNER');
+  const [realRole, setMyRole] = useState<MemberRole>('OWNER');
+  // Fondateur en mode test : voir l'espace avec les yeux d'un autre rôle (affichage seulement)
+  const [simRole, setSimRole] = useState<MemberRole | null>(null);
+  const myRole: MemberRole = isTestMode && simRole ? simRole : realRole;
+  useEffect(() => {
+    // Si l'onglet courant n'existe pas pour ce rôle, retour à l'accueil
+    if ((myRole === 'MEMBER' && activeTab === 'equipe') || ((myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') && activeTab === 'reglages')) {
+      setActiveTab('accueil');
+    }
+  }, [myRole, activeTab]);
   const [isFleetsOpen, setIsFleetsOpen] = useState(true);
 
   // Join team state (when user has no business yet)
@@ -527,6 +538,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         />
       )}
 
+      {isTestMode && <ProRoleSwitcher value={myRole} onChange={setSimRole} />}
+
       {isTestMode && simState !== null && (
         <details className="rounded-2xl bg-amber-50 dark:bg-[#121620] border border-[#D4AF37]/50 p-2">
           <summary className="cursor-pointer list-none min-h-[40px] flex items-center px-2 text-[11px] font-black text-[#171513] dark:text-white">
@@ -737,7 +750,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 { id: 'alertes', label: 'Alertes', icon: ShieldAlert, badge: openAlertsCount },
                 { id: 'reglages', label: 'Réglages', icon: Settings }
               ] as const
-            ).map((tab) => {
+            ).filter((tab) => {
+              if (myRole === 'MEMBER') return tab.id !== 'equipe';
+              if (myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') return tab.id !== 'reglages';
+              return true;
+            }).map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
@@ -866,8 +883,47 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 </div>
               </div>
 
+              {/* Rapport mensuel : propriétaire et administrateur */}
+              {(myRole === 'OWNER' || myRole === 'ADMIN') && (
+                <ProMonthlyReport
+                  companyName={businessAccount.companyName}
+                  alerts={fleetAlerts}
+                  members={members}
+                  vehicles={vehicles}
+                />
+              )}
+
+              {/* Agent : sa fiche du jour */}
+              {myRole === 'MEMBER' && (
+                <div className="p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 space-y-1" data-testid="agent-home-card">
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">Ma journée</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
+                    {myMemberRecord?.assignedVehicleName ? `Mon véhicule : ${myMemberRecord.assignedVehicleName}` : "Aucun véhicule ne vous est attribué."}
+                  </p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
+                    {myGpsConsent ? 'Position partagée seulement quand je suis en service.' : 'Position non partagée (accord GPS non donné).'}
+                  </p>
+                </div>
+              )}
+
+              {/* Lecteur : bandeau lecture seule */}
+              {myRole === 'LECTEUR' && (
+                <div className="p-3 rounded-2xl bg-gray-100 dark:bg-[#121620] text-xs text-[#171513] dark:text-white" data-testid="reader-home-note">
+                  Vous consultez cet espace en lecture seule.
+                </div>
+              )}
+
+              {/* Chef de terrain : priorité aux agents en service et alertes */}
+              {myRole === 'FIELD_ORGANIZER' && (
+                <button type="button" onClick={() => setActiveTab('carte')} data-testid="field-home-card"
+                  className="w-full text-left p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 min-h-[44px]">
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">Terrain maintenant</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">{onDutyCount} agent(s) en service • {openAlertsCount} alerte(s) ouverte(s). Ouvrir la carte.</p>
+                </button>
+              )}
+
               {/* 4 jauges en grille 2x2 (Membres, Véhicules, Flottes, Alertes Flotte) */}
-              <ProStats
+              {myRole !== 'MEMBER' && (<ProStats
                 vehiclesCount={vehicles.length}
                 maxVehicles={maxVehicles}
                 membersCount={members.length}
@@ -876,10 +932,10 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 maxFleets={maxFleets}
                 alertsInRadiusCount={openAlertsCount}
                 radiusKm={radiusKm}
-              />
+              />)}
 
-              {/* Actions rapides en grille 2x2 */}
-              <div className="space-y-2">
+              {/* Actions rapides en grille 2x2 (propriétaire et administrateur) */}
+              {(myRole === 'OWNER' || myRole === 'ADMIN') && (<div className="space-y-2">
                 <h4 className="text-sm font-bold text-[#171513] dark:text-white px-1">Actions rapides</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <ProButton
@@ -930,7 +986,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     <span>Exporter (CSV)</span>
                   </ProButton>
                 </div>
-              </div>
+              </div>)}
 
               {/* Vue d'un membre invité (État 7 simulation) */}
               {simData?.isInvitedMemberView && (
