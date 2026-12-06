@@ -484,3 +484,28 @@ describe('Notifications : Famille à part, bouton dans l\'en-tête', () => {
     expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("afrisos_inbox_filter");
   });
 });
+
+describe('Page Famille : cloche de notifications dédiée', () => {
+  it('la cloche est dans l\'en-tête Famille et ne montre que la famille', () => {
+    expect(fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8')).toContain('<FamilyNotificationsButton />');
+    const b = fs.readFileSync('src/components/Family/FamilyNotificationsButton.tsx', 'utf8');
+    expect(b).toContain('isFamilyNotification');
+    expect(b).toContain('family-bell');
+  });
+});
+
+describe('Raphaël par branches ; Boutique sans répétition', () => {
+  it('compétences classées par les 5 branches avec les icônes de l\'arbre', () => {
+    const r = fs.readFileSync('src/components/Copilot/RaphaelSkillShopModal.tsx', 'utf8');
+    const v = fs.readFileSync('src/components/Copilot/raphaelSkillVisuals.ts', 'utf8');
+    expect(r).toContain('raphael-branch-');
+    for (const b of ['mobility', 'safety', 'community', 'voice', 'cognition']) expect(v).toContain(`id: '${b}'`);
+    expect(v).toContain('spatial_intelligence: Compass');
+  });
+  it('Tendances = choix du Fondateur seulement, sans doublon en dessous', () => {
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).not.toContain("key: `auto-");
+    expect(b).toContain('shownCosmetics');
+    expect(b).toContain('shownProtection');
+  });
+});
