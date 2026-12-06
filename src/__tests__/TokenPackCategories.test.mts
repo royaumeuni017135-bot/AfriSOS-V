@@ -12,7 +12,7 @@ assert.equal(isPromoPack({ tokens: 100, priceXof: 500 } as any), false);
 const by = (id: string) => DEFAULT_TOKEN_PACKS.find((p) => p.id === id)!;
 assert.equal(packBonusTokens(by('normal_300')), 15);
 assert.equal(packTotalTokens(by('normal_300')), 315);
-assert.equal(packTotalTokens(by('pack_300')), 330);
+assert.equal(packTotalTokens(by('pack_300')), 336);
 assert.equal(packTotalTokens(by('normal_1000')), 1050);
 assert.equal(packTotalTokens({ ...by('pack_300'), bonusPercent: 0 } as any), 300);
 assert.equal(packTotalTokens({ ...by('pack_300'), bonusPercent: 15 } as any), 345);

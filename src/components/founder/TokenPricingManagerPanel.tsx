@@ -869,7 +869,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
 
                 <div>
                   <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400 mb-0.5">
-                    Jetons offerts en plus (%) : vide = 5 % normal / 10 % promo
+                    Jetons offerts en plus (%) : vide = 5 % normal / 12 % promo
                   </label>
                   <input
                     type="number"

@@ -52,7 +52,7 @@ export interface TokenPackConfig {
   popular?: boolean;
   isSpecialOffer?: boolean;
   specialOfferLabel?: string | null;
-  /** Jetons offerts en plus, en %. Absent = 5 % (pack normal) ou 10 % (promotion). */
+  /** Jetons offerts en plus, en %. Absent = 5 % (pack normal) ou 12 % (promotion). */
   bonusPercent?: number | null;
   active: boolean;
   sortOrder: number;
@@ -75,11 +75,11 @@ export function isPromoPack(p: Pick<TokenPackConfig, 'tokens' | 'priceXof' | 'ba
   return price > 0 && p.tokens > 0 && price / p.tokens < TOKEN_VALUE_XOF - 0.0001;
 }
 
-/** Bonus « surprise » en %, choisi par le Fondateur ; à défaut 5 % (normal) ou 10 % (promotion). */
+/** Bonus « surprise » en %, choisi par le Fondateur ; à défaut 5 % (normal) ou 12 % (promotion). */
 export function packBonusPercent(p: Parameters<typeof isPromoPack>[0] & { bonusPercent?: number | null }): number {
   const b = Number(p.bonusPercent);
   if (p.bonusPercent !== null && p.bonusPercent !== undefined && Number.isFinite(b) && b >= 0) return Math.min(b, 100);
-  return isPromoPack(p) ? 10 : 5;
+  return isPromoPack(p) ? 12 : 5;
 }
 export function packBonusTokens(p: Parameters<typeof packBonusPercent>[0]): number {
   return Math.floor((Number(p.tokens) || 0) * packBonusPercent(p) / 100);
