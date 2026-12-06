@@ -709,6 +709,7 @@ export interface BusinessMember {
   role: MemberRole;
   status: 'active' | 'invited' | 'suspended';
   onDuty?: boolean;
+  gpsConsent?: { given: boolean; at?: string };
   dutyUpdatedAt?: string;
   assignedVehicleId?: string | null;
   assignedVehicleName?: string | null;

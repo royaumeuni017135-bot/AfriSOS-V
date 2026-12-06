@@ -182,6 +182,16 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                     >
                       {m.onDuty ? 'EN SERVICE' : 'HORS SERVICE'}
                     </span>
+                    <span
+                      data-testid={`gps-consent-badge-${m.id}`}
+                      className={`px-2 py-0.5 rounded text-xs font-bold ${
+                        m.gpsConsent?.given
+                          ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      {m.gpsConsent?.given ? 'GPS : accord donné' : 'GPS : en attente'}
+                    </span>
                   </div>
                   <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
                     {m.email}
