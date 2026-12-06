@@ -699,9 +699,7 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       <div className="space-y-4 w-full">
 
         {ainesPass.active && (
-          <ActivePassBanner name="Pack Aînés" expiresAt={ainesPass.expiresAt} testId="aines-pass-active">
-            « Je vais bien » chaque jour pour tes parents invités : si l'un d'eux ne répond pas, ta famille est prévenue.
-          </ActivePassBanner>
+          <ActivePassBanner name="Pack Aînés" expiresAt={ainesPass.expiresAt} testId="aines-pass-active" />
         )}
         <ElderCheckinCard />
 

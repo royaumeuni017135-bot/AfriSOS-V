@@ -862,9 +862,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 if (hasFamilyTrip && activeTrip) {
                   const eta = Date.parse(activeTrip.startedAt || '') + (Number(activeTrip.estimatedMinutes) || 0) * 60_000;
                   const hhmm = Number.isFinite(eta) ? new Date(eta).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-                  return `Suivi possible jusqu'à 72 h. Si tu n'es pas arrivé(e)${hhmm ? ` à ${hhmm}` : ' à l\'heure prévue'} (+ 15 min), tes proches choisis sont prévenus, une seule fois.`;
+                  return `Tes proches sont prévenus une seule fois si tu n'es pas arrivé(e)${hhmm ? ` à ${hhmm}` : ' à l\'heure prévue'} (+ 15 min).`;
                 }
-                return "Suivi possible jusqu'à 72 h. Choisis tes proches avant de partir : ils seront prévenus si tu n'es pas arrivé(e) à l'heure prévue.";
+                return "Choisis tes proches avant de partir : suivi jusqu'à 72 h et alerte si tu es en retard.";
               })()}
             </ActivePassBanner>
           )}

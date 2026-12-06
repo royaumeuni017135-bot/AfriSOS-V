@@ -45,3 +45,16 @@ describe('Bandeau « Pass actif »', () => {
     expect(read('src/components/Family/FamilyTripShare.tsx')).toContain('const [arrival, setArrival] = useState(true);');
   });
 });
+
+describe('Bandeau léger avec couronne', () => {
+  it('une ligne, couronne dorée, date de fin courte', () => {
+    const b = read('src/components/common/ActivePassBanner.tsx');
+    expect(b).toContain("import { Crown } from 'lucide-react'");
+    expect(b).toContain('48 * 3600_000');
+  });
+  it('plans payants (Chauffeur Premium, Pro, Ultra) : bandeau dans Intelligence, seulement si le plan est actif', () => {
+    const v = read('src/components/Views/IntelligenceView.tsx');
+    expect(v).toContain('data-testid="plan-active-banner"');
+    expect(v).toContain("effectivePlanId !== 'FREE' && (isSimulated || planIsActive)");
+  });
+});

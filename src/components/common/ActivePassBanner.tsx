@@ -1,18 +1,25 @@
 import React from 'react';
-import { BadgeCheck } from 'lucide-react';
+import { Crown } from 'lucide-react';
 
-/** Bandeau « Pass actif » : affiché dans la fonction qu'un pass débloque, pour que la personne sache ce qu'elle a acheté. */
-export function formatPassEnd(iso?: string): string {
+/**
+ * Bandeau léger « abonnement actif » : une ligne, une petite couronne dorée.
+ * Affiché dans la fonction qu'un pass ou un plan débloque, pour que la personne sache qu'elle l'a bien.
+ */
+export function formatPassEnd(iso?: string, nowMs: number = Date.now()): string {
   const t = Date.parse(String(iso || ''));
   if (!Number.isFinite(t)) return '';
-  return new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const d = new Date(t);
+  const day = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  // Pass court (moins de 48 h) : l'heure compte ; sinon la date suffit.
+  if (t - nowMs < 48 * 3600_000) return `${day} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+  return day;
 }
 
 interface Props {
   /** Nom de l'offre, ex. « Pass Trajet ». */
   name: string;
   expiresAt?: string;
-  /** Ce que le pass change concrètement ici (une ou deux phrases vraies). */
+  /** Une courte phrase vraie sur ce que ça change ici (facultatif). */
   children?: React.ReactNode;
   testId?: string;
 }
@@ -22,15 +29,13 @@ export const ActivePassBanner: React.FC<Props> = ({ name, expiresAt, children, t
   return (
     <div
       data-testid={testId || 'active-pass-banner'}
-      className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3 flex items-start gap-2.5 text-left"
+      className="rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/10 px-3 py-1.5 text-left"
     >
-      <BadgeCheck className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" aria-hidden="true" />
-      <div className="min-w-0">
-        <p className="text-xs font-black text-emerald-600 dark:text-emerald-400">
-          {name} actif{end ? ` · jusqu'au ${end}` : ''}
-        </p>
-        {children && <p className="text-[11px] leading-snug text-gray-700 dark:text-gray-300 mt-0.5">{children}</p>}
-      </div>
+      <p className="flex items-center gap-1.5 text-[11px] font-black text-[#8A6A12] dark:text-[#D4AF37]">
+        <Crown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{name} actif{end ? ` · jusqu'au ${end}` : ''}</span>
+      </p>
+      {children && <p className="text-[10px] leading-snug text-gray-600 dark:text-gray-400 mt-0.5 pl-5">{children}</p>}
     </div>
   );
 };
