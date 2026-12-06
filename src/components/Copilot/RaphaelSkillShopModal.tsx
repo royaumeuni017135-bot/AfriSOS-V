@@ -19,6 +19,7 @@ import {
   PHYSICAL_SAFETY_SKILL_IDS 
 } from '../../types/raphaelProgress';
 import { buyFromRaphaelShop, subscribeToTokenWallet } from '../../services/walletService';
+import { RAPHAEL_BRANCHES, skillIconFor } from './raphaelSkillVisuals';
 import { RAPHAEL_REQUEST_PACKS } from '../../shared/raphaelShopGrid';
 import { auth } from '../../config/firebase';
 
@@ -310,32 +311,57 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2" data-testid="raphael-skill-list">
-              {purchasableSkills.map(node => {
-                const isOwned = Boolean(progress?.skills && progress.skills[node.id] === true);
-                const price = node.price || 0;
-                const status = isOwned ? 'owned' : !node.enabled ? 'soon' : node.partnershipRequired ? 'partner' : 'buy';
+            <div className="space-y-5" data-testid="raphael-skill-list">
+              {[...RAPHAEL_BRANCHES, { id: '__other', label: 'Autres compétences', shortLabel: 'Autres', icon: Sparkles, colorDark: '#D4AF37', colorLight: '#8C6D14' }].map((branch) => {
+                const list = purchasableSkills
+                  .filter((n) => (branch.id === '__other' ? !RAPHAEL_BRANCHES.some((b) => b.id === n.branch) : n.branch === branch.id))
+                  .sort((x, y) => (x.rank || 0) - (y.rank || 0) || (x.price || 0) - (y.price || 0));
+                if (list.length === 0) return null;
+                const BIcon = branch.icon;
+                const ownedCount = list.filter((n) => progress?.skills && progress.skills[n.id] === true).length;
                 return (
-                  <button
-                    key={node.id}
-                    type="button"
-                    data-testid={`raphael-skill-${node.id}`}
-                    onClick={() => setDetailSkill(node)}
-                    style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 60px' }}
-                    className={`w-full min-h-[56px] px-3.5 py-2 rounded-2xl border text-left flex items-center gap-3 cursor-pointer transition-colors ${
-                      isOwned
-                        ? 'bg-emerald-500/5 border-emerald-500/30'
-                        : 'bg-[#141414] light:bg-[#FAF8F5] border-[#2A2A2A] light:border-[#E5DFD5] hover:border-[#D4AF37]/50'
-                    }`}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold font-serif text-[#171513] dark:text-white truncate">{node.name}</span>
-                      <span className="block text-xs text-[#57524D] dark:text-gray-400 truncate">{node.description}</span>
-                    </span>
-                    <span className={`shrink-0 text-xs font-mono font-bold ${status === 'owned' ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#D4AF37]'}`}>
-                      {status === 'owned' ? '✓ Acquise' : status === 'soon' ? 'Bientôt' : status === 'partner' ? '🔒 Partenaire' : `${price.toLocaleString('fr-FR')} ${currency}`}
-                    </span>
-                  </button>
+                  <section key={branch.id} data-testid={`raphael-branch-${branch.id}`} className="space-y-2">
+                    <div className="flex items-center gap-2 px-1">
+                      <span className="w-8 h-8 rounded-xl flex items-center justify-center border" style={{ color: branch.colorDark, borderColor: `${branch.colorDark}66`, background: `${branch.colorDark}1F` }}>
+                        <BIcon className="w-4 h-4" />
+                      </span>
+                      <h3 className="flex-1 text-sm font-black font-serif text-[#171513] dark:text-white">{branch.label}</h3>
+                      <span className="text-xs font-mono font-bold text-[#57524D] dark:text-gray-400">{ownedCount}/{list.length}</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
+                      {list.map(node => {
+                        const isOwned = Boolean(progress?.skills && progress.skills[node.id] === true);
+                        const price = node.price || 0;
+                        const status = isOwned ? 'owned' : !node.enabled ? 'soon' : node.partnershipRequired ? 'partner' : 'buy';
+                        const SIcon = skillIconFor(node.id, node.branch);
+                        return (
+                          <button
+                            key={node.id}
+                            type="button"
+                            data-testid={`raphael-skill-${node.id}`}
+                            onClick={() => setDetailSkill(node)}
+                            style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 60px' }}
+                            className={`w-full min-h-[56px] px-3 py-2 rounded-2xl border text-left flex items-center gap-3 cursor-pointer transition-colors ${
+                              isOwned
+                                ? 'bg-emerald-500/5 border-emerald-500/30'
+                                : 'bg-[#141414] light:bg-[#FAF8F5] border-[#2A2A2A] light:border-[#E5DFD5] hover:border-[#D4AF37]/50'
+                            }`}
+                          >
+                            <span className="shrink-0 w-10 h-10 rounded-xl flex items-center justify-center border" style={{ color: branch.colorDark, borderColor: `${branch.colorDark}55`, background: `${branch.colorDark}1A` }}>
+                              <SIcon className="w-5 h-5" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-bold font-serif text-[#171513] dark:text-white truncate">{node.name}</span>
+                              <span className="block text-xs text-[#57524D] dark:text-gray-400 truncate">{node.description}</span>
+                            </span>
+                            <span className={`shrink-0 text-xs font-mono font-bold ${status === 'owned' ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#D4AF37]'}`}>
+                              {status === 'owned' ? '✓ Acquise' : status === 'soon' ? 'Bientôt' : status === 'partner' ? '🔒 Partenaire' : `${price.toLocaleString('fr-FR')} ${currency}`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
                 );
               })}
             </div>
@@ -392,7 +418,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
               <div role="dialog" aria-label={sk.name} onClick={(e) => e.stopPropagation()} className="bg-[#141414] light:bg-white border-2 border-[#D4AF37] rounded-3xl p-5 max-w-sm w-full max-h-[85vh] overflow-y-auto space-y-3 shadow-2xl text-xs font-sans">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="inline-block px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/25 mb-1.5">{sk.branch.toUpperCase()} • Rang {sk.rank || 1}</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/25 mb-1.5">{React.createElement(skillIconFor(sk.id, sk.branch), { className: 'w-3.5 h-3.5' })}{(RAPHAEL_BRANCHES.find((b) => b.id === sk.branch)?.shortLabel || sk.branch).toUpperCase()} • Rang {sk.rank || 1}</span>
                     <h3 className="text-base font-black font-serif text-[#171513] dark:text-white">{sk.name}</h3>
                   </div>
                   <div className="shrink-0 font-mono font-black text-sm text-[#D4AF37]">{price.toLocaleString('fr-FR')} {currency}</div>
