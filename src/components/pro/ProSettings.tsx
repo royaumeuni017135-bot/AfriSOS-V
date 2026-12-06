@@ -72,7 +72,8 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
     OWNER: 'Propriétaire',
     ADMIN: 'Administrateur',
     FIELD_ORGANIZER: 'Organisateur de terrain',
-    MEMBER: 'Membre'
+    MEMBER: 'Agent',
+    LECTEUR: 'Lecteur'
   };
 
   const effectiveUserId = isGuestView ? 'mem_1' : firebaseUser?.uid;
@@ -372,7 +373,8 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                   >
                     <option value="ADMIN">Administrateur</option>
                     <option value="FIELD_ORGANIZER">Organisateur de terrain</option>
-                    <option value="MEMBER">Membre</option>
+                    <option value="MEMBER">Agent</option>
+                    <option value="LECTEUR">Lecteur (lecture seule)</option>
                   </select>
                   <ProTrashButton onClick={async () => {
                     if (window.confirm(`Retirer ${m.name} ?`)) {

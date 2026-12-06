@@ -4,7 +4,10 @@ import { ALL_PRO_SECTORS, isNewProSector, cleanSectorLabel } from "../../src/sha
 
 export const LIVE_POSITION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours maximum
 const ALLOWED_PRO_SECTORS = ALL_PRO_SECTORS;
-const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
+const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"];
+// LECTEUR = lecture seule : ne peut ni se mettre en service, ni partager sa position, ni déclencher d'alerte
+const READ_ONLY_ROLE = "LECTEUR";
+const READ_ONLY_ERROR = "Votre rôle (Lecteur) est en lecture seule.";
 const ALLOWED_ALERT_TYPES = ["SOS", "ACCIDENT", "PANNE", "DANGER"];
 const FORBIDDEN_NAME_KEYWORDS = ["afrisos", "police", "gendarmerie", "samu", "pompiers", "ministere"];
 
@@ -84,7 +87,7 @@ export async function resolveBusinessMemberAccess(
 ): Promise<{
   bizRef: any;
   biz: any;
-  role: "OWNER" | "ADMIN" | "FIELD_ORGANIZER" | "MEMBER" | null;
+  role: "OWNER" | "ADMIN" | "FIELD_ORGANIZER" | "MEMBER" | "LECTEUR" | null;
   memberDocId: string | null;
   memberData: any | null;
 } | null> {
@@ -519,7 +522,7 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       const { authUser, db } = gate;
       const { businessId, memberId, role } = req.body || {};
       if (!businessId || !memberId || !ALLOWED_MEMBER_ROLES.includes(role)) {
-        return res.status(400).json({ success: false, error: "Paramètres invalides (rôle ADMIN, FIELD_ORGANIZER ou MEMBER requis)." });
+        return res.status(400).json({ success: false, error: "Paramètres invalides (rôle ADMIN, FIELD_ORGANIZER, MEMBER ou LECTEUR requis)." });
       }
 
       const access = await resolveBusinessMemberAccess(db, businessId, authUser.uid, authUser.email);
@@ -813,6 +816,9 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       if (!access || !access.role) {
         return res.status(403).json({ success: false, error: "Vous ne faites pas partie de cette équipe." });
       }
+      if (access.role === READ_ONLY_ROLE) {
+        return res.status(403).json({ success: false, error: READ_ONLY_ERROR });
+      }
 
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
@@ -915,6 +921,9 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       if (!access || !access.role) {
         return res.status(403).json({ success: false, error: "Vous ne faites pas partie de cette équipe." });
       }
+      if (access.role === READ_ONLY_ROLE) {
+        return res.status(403).json({ success: false, error: READ_ONLY_ERROR });
+      }
       const nowIso = new Date().toISOString();
       const memRef = access.bizRef.collection("members").doc(access.memberDocId || uid);
       await memRef.set({ gpsConsent: { given: accept, at: nowIso } }, { merge: true });
@@ -1001,6 +1010,9 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       const access = await resolveBusinessMemberAccess(db, businessId, uid, authUser.email);
       if (!access || !access.role) {
         return res.status(403).json({ success: false, error: "Vous ne faites pas partie de cette équipe." });
+      }
+      if (access.role === READ_ONLY_ROLE) {
+        return res.status(403).json({ success: false, error: READ_ONLY_ERROR });
       }
 
       const alertType = ALLOWED_ALERT_TYPES.includes(type) ? type : "SOS";

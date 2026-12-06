@@ -367,6 +367,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     setMemberToDelete(null);
   };
 
+  const isReadOnly = myRole === 'LECTEUR';
   const myGpsConsent = Boolean(myMemberRecord?.gpsConsent?.given);
 
   const handleGpsConsent = async (accept: boolean, thenStartDuty: boolean = false) => {
@@ -842,7 +843,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <ProButton
+                    {!isReadOnly && (<ProButton
                       variant={isOnDuty ? 'secondary' : 'primary'}
                       onClick={() => handleToggleDuty()}
                       isLoading={isSubmittingDuty}
@@ -851,8 +852,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                       data-testid="pro-home-duty-toggle-btn"
                     >
                       <span>{isOnDuty ? 'Passer Hors service' : 'Prendre mon service'}</span>
-                    </ProButton>
-                    <ProButton
+                    </ProButton>)}
+                    {!isReadOnly && (<ProButton
                       variant="danger"
                       onClick={() => setActiveTab('alertes')}
                       leftIcon={<ShieldAlert className="w-3.5 h-3.5" />}
@@ -860,7 +861,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                       data-testid="pro-home-sos-btn"
                     >
                       <span>SOS Flotte</span>
-                    </ProButton>
+                    </ProButton>)}
                   </div>
                 </div>
               </div>

@@ -539,3 +539,11 @@ describe('Pro SaaS étape 1 : consentement GPS des employés', () => {
     expect(dash).not.toContain('5.3484, lng = -4.0197');
   });
 });
+
+describe('Pro SaaS étape 2 : rôle Lecteur appliqué par le serveur', () => {
+  const routes = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
+  it('LECTEUR autorisé comme rôle et bloqué sur service, accord GPS et alertes', () => {
+    expect(routes).toContain('"LECTEUR"');
+    expect((routes.match(/READ_ONLY_ERROR/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+});
