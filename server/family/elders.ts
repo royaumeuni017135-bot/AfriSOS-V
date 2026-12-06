@@ -37,7 +37,7 @@ export function registerEldersRoutes(app: express.Express, deps: FamilyTripDeps)
         metadata: { kind: "elder_checkin" }
       }, { merge: true });
     } catch { /* non bloquant */ }
-    try { await deps.sendPush(rid, { title, body, tag: `afrisos_elder_${id}`, url: "/?route=notifications" }); } catch { /* non bloquant */ }
+    try { await deps.sendPush(rid, { title, body, tag: `afrisos_elder_${id}`, url: "/?route=notifications&filter=family" }); } catch { /* non bloquant */ }
   }
 
   // Mon état : comme parent (invitation / accord / dernier signal) et comme abonné (parents suivis).
