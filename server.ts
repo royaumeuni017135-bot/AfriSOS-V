@@ -19663,7 +19663,7 @@ async function startServer() {
 
   const ALLOWED_VEHICLE_TYPES = ALL_VEHICLE_TYPES;
 
-  const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
+  const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"];
 
   const FORBIDDEN_NAME_KEYWORDS = [
     "afrisos",
@@ -19994,7 +19994,7 @@ async function startServer() {
       const trimmedEmail = email.trim();
 
       if (typeof role !== "string" || !ALLOWED_MEMBER_ROLES.includes(role)) {
-        return res.status(400).json({ error: "Rôle non autorisé (ADMIN, FIELD_ORGANIZER ou MEMBER)." });
+        return res.status(400).json({ error: "Rôle non autorisé (ADMIN, FIELD_ORGANIZER, MEMBER ou LECTEUR)." });
       }
 
       // Access verification

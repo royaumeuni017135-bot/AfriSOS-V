@@ -541,10 +541,17 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                 onChange={(e) => setRole(e.target.value as MemberRole)}
                 className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none cursor-pointer"
               >
-                <option value="MEMBER">Membre</option>
-                <option value="FIELD_ORGANIZER">Organisateur terrain</option>
+                <option value="MEMBER">Agent</option>
+                <option value="LECTEUR">Lecteur (lecture seule)</option>
+                <option value="FIELD_ORGANIZER">Chef de terrain</option>
                 <option value="ADMIN">Administrateur</option>
               </select>
+              <p className="text-xs text-gray-500 dark:text-gray-400 px-1" data-testid="role-help">
+                {role === 'ADMIN' && "Gère l'équipe, les véhicules et les alertes."}
+                {role === 'FIELD_ORGANIZER' && 'Suit les agents en service et prend en charge les alertes.'}
+                {role === 'MEMBER' && 'Prend son service, partage sa position (avec son accord) et envoie des alertes.'}
+                {role === 'LECTEUR' && 'Consulte seulement. Ne peut rien modifier ni être suivi.'}
+              </p>
             </div>
 
             <div className="pt-2 flex gap-3">
