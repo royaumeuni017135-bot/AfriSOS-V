@@ -62,6 +62,12 @@ export const ProTeam: React.FC<ProTeamProps> = ({
             Chef de terrain
           </span>
         );
+      case 'LECTEUR':
+        return (
+          <span className="px-2 py-0.5 rounded text-xs font-bold bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
+            Lecteur
+          </span>
+        );
       case 'MEMBER':
       default:
         return (
