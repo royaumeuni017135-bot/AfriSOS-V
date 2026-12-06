@@ -15,7 +15,7 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
       `Jusqu'à ${PLAN_LIMITS.FREE.maxVehicles} véhicules (${PLAN_LIMITS.FREE.maxFleets} flotte)`,
       'Attribution véhicule ↔ chauffeur',
       'Statut En service / Hors service et carte des agents actifs',
-      `Alertes SOS de la flotte (rayon : ${PLAN_LIMITS.FREE.alertRadiusKm} km)`
+      'Alertes SOS de la flotte pour toute votre équipe'
     ],
     limits: {
       maxActiveAlertsRadiusKm: PLAN_LIMITS.FREE.alertRadiusKm,
@@ -36,10 +36,10 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
     features: [
       `${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxMembers} membre dédié (conducteur / indépendant)`,
       `Jusqu'à ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.maxVehicles} véhicules enregistrés et suivi Actif / Inactif`,
-      `Rayon d'alerte étendu à ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.alertRadiusKm} km (5× le plan Découverte)`,
+      `Rayon d'alerte de ${PLAN_LIMITS.PREMIUM_CHAUFFEUR.alertRadiusKm} km : incidents citoyens graves autour de vous sur la carte`,
       'Statut En service / Hors service et bouton SOS Flotte en 1 geste',
       'Carte en direct et suivi des alertes autour de vos trajets',
-      'Accès aux zones à risque avancées et alertes routières en temps réel',
+      'Zones à risque avancées : signalements citoyens élevés ou critiques des dernières 48 h',
       'Éligibilité à la demande de badge officiel « Chauffeur Vérifié »'
     ],
     limits: {
@@ -65,7 +65,7 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
       'Attribution véhicule ↔ chauffeur et suivi de disponibilité en temps réel',
       'Carte en direct des agents en service et positions GPS de l\'équipe',
       'Gestion complète des alertes SOS de la flotte (Ouverte, Prise en charge, Clôturée)',
-      `Rayon d'alerte étendu à ${PLAN_LIMITS.PRO.alertRadiusKm} km autour de vos équipes`,
+      `Rayon d'alerte de ${PLAN_LIMITS.PRO.alertRadiusKm} km : incidents citoyens graves autour de vos équipes sur la carte`,
       'Code d\'invitation d\'équipe (AFS-PRO) et messagerie interne d\'annonces',
       'Tableau de bord 6 onglets (Accueil, Équipe, Véhicules, Carte, Alertes, Réglages)',
       'Accès aux zones à risque avancées et alertes de zone',
@@ -93,7 +93,7 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
       'Attribution véhicule ↔ chauffeur et suivi de disponibilité en temps réel',
       'Carte en direct des agents en service et supervision multi-flottes',
       'Gestion complète des alertes SOS de la flotte (prise en charge et clôture)',
-      `Rayon d'alerte maximal de ${PLAN_LIMITS.ENTERPRISE.alertRadiusKm} km (couverture nationale / corridors)`,
+      `Rayon d'alerte maximal de ${PLAN_LIMITS.ENTERPRISE.alertRadiusKm} km : incidents citoyens graves autour de vos équipes (couverture nationale)`,
       "Code d'invitation d'équipe (AFS-PRO) et messagerie interne d'annonces",
       'Accès aux zones à risque avancées et alertes de zone',
       'Export complet des données de la flotte en CSV (exclusif Ultra)',

@@ -3,12 +3,15 @@ import L from 'leaflet';
 import { MapPin, Shield, Power, RefreshCw, Car, AlertTriangle, Clock } from 'lucide-react';
 import { FleetLivePosition, FleetAlert, MemberRole, Incident } from '../../types';
 import { ProButton } from './ProButton';
+import { withinRadiusOfAny } from '../../utils/proRiskRadius';
 
 interface ProMapTabProps {
   positions: FleetLivePosition[];
   alerts: FleetAlert[];
   /** Incidents citoyens (zones à risque avancées, plans Pro/Ultra/Chauffeur). Absent = couche masquée. */
   riskIncidents?: Incident[];
+  /** Rayon du forfait : seuls les incidents à moins de ce rayon d'un agent en service ou d'une alerte sont montrés. */
+  radiusKm?: number;
   myRole: MemberRole;
   isOnDuty: boolean;
   isSubmittingDuty?: boolean;
@@ -20,6 +23,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
   positions,
   alerts,
   riskIncidents,
+  radiusKm,
   myRole,
   isOnDuty,
   isSubmittingDuty = false,
@@ -30,7 +34,16 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
-  const riskZones = (riskIncidents || [])
+  const radiusCenters = [
+    ...positions.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)).map((p) => ({ lat: p.lat, lng: p.lng })),
+    ...alerts
+      .filter((a) => a.status !== 'CLOSED' && typeof a.lat === 'number' && typeof a.lng === 'number')
+      .map((a) => ({ lat: a.lat as number, lng: a.lng as number }))
+  ];
+  const scopedIncidents = radiusKm && radiusKm > 0 && riskIncidents
+    ? withinRadiusOfAny(riskIncidents as any[], radiusCenters, radiusKm) as Incident[]
+    : riskIncidents;
+  const riskZones = (scopedIncidents || [])
     .filter((i) => {
       if (!i || !i.location || !Number.isFinite(i.location.lat) || !Number.isFinite(i.location.lng)) return false;
       if (i.severity !== 'eleve' && i.severity !== 'critique') return false;
@@ -223,7 +236,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         />
         {riskIncidents && (
           <p className="px-3 py-2 text-xs text-[#57524D] dark:text-[#CBD5E1] bg-white dark:bg-[#0A0D14]" data-testid="pro-risk-zones-legend">
-            Zones à risque : {riskZones.length > 0 ? `${riskZones.length} signalement(s) élevés ou critiques des dernières 48 h (orange = élevé, rouge = critique).` : 'aucun signalement élevé ou critique ces dernières 48 h.'}
+            Zones à risque{radiusKm ? ` (à moins de ${radiusKm} km de vos agents en service)` : ''} : {riskZones.length > 0 ? `${riskZones.length} signalement(s) élevés ou critiques des dernières 48 h (orange = élevé, rouge = critique).` : 'aucun signalement élevé ou critique ces dernières 48 h.'}
           </p>
         )}
       </div>
