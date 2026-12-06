@@ -990,6 +990,12 @@ function MainAppContent() {
 
       const urlParams = new URLSearchParams(window.location.search);
       const targetRoute = (urlParams.get('route') || urlParams.get('notification') || urlParams.get('tab') || urlParams.get('view') || '').toLowerCase();
+      if (targetRoute === 'notifications' && (urlParams.get('filter') || '').toLowerCase() === 'family') {
+        try { sessionStorage.setItem('afrisos_inbox_filter', 'family'); } catch { /* ignoré */ }
+      }
+      if (targetRoute === 'notifications' && (urlParams.get('filter') || '').toLowerCase() === 'family') {
+        try { sessionStorage.setItem('afrisos_inbox_filter', 'family'); } catch { /* ignoré */ }
+      }
       if (targetRoute) {
         if (targetRoute === 'sentinel' || targetRoute === 'sentinelle' || targetRoute === 'sentinelles' || targetRoute.startsWith('sentinel')) {
           setActiveTab('sentinel');
@@ -1082,6 +1088,9 @@ function MainAppContent() {
             setPublicationsInitialFilter('ALL');
             setSecondaryView('publications');
           } else if (route === 'notifications') {
+            if (typeof event.data.url === 'string' && event.data.url.includes('filter=family')) {
+              try { sessionStorage.setItem('afrisos_inbox_filter', 'family'); } catch { /* ignoré */ }
+            }
             setActiveTab('alerts');
             setSecondaryView('none');
           } else if (route === 'alerts') {

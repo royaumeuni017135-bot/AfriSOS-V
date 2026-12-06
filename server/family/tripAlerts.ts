@@ -114,7 +114,7 @@ export function registerFamilyTripRoutes(app: express.Express, deps: FamilyTripD
       }, { merge: true });
     } catch { /* non bloquant */ }
     try {
-      await deps.sendPush(rid, { title: m.title, body: m.body, tag: `afrisos_family_trip_${trip.id}`, url: "/?route=notifications" });
+      await deps.sendPush(rid, { title: m.title, body: m.body, tag: `afrisos_family_trip_${trip.id}`, url: "/?route=notifications&filter=family" });
     } catch { /* non bloquant */ }
   }
 

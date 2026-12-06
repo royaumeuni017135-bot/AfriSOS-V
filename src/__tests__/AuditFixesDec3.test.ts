@@ -473,3 +473,14 @@ describe('Frais de 5 % sur les jetons et notification de reçu partout', () => {
     expect(srv).toContain('void notifyPurchase(String(order?.uid');
   });
 });
+
+describe('Notifications : Famille à part, bouton dans l\'en-tête', () => {
+  it('bouton Famille, liste générale sans famille, lien direct depuis le téléphone', () => {
+    const i = fs.readFileSync('src/components/Views/InboxView.tsx', 'utf8');
+    expect(i).toContain('inbox-family-button');
+    expect(i).toContain('if (isFamilyNotification(n)) return false;');
+    expect(fs.readFileSync('server/family/tripAlerts.ts', 'utf8')).toContain('filter=family');
+    expect(fs.readFileSync('server/family/elders.ts', 'utf8')).toContain('filter=family');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("afrisos_inbox_filter");
+  });
+});
