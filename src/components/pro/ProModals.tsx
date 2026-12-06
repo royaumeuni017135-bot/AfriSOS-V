@@ -546,7 +546,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                 <option value="FIELD_ORGANIZER">Chef de terrain</option>
                 <option value="ADMIN">Administrateur</option>
               </select>
-              <p className="text-xs text-gray-500 dark:text-gray-400 px-1" data-testid="role-help">
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] px-1" data-testid="role-help">
                 {role === 'ADMIN' && "Gère l'équipe, les véhicules et les alertes."}
                 {role === 'FIELD_ORGANIZER' && 'Suit les agents en service et prend en charge les alertes.'}
                 {role === 'MEMBER' && 'Prend son service, partage sa position (avec son accord) et envoie des alertes.'}
