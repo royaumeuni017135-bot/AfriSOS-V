@@ -7,7 +7,7 @@ import {
 import { getAuth } from 'firebase/auth';
 import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive, isPromoPack, packTotalTokens } from '../../config/avatarShop';
+import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive, isPromoPack, packTotalTokens, addPaymentFees, tokenPackPricing } from '../../config/avatarShop';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
@@ -305,7 +305,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
       setLoading(true);
       const r = await saspayAuthedFetch('/api/saspay/checkout', {
         method: 'POST',
-        body: { packId: selectedPack.id, expectedPriceXof: selectedEffectivePrice, expectedTokens: packTotalTokens(selectedPack) }
+        body: { packId: selectedPack.id, expectedPriceXof: addPaymentFees(selectedEffectivePrice), expectedTokens: packTotalTokens(selectedPack) }
       });
       if (!r.ok || !r.data?.checkoutUrl) {
         throw new Error(r.data?.error || r.data?.message || 'Le paiement n\'a pas pu démarrer.');
@@ -531,9 +531,13 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               const isNotExpired = !pack.offerEndsAt || String(pack.offerEndsAt).trim() === '' || new Date(pack.offerEndsAt).getTime() > Date.now();
               const hasCrossedPrice = offerActive && basePrice > effectivePrice;
               const hasCrossedTokens = Boolean(isNotExpired && pack.originalTokens && pack.originalTokens < pack.tokens);
-              const discountPct = hasCrossedPrice && basePrice > 0
-                ? Math.round((1 - effectivePrice / basePrice) * 100)
-                : null;
+              // Paiement direct : on affiche le prix réellement payé (frais inclus), réduction recalculée dessus.
+              const pricing = tokenPackPricing(pack);
+              const shownPrice = directOnly ? pricing.payableXof : effectivePrice;
+              const shownCrossed = directOnly ? pricing.crossedPayableXof : (hasCrossedPrice ? basePrice : null);
+              const discountPct = directOnly
+                ? pricing.discountPct
+                : (hasCrossedPrice && basePrice > 0 ? Math.round((1 - effectivePrice / basePrice) * 100) : null);
               const isPromo = hasCrossedPrice || Boolean(isNotExpired && (pack.isSpecialOffer || pack.specialOfferLabel));
 
               return (
@@ -593,10 +597,10 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
 
                   <div className="mt-3 pt-2 border-t border-gray-200/80 dark:border-gray-800/80 flex items-end justify-between gap-2">
                     <div>
-                      {hasCrossedPrice && (
+                      {shownCrossed && (
                         <div className="flex items-center gap-1.5">
                           <span className="text-[10px] font-mono font-bold line-through text-rose-500 dark:text-rose-400">
-                            {basePrice.toLocaleString('fr-FR')} XOF
+                            {shownCrossed.toLocaleString('fr-FR')} XOF
                           </span>
                           {discountPct && discountPct > 0 && (
                             <span className="text-[8.5px] font-mono font-black px-1 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
@@ -606,7 +610,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                         </div>
                       )}
                       <span className="text-sm font-black font-mono text-amber-600 dark:text-[#D4AF37] block">
-                        {effectivePrice.toLocaleString('fr-FR')} XOF
+                        {shownPrice.toLocaleString('fr-FR')} XOF
                       </span>
                     </div>
  {!directOnly && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
@@ -703,7 +707,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                   <span>En attente du paiement…</span>
                 </>
               ) : (
-                <span>Payer {selectedEffectivePrice.toLocaleString('fr-FR')} XOF par Mobile Money</span>
+                <span>Payer {addPaymentFees(selectedEffectivePrice).toLocaleString('fr-FR')} XOF par Mobile Money</span>
               )}
             </button>
           )}

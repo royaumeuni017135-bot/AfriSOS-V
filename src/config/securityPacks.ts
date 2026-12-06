@@ -1,4 +1,4 @@
-import { getEffectivePrice } from './avatarShop';
+import { getEffectivePrice, addPaymentFees, PAYMENT_FEE_PERCENT as SHARED_FEE_PERCENT } from './avatarShop';
 
 export interface SecurityPackConfig {
   id: string;
@@ -466,13 +466,11 @@ export function evaluateSecurityPackPurchaseTx(params: {
 }
 
 /** Frais de paiement Mobile Money ajoutés au prix (en %), arrondis à la centaine supérieure. */
-export const PAYMENT_FEE_PERCENT = 5;
+export const PAYMENT_FEE_PERCENT = SHARED_FEE_PERCENT;
 
 /** Prix affiché au client = prix net + 5 %, arrondi à la centaine supérieure (3000 → 3200). */
 export function priceWithFees(netXof: number): number {
-  const net = Number(netXof);
-  if (!Number.isFinite(net) || net <= 0) return 0;
-  return Math.ceil((net * (100 + PAYMENT_FEE_PERCENT)) / 100 / 100) * 100;
+  return addPaymentFees(netXof);
 }
 
 /** Prix à payer par Mobile Money (frais inclus) pour un pack. */

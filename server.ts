@@ -703,6 +703,7 @@ const saspayDeps = {
   onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => {
     if (info.kind === "OFFER") return; // le reçu est géré à l'activation de l'offre
     if (info.kind === "SECURITY_PACK") {
+      void notifyPurchase(info.uid, info.orderId, "Pack Sécurité activé.");
       void createReceiptAndSend({
         userId: info.uid,
         kind: "SECURITY_PACK",
@@ -714,20 +715,12 @@ const saspayDeps = {
       return;
     }
     const isTopup = info.kind === "WALLET_TOPUP";
-    if (!isTopup && adminDb) {
-      // Notification de reçu dans l'application (en plus de l'e-mail) : achat de jetons.
+    if (!isTopup) {
       void (async () => {
         try {
-          const o: any = (await adminDb.collection("saspayOrders").doc(info.orderId).get()).data() || {};
+          const o: any = adminDb ? ((await adminDb.collection("saspayOrders").doc(info.orderId).get()).data() || {}) : {};
           const bonus = Number(o.bonusTokens) || 0;
-          const nid = `receipt_${info.orderId}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
-          await adminDb.collection("users").doc(info.uid).collection("notifications").doc(nid).set({
-            id: nid,
-            title: "Achat confirmé ✅",
-            message: `${info.tokens} jetons ajoutés à ta sacoche${bonus > 0 ? ` (dont ${bonus} offerts 🎁)` : ""}. Ton reçu est dans « Gérer mes abonnements ».`,
-            type: "info", iconName: "Receipt", read: false, createdAt: new Date().toISOString(),
-            metadata: { kind: "purchase_receipt", orderId: info.orderId }
-          }, { merge: true });
+          await notifyPurchase(info.uid, info.orderId, `${info.tokens} jetons ajoutés à ta sacoche${bonus > 0 ? ` (dont ${bonus} offerts 🎁)` : ""}.`);
         } catch { /* non bloquant */ }
       })();
     }
@@ -7616,7 +7609,23 @@ registerScamPhotoRoutes(app, {
 });
 
 /** Reçu par e-mail d'un achat d'offre payé par SasPay. Idempotent (une seule fois par commande) et jamais bloquant. */
+/** Notification « Achat confirmé » dans l'application (le reçu e-mail est envoyé à part). Jamais bloquant. */
+async function notifyPurchase(uid: string, orderId: string, message: string): Promise<void> {
+  try {
+    if (!adminDb || !uid) return;
+    const nid = `receipt_${orderId}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+    await adminDb.collection("users").doc(uid).collection("notifications").doc(nid).set({
+      id: nid,
+      title: "Achat confirmé ✅",
+      message: `${message} Ton reçu est dans « Gérer mes abonnements ».`,
+      type: "info", iconName: "Receipt", read: false, createdAt: new Date().toISOString(),
+      metadata: { kind: "purchase_receipt", orderId }
+    }, { merge: true });
+  } catch { /* non bloquant */ }
+}
+
 async function sendOfferReceipt(order: any, orderId: string, title: string, detail: string): Promise<void> {
+  void notifyPurchase(String(order?.uid || ""), orderId, `${title.replace(/^Achat /, "")} : ${detail}.`);
   try {
     await createReceiptAndSend({
       userId: String(order.uid),
