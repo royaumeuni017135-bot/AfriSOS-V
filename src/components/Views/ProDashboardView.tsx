@@ -59,6 +59,7 @@ import {
   fetchFleetsFirestore, 
   deleteBusinessFirestore, 
   toggleMemberDutyStatusFirestore,
+  setGpsConsentFirestore,
   getLivePositionsFirestore,
   triggerFleetAlertFirestore,
   acknowledgeFleetAlertFirestore,
@@ -136,6 +137,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
   // Duty toggle state
   const [isSubmittingDuty, setIsSubmittingDuty] = useState(false);
+  const [showGpsConsent, setShowGpsConsent] = useState(false);
 
   // Loading & Error states
   const [isLoading, setIsLoading] = useState(true);
@@ -365,29 +367,48 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     setMemberToDelete(null);
   };
 
-  const handleToggleDuty = async () => {
+  const myGpsConsent = Boolean(myMemberRecord?.gpsConsent?.given);
+
+  const handleGpsConsent = async (accept: boolean, thenStartDuty: boolean = false) => {
+    if (!businessAccount) return;
+    setShowGpsConsent(false);
+    if (!simData) {
+      const r = await setGpsConsentFirestore(businessAccount.id, accept);
+      if (!r.success) {
+        setError(r.errorMsg || "Impossible d'enregistrer votre choix.");
+        return;
+      }
+    }
+    await loadProData();
+    if (thenStartDuty && !isOnDuty) await handleToggleDuty(true);
+  };
+
+  const handleToggleDuty = async (skipConsentAsk: boolean = false) => {
     if (!businessAccount || simData) return;
     setIsSubmittingDuty(true);
     setError(null);
     try {
       const nextDuty = !isOnDuty;
-      let lat = 5.3484;
-      let lng = -4.0197;
+      if (nextDuty && !myGpsConsent && !skipConsentAsk && !simData) {
+        // Premier service : on demande d'abord l'accord de l'employé
+        setShowGpsConsent(true);
+        return;
+      }
+      let coords: { lat: number; lng: number } | undefined;
       if (nextDuty && typeof navigator !== 'undefined' && navigator.geolocation) {
         try {
           const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
             navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3000 });
           });
-          lat = pos.coords.latitude;
-          lng = pos.coords.longitude;
+          coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         } catch {
-          // Fallback to default Abidjan coordinates if geolocation permission isn't granted
+          // Pas de GPS : on passe en service sans position (aucune fausse position)
         }
       }
       const res = await toggleMemberDutyStatusFirestore(
         businessAccount.id,
         nextDuty,
-        nextDuty ? { lat, lng } : undefined
+        nextDuty ? coords : undefined
       );
       if (!res.success) {
         setError(res.errorMsg || 'Impossible de changer le statut de service.');
@@ -767,6 +788,25 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 </div>
               </div>
 
+              {showGpsConsent && (
+                <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60" data-testid="gps-consent-modal">
+                  <div className="w-full max-w-sm rounded-3xl bg-[#0F141F] text-white border border-[#D4AF37]/40 p-5 space-y-3">
+                    <p className="text-base font-bold">Partager ma position ?</p>
+                    <p className="text-sm text-gray-200">
+                      Quand vous êtes en service, votre responsable voit votre position sur la carte. Hors service, elle n'est plus partagée. Vous pouvez retirer votre accord à tout moment.
+                    </p>
+                    <div className="flex flex-col gap-2">
+                      <button type="button" onClick={() => handleGpsConsent(true, true)} data-testid="gps-consent-accept" className="min-h-[44px] rounded-2xl bg-[#D4AF37] text-black text-sm font-bold">
+                        J'accepte
+                      </button>
+                      <button type="button" onClick={() => handleGpsConsent(false, true)} data-testid="gps-consent-refuse" className="min-h-[44px] rounded-2xl border border-white/20 text-sm">
+                        Non merci
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Carte identité de l'entreprise */}
               <ProHeader
                 business={businessAccount}
@@ -793,13 +833,18 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                       <p className="text-[10px] text-[#57524D] dark:text-[#CBD5E1]">
                         {onDutyCount} agent(s) en service • {openAlertsCount} alerte(s) ouverte(s)
                       </p>
+                      {myGpsConsent && !simData && (
+                        <button type="button" onClick={() => handleGpsConsent(false)} data-testid="gps-consent-withdraw" className="min-h-[44px] text-xs underline text-gray-300">
+                          Retirer mon accord GPS
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <ProButton
                       variant={isOnDuty ? 'secondary' : 'primary'}
-                      onClick={handleToggleDuty}
+                      onClick={() => handleToggleDuty()}
                       isLoading={isSubmittingDuty}
                       leftIcon={<Power className="w-3.5 h-3.5" />}
                       className="min-h-[40px] text-xs px-3"

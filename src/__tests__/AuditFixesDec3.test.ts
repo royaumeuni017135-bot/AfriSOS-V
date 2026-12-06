@@ -523,3 +523,19 @@ describe('Tendances = affiches qui défilent seules', () => {
     expect(c).toContain('poster_watcher');
   });
 });
+
+describe('Pro SaaS étape 1 : consentement GPS des employés', () => {
+  const routes = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
+  const dash = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  it('le serveur refuse de stocker une position sans accord', () => {
+    expect(routes).toContain('/api/pro/consent');
+    expect(routes).toContain('gpsConsentGiven');
+    expect(routes).toContain('needsConsent');
+    expect(routes).toContain('consentedIds');
+  });
+  it("l'interface demande l'accord et n'invente plus de position", () => {
+    expect(dash).toContain('gps-consent-modal');
+    expect(dash).toContain('gps-consent-withdraw');
+    expect(dash).not.toContain('5.3484, lng = -4.0197');
+  });
+});
