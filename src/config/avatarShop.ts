@@ -60,6 +60,16 @@ export interface TokenPackConfig {
   updatedBy?: string;
 }
 
+/** Frais de paiement Mobile Money (en %), source unique : abonnements, offres et jetons. */
+export const PAYMENT_FEE_PERCENT = 5;
+
+/** Prix net + 5 %, arrondi à la centaine supérieure (3000 → 3200). */
+export function addPaymentFees(netXof: number): number {
+  const net = Number(netXof);
+  if (!Number.isFinite(net) || net <= 0) return 0;
+  return Math.ceil((net * (100 + PAYMENT_FEE_PERCENT)) / 100 / 100) * 100;
+}
+
 /** Valeur réelle d'un jeton : 5 F CFA. */
 export const TOKEN_VALUE_XOF = 5;
 
@@ -855,3 +865,18 @@ export const DEFAULT_AVATAR_CATALOG: AvatarShopItem[] = INITIAL_AVATAR_CATALOG.m
   offerEndsAt: item.offerEndsAt ?? null,
   priceTokens: item.priceTokens ?? item.basePrice ?? 0,
 }));
+
+
+/**
+ * Prix d'un pack de jetons tel que payé par Mobile Money (frais inclus), prix barré compris.
+ * Le pourcentage de réduction est recalculé à partir des prix payés, jamais saisi à la main.
+ */
+export function tokenPackPricing(p: TokenPackConfig, nowMs: number = Date.now()): { netXof: number; payableXof: number; crossedPayableXof: number | null; discountPct: number | null } {
+  const netXof = getEffectivePrice(p, nowMs);
+  const payableXof = addPaymentFees(netXof);
+  const baseNet = Number(p.originalPriceXof ?? p.basePrice ?? netXof);
+  const crossed = isOfferActive(p, nowMs) && baseNet > netXof ? addPaymentFees(baseNet) : null;
+  const crossedPayableXof = crossed && crossed > payableXof ? crossed : null;
+  const discountPct = crossedPayableXof ? Math.round((1 - payableXof / crossedPayableXof) * 100) : null;
+  return { netXof, payableXof, crossedPayableXof, discountPct };
+}

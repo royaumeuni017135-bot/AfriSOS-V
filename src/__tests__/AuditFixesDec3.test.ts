@@ -454,3 +454,22 @@ describe('Jetons offerts (bonus) sur les packs', () => {
     expect(m).toContain("dp.id.startsWith('normal_')");
   });
 });
+
+describe('Frais de 5 % sur les jetons et notification de reçu partout', () => {
+  const sp = fs.readFileSync('server/saspay.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+  it('le serveur recalcule le prix payé (net + frais) pour les jetons', () => {
+    expect(sp).toContain('addPaymentFees(netPriceXof)');
+    expect(sp).toContain('netPriceXof,');
+  });
+  it('l\'écran affiche le prix payé et la réduction recalculée', () => {
+    expect(m).toContain('tokenPackPricing(pack)');
+    expect(m).toContain('addPaymentFees(selectedEffectivePrice)');
+  });
+  it('notification d\'achat pour offres, pack sécurité et jetons', () => {
+    expect(srv).toContain('async function notifyPurchase');
+    expect(srv).toContain('void notifyPurchase(info.uid, info.orderId, "Pack Sécurité activé.")');
+    expect(srv).toContain('void notifyPurchase(String(order?.uid');
+  });
+});

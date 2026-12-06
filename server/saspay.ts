@@ -333,7 +333,9 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
       if (!pack || pack.active === false) {
         return res.status(404).json({ success: false, error: "Pack de jetons introuvable ou inactif." });
       }
-      const priceXof = deps.getEffectivePrice(pack, Date.now());
+      const netPriceXof = deps.getEffectivePrice(pack, Date.now());
+      const { addPaymentFees } = await import("../src/config/avatarShop");
+      const priceXof = addPaymentFees(netPriceXof); // prix payé = net + 5 %, arrondi à la centaine supérieure
       const { packTotalTokens } = await import("../src/config/avatarShop");
       const tokens = packTotalTokens(pack as any); // jetons du pack + bonus surprise
       const bonusTokens = tokens - (Number(pack.tokens) || 0);
@@ -372,6 +374,7 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
         packId,
         tokens,
         bonusTokens,
+        netPriceXof,
         label: String(pack.label || "Pack de jetons").slice(0, 80),
         priceXof,
         sessionId: String(session.id),

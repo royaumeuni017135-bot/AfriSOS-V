@@ -17,3 +17,15 @@ assert.equal(packTotalTokens(by('normal_1000')), 1050);
 assert.equal(packTotalTokens({ ...by('pack_300'), bonusPercent: 0 } as any), 300);
 assert.equal(packTotalTokens({ ...by('pack_300'), bonusPercent: 15 } as any), 345);
 console.log('ok');
+
+import { tokenPackPricing, addPaymentFees } from '../config/avatarShop.ts';
+assert.equal(addPaymentFees(500), 600);
+assert.equal(addPaymentFees(1500), 1600);
+assert.equal(addPaymentFees(3750), 4000);
+assert.equal(addPaymentFees(10000), 10500);
+const promo300 = { ...DEFAULT_TOKEN_PACKS.find((p) => p.id === 'pack_300')!, offerEndsAt: null } as any;
+const pr = tokenPackPricing(promo300, Date.parse('2026-12-06T00:00:00Z'));
+console.log(JSON.stringify(pr));
+assert.equal(pr.payableXof, addPaymentFees(pr.netXof));
+if (pr.crossedPayableXof) assert.equal(pr.discountPct, Math.round((1 - pr.payableXof / pr.crossedPayableXof) * 100));
+console.log('ok2');
