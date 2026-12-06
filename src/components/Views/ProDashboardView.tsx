@@ -10,7 +10,7 @@ import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { ProTestModeBar } from '../pro/ProTestModeBar';
 import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { ProButton } from '../pro/ProButton';
-import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
+import { BUSINESS_PLANS, formatXof, hasFeature } from '../../config/businessPlans';
 import { PLAN_DISPLAY_NAMES, PLAN_LIMITS } from '../../shared/proLimits';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -1164,7 +1164,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             <ProMapTab
               positions={livePositions}
               alerts={fleetAlerts}
-              riskIncidents={incidents}
+              riskIncidents={hasFeature(effectivePlanId, 'canAccessAdvancedZones') ? incidents : undefined}
+              radiusKm={radiusKm}
               myRole={myRole}
               isOnDuty={isOnDuty}
               isSubmittingDuty={isSubmittingDuty}

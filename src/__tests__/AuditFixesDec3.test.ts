@@ -594,3 +594,17 @@ describe('Pro SaaS étape 4 : facturation et renouvellement en un clic', () => {
     expect(inv).toContain('dark:bg-[#0A0D14]');
   });
 });
+
+describe('Pro SaaS étape 5 : avantages réellement livrés', () => {
+  it('les zones à risque dépendent du forfait et du rayon', () => {
+    const d = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+    const m = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
+    expect(d).toContain("hasFeature(effectivePlanId, 'canAccessAdvancedZones')");
+    expect(d).toContain('radiusKm={radiusKm}');
+    expect(m).toContain('withinRadiusOfAny');
+  });
+  it('les forfaits ne promettent plus d’alertes routières en temps réel', () => {
+    const b = fs.readFileSync('src/config/businessPlans.ts', 'utf8');
+    expect(b).not.toContain('alertes routières en temps réel');
+  });
+});
