@@ -547,3 +547,13 @@ describe('Pro SaaS étape 2 : rôle Lecteur appliqué par le serveur', () => {
     expect((routes.match(/READ_ONLY_ERROR/g) || []).length).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('Pro SaaS étape 2 : invitation avec rôle Lecteur', () => {
+  it("l'invitation serveur accepte LECTEUR et le formulaire le propose", () => {
+    const srv2 = fs.readFileSync('server.ts', 'utf8');
+    const modals = fs.readFileSync('src/components/pro/ProModals.tsx', 'utf8');
+    expect(srv2).toContain('["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"]');
+    expect(modals).toContain('value="LECTEUR"');
+    expect(modals).toContain('role-help');
+  });
+});
