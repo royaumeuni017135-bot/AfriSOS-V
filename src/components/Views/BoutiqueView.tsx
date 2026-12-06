@@ -3,7 +3,8 @@ import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, UserRound, 
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { saveShowcase, uploadShopImage, toggleTrending, setTileImage } from './showcaseActions';
-import { DEFAULT_SHOWCASE, SHOWCASE_DOC, Showcase, ShowcaseItem, ShowcaseTarget, sanitizeShowcase, visibleItems } from '../../config/boutiqueShowcase';
+import { TrendingPosters } from './TrendingPosters';
+import { DEFAULT_POSTERS, DEFAULT_SHOWCASE, SHOWCASE_DOC, Showcase, ShowcaseItem, ShowcaseTarget, sanitizeShowcase, visibleItems } from '../../config/boutiqueShowcase';
 import { ShopShowcaseEditor } from './ShopShowcaseEditor';
 import { StatusDotsMenu } from './StatusDotsMenu';
 import { PackModal, PacksManager, PacksSection, useShopPacks } from './ShopPacks';
@@ -149,16 +150,15 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const openTarget = (t: ShowcaseTarget) => byTarget.get(t)?.onClick();
 
   // Tendances = uniquement ce que le Fondateur met en avant (rien d'automatique : pas de répétition).
-  const custom = visibleItems(showcase.items, available);
+  const custom = visibleItems(showcase.items.length > 0 ? showcase.items : DEFAULT_POSTERS, available);
   const trending: Array<{ key: string; title: string; subtitle: string; tag: string; imageUrl: string; target: ShowcaseTarget; Icon: React.ComponentType<{ className?: string }>; tone: string }> =
     custom.map((it: ShowcaseItem) => {
       const c = byTarget.get(it.target)!;
       return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl || showcase.tileImages?.[it.target] || '', target: it.target, Icon: c.Icon, tone: c.tone };
     });
-  // Un rayon mis en tendance n'est plus répété en dessous (le Fondateur garde tout pour pouvoir le gérer).
   const featured = new Set<string>(custom.map((it) => it.target));
-  const shownCosmetics = isFounder ? cosmetics : cosmetics.filter((c) => !featured.has(c.id));
-  const shownProtection = isFounder ? protection : protection.filter((c) => !featured.has(c.id));
+  const shownCosmetics = cosmetics;
+  const shownProtection = protection;
 
   const sectionTitle = 'text-xs font-extrabold uppercase tracking-wider text-[var(--gold)] px-1';
   // Module du registre qui pilote chaque tuile (le Fondateur change son statut avec le « ⋯ »).
@@ -229,7 +229,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
               extras={[
                 { label: '🖼️ Changer l\'image', onClick: () => { pendingTile.current = c.id as ShowcaseTarget; tileFileRef.current?.click(); } },
                 ...(showcase.tileImages?.[c.id as ShowcaseTarget] ? [{ label: 'Retirer l\'image', onClick: () => persist(setTileImage(showcase, c.id as ShowcaseTarget, ''), 'Image retirée.') }] : []),
-                { label: showcase.items.some((i) => i.target === c.id) ? '🔥 Retirer des tendances' : '🔥 Mettre en tendance', onClick: () => persist(toggleTrending(showcase, c.id as ShowcaseTarget, c.title, c.text), 'Tendances mises à jour.') }
+                { label: featured.has(c.id) ? '🔥 Retirer des tendances' : '🔥 Mettre en tendance', onClick: () => persist(toggleTrending(showcase.items.length === 0 ? { ...showcase, items: DEFAULT_POSTERS } : showcase, c.id as ShowcaseTarget, c.title, c.text), 'Tendances mises à jour.') }
               ]}
               label={c.title}
               testId={`tile-menu-${c.id}`}
@@ -301,26 +301,11 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
           </div>
         )}
 
-        {/* Tendances */}
+        {/* Tendances : affiches qui défilent seules */}
         {trending.length > 0 && (
           <section className="space-y-2" aria-label="Tendances" data-testid="boutique-trending">
             <h2 className={`${sectionTitle} flex items-center gap-1.5`}><Flame className="w-4 h-4" /> Tendances</h2>
-            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
-              {trending.map((t) => (
-                <button key={t.key} type="button" onClick={() => openTarget(t.target)} data-testid="trending-card" className="snap-start shrink-0 w-[210px] rounded-3xl overflow-hidden bg-[var(--card)] border border-[var(--card-border)] hover:border-[var(--gold)]/60 text-left active:scale-[0.98] transition-all cursor-pointer">
-                  <span className={`relative flex h-28 items-center justify-center bg-gradient-to-br ${t.tone}`}>
-                    {t.imageUrl
-                      ? <img src={t.imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
-                      : <t.Icon className="w-12 h-12 text-white/95" />}
-                    {t.tag && <span className="absolute left-2 top-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{t.tag}</span>}
-                  </span>
-                  <span className="block p-3">
-                    <span className="block text-sm font-black text-[var(--text-primary)] leading-tight">{t.title}</span>
-                    {t.subtitle && <span className="block text-xs leading-snug text-[var(--text-secondary)] mt-1">{t.subtitle}</span>}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <TrendingPosters posters={trending.map((t) => ({ key: t.key, title: t.title, subtitle: t.subtitle, tag: t.tag, imageUrl: t.imageUrl, Icon: t.Icon, tone: t.tone, onOpen: () => openTarget(t.target) }))} />
           </section>
         )}
 

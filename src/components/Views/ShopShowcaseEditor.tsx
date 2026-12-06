@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, Save } from 'lucide-react';
 import { uploadShopImage, saveShowcase } from './showcaseActions';
-import { MAX_SHOWCASE_ITEMS, SHOWCASE_TARGETS, Showcase, ShowcaseItem, safeImageUrl } from '../../config/boutiqueShowcase';
+import { DEFAULT_POSTERS, MAX_SHOWCASE_ITEMS, SHOWCASE_TARGETS, Showcase, ShowcaseItem, safeImageUrl } from '../../config/boutiqueShowcase';
 
 interface Props {
   isOpen: boolean;
@@ -13,7 +13,7 @@ const FIELD = 'w-full min-h-[44px] rounded-xl px-3 text-sm bg-[var(--card)] text
 
 /** Éditeur de la vitrine (Fondateur seulement). Les règles Firestore n'autorisent l'écriture qu'au Fondateur. */
 export const ShopShowcaseEditor: React.FC<Props> = ({ isOpen, initial, onClose }) => {
-  const [draft, setDraft] = useState<Showcase>(initial);
+  const [draft, setDraft] = useState<Showcase>(initial.items.length > 0 ? initial : { ...initial, items: DEFAULT_POSTERS });
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 

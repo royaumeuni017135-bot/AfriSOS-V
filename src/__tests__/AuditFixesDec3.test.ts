@@ -505,7 +505,21 @@ describe('Raphaël par branches ; Boutique sans répétition', () => {
   it('Tendances = choix du Fondateur seulement, sans doublon en dessous', () => {
     const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
     expect(b).not.toContain("key: `auto-");
-    expect(b).toContain('shownCosmetics');
-    expect(b).toContain('shownProtection');
+    expect(b).toContain('TrendingPosters');
+    expect(b).toContain('DEFAULT_POSTERS');
+  });
+});
+
+describe('Tendances = affiches qui défilent seules', () => {
+  it('3-4 affiches, défilement automatique, points, pause au toucher', () => {
+    const t = fs.readFileSync('src/components/Views/TrendingPosters.tsx', 'utf8');
+    expect(t).toContain('AUTOPLAY_MS');
+    expect(t).toContain('PAUSE_AFTER_TOUCH_MS');
+    expect(t).toContain('prefers-reduced-motion');
+    expect(t).toContain('snap-mandatory');
+    const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
+    expect(c).toContain('poster_avatars');
+    expect(c).toContain('poster_raphael');
+    expect(c).toContain('poster_watcher');
   });
 });
