@@ -39,6 +39,14 @@ export const DEFAULT_SHOWCASE: Showcase = {
   tileImages: {}
 };
 
+/** Affiches proposées tant que le Fondateur n'a pas créé les siennes (4 éléments importants). */
+export const DEFAULT_POSTERS: ShowcaseItem[] = [
+  { id: 'poster_avatars', title: 'Ton look, ton identité', subtitle: 'Avatars 3D, cadres et auras pour te démarquer.', tag: '🔥 Tendance', imageUrl: '', target: 'avatars' },
+  { id: 'poster_raphael', title: 'Raphaël devient plus fort', subtitle: 'Débloque de nouvelles compétences pour ton assistant.', tag: '✨ Nouveau', imageUrl: '', target: 'raphael' },
+  { id: 'poster_watcher', title: 'Un numéro d\'exception', subtitle: 'Choisis un numéro de Veilleur rare pour ton pseudo.', tag: '💎 Rare', imageUrl: '', target: 'watcher' },
+  { id: 'poster_tokens', title: 'Recharge tes jetons', subtitle: 'Des packs pour tout débloquer.', tag: '🎁 À ne pas manquer', imageUrl: '', target: 'tokens' }
+];
+
 const TARGET_IDS = new Set<string>(SHOWCASE_TARGETS.map((t) => t.id));
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
