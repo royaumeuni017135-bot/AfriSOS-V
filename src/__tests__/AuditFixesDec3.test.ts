@@ -221,8 +221,9 @@ describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   it('le serveur recalcule le prix et active le Pass une seule fois', () => {
     expect(srv).toContain('type === "TRIP_PASS"');
+    expect(srv).toContain('findEntitlementOffer(type, itemId)');
     expect(srv).toContain('findTripPassOption(itemId)');
-    expect(srv).toContain('trippass_${orderId}');
+    expect(srv).toContain('ent_${orderId}');
   });
   it("l'alerte « pas arrivé » n'existe qu'avec un Pass actif", () => {
     expect(trips).toContain('trip.passActive !== true');
@@ -231,5 +232,294 @@ describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
   it("l'offre n'est plus « Bientôt » et ouvre le paiement direct", () => {
     expect(offers).toContain("action: 'trip_pass'");
     expect(offers).toContain('<TripPassModal');
+  });
+});
+
+describe('Pack Aînés réel', () => {
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const el = fs.readFileSync('server/family/elders.ts', 'utf8');
+  const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+  const dash = fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8');
+  it('achat serveur + surveillance toutes les 5 min', () => {
+    expect(srv).toContain('type === "AINES_PACK"');
+    expect(srv).toContain('eldersWatch.checkElders()');
+  });
+  it("le parent doit accepter et l'abonné doit avoir un Pack actif", () => {
+    expect(el).toContain('doc.consent !== true');
+    expect(el).toContain('Il faut un Pack Aînés actif.');
+    expect(el).toContain('Seul le responsable du cercle');
+  });
+  it("l'offre n'est plus « Bientôt » ; la carte du parent est dans Famille", () => {
+    expect(offers).toContain("action: 'aines'");
+    expect(dash).toContain('<ElderCheckinCard />');
+  });
+});
+
+describe('Pro SaaS : rappel de renouvellement, reçus, export', () => {
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const manage = fs.readFileSync('src/components/ManageSubscriptionsPage.tsx', 'utf8');
+  const alerts = fs.readFileSync('src/components/pro/ProAlertsTab.tsx', 'utf8');
+  it('le rappel part 7 jours avant la fin, une fois par échéance', () => {
+    expect(srv).toContain('renewalReminderDue(data, now)');
+    expect(srv).toContain('reminderForExpiry');
+  });
+  it('les reçus sont listés et ouvrables', () => {
+    expect(manage).toContain('/api/subscriptions/receipts');
+    expect(manage).toContain('data-testid="open-receipt"');
+  });
+  it("l'export CSV est réservé au propriétaire et aux administrateurs", () => {
+    expect(alerts).toContain("myRole === 'OWNER' || myRole === 'ADMIN'");
+    expect(alerts).toContain('export-alerts-csv');
+  });
+});
+
+describe('Lancement Pass Trajet : reçu e-mail, plus de « Wallet », achat utile', () => {
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const modal = fs.readFileSync('src/components/TripPassModal.tsx', 'utf8');
+  const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+  const faq = fs.readFileSync('src/services/faqConfigService.ts', 'utf8');
+  const family = fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8');
+  it('chaque offre payée par SasPay envoie son reçu (une seule fois par commande)', () => {
+    expect(srv).toContain('async function sendOfferReceipt');
+    expect(srv).toContain('dedupeKey: `offer_${orderId}`');
+    expect(srv).toContain('intent.type !== "FAMILY_PLAN"');
+  });
+  it('le Pass Trajet ne se vend pas à quelqu\'un sans proche dans son cercle', () => {
+    expect(modal).toContain('needsRelatives');
+    expect(modal).toContain('disabled={busy || needsRelatives}');
+  });
+  it('le Pass Trajet suit le module des alertes de trajet', () => {
+    expect(offers).toContain("pass_trajet: 'family_trip_alerts'");
+  });
+  it("plus de mention « Wallet » côté citoyen (FAQ, Famille)", () => {
+    expect(faq).not.toContain('Comment consulter mon solde Wallet');
+    expect(family).not.toContain('Solde Wallet AfriSOS');
+    expect(family).not.toContain('recharges avec Wallet');
+  });
+});
+
+describe('Boutique accueillante + vitrine pilotée par le Fondateur', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('la Boutique a un bandeau, des tendances et des tuiles (plus une liste)', () => {
+    const b = read('src/components/Views/BoutiqueView.tsx');
+    expect(b).toContain('data-testid="boutique-hero"');
+    expect(b).toContain('data-testid="boutique-trending"');
+    expect(b).toContain('grid grid-cols-2 gap-3');
+  });
+  it("seul le Fondateur voit le bouton d'édition, sur la page même", () => {
+    const b = read('src/components/Views/BoutiqueView.tsx');
+    expect(b).toMatch(/\{isFounder && \(\s*<button[^>]*showcase-edit-btn/);
+    expect(b).toContain('{isFounder && <ShopShowcaseEditor');
+  });
+  it('la vitrine est stockée dans appSettings (lecture publique, écriture Fondateur)', () => {
+    expect(read('src/config/boutiqueShowcase.ts')).toContain("id: 'boutiqueShowcase'");
+    const rules = read('firestore.rules');
+    expect(rules).toMatch(/match \/appSettings\/\{docId\} \{\s*allow read: if true;\s*allow write: if isFounder\(\);/);
+  });
+  it('les images de la vitrine doivent être en https', () => {
+    expect(read('src/config/boutiqueShowcase.ts')).toContain("u.protocol === 'https:'");
+  });
+});
+
+describe('Packs de la Boutique : catalogue du Fondateur, masqués par défaut, achat réel', () => {
+  const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
+  it('le serveur recalcule le prix et livre de vrais droits datés, une seule fois', () => {
+    const s = read('server.ts');
+    expect(s).toContain('type === "SHOP_PACK"');
+    expect(s).toContain('pack.status !== "ACTIVE"');
+    expect(s).toContain('isStudentEmail(authUser?.email)');
+    expect(s).toContain('intent.type === "SHOP_PACK"');
+    expect(s).toContain('PACK_COMPONENTS as any');
+  });
+  it('la Boutique offre le menu ⋯ de statut et la gestion des packs au Fondateur seulement', () => {
+    const b = read('src/components/Views/BoutiqueView.tsx');
+    expect(b).toContain('setModuleStatus(moduleId');
+    expect(b).toMatch(/\{isFounder && moduleId && \(/);
+    expect(b).toContain('{isFounder && <PacksManager');
+    expect(b).toContain('<PacksSection');
+  });
+  it('les packs de départ sont masqués et les avantages viennent des composants réels', () => {
+    const c = read('src/config/shopPacks.ts');
+    expect(c).toContain('export const DEFAULT_PACKS');
+    expect(c).toContain('packBenefits');
+    expect(c).not.toMatch(/status: 'ACTIVE', components/);
+  });
+});
+
+describe('Boutique du profil = spécifique au profil', () => {
+  const profile = fs.readFileSync('src/components/Views/ProfileView.tsx', 'utf8');
+  const grande = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
+  it('ne montre pas Raphaël dans la boutique du profil', () => {
+    expect(profile).not.toContain('GrandeBoutiqueModal');
+    expect(profile).toContain('StyleShopModal');
+    expect(grande).toContain('allowRaphael && (');
+  });
+  it('ne contient plus le Numéro de Veilleur dans le profil', () => {
+    expect(profile).not.toContain('CustomWatcherNumberModal');
+    expect(profile).not.toContain('Changer mon numéro');
+  });
+});
+
+describe('Boutique : mode Fondateur/utilisateur, rayons séparés, menu ⋯ compact', () => {
+  const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+  const m = fs.readFileSync('src/components/Views/StatusDotsMenu.tsx', 'utf8');
+  const g = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
+  it('interrupteur Fondateur / utilisateur', () => {
+    expect(b).toContain('founder-view-toggle');
+    expect(b).toContain('const isFounder = realFounder && founderView');
+  });
+  it('chaque rayon s\'ouvre seul', () => {
+    expect(b).toContain('single');
+    expect(g).toContain('single = false');
+  });
+  it('menu ⋯ placé dans l\'écran (jamais coupé)', () => {
+    expect(m).toContain("position: 'fixed'");
+    expect(m).toContain('window.innerWidth');
+  });
+  it('images des rayons pilotées par le Fondateur', () => {
+    expect(b).toContain('showcase.tileImages');
+  });
+});
+
+describe('Boutique : image téléversée et mise en tendance par rayon', () => {
+  const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+  const a = fs.readFileSync('src/components/Views/showcaseActions.ts', 'utf8');
+  it('menu ⋯ : changer l\'image et mettre en tendance', () => {
+    expect(b).toContain('Mettre en tendance');
+    expect(b).toContain('tile-image-input');
+    expect(a).toContain("'announcements/images'");
+    expect(a).toContain('toggleTrending');
+  });
+});
+
+describe('Jetons : packs normaux (5 F) et promotions séparés', () => {
+  const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const bt = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+  it('deux catégories dans l\'écran des jetons', () => {
+    expect(m).toContain('satchel-tab-');
+    expect(m).toContain('isPromoPack');
+  });
+  it('le serveur ajoute les packs normaux une fois', () => {
+    expect(srv).toContain('tokenPacksNormalSeed2');
+  });
+  it('mode utilisateur : un module masqué disparaît même pour le Fondateur', () => {
+    expect(bt).toContain("st !== 'HIDDEN' && st !== 'INACTIVE'");
+  });
+});
+
+describe('Rayon Raphaël : un seul défilement', () => {
+  it('la boutique intégrée ne crée pas un 2e défilement', () => {
+    const r = fs.readFileSync('src/components/Copilot/RaphaelSkillShopModal.tsx', 'utf8');
+    expect(r).toContain("embedded ? '' : 'flex-1 overflow-y-auto overscroll-contain'");
+  });
+});
+
+describe('Boutique : pas d\'abonnements en doublon, petit rond doré au clic', () => {
+  const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+  const g = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
+  it('plus de tuiles Offres / Mes abonnements', () => {
+    expect(b).not.toContain("id: 'offers'");
+    expect(b).not.toContain("id: 'manage'");
+    expect(b).not.toContain('ManageSubscriptionsPage');
+  });
+  it('rond doré au clic et à l\'ouverture d\'un rayon', () => {
+    expect(b).toContain('tile-spinner');
+    expect(g).toContain('grande-boutique-loading');
+    expect(g).toContain('sm:h-[85vh]');
+  });
+});
+
+describe('Raphaël : compétences en liste compacte + fiche centrée', () => {
+  const r = fs.readFileSync('src/components/Copilot/RaphaelSkillShopModal.tsx', 'utf8');
+  it('liste = nom + prix, fiche au milieu avec Acheter / Annuler', () => {
+    expect(r).toContain('raphael-skill-list');
+    expect(r).toContain('raphael-skill-detail');
+    expect(r).toContain('raphael-skill-buy');
+    expect(r).toContain('items-center justify-center');
+  });
+  it('un seul achat, pas de double confirmation', () => {
+    expect(r).not.toContain('Valider & Débloquer');
+  });
+});
+
+describe('Jetons offerts (bonus) sur les packs', () => {
+  it('le serveur crédite jetons + bonus et le client affiche le bonus', () => {
+    const sp = fs.readFileSync('server/saspay.ts', 'utf8');
+    const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+    expect(sp).toContain('packTotalTokens(pack as any)');
+    expect(m).toContain('expectedTokens: packTotalTokens(selectedPack)');
+    expect(m).not.toContain('satchel-bonus-');
+    expect(m).not.toContain('1 jeton =');
+    expect(m).toContain("dp.id.startsWith('normal_')");
+  });
+});
+
+describe('Frais de 5 % sur les jetons et notification de reçu partout', () => {
+  const sp = fs.readFileSync('server/saspay.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8');
+  const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+  it('le serveur recalcule le prix payé (net + frais) pour les jetons', () => {
+    expect(sp).toContain('addPaymentFees(netPriceXof)');
+    expect(sp).toContain('netPriceXof,');
+  });
+  it('l\'écran affiche le prix payé et la réduction recalculée', () => {
+    expect(m).toContain('tokenPackPricing(pack)');
+    expect(m).toContain('addPaymentFees(selectedEffectivePrice)');
+  });
+  it('notification d\'achat pour offres, pack sécurité et jetons', () => {
+    expect(srv).toContain('async function notifyPurchase');
+    expect(srv).toContain('void notifyPurchase(info.uid, info.orderId, "Pack Sécurité activé.")');
+    expect(srv).toContain('void notifyPurchase(String(order?.uid');
+  });
+});
+
+describe('Notifications : Famille à part, bouton dans l\'en-tête', () => {
+  it('bouton Famille, liste générale sans famille, lien direct depuis le téléphone', () => {
+    const i = fs.readFileSync('src/components/Views/InboxView.tsx', 'utf8');
+    expect(i).toContain('inbox-family-button');
+    expect(i).toContain('if (isFamilyNotification(n)) return false;');
+    expect(fs.readFileSync('server/family/tripAlerts.ts', 'utf8')).toContain('filter=family');
+    expect(fs.readFileSync('server/family/elders.ts', 'utf8')).toContain('filter=family');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("afrisos_inbox_filter");
+  });
+});
+
+describe('Page Famille : cloche de notifications dédiée', () => {
+  it('la cloche est dans l\'en-tête Famille et ne montre que la famille', () => {
+    expect(fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8')).toContain('<FamilyNotificationsButton />');
+    const b = fs.readFileSync('src/components/Family/FamilyNotificationsButton.tsx', 'utf8');
+    expect(b).toContain('isFamilyNotification');
+    expect(b).toContain('family-bell');
+  });
+});
+
+describe('Raphaël par branches ; Boutique sans répétition', () => {
+  it('compétences classées par les 5 branches avec les icônes de l\'arbre', () => {
+    const r = fs.readFileSync('src/components/Copilot/RaphaelSkillShopModal.tsx', 'utf8');
+    const v = fs.readFileSync('src/components/Copilot/raphaelSkillVisuals.ts', 'utf8');
+    expect(r).toContain('raphael-branch-');
+    for (const b of ['mobility', 'safety', 'community', 'voice', 'cognition']) expect(v).toContain(`id: '${b}'`);
+    expect(v).toContain('spatial_intelligence: Compass');
+  });
+  it('Tendances = choix du Fondateur seulement, sans doublon en dessous', () => {
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).not.toContain("key: `auto-");
+    expect(b).toContain('TrendingPosters');
+    expect(b).toContain('DEFAULT_POSTERS');
+  });
+});
+
+describe('Tendances = affiches qui défilent seules', () => {
+  it('3-4 affiches, défilement automatique, points, pause au toucher', () => {
+    const t = fs.readFileSync('src/components/Views/TrendingPosters.tsx', 'utf8');
+    expect(t).toContain('AUTOPLAY_MS');
+    expect(t).toContain('PAUSE_AFTER_TOUCH_MS');
+    expect(t).toContain('prefers-reduced-motion');
+    expect(t).toContain('snap-mandatory');
+    const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
+    expect(c).toContain('poster_avatars');
+    expect(c).toContain('poster_raphael');
+    expect(c).toContain('poster_watcher');
   });
 });

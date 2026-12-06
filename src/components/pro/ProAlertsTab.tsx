@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, ShieldAlert, CheckCircle2, Clock, Plus, Send } from 'lucide-react';
 import { FleetAlert, MemberRole } from '../../types';
 import { ProButton } from './ProButton';
+import { buildAlertsCsv } from '../../utils/csvExport';
 
 interface ProAlertsTabProps {
   alerts: FleetAlert[];
@@ -81,8 +82,28 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
     );
   };
 
+  const canExport = (myRole === 'OWNER' || myRole === 'ADMIN') && alerts.length > 0;
+  const exportCsv = () => {
+    try {
+      const blob = new Blob([buildAlertsCsv(alerts)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `alertes-equipe-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { /* export impossible : rien ne casse */ }
+  };
+
   return (
     <div className="space-y-4" data-testid="pro-alerts-tab">
+      {canExport && (
+        <button type="button" onClick={exportCsv} data-testid="export-alerts-csv" className="w-full min-h-[44px] rounded-2xl border border-[#D4AF37]/50 text-xs font-bold text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">
+          Exporter le rapport des alertes (CSV, ouvre dans Excel)
+        </button>
+      )}
       {/* Header & Quick Trigger */}
       <div className="p-4 sm:p-5 rounded-3xl bg-[#0F141F] text-white border border-[#D4AF37]/40 space-y-3">
         <div className="flex items-center justify-between gap-3">

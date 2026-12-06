@@ -260,38 +260,38 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
   },
   {
     id: 'wallet',
-    title: '💰 Wallet & Paiements',
-    description: 'Recharges Mobile Money (Orange, MTN, Moov, Wave), débits & historique',
+    title: '🛍️ Boutique & Paiements',
+    description: 'Jetons, offres, abonnements et reçus (Mobile Money : Orange, MTN, Moov, Wave)',
     items: [
       {
         id: 'faq_wal_1',
-        question: 'Comment consulter mon solde Wallet ?',
-        answer: 'Ouvrez le menu latéral puis cliquez sur « Portefeuille (Wallet) ». Votre solde en FCFA s’affiche directement sur la carte numérique sécurisée, avec votre statut et votre identifiant de compte.',
-        keywords: ['consulter solde', 'solde wallet', 'combien', 'argent', 'compte fcfa']
+        question: 'Comment payer un abonnement ou une offre ?',
+        answer: 'Ouvre « Offres & abonnements », choisis ton offre puis appuie sur « Acheter ». Une page de paiement Mobile Money sécurisée s’ouvre (Orange Money, MTN, Moov ou Wave). Dès que le paiement est reçu, ton offre s’active toute seule. Le prix affiché est le prix final.',
+        keywords: ['payer', 'abonnement', 'offre', 'acheter', 'mobile money', 'orange money', 'mtn', 'moov', 'wave']
       },
       {
         id: 'faq_wal_2',
-        question: 'Comment recharger mon portefeuille avec Mobile Money ?',
-        answer: 'Dans la vue Wallet, appuyez sur « Recharger », choisissez votre opérateur (Orange Money, MTN Mobile Money, Moov Money ou Wave), saisissez le montant souhaité en FCFA puis validez l’opération via le prompt USSD sécurisé sur votre téléphone.',
-        keywords: ['recharger', 'orange money', 'mtn', 'moov', 'wave', 'dépôt', 'paiement mobile']
+        question: 'Où acheter des jetons ?',
+        answer: 'Dans la Boutique (menu latéral), section « Mes jetons », appuie sur « Acheter des jetons ». Tu paies directement par Mobile Money. Les jetons servent ensuite dans les boutiques de l’application (avatars, styles, compétences de Raphaël).',
+        keywords: ['jetons', 'acheter jetons', 'boutique', 'recharger']
       },
       {
         id: 'faq_wal_3',
-        question: 'Comment fonctionne le débit du portefeuille ?',
-        answer: 'Votre solde n’est débité que lors d’actions volontaires : souscription d’un abonnement Sentinelle, activation d’une formule Pro Business ou paiement d’un service de dépannage partenaire. Chaque opération génère un justificatif numérique avec référence horodatée.',
-        keywords: ['débit', 'prélèvement', 'facturation', 'dépense', 'achat']
+        question: 'Où voir mes abonnements, les résilier ou les renouveler ?',
+        answer: 'Dans « Offres & abonnements », appuie sur « Gérer mes abonnements » : tu vois chaque abonnement actif avec sa date de fin, tu peux le résilier (arrêt immédiat, sans remboursement) ou le renouveler, et tu retrouves ton historique.',
+        keywords: ['gérer abonnements', 'résilier', 'renouveler', 'historique', 'date de fin']
       },
       {
         id: 'faq_wal_4',
-        question: 'Où consulter l’historique de mes opérations ?',
-        answer: 'Faites défiler l’écran du Wallet vers le bas. La section « Historique des transactions » détaille l’ensemble de vos recharges, paiements et transferts avec date, heure, référence unique et statut (Validé, En cours, Échoué).',
-        keywords: ['historique', 'relevé', 'transactions', 'opérations', 'justificatif', 'reçu']
+        question: 'Vais-je recevoir un reçu ?',
+        answer: 'Oui. Après chaque achat payé, un reçu est envoyé à ton adresse e-mail. Tu peux aussi le retrouver dans « Gérer mes abonnements », section « Mes reçus de paiement », et l’imprimer ou l’enregistrer en PDF.',
+        keywords: ['reçu', 'justificatif', 'facture', 'e-mail', 'mail']
       },
       {
         id: 'faq_wal_5',
-        question: 'Que faire en cas de problème ou d’échec lors d’une recharge ?',
-        answer: 'Si votre compte Mobile Money a été débité sans que votre solde AfriSOS ne s’actualise sous 5 minutes, relevez le numéro de transaction de votre opérateur et cliquez sur « Contacter l’Assistance » pour une régularisation immédiate par nos conseillers.',
-        keywords: ['problème recharge', 'échec paiement', 'argent débité', 'réclamation wallet', 'litige']
+        question: 'Que faire si j’ai payé mais que mon offre n’est pas active ?',
+        answer: 'Patiente 5 minutes puis rouvre « Gérer mes abonnements ». Si ton compte Mobile Money a été débité et que rien n’apparaît, relève le numéro de transaction de ton opérateur et clique sur « Contacter l’Assistance » pour une régularisation.',
+        keywords: ['problème paiement', 'échec paiement', 'argent débité', 'litige', 'offre non active']
       },
       {
         id: 'faq_wallet_6',

@@ -52,10 +52,51 @@ export interface TokenPackConfig {
   popular?: boolean;
   isSpecialOffer?: boolean;
   specialOfferLabel?: string | null;
+  /** Jetons offerts en plus, en %. Absent = 5 % (pack normal) ou 12 % (promotion). */
+  bonusPercent?: number | null;
   active: boolean;
   sortOrder: number;
   updatedAt?: string;
   updatedBy?: string;
+}
+
+/** Frais de paiement Mobile Money (en %), source unique : abonnements, offres et jetons. */
+export const PAYMENT_FEE_PERCENT = 5;
+
+/** Prix net + 5 %, arrondi à la centaine supérieure (3000 → 3200). */
+export function addPaymentFees(netXof: number): number {
+  const net = Number(netXof);
+  if (!Number.isFinite(net) || net <= 0) return 0;
+  return Math.ceil((net * (100 + PAYMENT_FEE_PERCENT)) / 100 / 100) * 100;
+}
+
+/** Valeur réelle d'un jeton : 5 F CFA. */
+export const TOKEN_VALUE_XOF = 5;
+
+/**
+ * Un pack est une « Promotion » si le Fondateur l'a coché « Offre Spéciale », s'il a un prix/jetons barrés
+ * ou si le jeton y coûte moins que sa valeur réelle (5 F). Sinon c'est un pack normal.
+ */
+export function isPromoPack(p: Pick<TokenPackConfig, 'tokens' | 'priceXof' | 'basePrice' | 'offerPrice' | 'originalPriceXof' | 'originalTokens' | 'isSpecialOffer' | 'offerEndsAt'>): boolean {
+  if (p.isSpecialOffer) return true;
+  if (p.originalPriceXof && p.priceXof && p.originalPriceXof > p.priceXof) return true;
+  if (p.originalTokens && p.originalTokens < p.tokens) return true;
+  const price = Number(p.offerPrice ?? p.priceXof ?? p.basePrice ?? 0);
+  return price > 0 && p.tokens > 0 && price / p.tokens < TOKEN_VALUE_XOF - 0.0001;
+}
+
+/** Bonus « surprise » en %, choisi par le Fondateur ; à défaut 5 % (normal) ou 12 % (promotion). */
+export function packBonusPercent(p: Parameters<typeof isPromoPack>[0] & { bonusPercent?: number | null }): number {
+  const b = Number(p.bonusPercent);
+  if (p.bonusPercent !== null && p.bonusPercent !== undefined && Number.isFinite(b) && b >= 0) return Math.min(b, 100);
+  return isPromoPack(p) ? 12 : 5;
+}
+export function packBonusTokens(p: Parameters<typeof packBonusPercent>[0]): number {
+  return Math.floor((Number(p.tokens) || 0) * packBonusPercent(p) / 100);
+}
+/** Jetons réellement crédités : jetons du pack + bonus. */
+export function packTotalTokens(p: Parameters<typeof packBonusPercent>[0]): number {
+  return (Number(p.tokens) || 0) + packBonusTokens(p);
 }
 
 /**
@@ -224,6 +265,75 @@ export const DEFAULT_TOKEN_PACKS: TokenPackConfig[] = [
     active: true,
     sortOrder: 4
   },
+  {
+    id: 'normal_300',
+    tokens: 300,
+    originalTokens: null,
+    basePrice: 1500,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 1500,
+    originalPriceXof: null,
+    label: 'Sacoche Avancée',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 12
+  },
+  {
+    id: 'normal_750',
+    tokens: 750,
+    originalTokens: null,
+    basePrice: 3750,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 3750,
+    originalPriceXof: null,
+    label: 'Sacoche Épique',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 13
+  },
+  {
+    id: 'normal_1000',
+    tokens: 1000,
+    originalTokens: null,
+    basePrice: 5000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 5000,
+    originalPriceXof: null,
+    label: 'Coffre Confort',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 14
+  },
+  {
+    id: 'normal_2000',
+    tokens: 2000,
+    originalTokens: null,
+    basePrice: 10000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 10000,
+    originalPriceXof: null,
+    label: 'Coffre Souverain',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 20
+  }
+
 ];
 
 export interface AvatarCategory {
@@ -755,3 +865,18 @@ export const DEFAULT_AVATAR_CATALOG: AvatarShopItem[] = INITIAL_AVATAR_CATALOG.m
   offerEndsAt: item.offerEndsAt ?? null,
   priceTokens: item.priceTokens ?? item.basePrice ?? 0,
 }));
+
+
+/**
+ * Prix d'un pack de jetons tel que payé par Mobile Money (frais inclus), prix barré compris.
+ * Le pourcentage de réduction est recalculé à partir des prix payés, jamais saisi à la main.
+ */
+export function tokenPackPricing(p: TokenPackConfig, nowMs: number = Date.now()): { netXof: number; payableXof: number; crossedPayableXof: number | null; discountPct: number | null } {
+  const netXof = getEffectivePrice(p, nowMs);
+  const payableXof = addPaymentFees(netXof);
+  const baseNet = Number(p.originalPriceXof ?? p.basePrice ?? netXof);
+  const crossed = isOfferActive(p, nowMs) && baseNet > netXof ? addPaymentFees(baseNet) : null;
+  const crossedPayableXof = crossed && crossed > payableXof ? crossed : null;
+  const discountPct = crossedPayableXof ? Math.round((1 - payableXof / crossedPayableXof) * 100) : null;
+  return { netXof, payableXof, crossedPayableXof, discountPct };
+}

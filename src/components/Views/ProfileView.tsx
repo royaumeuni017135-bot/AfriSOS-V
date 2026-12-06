@@ -75,7 +75,6 @@ import { SENTINEL_PASS_CONFIG } from '../../config/sentinelPass';
 import { useHeaderSync } from '../../hooks/useHeaderSync';
 
 import { AvatarShopModal } from '../profile/AvatarShopModal';
-import { GrandeBoutiqueModal } from '../profile/GrandeBoutiqueModal';
 import { StyleShopModal } from '../profile/StyleShopModal';
 import { WheelModal } from '../profile/WheelModal';
 import { ReferralCard } from '../profile/ReferralCard';
@@ -94,7 +93,6 @@ import {
   isCitizenPublicPseudo,
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
-import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
 import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
 import { FlagWaveBanner } from '../profile/FlagWaveBanner';
 import { PublicAvatarPicker } from '../sentinel/PublicAvatarPicker';
@@ -350,7 +348,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // Le parrainage fonctionne seul (module referral_share) ou via la Communauté de confiance
   const showReferralShortcut = !isGuest && Boolean(firebaseUser) && (checkVisible('referral_share') || (checkVisible('community_trust') && checkVisible('referral')));
   const showStyleShopShortcut = checkVisible('style_shop');
-  const showMainShop = !isGuest && checkVisible('main_shop');
   const showWheelShortcut = checkVisible('wheel_fortune');
   const equippedNameColor = getStyleItem((user as any)?.styleNameColor)?.value;
   const equippedBanner = getStyleItem((user as any)?.styleBanner)?.value;
@@ -358,9 +355,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const equippedAmbiance = getStyleItem((user as any)?.styleAmbiance);
   const showFavorites = checkVisible('profile_favorites');
   const showAccountSettings = checkVisible('profile_account_settings');
-  const showCustomWatcherNumbers = checkVisible('custom_watcher_numbers');
 
-  const [isWatcherNumberModalOpen, setIsWatcherNumberModalOpen] = useState(false);
 
   const isAvatarShopDeactivatedOrHidden = !showAvatarShop;
   const isAvatarShopActiveAndVisible = showAvatarShop;
@@ -603,7 +598,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [avatarTab, setAvatarTab] = useState<'3d' | 'real'>('3d');
   const [showAvatarShopModal, setShowAvatarShopModal] = useState<boolean>(false);
   const [showStyleShopModal, setShowStyleShopModal] = useState<boolean>(false);
-  const [showMainShopModal, setShowMainShopModal] = useState<boolean>(false);
   const [showWheelModal, setShowWheelModal] = useState<boolean>(false);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(new Set());
   
@@ -1533,16 +1527,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block">
                   Nom anonyme public
                 </label>
-                {showCustomWatcherNumbers && (
-                  <button
-                    type="button"
-                    onClick={() => setIsWatcherNumberModalOpen(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/35 text-[#D4AF37] font-bold text-[11px] transition-all hover:scale-[1.02] shadow-sm"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Changer mon numéro</span>
-                  </button>
-                )}
+                {/* Numéro de Veilleur : disponible dans la grande Boutique */}
               </div>
               <div className="relative flex items-center">
                 <input
@@ -1959,19 +1944,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           currentAuraId={user.avatarAuraId}
           currentAccessoryId={user.avatarAccessoryId}
         />
-
-        {/* Modal Numéros de Veilleur d'Exception (prioritaire directement sur la page Modifier mon Profil) */}
-        {showCustomWatcherNumbers && (
-          <CustomWatcherNumberModal
-            isOpen={isWatcherNumberModalOpen}
-            onClose={() => setIsWatcherNumberModalOpen(false)}
-            currentUser={user}
-            onPublicPseudoUpdated={(newPseudo) => {
-              setPurchasedPublicPseudo(newPseudo);
-              if (onUserDataChanged) onUserDataChanged();
-            }}
-          />
-        )}
       </div>
     );
   }
@@ -2099,7 +2071,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="button"
                   onClick={onOpenWallet}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/35 text-[#8A6A12] dark:text-[#FFE58F] font-mono font-bold text-[10.5px] transition-all cursor-pointer shadow-2xs active:scale-95"
-                  title="Voir tes jetons dans la Boutique"
+                  title="Voir tes jetons dans la grande Boutique"
                 >
                   <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>🪙 {userTokenBalance.toLocaleString('fr-FR')} Jetons Avatars</span>
@@ -2658,25 +2630,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </button>
           )}
 
-          {/* Grande boutique : une seule porte vers Avatars / Style / Raphaël (visible seulement si le Fondateur l'a activée) */}
-          {showMainShop && (
-            <button
-              type="button"
-              data-testid="open-grande-boutique"
-              onClick={() => setShowMainShopModal(true)}
-              className="w-full p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/50 hover:border-[#D4AF37] shadow-sm flex items-center justify-between gap-3 cursor-pointer min-h-[44px]"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🛍️</div>
-                <div className="text-left min-w-0">
-                  <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Boutique</span>
-                  <p className="text-[10px] text-[#57524D] dark:text-[#CBD5E1] truncate mt-0.5">Avatars, style, Raphaël : tout au même endroit</p>
-                </div>
-              </div>
-              <span className="text-gray-500 text-sm shrink-0">›</span>
-            </button>
-          )}
-
           {/* Boutique de style (jetons) : visible seulement si le Fondateur l'a activée */}
           {showStyleShopShortcut && (
             <button
@@ -2688,7 +2641,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🎨</div>
                 <div className="text-left min-w-0">
                   <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Boutique de style</span>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Couleurs, bannières, titres, voix de Raphaël</p>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Couleurs, bannières, titres, ambiances</p>
                 </div>
               </div>
               <span className="text-gray-400 text-sm shrink-0">›</span>
@@ -3426,18 +3379,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
       <FounderModuleGear ids={['referral_share', 'main_shop', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'scam_photo_check', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement), Vérification de capture (10 jetons) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
-
-      {/* Grande boutique (onglets Avatars / Style / Raphaël) */}
-      <GrandeBoutiqueModal
-        isOpen={showMainShopModal && showMainShop}
-        onClose={() => setShowMainShopModal(false)}
-        userId={user.id}
-        isFounder={isFounder}
-        showAvatars={showAvatarShop}
-        showStyle={showStyleShopShortcut}
-        avatarProps={{ userAvatarUrl: user.avatar || editAvatar, currentFrameId: user.avatarFrameId, currentAuraId: user.avatarAuraId, currentAccessoryId: user.avatarAccessoryId }}
-        onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }}
-      />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }} />

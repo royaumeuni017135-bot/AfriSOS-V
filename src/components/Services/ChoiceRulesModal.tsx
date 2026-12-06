@@ -36,7 +36,7 @@ export default function ChoiceRulesModal({ partnerName, price, balance, urgent, 
           <input data-testid="choice-rules-check" type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} className="mt-0.5" />
           <span>J'ai lu les règles. Je comprends que les jetons ne sont pas remboursés.</span>
         </label>
-        {!enough && <p className="text-[11px] text-red-400">Solde insuffisant : achetez des jetons dans votre Wallet.</p>}
+        {!enough && <p className="text-[11px] text-red-400">Solde insuffisant : achetez des jetons dans la Boutique.</p>}
         {error && <p data-testid="choice-error" className="text-[11px] text-red-400">{error}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-white/15 text-xs font-bold">Annuler</button>

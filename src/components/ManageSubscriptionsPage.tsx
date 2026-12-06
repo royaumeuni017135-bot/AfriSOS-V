@@ -5,9 +5,12 @@ import { auth } from '../config/firebase';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
 import { FamilyPlansModal } from './Family/FamilyPlansModal';
+import { TripPassModal } from './TripPassModal';
+import { AinesModal } from './Family/AinesModal';
+import { buildReceiptHtml, ReceiptData } from '../utils/receiptHtml';
 
-type RenewTarget = 'plans' | 'packs' | 'sentinel' | 'family';
-interface SubItem { id: string; kind: 'PLAN' | 'SENTINEL_PASS' | 'SECURITY_PACK' | 'FAMILY'; title: string; startedAt: string | null; expiresAt: string | null; canCancel: boolean; renew: RenewTarget }
+type RenewTarget = 'plans' | 'packs' | 'sentinel' | 'family' | 'trip_pass' | 'aines';
+interface SubItem { id: string; kind: 'PLAN' | 'SENTINEL_PASS' | 'SECURITY_PACK' | 'FAMILY' | 'TRIP_PASS' | 'AINES_PACK'; title: string; startedAt: string | null; expiresAt: string | null; canCancel: boolean; renew: RenewTarget }
 interface HistoryItem { id: string; title: string; at: string; amountXof: number | null; kind: 'PURCHASE' | 'GIFT' | 'CANCELLED' }
 
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
@@ -37,7 +40,10 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
   const [plansFocus, setPlansFocus] = useState<'sentinel_pass' | 'plans' | null>(null);
   const [showPacks, setShowPacks] = useState(false);
   const [showFamilyPlans, setShowFamilyPlans] = useState(false);
+  const [showTripPass, setShowTripPass] = useState(false);
+  const [showAines, setShowAines] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [receipts, setReceipts] = useState<ReceiptData[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -48,6 +54,11 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
       if (!res.ok || !data?.success) throw new Error(data?.error || 'Impossible de charger tes abonnements.');
       setActive(Array.isArray(data.active) ? data.active : []);
       setHistory(Array.isArray(data.history) ? data.history : []);
+      try {
+        const rr = await authedFetch('/api/subscriptions/receipts');
+        const rd = await rr.json().catch(() => ({}));
+        setReceipts(rr.ok && Array.isArray(rd?.receipts) ? rd.receipts : []);
+      } catch { setReceipts([]); }
     } catch (e: any) {
       setError(e?.message || 'Impossible de charger tes abonnements.');
     } finally {
@@ -82,6 +93,8 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
     else if (item.renew === 'sentinel') { setPlansFocus('sentinel_pass'); setShowPlans(true); }
     else if (item.renew === 'packs') setShowPacks(true);
     else if (item.renew === 'family') setShowFamilyPlans(true);
+    else if (item.renew === 'trip_pass') setShowTripPass(true);
+    else if (item.renew === 'aines') setShowAines(true);
     else onClose();
   };
 
@@ -158,6 +171,32 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
             </ul>
           </section>
         )}
+      {!loading && !error && receipts.length > 0 && (
+          <section className="space-y-3 mt-6" aria-label="Mes reçus" data-testid="receipts-section">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#D4AF37] light:text-[#A98720]">Mes reçus de paiement</h2>
+            <ul className="space-y-2">
+              {receipts.map((r) => (
+                <li key={r.number} className="p-3 rounded-xl bg-white/5 light:bg-[#F2ECE0] border border-white/10 light:border-[#E5E0D5] flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold truncate">{r.label}</p>
+                    <p className="text-xs text-gray-400 light:text-[#57524D]">{r.number} · {r.totalXof.toLocaleString('fr-FR')} F</p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="open-receipt"
+                    onClick={() => {
+                      const w = window.open('', '_blank');
+                      if (w) { w.document.write(buildReceiptHtml(r, auth?.currentUser?.displayName || '')); w.document.close(); }
+                    }}
+                    className="min-h-[44px] px-3 rounded-xl border border-[#D4AF37]/50 text-xs font-bold text-[#D4AF37] light:text-[#7A5F00] cursor-pointer shrink-0"
+                  >
+                    Voir le reçu
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </main>
 
       {confirming && (
@@ -178,6 +217,8 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
         initialFocus={plansFocus}
         onClose={() => { setShowPlans(false); setPlansFocus(null); void load(); }}
       />
+      <TripPassModal isOpen={showTripPass} onClose={() => setShowTripPass(false)} />
+      <AinesModal isOpen={showAines} onClose={() => setShowAines(false)} />
       <FamilyPlansModal
         isOpen={showFamilyPlans}
         onClose={() => { setShowFamilyPlans(false); void load(); }}

@@ -24,3 +24,6 @@ export function computeTripPassExpiry(nowMs: number, days: number, currentExpire
   const base = Number.isFinite(cur) && cur > nowMs ? cur : nowMs;
   return new Date(base + days * 24 * 3600_000).toISOString();
 }
+
+/** Même calcul pour tous les droits datés (Pass Trajet, Pack Aînés). */
+export const computeEntitlementExpiry = computeTripPassExpiry;

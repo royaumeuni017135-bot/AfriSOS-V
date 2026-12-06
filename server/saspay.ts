@@ -324,12 +324,21 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
       if (lastHour >= 10) return res.status(429).json({ success: false, error: "Trop de tentatives. Réessaie dans un moment." });
 
       const packSnap = await db.collection("tokenPacks").doc(packId).get();
-      if (!packSnap.exists || packSnap.data()?.active === false) {
+      let pack: any = packSnap.exists ? (packSnap.data() || {}) : null;
+      if (!pack && packId.startsWith("normal_")) {
+        // Pack normal pas encore copié dans la base : on prend sa définition officielle.
+        const { DEFAULT_TOKEN_PACKS } = await import("../src/config/avatarShop");
+        pack = (DEFAULT_TOKEN_PACKS as any[]).find((p) => p.id === packId) || null;
+      }
+      if (!pack || pack.active === false) {
         return res.status(404).json({ success: false, error: "Pack de jetons introuvable ou inactif." });
       }
-      const pack = packSnap.data() || {};
-      const priceXof = deps.getEffectivePrice(pack, Date.now());
-      const tokens = Number(pack.tokens);
+      const netPriceXof = deps.getEffectivePrice(pack, Date.now());
+      const { addPaymentFees } = await import("../src/config/avatarShop");
+      const priceXof = addPaymentFees(netPriceXof); // prix payé = net + 5 %, arrondi à la centaine supérieure
+      const { packTotalTokens } = await import("../src/config/avatarShop");
+      const tokens = packTotalTokens(pack as any); // jetons du pack + bonus surprise
+      const bonusTokens = tokens - (Number(pack.tokens) || 0);
       if (!Number.isInteger(priceXof) || priceXof <= 0 || !Number.isInteger(tokens) || tokens <= 0) {
         return res.status(400).json({ success: false, error: "Configuration du pack invalide." });
       }
@@ -364,6 +373,9 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
         uid: authUser.uid,
         packId,
         tokens,
+        bonusTokens,
+        netPriceXof,
+        label: String(pack.label || "Pack de jetons").slice(0, 80),
         priceXof,
         sessionId: String(session.id),
         status: "PENDING",
@@ -680,7 +692,7 @@ export function registerSaspayRoutes(app: Express, deps: SaspayDeps): void {
         if (order.kind === "WALLET_TOPUP") {
           return res.json({ success: true, state: "PAID", kind: "WALLET_TOPUP", amountXof: Number(order.priceXof) || 0, message: `Paiement reçu : ${(Number(order.priceXof) || 0).toLocaleString("fr-FR")} FCFA ajoutés à ton crédit.` });
         }
-        return res.json({ success: true, state: "PAID", tokens: Number(order.tokens) || r.tokens || 0, message: `Paiement reçu : ${Number(order.tokens) || r.tokens || 0} jetons ajoutés à ta sacoche.` });
+        return res.json({ success: true, state: "PAID", tokens: Number(order.tokens) || r.tokens || 0, message: `Paiement reçu : ${Number(order.tokens) || r.tokens || 0} jetons ajoutés à ta sacoche.${Number(order.bonusTokens) > 0 ? ` 🎁 Surprise : ${Number(order.bonusTokens)} jetons offerts !` : ""}` });
       }
       if (r.state === "PENDING") return res.json({ success: true, state: "PENDING", message: "Paiement pas encore confirmé." });
       return res.json({ success: true, state: "UNKNOWN", message: "Vérification impossible pour le moment. Réessaie dans un instant." });

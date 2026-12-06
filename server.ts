@@ -56,7 +56,9 @@ import { registerProFleetRoutes, generateProInviteCode } from "./server/pro/flee
 import { registerPartnerRoutes, runPartnerCommissionTick } from "./server/partner/partnerRoutes";
 import { registerFounderGateRoutes, createFounderGateEnforcer } from "./server/security/founderGate";
 import { registerEnvVaultRoutes } from "./server/security/envVault";
-import { registerFamilyTripRoutes } from "./server/family/tripAlerts";
+import { registerFamilyTripRoutes, type FamilyTripDeps } from "./server/family/tripAlerts";
+import { registerEldersRoutes } from "./server/family/elders";
+import { renewalReminderDue, renewalReminderText } from "./server/subscriptionReminder";
 import { registerProTeamNotifyRoutes, notifyTeamMembers } from "./server/pro/teamNotify";
 import { registerProtectionGiftRoutes } from "./server/gifts/protectionGifts";
 import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
@@ -576,15 +578,27 @@ const saspayDeps = {
       const net = period === "yearly" ? info.priceYearlyXof : info.priceMonthlyXof;
       return { netXof: net, label: `Family ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period, targetId: resolvedTargetId } };
     }
-    if (type === "TRIP_PASS") {
-      const { findTripPassOption } = await import("./src/config/tripPass");
-      const opt = findTripPassOption(itemId);
-      if (!opt) throw new Error("Formule Pass Trajet inconnue.");
+    if (type === "SHOP_PACK") {
+      const { effectivePacks, PACKS_DOC, isStudentEmail } = await import("./src/config/shopPacks");
+      const catalog = await adminDb.collection(PACKS_DOC.collection).doc(PACKS_DOC.id).get();
+      const pack = effectivePacks(catalog.exists ? catalog.data() : undefined).find((p: any) => p.id === itemId);
+      if (!pack) throw new Error("Ce pack n'existe pas.");
       const founderTest = await verifySupremeFounder(_r).then((f: any) => Boolean(f?.authorized)).catch(() => false);
       if (!founderTest) {
-        const m = await adminDb.collection("systemModules").doc("offer_pass_trajet").get();
-        if (m.exists && m.data()?.status && m.data()?.status !== "ACTIVE") throw new Error("Le Pass Trajet n'est pas encore disponible.");
-        if (!m.exists) throw new Error("Le Pass Trajet n'est pas encore disponible.");
+        if (pack.status !== "ACTIVE") throw new Error("Ce pack n'est pas disponible pour le moment.");
+        if (pack.audience === "student" && !(authUser?.email_verified === true && isStudentEmail(authUser?.email))) {
+          throw new Error("Ce pack est réservé aux étudiants : connecte-toi avec ton adresse e-mail d'école ou d'université (vérifiée).");
+        }
+      }
+      return { netXof: pack.priceNetXof, label: pack.title, intent: { type, itemId: pack.id, period: "monthly", components: pack.components } };
+    }
+    if (type === "TRIP_PASS" || type === "AINES_PACK") {
+      const opt = await findEntitlementOffer(type, itemId);
+      if (!opt) throw new Error("Formule inconnue.");
+      const founderTest = await verifySupremeFounder(_r).then((f: any) => Boolean(f?.authorized)).catch(() => false);
+      if (!founderTest) {
+        const m = await adminDb.collection("systemModules").doc(opt.moduleId).get();
+        if (!m.exists || (m.data()?.status && m.data()?.status !== "ACTIVE")) throw new Error("Cette offre n'est pas encore disponible.");
       }
       return { netXof: opt.netXof, label: opt.label, intent: { type, itemId: opt.id, period: "monthly" } };
     }
@@ -592,16 +606,57 @@ const saspayDeps = {
   },
   fulfillOffer: async (order: any, orderId: string) => {
     const intent = order?.intent || {};
-    if (intent.type === "TRIP_PASS") {
-      const { findTripPassOption, computeTripPassExpiry } = await import("./src/config/tripPass");
-      const opt = findTripPassOption(intent.itemId);
+    if (intent.type === "SHOP_PACK") {
+      const { PACK_COMPONENTS, MAX_COMPONENT_DAYS } = await import("./src/config/shopPacks");
+      const { computeEntitlementExpiry } = await import("./src/config/tripPass");
+      const paid = Number(order.priceXof);
+      const comps = (Array.isArray(intent.components) ? intent.components : [])
+        .map((c: any) => ({ kind: String(c?.kind), days: Math.round(Number(c?.days)) }))
+        .filter((c: any) => c.kind in PACK_COMPONENTS && Number.isFinite(c.days) && c.days >= 1 && c.days <= MAX_COMPONENT_DAYS);
+      if (!adminDb || !Number.isInteger(paid) || paid <= 0 || !order.uid || comps.length === 0) return false;
+      const db = adminDb;
+      const uid = String(order.uid);
+      const label = String(order.label || "Pack AfriSOS").slice(0, 80);
+      await db.runTransaction(async (tx: any) => {
+        const idemRef = db.collection("idempotencyKeys").doc(`ent_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120));
+        const canonicalRef = db.collection("creditAccounts").doc(uid);
+        const legacyRef = db.collection("users").doc(uid).collection("creditAccount").doc("main");
+        const entRefs = comps.map((c: any) => db.collection("users").doc(uid).collection("entitlements").doc((PACK_COMPONENTS as any)[c.kind].entitlementDoc));
+        const [idem, canon, legacy, ...ents] = await Promise.all([tx.get(idemRef), tx.get(canonicalRef), tx.get(legacyRef), ...entRefs.map((r: any) => tx.get(r))]);
+        if (idem.exists) return;
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const cur = canon.exists ? Number(canon.data()?.availableCredits ?? 0) : (legacy.exists ? Number(legacy.data()?.availableCredits ?? 0) : 0);
+        const newBalance = Math.max(0, Math.floor(Number.isFinite(cur) ? cur : 0) - paid);
+        const ledgerRef = db.collection("creditLedger").doc();
+        tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, userId: uid, type: "PASS_PAYMENT", amount: -paid, description: `Achat ${label}`, validatedBy: label, balanceAfter: newBalance, saspayOrderId: orderId, createdAt: nowIso });
+        comps.forEach((c: any, i: number) => {
+          const ent = ents[i];
+          const active = ent.exists && Date.parse(String(ent.data()?.expiresAt || "")) > nowMs;
+          tx.set(entRefs[i], {
+            label: `${(PACK_COMPONENTS as any)[c.kind].label} (${label})`,
+            startsAt: active ? String(ent.data()?.startsAt || nowIso) : nowIso,
+            expiresAt: computeEntitlementExpiry(nowMs, c.days, ent.exists ? String(ent.data()?.expiresAt || "") : null),
+            days: c.days, orderId, updatedAt: nowIso
+          });
+        });
+        tx.set(idemRef, { createdAt: nowIso, uid, orderId });
+      });
+      await sendOfferReceipt(order, orderId, `Achat ${label}`, `Contient : ${comps.map((c: any) => `${(PACK_COMPONENTS as any)[c.kind].label} ${c.days} j`).join(", ")}`);
+      return true;
+    }
+    if (intent.type === "TRIP_PASS" || intent.type === "AINES_PACK") {
+      const opt = await findEntitlementOffer(intent.type, intent.itemId);
       const paid = Number(order.priceXof);
       if (!opt || !adminDb || !Number.isInteger(paid) || paid <= 0 || !order.uid) return false;
+      const { computeEntitlementExpiry } = await import("./src/config/tripPass");
       const db = adminDb;
       const uid = String(order.uid);
       await db.runTransaction(async (tx: any) => {
-        const idemRef = db.collection("idempotencyKeys").doc(`trippass_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120));
-        const entRef = db.collection("users").doc(uid).collection("entitlements").doc("tripPass");
+        const idemRef = db.collection("idempotencyKeys").doc(`ent_${orderId}`.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120));
+        const entRef = db.collection("users").doc(uid).collection("entitlements").doc(opt.entitlementDoc);
         const canonicalRef = db.collection("creditAccounts").doc(uid);
         const legacyRef = db.collection("users").doc(uid).collection("creditAccount").doc("main");
         const [idem, ent, canon, legacy] = await Promise.all([tx.get(idemRef), tx.get(entRef), tx.get(canonicalRef), tx.get(legacyRef)]);
@@ -611,14 +666,15 @@ const saspayDeps = {
         const cur = canon.exists ? Number(canon.data()?.availableCredits ?? 0) : (legacy.exists ? Number(legacy.data()?.availableCredits ?? 0) : 0);
         const newBalance = Math.max(0, Math.floor(Number.isFinite(cur) ? cur : 0) - paid);
         const startsAt = ent.exists && Date.parse(String(ent.data()?.expiresAt || "")) > nowMs ? String(ent.data()?.startsAt || nowIso) : nowIso;
-        const expiresAt = computeTripPassExpiry(nowMs, opt.days, ent.exists ? String(ent.data()?.expiresAt || "") : null);
+        const expiresAt = computeEntitlementExpiry(nowMs, opt.days, ent.exists ? String(ent.data()?.expiresAt || "") : null);
         const ledgerRef = db.collection("creditLedger").doc();
         tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
         tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
-        tx.set(ledgerRef, { id: ledgerRef.id, userId: uid, type: "PASS_PAYMENT", amount: -paid, description: `Achat ${opt.label}`, balanceAfter: newBalance, saspayOrderId: orderId, createdAt: nowIso });
+        tx.set(ledgerRef, { id: ledgerRef.id, userId: uid, type: "PASS_PAYMENT", amount: -paid, description: `Achat ${opt.label}`, validatedBy: opt.label, balanceAfter: newBalance, saspayOrderId: orderId, createdAt: nowIso });
         tx.set(entRef, { label: opt.label, startsAt, expiresAt, days: opt.days, orderId, updatedAt: nowIso });
         tx.set(idemRef, { createdAt: nowIso, uid, orderId });
       });
+      await sendOfferReceipt(order, orderId, `Achat ${opt.label}`, `Valable ${opt.days} jour${opt.days > 1 ? "s" : ""} à partir de l'activation`);
       return true;
     }
     const fakeReq: any = {
@@ -637,11 +693,17 @@ const saspayDeps = {
     await handleWalletSpend(fakeReq, fakeRes);
     // Déjà traité (réessai) = activé.
     const dup = String(payload?.error || "").startsWith("IDEMPOTENCY_DUPLICATE");
-    return (code === 200 && payload?.success === true) || dup;
+    const okSpend = (code === 200 && payload?.success === true) || dup;
+    // Le reçu des plans Family est déjà envoyé par l'achat lui-même ; on envoie ici celui des autres offres.
+    if (okSpend && intent.type !== "FAMILY_PLAN") {
+      await sendOfferReceipt(order, orderId, `Achat ${String(order.label || "AfriSOS").slice(0, 80)}`, "Payé directement par Mobile Money");
+    }
+    return okSpend;
   },
   onCredited: (info: { uid: string; tokens: number; priceXof: number; orderId: string; kind?: string }) => {
     if (info.kind === "OFFER") return; // le reçu est géré à l'activation de l'offre
     if (info.kind === "SECURITY_PACK") {
+      void notifyPurchase(info.uid, info.orderId, "Pack Sécurité activé.");
       void createReceiptAndSend({
         userId: info.uid,
         kind: "SECURITY_PACK",
@@ -653,6 +715,15 @@ const saspayDeps = {
       return;
     }
     const isTopup = info.kind === "WALLET_TOPUP";
+    if (!isTopup) {
+      void (async () => {
+        try {
+          const o: any = adminDb ? ((await adminDb.collection("saspayOrders").doc(info.orderId).get()).data() || {}) : {};
+          const bonus = Number(o.bonusTokens) || 0;
+          await notifyPurchase(info.uid, info.orderId, `${info.tokens} jetons ajoutés à ta sacoche${bonus > 0 ? ` (dont ${bonus} offerts 🎁)` : ""}.`);
+        } catch { /* non bloquant */ }
+      })();
+    }
     void createReceiptAndSend({
       userId: info.uid,
       kind: isTopup ? "TOPUP" : "TOKEN_PACK",
@@ -6819,6 +6890,18 @@ async function runSubscriptionExpirationCron() {
           } catch (e) {
             console.warn(`[Subscription Expiration Cron] Erreur réinitialisation entreprise pour ${uid}:`, e);
           }
+        } else if (renewalReminderDue(data, now)) {
+          const t = renewalReminderText(Math.ceil((expTime - now) / (24 * 3600_000)));
+          try {
+            await adminDb.collection("subscriptions").doc(uid).update({ reminderForExpiry: data.expiresAt });
+            await adminDb.collection("users").doc(uid).collection("notifications").doc(`sub_reminder_${String(data.expiresAt).slice(0, 10)}`).set({
+              id: `sub_reminder_${String(data.expiresAt).slice(0, 10)}`, title: t.title, message: t.body, type: "activity", severity: "faible",
+              iconName: "Bell", read: false, createdAt: nowIso, metadata: { kind: "subscription_reminder" }
+            }, { merge: true });
+            await proTeamSendPush(uid, { title: t.title, body: t.body, tag: "afrisos_sub_reminder", url: "/?route=notifications" });
+          } catch (e) {
+            console.warn(`[Subscription Expiration Cron] Rappel non envoyé pour ${uid}:`, e);
+          }
         }
       }
     }
@@ -7525,7 +7608,53 @@ registerScamPhotoRoutes(app, {
   lookupScam: (items) => lookupScamCommunity(items)
 });
 
-const familyTripWatch = registerFamilyTripRoutes(app, {
+/** Reçu par e-mail d'un achat d'offre payé par SasPay. Idempotent (une seule fois par commande) et jamais bloquant. */
+/** Notification « Achat confirmé » dans l'application (le reçu e-mail est envoyé à part). Jamais bloquant. */
+async function notifyPurchase(uid: string, orderId: string, message: string): Promise<void> {
+  try {
+    if (!adminDb || !uid) return;
+    const nid = `receipt_${orderId}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 120);
+    await adminDb.collection("users").doc(uid).collection("notifications").doc(nid).set({
+      id: nid,
+      title: "Achat confirmé ✅",
+      message: `${message} Ton reçu est dans « Gérer mes abonnements ».`,
+      type: "info", iconName: "Receipt", read: false, createdAt: new Date().toISOString(),
+      metadata: { kind: "purchase_receipt", orderId }
+    }, { merge: true });
+  } catch { /* non bloquant */ }
+}
+
+async function sendOfferReceipt(order: any, orderId: string, title: string, detail: string): Promise<void> {
+  void notifyPurchase(String(order?.uid || ""), orderId, `${title.replace(/^Achat /, "")} : ${detail}.`);
+  try {
+    await createReceiptAndSend({
+      userId: String(order.uid),
+      kind: "OFFER",
+      title,
+      amountXof: Number(order.priceXof),
+      reference: orderId,
+      detail,
+      dedupeKey: `offer_${orderId}`
+    });
+  } catch { /* un reçu manqué ne doit jamais gêner l'achat */ }
+}
+
+/** Offres qui donnent un droit daté (users/{uid}/entitlements/<doc>) : Pass Trajet, Pack Aînés. */
+async function findEntitlementOffer(type: string, itemId: unknown): Promise<{ id: string; label: string; days: number; netXof: number; entitlementDoc: string; moduleId: string } | null> {
+  if (type === "TRIP_PASS") {
+    const { findTripPassOption } = await import("./src/config/tripPass");
+    const o = findTripPassOption(itemId);
+    return o ? { id: o.id, label: o.label, days: o.days, netXof: o.netXof, entitlementDoc: "tripPass", moduleId: "offer_pass_trajet" } : null;
+  }
+  if (type === "AINES_PACK") {
+    const { findAinesOption } = await import("./src/config/aines");
+    const o = findAinesOption(itemId);
+    return o ? { id: o.id, label: o.label, days: o.days, netXof: o.netXof, entitlementDoc: "aines", moduleId: "offer_pack_aines" } : null;
+  }
+  return null;
+}
+
+const familyTripDeps: FamilyTripDeps = {
   getDb: () => adminDb,
   authenticate: (r) => authenticateFirebaseRequest(r),
   rejectIfEmailUnverified: (rs, u) => rejectIfEmailUnverified(rs, u),
@@ -7544,7 +7673,9 @@ const familyTripWatch = registerFamilyTripRoutes(app, {
       if (sub && sub.endpoint && sub.keys) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body).catch(() => {});
     }
   }
-});
+};
+const familyTripWatch = registerFamilyTripRoutes(app, familyTripDeps);
+const eldersWatch = registerEldersRoutes(app, familyTripDeps);
 
 registerMySubscriptionsRoutes(app, {
   getDb: () => adminDb,
@@ -21179,7 +21310,7 @@ async function startServer() {
       }
 
       const founderCheck = await verifySupremeFounder(req).catch(() => ({ authorized: false }));
-      const snap = await adminDb.collection("tokenPacks").get();
+      let snap = await adminDb.collection("tokenPacks").get();
 
       if (snap.empty) {
         const nowIso = new Date().toISOString();
@@ -21192,6 +21323,30 @@ async function startServer() {
         }
         await batch.commit();
         return res.json({ success: true, packs: sortPacks(DEFAULT_TOKEN_PACKS) });
+      }
+
+      // Une seule fois : packs normaux = prix barrés des promotions (5 F le jeton). Retire mes anciens essais.
+      try {
+        const markerRef = adminDb.collection("appSettings").doc("tokenPacksNormalSeed3");
+        const marker = await markerRef.get();
+        if (!marker.exists) {
+          const have = new Set<string>(snap.docs.map((d: any) => d.id));
+          const nowIso = new Date().toISOString();
+          const batch = adminDb.batch();
+          for (const oldId of ["normal_200", "normal_400"]) {
+            if (have.has(oldId)) batch.delete(adminDb.collection("tokenPacks").doc(oldId));
+          }
+          for (const pack of DEFAULT_TOKEN_PACKS) {
+            if (String(pack.id).startsWith("normal_") && !have.has(pack.id)) {
+              batch.set(adminDb.collection("tokenPacks").doc(pack.id), { ...pack, updatedAt: nowIso });
+            }
+          }
+          batch.set(markerRef, { seededAt: nowIso });
+          await batch.commit();
+          snap = await adminDb.collection("tokenPacks").get();
+        }
+      } catch (seedErr) {
+        console.warn("[Token Packs] ajout des packs normaux impossible:", (seedErr as any)?.message || seedErr);
       }
 
       const packs: any[] = [];
@@ -21239,6 +21394,7 @@ async function startServer() {
         popular,
         isSpecialOffer,
         specialOfferLabel,
+        bonusPercent,
         offerEndsAt,
         active,
         sortOrder
@@ -21288,6 +21444,7 @@ async function startServer() {
         popular: Boolean(popular),
         isSpecialOffer: Boolean(isSpecialOffer || hasReducedPrice),
         specialOfferLabel: specialOfferLabel ? String(specialOfferLabel).trim() : null,
+        bonusPercent: (bonusPercent === null || bonusPercent === undefined || bonusPercent === "" || !Number.isFinite(Number(bonusPercent)) || Number(bonusPercent) < 0) ? null : Math.min(100, Math.round(Number(bonusPercent))),
         offerEndsAt: offerEndsAt ? String(offerEndsAt).trim() : null,
         active: active !== false,
         sortOrder: Number.isFinite(Number(sortOrder)) ? Number(sortOrder) : 99,
@@ -25382,6 +25539,7 @@ async function startServer() {
     setInterval(() => { void scrubExpiredSharedLocations(); }, 60 * 60 * 1000);
     setInterval(() => { void retryFailedReceipts(); }, 10 * 60 * 1000);
     setInterval(() => { void checkSmsPlanAlerts(); }, 60 * 60 * 1000);
+    setInterval(() => { void eldersWatch.checkElders().catch((e: any) => console.warn("[Aînés] surveillance:", e?.message || e)); }, 5 * 60 * 1000);
     setInterval(() => { void familyTripWatch.checkStalledTrips().catch((e: any) => console.warn("[Trajet proches] surveillance:", e?.message || e)); }, 2 * 60 * 1000);
     setTimeout(() => { void checkSmsPlanAlerts(); }, 90 * 1000);
   } else {
@@ -28340,7 +28498,7 @@ async function deliverReceiptEmail(receiptId: string): Promise<{ ok: boolean; st
 /** Crée le reçu puis tente l'envoi. Ne lève JAMAIS d'erreur : un échec de reçu ne doit pas gêner l'achat. */
 async function createReceiptAndSend(params: {
   userId: string;
-  kind: "TOPUP" | "SECURITY_PACK" | "TOKEN_PACK" | "MANUAL_CREDIT" | "FAMILY_PLAN";
+  kind: "TOPUP" | "SECURITY_PACK" | "TOKEN_PACK" | "MANUAL_CREDIT" | "FAMILY_PLAN" | "OFFER";
   title: string;
   amountXof: number;
   reference?: string;

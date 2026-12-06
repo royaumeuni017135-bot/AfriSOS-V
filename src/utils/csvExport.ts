@@ -1,81 +1,20 @@
-import { BusinessMember, Vehicle, Fleet } from '../types';
-
-export function escapeCSVCell(value: unknown): string {
-  if (value === null || value === undefined) {
-    return '';
-  }
-  let str = String(value);
-
-  // Si la valeur, après suppression des espaces de début, commence par = + - @ tabulation ou retour chariot, préfixer d'une apostrophe
-  const trimmedLeading = str.replace(/^ +/, '');
-  if (/^[=+\-@\t\r]/.test(trimmedLeading)) {
-    str = "'" + str;
-  }
-
-  // Remplacer les retours à la ligne internes par un espace
-  const hasNewline = /[\r\n]/.test(str);
-  str = str.replace(/\r\n|\r|\n/g, ' ');
-
-  // Remplacer chaque guillemet par deux guillemets
-  str = str.replace(/"/g, '""');
-
-  // Entourer de guillemets toute cellule contenant ; " ou un retour à la ligne
-  if (str.includes(';') || str.includes('"') || hasNewline) {
-    str = `"${str}"`;
-  }
-
-  return str;
+/** Export CSV (Excel-compatible : séparateur « ; », BOM UTF-8). Protège contre l'injection de formules (=, +, -, @). */
+export function csvCell(v: unknown): string {
+  let s = String(v ?? '').replace(/\r?\n/g, ' ');
+  if (/^[=+\-@\t]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
 }
 
-export function exportProDataToCSV(
-  businessName: string,
-  members: BusinessMember[],
-  vehicles: Vehicle[],
-  fleets: Fleet[]
-) {
-  const BOM = '\uFEFF';
-  const delimiter = ';';
-  
-  // Header
-  let csvContent = [
-    escapeCSVCell('Type'),
-    escapeCSVCell('Nom/Désignation'),
-    escapeCSVCell('Rôle/Modèle'),
-    escapeCSVCell('Email/Immatriculation'),
-    escapeCSVCell('Flotte')
-  ].join(delimiter) + '\r\n';
+export function buildCsv(headers: string[], rows: unknown[][]): string {
+  return '﻿' + [headers, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
+}
 
-  // Members
-  members.forEach(m => {
-    csvContent += [
-      escapeCSVCell('Membre'),
-      escapeCSVCell(m.name),
-      escapeCSVCell(m.role),
-      escapeCSVCell(m.email),
-      escapeCSVCell('-')
-    ].join(delimiter) + '\r\n';
-  });
+const STATUS_FR: Record<string, string> = { OPEN: 'Ouverte', ACKNOWLEDGED: 'Prise en charge', CLOSED: 'Clôturée' };
 
-  // Vehicles
-  vehicles.forEach(v => {
-    const fleet = fleets.find(f => f.id === v.fleetId)?.name || 'Inconnue';
-    csvContent += [
-      escapeCSVCell('Véhicule'),
-      escapeCSVCell(v.name),
-      escapeCSVCell(v.type),
-      escapeCSVCell(v.registration || '-'),
-      escapeCSVCell(fleet)
-    ].join(delimiter) + '\r\n';
-  });
-
-  const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  const date = new Date().toISOString().split('T')[0];
-  link.setAttribute('download', `AfriSOS_Export_${businessName.replace(/\s+/g, '_')}_${date}.csv`);
-  link.style.visibility = 'hidden';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+/** Rapport des alertes d'équipe : une ligne par alerte. */
+export function buildAlertsCsv(alerts: Array<{ createdAt: string; type: string; triggeredByName: string; vehicleName?: string | null; message: string; status: string; acknowledgedByName?: string | null; closedAt?: string | null; closingNote?: string | null }>): string {
+  return buildCsv(
+    ['Date', 'Type', 'Déclenchée par', 'Véhicule', 'Message', 'Statut', 'Prise en charge par', 'Clôturée le', 'Note de clôture'],
+    alerts.map((a) => [a.createdAt, a.type, a.triggeredByName, a.vehicleName || '', a.message, STATUS_FR[a.status] || a.status, a.acknowledgedByName || '', a.closedAt || '', a.closingNote || ''])
+  );
 }
