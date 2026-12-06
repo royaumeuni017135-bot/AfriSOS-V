@@ -19759,6 +19759,11 @@ async function startServer() {
       }
 
       const { name, sector, rccm, contactEmail } = req.body;
+      // Type de compte : chauffeur indépendant (1 personne) ou entreprise
+      const accountType = req.body?.accountType === "CHAUFFEUR" ? "CHAUFFEUR" : "ENTREPRISE";
+      if (accountType === "CHAUFFEUR" && !["Taxi", "VTC", "Livraison", "Transport"].includes(String(sector))) {
+        return res.status(400).json({ error: "Secteur non valide pour un chauffeur indépendant." });
+      }
       const sectorLabelCheck = cleanSectorLabel(sector === "Autre" ? req.body?.sectorLabel : null);
       if (!sectorLabelCheck.ok) {
         return res.status(400).json({ error: sectorLabelCheck.error });
@@ -19842,6 +19847,7 @@ async function startServer() {
           id: bizId,
           companyName: trimmedName,
           nameKey,
+          accountType,
           sector,
           sectorLabel: sectorLabelCheck.value,
           rccm: trimmedRccm,
@@ -20005,6 +20011,10 @@ async function startServer() {
 
       if (access.role !== "OWNER" && access.role !== "ADMIN") {
         return res.status(403).json({ error: "Action réservée au propriétaire ou à l'administrateur." });
+      }
+
+      if (access.biz?.accountType === "CHAUFFEUR") {
+        return res.status(403).json({ error: "Un compte chauffeur indépendant n'a pas d'équipe. Créez un compte Entreprise pour inviter des membres." });
       }
 
       if (role === "ADMIN" && access.role !== "OWNER") {

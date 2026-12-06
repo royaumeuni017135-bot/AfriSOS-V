@@ -663,6 +663,8 @@ export type MemberRole = 'OWNER' | 'ADMIN' | 'FIELD_ORGANIZER' | 'MEMBER' | 'LEC
 export interface BusinessAccount {
   id: string;
   companyName: string;
+  /** CHAUFFEUR = indépendant seul ; absent ou ENTREPRISE = équipe */
+  accountType?: 'CHAUFFEUR' | 'ENTREPRISE';
   sector: SectorType;
   /** Nom du secteur écrit par l'utilisateur quand le secteur est « Autre » */
   sectorLabel?: string;

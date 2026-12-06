@@ -14,7 +14,7 @@ import { getSectorVocab, sectorCards } from '../../shared/businessSectors';
 interface CreateBusinessModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string) => Promise<void>;
+  onSubmit: (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType?: 'CHAUFFEUR' | 'ENTREPRISE') => Promise<void>;
   initialData?: {
     companyName: string;
     sector: SectorType;
@@ -39,6 +39,8 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   const [sectorLabel, setSectorLabel] = React.useState(initialData?.sectorLabel || '');
   const [error, setError] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [accountType, setAccountType] = React.useState<'CHAUFFEUR' | 'ENTREPRISE'>('ENTREPRISE');
+  const isChauffeur = accountType === 'CHAUFFEUR' && !initialData;
 
   React.useEffect(() => {
     if (isOpen && initialData) {
@@ -54,7 +56,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyName.trim()) {
-      setError("Veuillez saisir le nom de votre entreprise.");
+      setError(isChauffeur ? "Veuillez saisir votre nom." : "Veuillez saisir le nom de votre entreprise.");
       return;
     }
     if (!contactEmail.trim() || !contactEmail.includes('@')) {
@@ -65,7 +67,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
     setError('');
     setIsSubmitting(true);
     try {
-      await onSubmit(companyName, sector, contactEmail, rccm, sector === 'Autre' ? sectorLabel.trim() : undefined);
+      await onSubmit(companyName, sector, contactEmail, isChauffeur ? undefined : rccm, sector === 'Autre' ? sectorLabel.trim() : undefined, isChauffeur ? 'CHAUFFEUR' : 'ENTREPRISE');
       onClose();
     } catch (err) {
       setError("Une erreur est survenue lors de la création du compte pro.");
@@ -95,10 +97,32 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {!initialData && (
+            <div role="radiogroup" aria-label="Je suis" className="grid grid-cols-2 gap-2" data-testid="account-type-choice">
+              {([
+                { v: 'CHAUFFEUR', emoji: '🚗', title: 'Chauffeur indépendant', hint: 'Je travaille seul' },
+                { v: 'ENTREPRISE', emoji: '🏢', title: 'Entreprise', hint: 'J’ai une équipe' }
+              ] as const).map((o) => (
+                <button
+                  key={o.v}
+                  type="button"
+                  role="radio"
+                  aria-checked={accountType === o.v}
+                  data-testid={`account-type-${o.v}`}
+                  onClick={() => { setAccountType(o.v); if (o.v === 'CHAUFFEUR' && !['Taxi', 'VTC', 'Livraison', 'Transport'].includes(sector)) setSector('VTC' as SectorType); }}
+                  className={`p-3 rounded-2xl border text-left min-h-[64px] cursor-pointer ${accountType === o.v ? 'border-2 border-[#D4AF37] bg-white dark:bg-[#0B1020]' : 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#070B14]'}`}
+                >
+                  <span className="text-xl" aria-hidden="true">{o.emoji}</span>
+                  <span className="block text-xs font-bold text-[#171513] dark:text-white">{o.title}</span>
+                  <span className="block text-xs text-[#57524D] dark:text-[#CBD5E1]">{o.hint}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="space-y-1">
             <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Choisis ton secteur</label>
             <div role="radiogroup" aria-label="Choisis ton secteur" className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto p-1 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-[#070B14]">
-              {sectorCards(sectorsOpen, initialData?.sector).map((o) => {
+              {sectorCards(sectorsOpen, initialData?.sector).filter((o) => !isChauffeur || ['Taxi', 'VTC', 'Livraison', 'Transport'].includes(o.value)).map((o) => {
                 const on = sector === o.value;
                 return (
                   <button
@@ -131,12 +155,12 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Nom de l'entreprise *</label>
+            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">{isChauffeur ? 'Votre nom *' : "Nom de l'entreprise *"}</label>
             <input
               type="text"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="Ex: Ivoire Transports & Logistics"
+              placeholder={isChauffeur ? "Ex: Kouassi Yao" : "Ex: Ivoire Transports & Logistics"}
               className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none transition-all text-sm"
             />
           </div>
@@ -152,7 +176,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
             />
           </div>
 
-          <div className="space-y-1">
+          {!isChauffeur && (<div className="space-y-1">
             <label className="block text-[10px] font-black uppercase text-gray-400 px-1">RCCM (Optionnel)</label>
             <input
               type="text"
@@ -161,7 +185,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
               placeholder="RCCM-CI-2026-B-12345"
               className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none font-mono text-sm uppercase"
             />
-          </div>
+          </div>)}
 
           <div className="pt-4 flex gap-3">
             <ProButton variant="secondary" onClick={onClose} className="flex-1">

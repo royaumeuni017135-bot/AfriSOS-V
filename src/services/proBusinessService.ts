@@ -253,7 +253,8 @@ export async function createBusinessAccountFirestore(
   contactEmail: string,
   rccm?: string,
   isSandbox?: boolean,
-  sectorLabel?: string
+  sectorLabel?: string,
+  accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE'
 ): Promise<BusinessAccount> {
   if (ProSimulationService.isActive()) {
     return ProSimulationService.getMockData(ProSimulationService.getSimulationState()!).businessAccount!;
@@ -269,7 +270,7 @@ export async function createBusinessAccountFirestore(
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${token}`
     },
-    body: JSON.stringify({ name: companyName, sector, sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined, rccm, contactEmail })
+    body: JSON.stringify({ name: companyName, accountType, sector, sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined, rccm, contactEmail })
   });
 
   if (!response.ok) {
@@ -286,6 +287,7 @@ export async function createBusinessAccountFirestore(
   const newAccount: BusinessAccount = {
     id: businessId,
     companyName: companyName.trim(),
+    accountType,
     sector,
     sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined,
     rccm: rccm?.trim() || undefined,
