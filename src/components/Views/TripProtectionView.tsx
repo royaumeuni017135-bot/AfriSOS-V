@@ -1,4 +1,6 @@
 import { FamilyTripShare } from '../Family/FamilyTripShare';
+import { useEntitlement } from '../../hooks/useEntitlement';
+import { ActivePassBanner } from '../common/ActivePassBanner';
 import { FamilyTripAlertService, TripAlertChoice } from '../../services/FamilyTripAlertService';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
@@ -108,6 +110,10 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   // Sub-feature hooks
   const routingSub = useSubFeature('trip_routing');
   const [familyChoice, setFamilyChoice] = useState<TripAlertChoice | null>(null);
+  const tripPass = useEntitlement('tripPass');
+  // « Tu es arrivé(e) ? » : proposé près de la destination ; on ne ferme jamais le trajet sans la réponse de la personne.
+  const [arrivalPrompt, setArrivalPrompt] = useState(false);
+  const arrivalSnoozeUntilRef = useRef(0);
   const avoidanceSub = useSubFeature('trip_avoidance');
 
   const [activeTab, setActiveTab] = useState<'plan' | 'favorites' | 'history'>('plan');
@@ -393,6 +399,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     let anchor: { lat: number; lng: number } | null = null;
     let lastPingAt = 0;
     let movedSincePing = false;
+    let nearDestReadings = 0;
     const metersBetween = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
       const R = 6371000, rad = Math.PI / 180;
       const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
@@ -413,6 +420,28 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               isGpsPosition: true
             };
             setCurrentGpsPoint(pt);
+
+            // Près de la destination (moins de 100 m, deux relevés de suite) : on demande « Tu es arrivé(e) ? ».
+            const destPt = activeTripRef.current?.destination;
+            if (destPt && Number.isFinite(destPt.lat) && Number.isFinite(destPt.lng)) {
+              const accuracy = Number(pos.coords.accuracy);
+              const dist = metersBetween({ lat: pt.lat, lng: pt.lng }, { lat: destPt.lat, lng: destPt.lng });
+              if (dist <= 100 && (!Number.isFinite(accuracy) || accuracy <= 100)) {
+                nearDestReadings += 1;
+                if (nearDestReadings >= 2 && Date.now() >= arrivalSnoozeUntilRef.current) {
+                  arrivalSnoozeUntilRef.current = Date.now() + 10 * 60_000;
+                  setArrivalPrompt(true);
+                  NotificationService.dispatchNotification({
+                    type: 'alert',
+                    title: '🏁 Tu es arrivé(e) ?',
+                    message: 'Tu es près de ta destination. Ouvre AfriSOS pour confirmer ton arrivée.',
+                    severity: 'faible'
+                  });
+                }
+              } else {
+                nearDestReadings = 0;
+              }
+            }
 
             if (FamilyTripAlertService.getActiveTripId()) {
               const here = { lat: pt.lat, lng: pt.lng };
@@ -615,6 +644,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const handleStopLiveTracking = (status: 'ARRIVED' | 'CANCELLED' = 'ARRIVED') => {
     ProtectedTripRepository.finishActiveTrip(status);
     void FamilyTripAlertService.end(status);
+    arrivalSnoozeUntilRef.current = 0;
+    setArrivalPrompt(false);
     setActiveTrip(null);
     setIsLiveTracking(false);
     setSelectedDest(null);
@@ -823,6 +854,20 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           )}
           
           <div className={!routingSub.active ? 'opacity-50 pointer-events-none select-none' : ''}>
+          {/* Pass Trajet actif : dit ce que le pass change ici (rien d'autre que ce que le serveur fait vraiment) */}
+          {tripPass.active && (
+            <ActivePassBanner name="Pass Trajet" expiresAt={tripPass.expiresAt} testId="trip-pass-active">
+              {(() => {
+                const hasFamilyTrip = !!(activeTrip && isLiveTracking && FamilyTripAlertService.getActiveTripId());
+                if (hasFamilyTrip && activeTrip) {
+                  const eta = Date.parse(activeTrip.startedAt || '') + (Number(activeTrip.estimatedMinutes) || 0) * 60_000;
+                  const hhmm = Number.isFinite(eta) ? new Date(eta).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+                  return `Suivi possible jusqu'à 72 h. Si tu n'es pas arrivé(e)${hhmm ? ` à ${hhmm}` : ' à l\'heure prévue'} (+ 15 min), tes proches choisis sont prévenus, une seule fois.`;
+                }
+                return "Suivi possible jusqu'à 72 h. Choisis tes proches avant de partir : ils seront prévenus si tu n'es pas arrivé(e) à l'heure prévue.";
+              })()}
+            </ActivePassBanner>
+          )}
           {/* Active Live Tracking Banner if trip in progress */}
           {activeTrip && isLiveTracking && (
             <div className="p-4 rounded-3xl bg-gradient-to-r from-[#D4AF37]/20 via-[#0A0A0A] to-[#0A0A0A] border-2 border-[#D4AF37] shadow-xl space-y-3 animate-in fade-in">
@@ -1913,6 +1958,22 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           setMapPickerTarget(null);
         }}
       />
+
+      {arrivalPrompt && activeTrip && (
+        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/60 px-4 pb-6" role="dialog" aria-modal="true" aria-labelledby="arrival-title" data-testid="arrival-prompt">
+          <div className="w-full max-w-sm rounded-3xl bg-[#0A0A0A] light:bg-white border border-[#D4AF37]/60 p-5 space-y-3 shadow-2xl">
+            <h3 id="arrival-title" className="text-base font-black text-white light:text-[#171513]">🏁 Tu es arrivé(e) ?</h3>
+            <p className="text-xs text-gray-300 light:text-[#44403C]">
+              Tu es à moins de 100 m de {(activeTrip.destination?.name || 'ta destination').split('(')[0].trim()}.
+              {FamilyTripAlertService.getActiveTripId() ? ' Si tu confirmes, tes proches sont prévenus que tu es bien arrivé(e).' : ''}
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => handleStopLiveTracking('ARRIVED')} className="flex-1 min-h-[44px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">Oui, je suis arrivé(e)</button>
+              <button type="button" onClick={() => setArrivalPrompt(false)} className="flex-1 min-h-[44px] rounded-2xl border border-gray-600 text-gray-200 light:text-[#171513] font-bold text-xs">Pas encore</button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

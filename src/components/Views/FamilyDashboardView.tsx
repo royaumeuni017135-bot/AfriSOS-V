@@ -54,6 +54,8 @@ import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard
 import { OfferConfirmModal } from '../OfferConfirmModal';
 import { payOfferWithSaspay } from '../../services/offerCheckout';
 import { ElderCheckinCard } from '../Family/ElderCheckinCard';
+import { useEntitlement } from '../../hooks/useEntitlement';
+import { ActivePassBanner } from '../common/ActivePassBanner';
 import { priceWithFees } from '../../config/securityPacks';
 
 
@@ -64,6 +66,7 @@ interface FamilyDashboardViewProps {
 
 export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ currentUser, onBack }) => {
   const { firebaseUser, user: authUser } = useAuth();
+  const ainesPass = useEntitlement('aines');
   const isFounder = FounderSandboxService.isFounder(authUser || currentUser, firebaseUser);
   const [founderTestModeEnabled, setFounderTestModeEnabled] = useState(() => getFounderTestModeForPage('family'));
 
@@ -693,6 +696,11 @@ export const FamilyDashboardView: React.FC<FamilyDashboardViewProps> = ({ curren
       {/* Main Content Area */}
       <div className="space-y-4 w-full">
 
+        {ainesPass.active && (
+          <ActivePassBanner name="Pack Aînés" expiresAt={ainesPass.expiresAt} testId="aines-pass-active">
+            « Je vais bien » chaque jour pour tes parents invités : si l'un d'eux ne répond pas, ta famille est prévenue.
+          </ActivePassBanner>
+        )}
         <ElderCheckinCard />
 
         {/* Status Messages Banner */}

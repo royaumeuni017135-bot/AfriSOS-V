@@ -20,7 +20,7 @@ export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
   const enabled = !isGuest && !!firebaseUser && isModuleVisible('family_trip_alerts');
   const [circle, setCircle] = useState<FamilyCircle | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
-  const [arrival, setArrival] = useState(false);
+  const [arrival, setArrival] = useState(true);
   const [watch, setWatch] = useState(false);
   const [simStep, setSimStep] = useState<0 | 1 | 2 | 3>(0);
   const [simPicked, setSimPicked] = useState<string[]>(['Aya']);

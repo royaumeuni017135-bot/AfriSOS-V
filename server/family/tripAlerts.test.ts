@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { registerFamilyTripRoutes, tripMessages, firstNameOf, tripIdFor } from "./tripAlerts";
+import { registerFamilyTripRoutes, tripMessages, firstNameOf, tripIdFor, shouldNotifyEnd } from "./tripAlerts";
 
 function makeEnv() {
   const store: Record<string, any> = {};
@@ -124,6 +124,22 @@ describe("Protection des proches — fin du trajet", () => {
     const end = await e.call("/api/family/trip/end", { tripId: s.body.tripId, status: "ARRIVED" });
     expect(end.body.notified).toBe(0);
     expect(e.state.pushes.length).toBe(1);
+  });
+  it("après une alerte (retard, arrêt, silence), l'arrivée rassure les proches même sans l'avoir demandé", async () => {
+    const e = makeEnv();
+    const s = await e.call("/api/family/trip/start", START);
+    e.store["familyTrips/" + s.body.tripId].lateAlertedAt = new Date().toISOString();
+    const end = await e.call("/api/family/trip/end", { tripId: s.body.tripId, status: "ARRIVED" });
+    expect(end.body.notified).toBe(1);
+    expect(e.store["users/U2/notifications/ft_end_" + s.body.tripId].title).toContain("arrivé");
+  });
+  it("shouldNotifyEnd : demandé = oui ; alerté + arrivé = oui ; alerté + annulé ou rien = non", () => {
+    expect(shouldNotifyEnd({ notifyArrival: true }, "ARRIVED")).toBe(true);
+    expect(shouldNotifyEnd({ notifyArrival: false, lateAlertedAt: "x" }, "ARRIVED")).toBe(true);
+    expect(shouldNotifyEnd({ notifyArrival: false, alertedAt: "x" }, "ARRIVED")).toBe(true);
+    expect(shouldNotifyEnd({ notifyArrival: false, lateAlertedAt: "x" }, "CANCELLED")).toBe(false);
+    expect(shouldNotifyEnd({ notifyArrival: false }, "ARRIVED")).toBe(false);
+    expect(shouldNotifyEnd(null, "ARRIVED")).toBe(false);
   });
   it("requête invalide ou trajet inconnu", async () => {
     const e = makeEnv();
