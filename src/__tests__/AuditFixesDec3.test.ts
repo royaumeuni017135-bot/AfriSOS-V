@@ -557,3 +557,19 @@ describe('Pro SaaS étape 2 : invitation avec rôle Lecteur', () => {
     expect(modals).toContain('role-help');
   });
 });
+
+describe('Pro SaaS étape 3 : écrans par rôle, rapport mensuel, simulateur de rôle', () => {
+  const dash3 = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  it('le rapport mensuel est réservé au propriétaire et à l’administrateur', () => {
+    expect(dash3).toContain('<ProMonthlyReport');
+    expect(dash3).toContain("(myRole === 'OWNER' || myRole === 'ADMIN') && (");
+  });
+  it('chaque rôle a son écran d’accueil', () => {
+    for (const id of ['agent-home-card', 'reader-home-note', 'field-home-card']) expect(dash3).toContain(id);
+  });
+  it('le fondateur peut changer de rôle en mode test', () => {
+    expect(dash3).toContain('isTestMode && <ProRoleSwitcher');
+    const sw = fs.readFileSync('src/components/pro/ProRoleSwitcher.tsx', 'utf8');
+    for (const r of ['OWNER', 'ADMIN', 'FIELD_ORGANIZER', 'MEMBER', 'LECTEUR']) expect(sw).toContain(r);
+  });
+});
