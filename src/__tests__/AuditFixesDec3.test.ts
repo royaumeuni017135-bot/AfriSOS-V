@@ -742,3 +742,13 @@ describe('Menu latéral - sections repliables', () => {
     expect(d).toContain('security: true, discovery: false, myspace: false, support: false');
   });
 });
+
+describe('Chasseur d\'arnaque - phase 3', () => {
+  it('partage, QR, arnaque du moment et prévenir un proche', () => {
+    const v = fs.readFileSync('src/components/Views/ScamReportView.tsx', 'utf8');
+    for (const k of ['afrisos_scam_share', 'scam-trending', 'scam-qr-scan', 'scam-warn-relative', '/api/scam/trending']) expect(v).toContain(k);
+    expect(fs.readFileSync('public/manifest.json', 'utf8')).toContain('share_target');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain('scam-share');
+    expect(fs.readFileSync('server.ts', 'utf8')).toContain('/api/scam/trending');
+  });
+});

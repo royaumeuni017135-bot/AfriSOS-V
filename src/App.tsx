@@ -988,6 +988,15 @@ function MainAppContent() {
         setSecondaryView('none');
       }
 
+      // Partage depuis WhatsApp/SMS vers AfriSOS (PWA installée) : le texte arrive pré-rempli dans le Chasseur d'arnaque
+      if (/^\/scam-share\/?$/i.test(path)) {
+        const sp = new URLSearchParams(window.location.search);
+        const shared = [sp.get('title'), sp.get('text'), sp.get('url')].filter(Boolean).join('\n').trim().slice(0, 2000);
+        try { if (shared) sessionStorage.setItem('afrisos_scam_share', shared); } catch { /* ignoré */ }
+        window.history.replaceState({}, '', '/');
+        setSecondaryView('scam-report');
+      }
+
       const urlParams = new URLSearchParams(window.location.search);
       const targetRoute = (urlParams.get('route') || urlParams.get('notification') || urlParams.get('tab') || urlParams.get('view') || '').toLowerCase();
       if (targetRoute === 'notifications' && (urlParams.get('filter') || '').toLowerCase() === 'family') {
