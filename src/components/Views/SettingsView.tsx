@@ -69,6 +69,7 @@ import { STYLE_CATALOG } from '../../shared/styleShop';
 import { StyleService } from '../../services/communityService';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
+import { NAV_SLOT_OPTIONS, normalizeNavSlot } from '../../config/navSlot';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { FounderModeSwitch } from '../founder/FounderModeSwitch';
@@ -1780,6 +1781,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Barre d&apos;onglets en haut + bouton Signaler dans l&apos;en-tête
               </p>
             </button>
+          </div>
+        </div>
+
+        {/* Page favorite : le seul emplacement libre de la barre du bas (celui de Sentinelles) */}
+        <div className="space-y-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/60" data-testid="settings-nav-slot-section">
+          <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider block">
+            Ma page favorite dans la barre du bas
+          </label>
+          <p className="text-xs text-gray-300 light:text-[#57524D] leading-snug">
+            Accueil, Carte, Signaler et Notifications ne changent jamais. Seul l'emplacement de Sentinelles est à toi.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {NAV_SLOT_OPTIONS.filter(o => o.id === 'sentinel' || o.id === 'profile' || isModuleVisible(o.moduleId)).map(o => (
+              <button
+                key={o.id}
+                type="button"
+                data-testid={`settings-nav-slot-${o.id}`}
+                onClick={() => setPrefs(savePreferences({ navSlot: o.id }))}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
+                  normalizeNavSlot(prefs.navSlot) === o.id
+                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white'
+                    : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#57524D]'
+                }`}
+              >
+                {o.label}{o.id === 'sentinel' ? ' (par défaut)' : ''}
+              </button>
+            ))}
           </div>
         </div>
 

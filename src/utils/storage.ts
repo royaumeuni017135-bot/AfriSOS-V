@@ -1,3 +1,4 @@
+import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlot';
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
 import { getSosSendMode, setSosSendMode } from '../services/SosSendModeService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
@@ -265,7 +266,8 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
               : currentApp.quickActionsEnabled,
           quickActionsOrder: normalizeQuickActionsOrder(
             effectivePrefs.appPrefs.quickActionsOrder ?? currentApp.quickActionsOrder
-          )
+          ),
+          navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot ?? currentApp.navSlot)
         };
         inMemoryPrefsFallback = mergedApp;
         localStorage.setItem('afrisos_preferences_v1', JSON.stringify(mergedApp));
@@ -375,6 +377,7 @@ export interface AppPreferences {
   raphaelSummary: boolean;
   quickActionsEnabled: boolean;
   quickActionsOrder: HomeQuickActionId[];
+  navSlot: NavSlotId;
 }
 
 let inMemoryPrefsFallback: AppPreferences | null = null;
@@ -392,7 +395,8 @@ export function getStoredPreferences(): AppPreferences {
           emergencyAlerts: parsed.emergencyAlerts ?? true,
           raphaelSummary: parsed.raphaelSummary ?? true,
           quickActionsEnabled: typeof parsed.quickActionsEnabled === 'boolean' ? parsed.quickActionsEnabled : false,
-          quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder)
+          quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder),
+          navSlot: normalizeNavSlot(parsed.navSlot)
         };
       }
       inMemoryPrefsFallback = null;
@@ -403,21 +407,24 @@ export function getStoredPreferences(): AppPreferences {
         emergencyAlerts: true,
         raphaelSummary: true,
         quickActionsEnabled: false,
-        quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER]
+        quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
+        navSlot: DEFAULT_NAV_SLOT
       };
     }
   } catch {
     if (inMemoryPrefsFallback) {
       return {
         ...inMemoryPrefsFallback,
-        quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder)
+        quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
+        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot)
       };
     }
   }
   if (inMemoryPrefsFallback) {
     return {
       ...inMemoryPrefsFallback,
-      quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder)
+      quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
+        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot)
     };
   }
   return {
@@ -427,7 +434,8 @@ export function getStoredPreferences(): AppPreferences {
     emergencyAlerts: true,
     raphaelSummary: true,
     quickActionsEnabled: false,
-    quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER]
+    quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
+        navSlot: DEFAULT_NAV_SLOT
   };
 }
 
@@ -438,7 +446,8 @@ export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences 
     ...prefs,
     quickActionsOrder: normalizeQuickActionsOrder(
       prefs.quickActionsOrder !== undefined ? prefs.quickActionsOrder : current.quickActionsOrder
-    )
+    ),
+    navSlot: normalizeNavSlot(prefs.navSlot !== undefined ? prefs.navSlot : current.navSlot)
   };
   inMemoryPrefsFallback = updated;
   try {

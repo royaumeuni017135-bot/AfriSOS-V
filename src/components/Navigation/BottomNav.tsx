@@ -1,3 +1,6 @@
+import { useNavSlot } from '../../hooks/useNavSlot';
+import { NAV_SLOT_OPTIONS } from '../../config/navSlot';
+import { NAV_SLOT_ICONS } from './navSharedIcons';
 import React, { useState, useEffect } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -32,6 +35,8 @@ interface BottomNavProps {
   onOpenFounderTerritory?: () => void;
   onOpenSovereignSignal?: () => void;
   overrideNavConfig?: HomeNavigationConfig;
+  /** Ouvre la page favorite choisie pour l'emplacement libre (hors Sentinelles) */
+  onOpenNavSlot?: (target: string) => void;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -40,7 +45,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   unreadAlertsCount = 0,
   isSuperFounder = false,
   onOpenSovereignSignal,
-  overrideNavConfig
+  overrideNavConfig,
+  onOpenNavSlot
 }) => {
   const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
   const authCtx = useAuth() as {
@@ -61,6 +67,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     user?.role === 'FOUNDER' ||
     user?.role === 'SUPER_ADMIN')
   );
+  const chosenSlot = useNavSlot();
+  const slotOption = NAV_SLOT_OPTIONS.find(o => o.id === chosenSlot) || NAV_SLOT_OPTIONS[0];
+  // Si la page choisie n'est plus ouverte à la personne, on revient à Sentinelles
+  const slotUsable = chosenSlot !== 'sentinel' && !!onOpenNavSlot && (typeof isModuleVisible !== 'function' || isModuleVisible(slotOption.moduleId, 'nav') !== false);
   const sentinelStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'ACTIVE';
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const [showFounderMenu, setShowFounderMenu] = useState(false);
@@ -291,14 +301,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             <button
               type="button"
               data-testid="bottom-tab-sentinel"
-              onClick={() => onTabChange('sentinel')}
+              data-nav-slot={slotUsable ? chosenSlot : 'sentinel'}
+              onClick={() => (slotUsable ? onOpenNavSlot!(slotOption.target) : onTabChange('sentinel'))}
               className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
-                activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+                !slotUsable && activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
               }`}
             >
-              <SentinelIcon className={getNavTabIconClass(activeTab === 'sentinel')} />
+              {(() => { const SlotIcon = slotUsable ? (NAV_SLOT_ICONS[chosenSlot] || SentinelIcon) : SentinelIcon; return <SlotIcon className={getNavTabIconClass(!slotUsable && activeTab === 'sentinel')} />; })()}
               <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
-                Sentinelles
+                {slotUsable ? slotOption.label : 'Sentinelles'}
               </span>
             </button>
           )}
