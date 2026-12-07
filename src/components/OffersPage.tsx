@@ -292,6 +292,7 @@ const BTN = 'w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-[#E6
 
 /** Offres d'un rayon. Chaque offre a son propre module : actif, bientôt, maintenance ou masqué. */
 export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }> = ({ rayon }) => {
+  const launchOffers = useLaunchPricing();
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
   const [familyPlans, setFamilyPlans] = useState<Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo>>(FAMILY_PLANS);
   const [showPlans, setShowPlans] = useState(false);
@@ -474,7 +475,6 @@ interface OffersPageProps {
 
 /** Page plein écran « Toutes les offres », groupée par rayon. */
 export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenFamily }) => {
-  const launchOffers = useLaunchPricing();
   const [rayon, setRayon] = useState<RayonId>('me');
   const [showManage, setShowManage] = useState(false);
   const { visibleRayons, stateOf } = useRayonAccess();
