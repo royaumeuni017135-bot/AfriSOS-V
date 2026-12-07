@@ -66,6 +66,7 @@ export function buildOfferDefs(
   const chauffeurPlan = BUSINESS_PLANS.PREMIUM_CHAUFFEUR;
   const proPlan = BUSINESS_PLANS.PRO;
   const ultraPlan = BUSINESS_PLANS.ENTERPRISE;
+  const communautePlan = BUSINESS_PLANS.COMMUNAUTE;
 
   return [
     {
@@ -246,12 +247,15 @@ export function buildOfferDefs(
       moduleId: 'offer_pack_communaute',
       rayon: 'biz',
       title: 'Pack Quartier / École / Association',
-      price: 'Bientôt',
+      price: `${formatXof(priceWithFees(communautePlan.priceMonthlyXof))} / mois`,
       Icon: Users,
-      action: 'none',
-      buyLabel: '',
-      upcoming: true,
-      text: 'Une alerte pour tout un groupe : habitants, élèves ou membres.'
+      action: 'plans',
+      buyLabel: 'Choisir',
+      text: 'Une alerte pour tout un groupe : habitants, élèves ou adhérents.',
+      benefits: [
+        ...communautePlan.features,
+        `Tarif annuel avantageux : ${formatXof(priceWithFees(communautePlan.priceYearlyXof))} / an (2 mois offerts)`
+      ]
     },
   ];
 }
@@ -349,6 +353,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
       } else {
         const mappedPlan: SubscriptionPlanId | null =
           o.id === 'chauffeur' ? 'PREMIUM_CHAUFFEUR'
+          : o.id === 'pack_communaute' ? 'COMMUNAUTE'
           : o.id === 'pro' ? 'PRO'
           : o.id === 'ultra' ? 'ENTERPRISE'
           : null;

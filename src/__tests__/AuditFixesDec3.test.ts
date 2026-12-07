@@ -631,3 +631,21 @@ describe('Pass Sentinelle : mise en avant réelle', () => {
     expect(sv).toContain('pB - pA');
   });
 });
+
+describe('Pack Communauté : forfait réel', () => {
+  const plans = fs.readFileSync('src/config/businessPlans.ts', 'utf8');
+  const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+  const limits = fs.readFileSync('src/shared/proLimits.ts', 'utf8');
+  const server4 = fs.readFileSync('server.ts', 'utf8');
+  it('le forfait existe côté serveur et côté offres', () => {
+    expect(plans).toContain("id: 'COMMUNAUTE'");
+    expect(server4).toContain('"COMMUNAUTE", "PRO", "ENTERPRISE"');
+    expect(offers).toContain("o.id === 'pack_communaute' ? 'COMMUNAUTE'");
+    expect(offers).not.toContain("price: 'Bientôt',\n      Icon: Users,\n      action: 'none'");
+  });
+  it('les capacités restent cohérentes : Communauté < Pro < Ultra', () => {
+    expect(limits).toContain('maxMembers: 15');
+    expect(limits).toContain('maxMembers: 35');
+    expect(limits).toContain('maxMembers: 100');
+  });
+});

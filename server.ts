@@ -4156,11 +4156,11 @@ app.post("/api/subscriptions/request", async (req, res) => {
   }
 
   // Périmètre : forfaits Business uniquement (PREMIUM_CHAUFFEUR, PRO, ENTERPRISE)
-  const ALLOWED_BUSINESS_PLANS = ["PREMIUM_CHAUFFEUR", "PRO", "ENTERPRISE"] as const;
+  const ALLOWED_BUSINESS_PLANS = ["PREMIUM_CHAUFFEUR", "COMMUNAUTE", "PRO", "ENTERPRISE"] as const;
   if (!ALLOWED_BUSINESS_PLANS.includes(planId)) {
     return res.status(400).json({
       success: false,
-      error: "Plan d'abonnement invalide. Seuls les forfaits Business (PREMIUM_CHAUFFEUR, PRO, ENTERPRISE) sont autorisés."
+      error: "Plan d'abonnement invalide. Seuls les forfaits Business (PREMIUM_CHAUFFEUR, COMMUNAUTE, PRO, ENTERPRISE) sont autorisés."
     });
   }
 

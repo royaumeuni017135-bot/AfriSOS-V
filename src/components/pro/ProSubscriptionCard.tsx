@@ -26,6 +26,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   const planInfo = BUSINESS_PLANS[userPlan.planId] || BUSINESS_PLANS.FREE;
   const isPaidPlan =
     userPlan.planId === 'PREMIUM_CHAUFFEUR' ||
+    userPlan.planId === 'COMMUNAUTE' ||
     userPlan.planId === 'PRO' ||
     userPlan.planId === 'ENTERPRISE';
 
