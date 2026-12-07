@@ -48,6 +48,7 @@ interface CheckResult {
   score: number;
   signals: ScamSignal[];
   advice: string[];
+  summary?: string;
   phones: string[];
   urls: string[];
   community: { validated: number; pending: number; categories: string[] } | null;
@@ -118,7 +119,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
       photoKeyRef.current = null;
       if (data.text) setCheckInput(String(data.text).slice(0, 2000));
       setCheckResult({
-        level: data.level, score: data.score, signals: data.signals || [], advice: data.advice || [],
+        level: data.level, score: data.score, signals: data.signals || [], advice: data.advice || [], summary: data.summary,
         phones: data.phones || [], urls: data.urls || [], community: data.community || null, offline: false
       });
     } catch (err: any) {
@@ -156,6 +157,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
         score: data.score,
         signals: data.signals || [],
         advice: data.advice || [],
+        summary: data.summary,
         phones: data.phones || [],
         urls: data.urls || [],
         community: data.community || null,
@@ -172,6 +174,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
           score: local.score,
           signals: local.signals,
           advice: local.advice,
+          summary: local.summary,
           phones: local.phones,
           urls: local.urls,
           community: null,
@@ -310,7 +313,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                   <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
               )}
-              <p className="text-[10px] text-gray-400">Votre texte n'est pas conservé. Aucun résultat ne garantit qu'un message est sûr.</p>
+              <p className="text-xs text-[#57524D] dark:text-gray-400">Votre texte n'est pas conservé. Aucun résultat ne garantit qu'un message est sûr.</p>
             </form>
 
             {checkResult && (
@@ -321,6 +324,10 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                   </span>
                   <h3 className="text-sm font-black text-[#171513] dark:text-white">{LEVEL_UI[checkResult.level].title}</h3>
                 </div>
+
+                {checkResult.summary && (
+                  <p className="text-sm text-[#171513] dark:text-gray-100 leading-relaxed" data-testid="scam-summary">{checkResult.summary}</p>
+                )}
 
                 {checkResult.signals.length > 0 && (
                   <ul className="space-y-1.5">
@@ -348,7 +355,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                 </div>
 
                 {checkResult.offline && (
-                  <p className="text-[10px] text-gray-500">Mode secours : analyse faite sur votre téléphone, sans la base des signalements.</p>
+                  <p className="text-xs text-[#57524D] dark:text-gray-400">Mode secours : analyse faite sur votre téléphone, sans la base des signalements.</p>
                 )}
 
                 {checkResult.level !== 'PEU_DE_SIGNAUX' && (
@@ -435,7 +442,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
               <div className="space-y-1">
                 <span className="font-bold block">Protection & Confidentialité</span>
                 <p className="text-[11px] leading-relaxed text-[#57524D] dark:text-gray-300">
-                  Raphaël ne qualifie jamais quelqu'un d'escroc sans preuve. Les signalements sont stockés sous forme de hash SHA-256 et validés manuellement avant tout recoupement public.
+                  Raphaël ne qualifie jamais quelqu'un d'escroc sans preuve. Votre signalement est enregistré avec la valeur signalée, visible seulement par l'équipe AfriSOS. Tant qu'il n'est pas vérifié par AfriSOS, il est affiché « non vérifié » et ne change pas le niveau d'alerte.
                 </p>
               </div>
             </div>
