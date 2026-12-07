@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, sortFeedItems } from '../../hooks/useUnifiedFeed';
 import { 
@@ -156,10 +155,9 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const photoFeedOff = useFeatureBlocked('publications_photo');
   const videoFeedOff = useFeatureBlocked('publications_video');
 
-  const founderModeActive = useFounderModeActive();
   const isSuperFounder = useMemo(() => {
-    return founderModeActive && PublicationService.isFounder(user.email);
-  }, [user.email, founderModeActive]);
+    return PublicationService.isFounder(user.email);
+  }, [user.email]);
   
   // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);

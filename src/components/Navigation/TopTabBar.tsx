@@ -1,5 +1,4 @@
 import React from 'react';
-import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { isSupremeFounder } from '../../config/founder';
@@ -27,14 +26,12 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
   const authCtx = useAuth() as { user?: any; firebaseUser?: any; isSuperFounder?: boolean };
   const { user, firebaseUser, isSuperFounder: authIsSuperFounder } = authCtx;
 
-  const founderModeActive = useFounderModeActive();
   const isFounder = Boolean(
-    founderModeActive && (
     authIsSuperFounder ||
     registryIsSuperFounder ||
     isSupremeFounder(firebaseUser || user) ||
     user?.role === 'FOUNDER' ||
-    user?.role === 'SUPER_ADMIN')
+    user?.role === 'SUPER_ADMIN'
   );
   const sentinelStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'ACTIVE';
 

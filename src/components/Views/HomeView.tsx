@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { OutageRadarCard } from '../shared/OutageRadarCard';
 import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
@@ -310,8 +309,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     };
   }, []);
 
-  const founderModeActive = useFounderModeActive();
-  const isFounderUser = founderModeActive && PublicationService.isFounder(user?.email || firebaseUser?.email);
+  const isFounderUser = PublicationService.isFounder(user?.email || firebaseUser?.email);
   // Index actif du carrousel de tendances
   const [activeTrendIndex, setActiveTrendIndex] = useState(0);
   const [isUserInteractingTrends, setIsUserInteractingTrends] = useState(false);
@@ -368,8 +366,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const pendingVotesRef = useRef<Set<string>>(new Set());
 
   const isSuperFounder = useMemo(() => {
-    return founderModeActive && PublicationService.isFounder(user.email);
-  }, [user.email, founderModeActive]);
+    return PublicationService.isFounder(user.email);
+  }, [user.email]);
 
   const handleDeletePublication = async (pubId: string) => {
     if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
