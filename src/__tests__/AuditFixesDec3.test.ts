@@ -665,3 +665,15 @@ describe('Prix de lancement Pro : compteur réel tenu par le serveur', () => {
     expect(modalL).toContain('launchInfo.remaining');
   });
 });
+
+describe('Prix de lancement : le hook est dans le composant qui affiche le prix', () => {
+  it('RayonOffers déclare launchOffers avant de l’utiliser', () => {
+    const o = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+    const iComp = o.indexOf('export const RayonOffers');
+    const iHook = o.indexOf('const launchOffers = useLaunchPricing();');
+    const iUse = o.indexOf('launchOffers?.PRO?.active');
+    expect(iHook).toBeGreaterThan(iComp);
+    expect(iUse).toBeGreaterThan(iHook);
+    expect(o.match(/useLaunchPricing\(\)/g)?.length).toBe(1);
+  });
+});
