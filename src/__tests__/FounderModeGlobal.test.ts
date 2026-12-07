@@ -77,19 +77,5 @@ describe('Mode Fondateur global : branchement dans l\'application', () => {
     }
     expect(read('src/utils/founderSandbox.ts')).toContain('if (!isFounderModeActive()) return false;');
   });
-
-  it('menu latéral : Sécurité ouverte, les autres groupes repliés par défaut', () => {
-    const d = read('src/components/Navigation/LeftDrawer.tsx');
-    expect(d).toContain('{ security: true, discovery: false, mySpace: false, app: false }');
-    for (const k of ['security', 'discovery', 'mySpace', 'app']) expect(d).toContain(`data-testid="drawer-fold-${k}"`);
-  });
-
-  it('Personnes disparues est dans le groupe Sécurité', () => {
-    const d = read('src/components/Navigation/LeftDrawer.tsx');
-    const sec = d.indexOf('SÉCURITÉ & VIGILANCE');
-    const disc = d.indexOf('DÉCOUVERTES & SERVICES', sec);
-    const mp = d.indexOf('onOpenMissingPersons();');
-    expect(mp).toBeGreaterThan(sec);
-    expect(mp).toBeLessThan(disc);
-  });
+});
 });

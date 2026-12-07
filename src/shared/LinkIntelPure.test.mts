@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { registrableDomain, domainAgeDays, signalFromDomainAge, registrationDateFromRdap } from './linkIntelPure.ts';
+assert.equal(registrableDomain('login.wave-ci.xyz'), 'wave-ci.xyz');
+assert.equal(registrableDomain('monsite.co.ci'), 'monsite.co.ci');
+assert.equal(registrableDomain('orange.ci'), 'orange.ci');
+const now = Date.parse('2026-12-07T00:00:00Z');
+assert.equal(domainAgeDays('2026-12-04T00:00:00Z', now), 3);
+assert.equal(domainAgeDays('2030-01-01T00:00:00Z', now), null);
+assert.equal(domainAgeDays(null, now), null);
+assert.equal(signalFromDomainAge('x.xyz', 3)?.id, 'intel_domain_new');
+assert.equal(signalFromDomainAge('x.xyz', 60)?.id, 'intel_domain_recent');
+assert.equal(signalFromDomainAge('x.xyz', 400), null);
+assert.equal(signalFromDomainAge('x.xyz', null), null);
+assert.equal(registrationDateFromRdap({ events: [{ eventAction: 'registration', eventDate: '2026-01-01T00:00:00Z' }] }), '2026-01-01T00:00:00Z');
+assert.equal(registrationDateFromRdap({}), null);
+console.log('ok');

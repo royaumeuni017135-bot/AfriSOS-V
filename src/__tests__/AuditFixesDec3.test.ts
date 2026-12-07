@@ -716,3 +716,39 @@ describe('Chasseur d’arnaque phase 1 : moteur, comptage par personnes, textes 
     expect(uiS).toContain('scam-summary');
   });
 });
+
+describe('Chasseur d\'arnaque - phase 2 (sources externes)', () => {
+  it('le serveur consulte les sources externes sans jamais bloquer', () => {
+    const srv = fs.readFileSync('server.ts', 'utf8');
+    expect(srv).toContain('checkLinkIntel(analysis.urls)');
+    const intel = fs.readFileSync('server/scam/linkIntel.ts', 'utf8');
+    expect(intel).toContain('GOOGLE_SAFE_BROWSING_API_KEY');
+    expect(intel).toContain('URLHAUS_AUTH_KEY');
+    expect(intel).toContain('unavailable');
+  });
+  it('l\'écran affiche le nombre de sources et ne promet pas la sécurité', () => {
+    const v = fs.readFileSync('src/components/Views/ScamReportView.tsx', 'utf8');
+    expect(v).toContain('scam-sources');
+    expect(v).toContain("jamais une garantie");
+  });
+});
+
+describe('Menu latéral - sections repliables', () => {
+  it('les 4 sections se plient et seule la sécurité est ouverte au départ', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    for (const k of ['security', 'discovery', 'myspace', 'support']) {
+      expect(d).toContain(`drawer-section-toggle-${k}`);
+    }
+    expect(d).toContain('security: true, discovery: false, myspace: false, support: false');
+  });
+});
+
+describe('Chasseur d\'arnaque - phase 3', () => {
+  it('partage, QR, arnaque du moment et prévenir un proche', () => {
+    const v = fs.readFileSync('src/components/Views/ScamReportView.tsx', 'utf8');
+    for (const k of ['afrisos_scam_share', 'scam-trending', 'scam-qr-scan', 'scam-warn-relative', '/api/scam/trending']) expect(v).toContain(k);
+    expect(fs.readFileSync('public/manifest.json', 'utf8')).toContain('share_target');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain('scam-share');
+    expect(fs.readFileSync('server.ts', 'utf8')).toContain('/api/scam/trending');
+  });
+});
