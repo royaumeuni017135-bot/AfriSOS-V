@@ -7572,6 +7572,35 @@ async function lookupScamCommunity(items: Array<{ type: string; value: string }>
   return out;
 }
 
+/** « Arnaque du moment » : catégories les plus signalées (validées par AfriSOS) ces 30 derniers jours. Chiffres réels uniquement. */
+let scamTrendingCache: { at: number; value: Array<{ category: string; count: number }> } | null = null;
+app.get("/api/scam/trending", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  try {
+    if (scamTrendingCache && Date.now() - scamTrendingCache.at < 10 * 60 * 1000) {
+      return res.json({ success: true, trending: scamTrendingCache.value, days: 30 });
+    }
+    const counts = new Map<string, number>();
+    if (adminDb) {
+      const snap = await adminDb.collection("scamReports").where("status", "==", "VALIDATED").limit(500).get();
+      const since = Date.now() - 30 * 86400000;
+      snap.docs.forEach(d => {
+        const data: any = d.data();
+        const t = data.createdAt ? new Date(data.createdAt).getTime() : 0;
+        if (!data.category || !(t >= since)) return;
+        counts.set(String(data.category), (counts.get(String(data.category)) || 0) + 1);
+      });
+    }
+    const value = Array.from(counts.entries()).map(([category, count]) => ({ category, count })).sort((a, b) => b.count - a.count).slice(0, 3);
+    scamTrendingCache = { at: Date.now(), value };
+    return res.json({ success: true, trending: value, days: 30 });
+  } catch (err: any) {
+    console.error("[scam/trending]", err?.message || err);
+    return res.json({ success: true, trending: [], days: 30 });
+  }
+});
+
 /** Vérifie un message, un numéro ou un lien : moteur de règles + signalements de la communauté. */
 app.post("/api/scam/check", async (req, res) => {
   const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
