@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { createPortal } from 'react-dom';
 import { 
   MapPin, 
@@ -436,10 +437,12 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
     (firebaseUser?.uid && pub.authorId === firebaseUser.uid) || 
     (currentUser?.id && pub.authorId === currentUser.id)
   );
+  const founderModeActive = useFounderModeActive();
   const isFounder = Boolean(
+    founderModeActive && (
     isSuperFounder || 
     currentUser?.role === 'FOUNDER' || 
-    PublicationService.isFounder(currentUser?.email || firebaseUser?.email)
+    PublicationService.isFounder(currentUser?.email || firebaseUser?.email))
   );
   const canDelete = Boolean(onDelete && (isAuthor || isFounder));
   const canEdit = Boolean(isAuthor || isFounder);

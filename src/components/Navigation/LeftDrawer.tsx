@@ -174,6 +174,17 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   } = useHeaderSyncContext();
   const { totalPendingCount, formatBadge } = useFounderPendingCounts();
   const [supportUnreadCount, setSupportUnreadCount] = useState<number>(0);
+  // Groupes pliables : Sécurité ouverte, le reste replié (mémorisé sur cet appareil)
+  type DrawerGroupKey = 'security' | 'discovery' | 'mySpace' | 'app';
+  const [openGroups, setOpenGroups] = useState<Record<DrawerGroupKey, boolean>>(() => {
+    const def = { security: true, discovery: false, mySpace: false, app: false };
+    try { return { ...def, ...JSON.parse(localStorage.getItem('afrisos_drawer_groups_v1') || '{}') }; } catch { return def; }
+  });
+  const toggleGroup = (k: DrawerGroupKey) => setOpenGroups((g) => {
+    const n = { ...g, [k]: !g[k] };
+    try { localStorage.setItem('afrisos_drawer_groups_v1', JSON.stringify(n)); } catch { /* ignoré */ }
+    return n;
+  });
 
   const [showCityMenu, setShowCityMenu] = useState(false);
   const [isZoneMetricsExpanded, setIsZoneMetricsExpanded] = useState(false);
@@ -611,18 +622,19 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           </div>
 
           {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
-          {showSectionSecurity && (showMap || showTripProtection || showFamily || showCopilot) && (
+          {showSectionSecurity && (showMap || showTripProtection || showFamily || showCopilot || showMissingPersons) && (
             <div className="space-y-1.5" data-testid="drawer-security-section">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex items-center justify-between px-1 cursor-pointer select-none" role="button" tabIndex={0} aria-expanded={openGroups.security} data-testid="drawer-fold-security" onClick={() => toggleGroup('security')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup('security'); } }}>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
                   SÉCURITÉ & VIGILANCE
+                  <ChevronDown className={`inline-block w-3 h-3 ml-1 align-[-1px] transition-transform ${openGroups.security ? '' : '-rotate-90'}`} />
                 </span>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_security_vigilance')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1 ${openGroups.security ? '' : 'hidden'}`}>
                 {/* Carte Interactive & Radars */}
                 {showMap && onOpenMap && (
                   <button
@@ -746,6 +758,35 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
+                {showMissingPersons && onOpenMissingPersons && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenMissingPersons();
+                    }}
+                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors shrink-0">
+                        <UserSearch className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
+                            Personnes disparues
+                          </span>
+                          {effectiveIsSuperFounder && (
+                            <FounderStatusBadge status={getModuleStatus('missing_persons')} />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
+                          Avis de recherche citoyens modérés
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -753,16 +794,17 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* C. SECTION 2: DÉCOUVERTE & SERVICES */}
           {showSectionDiscovery && (showExplore || showPublications || showServices || showMissingPersons || showIntelligence || showInbox || ((isScamHunterActive || effectiveIsSuperFounder) && Boolean(onOpenScamReport))) && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex items-center justify-between px-1 cursor-pointer select-none" role="button" tabIndex={0} aria-expanded={openGroups.discovery} data-testid="drawer-fold-discovery" onClick={() => toggleGroup('discovery')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup('discovery'); } }}>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
                   DÉCOUVERTES & SERVICES
+                  <ChevronDown className={`inline-block w-3 h-3 ml-1 align-[-1px] transition-transform ${openGroups.discovery ? '' : '-rotate-90'}`} />
                 </span>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_discovery_services')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1 ${openGroups.discovery ? '' : 'hidden'}`}>
                 {/* Publications Citoyennes */}
                 {showPublications && onOpenPublications && (
                   <button
@@ -857,35 +899,6 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                 )}
 
                 {/* Personnes disparues */}
-                {showMissingPersons && onOpenMissingPersons && (
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onOpenMissingPersons();
-                    }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors shrink-0">
-                        <UserSearch className="w-4 h-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-[#171513] dark:text-white block">
-                            Personnes disparues
-                          </span>
-                          {effectiveIsSuperFounder && (
-                            <FounderStatusBadge status={getModuleStatus('missing_persons')} />
-                          )}
-                        </div>
-                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                          Avis de recherche citoyens modérés
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
-                  </button>
-                )}
 
                 {showCommunityTrust && onOpenCommunityTrust && (
                   <button
@@ -1018,16 +1031,17 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* D. SECTION 3: MON ESPACE & OFFRES */}
           {showSectionMySpace && (showWallet || showMonetization || showPro) && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex items-center justify-between px-1 cursor-pointer select-none" role="button" tabIndex={0} aria-expanded={openGroups.mySpace} data-testid="drawer-fold-mySpace" onClick={() => toggleGroup('mySpace')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup('mySpace'); } }}>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
                   MON ESPACE & OFFRES
+                  <ChevronDown className={`inline-block w-3 h-3 ml-1 align-[-1px] transition-transform ${openGroups.mySpace ? '' : '-rotate-90'}`} />
                 </span>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_my_space_offers')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1 ${openGroups.mySpace ? '' : 'hidden'}`}>
                 {/* Wallet */}
                 {showWallet && (
                   <button
@@ -1127,16 +1141,17 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* E. SECTION 4: APPLICATION & SUPPORT */}
           {showSectionAppSupport && (showSettings || showHelp || showSupportChat || showPwa) && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex items-center justify-between px-1 cursor-pointer select-none" role="button" tabIndex={0} aria-expanded={openGroups.app} data-testid="drawer-fold-app" onClick={() => toggleGroup('app')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGroup('app'); } }}>
                 <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
                   APPLICATION & SUPPORT
+                  <ChevronDown className={`inline-block w-3 h-3 ml-1 align-[-1px] transition-transform ${openGroups.app ? '' : '-rotate-90'}`} />
                 </span>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_app_support')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1 ${openGroups.app ? '' : 'hidden'}`}>
                 {/* Paramètres */}
                 {showSettings && (
                   <button

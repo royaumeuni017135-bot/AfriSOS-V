@@ -106,6 +106,7 @@ import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 import { useKeyboardInset } from './hooks/useKeyboardInset';
+import { useFounderModeActive } from './hooks/useFounderMode';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
@@ -266,7 +267,9 @@ function MainAppContent() {
 
   // Check if current authenticated user is the Super Founder or accredited Co-Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const founderModeActive = useFounderModeActive();
   const isSuperFounder = Boolean(
+    founderModeActive &&
     !isGuest &&
     (firebaseUser || (user && user.email)) &&
     (isSovereignFounder ||
@@ -1847,7 +1850,7 @@ function MainAppContent() {
       {/* MÉCANISME COMMUN UNIQUE DE CHOIX DE SIGNALEMENT (FONDATEUR UNIQUEMENT) */}
       <FounderReportChoiceMenu
         isOpen={isFounderReportChoiceOpen}
-        isSuperFounder={isSovereignFounder}
+        isSuperFounder={isSovereignFounder && founderModeActive}
         sovereignSignalEnabled={isSovereignSignalEnabled}
         onClose={() => setIsFounderReportChoiceOpen(false)}
         onSelectIncidentReport={() => openReportNormalModal(reportInitialDescription)}
@@ -2042,7 +2045,7 @@ function MainAppContent() {
                 changeTab(tab);
               }}
               unreadAlertsCount={unreadNotifsCount}
-              isSuperFounder={isSovereignFounder}
+              isSuperFounder={isSovereignFounder && founderModeActive}
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');
               }}

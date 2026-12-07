@@ -365,7 +365,7 @@ describe('Boutique : mode Fondateur/utilisateur, rayons séparés, menu ⋯ comp
   const m = fs.readFileSync('src/components/Views/StatusDotsMenu.tsx', 'utf8');
   const g = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
   it('interrupteur Fondateur / utilisateur', () => {
-    expect(b).toContain('founder-view-toggle');
+    expect(b).toContain('useFounderModeActive');
     expect(b).toContain('const isFounder = realFounder && founderView');
   });
   it('chaque rayon s\'ouvre seul', () => {
