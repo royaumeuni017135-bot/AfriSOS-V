@@ -488,7 +488,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
     <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans animate-in fade-in">
       <PageHeader
         title="Offres & abonnements"
-        subtitle="Tarifs officiels AfriSOS en FCFA, frais inclus"
+        subtitle="Tarifs officiels AfriSOS en FCFA"
         icon={Crown}
         onBack={onClose}
         className="mx-0"
@@ -503,9 +503,9 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
               role="tab"
               aria-selected={activeRayon === id}
               onClick={() => setRayon(id)}
-              className={`min-h-[46px] px-1.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${activeRayon === id ? 'bg-[#D4AF37] text-[#050505] shadow' : 'text-gray-300 light:text-[#57524D] hover:bg-white/10'}`}
+              className={`min-h-[52px] px-1 py-1 rounded-xl text-xs font-extrabold leading-tight flex flex-col items-center justify-center gap-0.5 text-center transition-all cursor-pointer ${activeRayon === id ? 'bg-[#D4AF37] text-[#050505] shadow' : 'text-gray-300 light:text-[#57524D] hover:bg-white/10'}`}
             >
-              <Icon className="w-4 h-4 shrink-0" /> <span className="truncate">{label}</span>
+              <Icon className="w-4 h-4 shrink-0" /> <span>{label}</span>
             </button>
           ))}
         </div>

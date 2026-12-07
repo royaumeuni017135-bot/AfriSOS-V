@@ -834,6 +834,7 @@ html.font-family-jakarta, html.font-family-jakarta * {
 }
 html.font-family-caveat, html.font-family-caveat * {
   font-family: 'Caveat', cursive, sans-serif !important;
+  letter-spacing: 0.02em;
 }
 html.font-family-dancing, html.font-family-dancing * {
   font-family: 'Dancing Script', cursive, sans-serif !important;
