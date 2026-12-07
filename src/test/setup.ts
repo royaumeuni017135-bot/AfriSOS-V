@@ -12,3 +12,6 @@ if (typeof window !== 'undefined' && !window.localStorage) {
     writable: true
   });
 }
+
+// Mode Fondateur : les tests existants supposent un Fondateur « actif » (le nouveau test de l'interrupteur met ce drapeau à false).
+(globalThis as any).__AFRISOS_FOUNDER_MODE_TEST__ = true;
