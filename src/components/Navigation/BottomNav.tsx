@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { isSupremeFounder } from '../../config/founder';
@@ -50,13 +51,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     updateSystemConfig?: (partial: any) => void;
   };
   const { user, firebaseUser, isSuperFounder: authIsSuperFounder, systemConfig, updateSystemConfig } = authCtx;
+  const founderModeActive = useFounderModeActive();
   const isFounder = Boolean(
+    founderModeActive && (
     isSuperFounder ||
     authIsSuperFounder ||
     registryIsSuperFounder ||
     isSupremeFounder(firebaseUser || user) ||
     user?.role === 'FOUNDER' ||
-    user?.role === 'SUPER_ADMIN'
+    user?.role === 'SUPER_ADMIN')
   );
   const sentinelStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'ACTIVE';
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;

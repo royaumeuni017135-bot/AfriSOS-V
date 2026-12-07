@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { closeOnMap } from '../../services/MapClosureService';
 import { notDeployedMessage } from '../../utils/cityAccess';
 import { createPortal } from 'react-dom';
@@ -204,10 +205,11 @@ export const MapView: React.FC<MapViewProps> = ({
   // Sécurité et vérification d'identité Souveraine : Le mode FOUNDER n'est accordé qu'avec l'authentification Fondateur certifiée
   const { firebaseUser, user: authUser } = useAuth();
   const currentUserEmail = (firebaseUser?.email || user?.email || authUser?.email || '').toLowerCase().trim();
-  const isFounderAuthorized =
+  const founderModeActive = useFounderModeActive();
+  const isFounderAuthorized = founderModeActive && (
     ((authUser?.role === 'FOUNDER' || (authUser as any)?.isFounder === true) && (authUser as any)?.revokedAt === undefined) ||
     ((authUser?.displayRole === 'COFOUNDER' || (authUser as any)?.isCoFounder === true) && (authUser as any)?.revokedAt === undefined) ||
-    PublicationService.isFounder(currentUserEmail, authUser || user);
+    PublicationService.isFounder(currentUserEmail, authUser || user));
   const effectiveMode: 'USER' | 'FOUNDER' = (mode === 'FOUNDER' && isFounderAuthorized) ? 'FOUNDER' : 'USER';
 
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications'>('all');
