@@ -21,6 +21,8 @@ export interface ScamAnalysis {
   urls: string[];
   phones: string[];
   advice: string[];
+  /** Phrase simple qui explique pourquoi ce niveau. */
+  summary: string;
 }
 
 /** Domaines officiels connus (opérateurs, banques, administrations). Un lien dont le domaine est ici n'est pas pénalisé. */
@@ -118,6 +120,24 @@ const TEXT_RULES: TextRule[] = [
     test: /(j['’]ai\s*besoin\s*de\s*votre\s*aide\s*financi|je\s*suis\s*bloqu(e|é)\s*a\s*l['’]aeroport|envoie[- ]moi\s*de\s*l['’]argent|mon\s*colis\s*est\s*bloqu)/i,
   },
   {
+    id: 'family_in_distress',
+    label: 'Se fait passer pour un proche avec un nouveau numéro et demande de l\'argent',
+    weight: 35,
+    test: /(c['’]est\s*(maman|papa|mamie|papi|ton\s*fils|ta\s*fille|ton\s*fr[eè]re|ta\s*s[oœ]ur|moi)|j['’]ai\s*chang[eé]\s*de\s*(num[eé]ro|t[eé]l[eé]phone)|nouveau\s*num[eé]ro)[\s\S]{0,160}(envoie|envoyer|transf[eè]re|d[eé]panne|urgent|besoin|momo|orange\s*money|wave)/i,
+  },
+  {
+    id: 'fake_sale',
+    label: 'Vente à prix cassé avec avance ou paiement avant livraison',
+    weight: 30,
+    test: /(\b(iphone|samsung|ps5|playstation|macbook|laptop|ordinateur|tv|moto|voiture|terrain|appartement|villa)\b[\s\S]{0,100}(avance|acompte|envoy(er|ez)|payer\s*d['’]abord|frais\s*d['’]exp[eé]dition|r[eé]server)|prix\s*(cass[eé]|imbattable|liquidation)[\s\S]{0,80}(avance|acompte|envoy)|avance\s*(de\s*)?\d)/i,
+  },
+  {
+    id: 'gift_fee',
+    label: 'Cadeau, colis ou héritage à recevoir contre un paiement',
+    weight: 30,
+    test: /(cadeau|colis|h[eé]ritage|b[eé]n[eé]ficiaire|\bdon\b)[\s\S]{0,120}(envoy\w+|pay\w+|frais)[^.]{0,40}\d{3,}/i,
+  },
+  {
     id: 'sensitive_data',
     label: 'Demande de pièces d\'identité, carte bancaire ou photos privées',
     weight: 25,
@@ -125,7 +145,7 @@ const TEXT_RULES: TextRule[] = [
   },
 ];
 
-const URL_REGEX = /\b((?:https?:\/\/|www\.)[^\s<>"'()]+|(?:[a-z0-9-]+\.)+(?:com|net|org|info|xyz|top|click|icu|tk|ml|ga|cf|gq|buzz|cyou|ci|site|online|shop|live|work|link|me|co|app)(?:\/[^\s<>"'()]*)?)/gi;
+const URL_REGEX = /\b((?:https?:\/\/|www\.)[^\s<>"'()]+|(?:bit\.ly|cutt\.ly|tinyurl\.com|rb\.gy|is\.gd|shorturl\.at|ow\.ly|tiny\.cc|rebrand\.ly|wa\.link|t\.co|lnkd\.in)\/[^\s<>"'()]+|(?:[a-z0-9-]+\.)+(?:com|net|org|info|xyz|top|click|icu|tk|ml|ga|cf|gq|buzz|cyou|ci|site|online|shop|live|work|link|me|co|app)(?:\/[^\s<>"'()]*)?)/gi;
 
 const PHONE_REGEX = /(?:\+|00)?\s*(?:225[\s.-]?)?(?:\d[\s.-]?){8,10}/g;
 
@@ -168,7 +188,24 @@ export function hostnameOf(url: string): string {
   return host.split('@').pop()!.split(':')[0];
 }
 
+/** Services publics où n'importe qui peut créer une page : une marque officielle n'y est pas garantie. */
+const USER_CONTENT_HOSTS = ['sites.google.com', 'forms.gle', 'forms.google.com', 'docs.google.com', 'drive.google.com', 'linktr.ee', 'wixsite.com', 'blogspot.com', 'weebly.com', 'web.app', 'firebaseapp.com', 'github.io', 'netlify.app', 'vercel.app'];
+
+/** Remplace les chiffres et lettres d'autres alphabets utilisés pour imiter une marque (0range, paypa1, оrange). */
+export function deobfuscate(token: string): string {
+  const map: Record<string, string> = {
+    '0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's',
+    'о': 'o', 'а': 'a', 'е': 'e', 'р': 'p', 'с': 'c', 'х': 'x', 'і': 'i', 'ѕ': 's', 'ј': 'j', 'ο': 'o', 'ɑ': 'a',
+  };
+  return Array.from(String(token || '').toLowerCase()).map(ch => map[ch] ?? ch).join('');
+}
+
+function isUserContentHost(host: string): boolean {
+  return USER_CONTENT_HOSTS.some(d => host === d || host.endsWith('.' + d));
+}
+
 function isOfficialHost(host: string): boolean {
+  if (isUserContentHost(host)) return false;
   return OFFICIAL_DOMAINS.some(d => host === d || host.endsWith('.' + d));
 }
 
@@ -192,6 +229,17 @@ function analyzeUrl(url: string): ScamSignal[] {
   if (!host) return signals;
   if (isOfficialHost(host)) return signals;
 
+  if (isUserContentHost(host)) {
+    const path = String(url || '').toLowerCase();
+    const mentionsBrand = BRAND_WORDS.some(b => path.includes(b));
+    signals.push({
+      id: 'url_user_content',
+      label: `Page créée par un particulier sur ${host} : n'importe qui peut y écrire le nom d'une marque${mentionsBrand ? ' (ici une marque connue est citée)' : ''}`,
+      weight: mentionsBrand ? 35 : 15,
+    });
+    return signals;
+  }
+
   if (URL_SHORTENERS.includes(host)) {
     signals.push({ id: 'url_shortener', label: `Lien raccourci (${host}) : impossible de voir la vraie destination`, weight: 20 });
   }
@@ -213,6 +261,18 @@ function analyzeUrl(url: string): ScamSignal[] {
   ) || BRAND_WORDS.find(b => b.length <= 4 && tokens.length >= 2 && tokens.slice(0, -1).some(t => t === b));
   if (brand) {
     signals.push({ id: 'url_brand_fake', label: `Imite le nom « ${brand} » mais n'est pas un site officiel (${host})`, weight: 45 });
+  }
+  if (!brand) {
+    // Même test après remplacement des chiffres et des lettres d'autres alphabets (0range, paypa1, оrange…)
+    const decoded = tokens.map(deobfuscate);
+    const disguised = BRAND_WORDS.find(b =>
+      b.length >= 4 && decoded.some((t, i) => t !== tokens[i] && (b.length >= 5 ? t.includes(b) : t === b))
+    );
+    if (disguised) {
+      signals.push({ id: 'url_lookalike', label: `Imite « ${disguised} » avec des lettres ou chiffres déguisés (${host})`, weight: 50 });
+    } else if (/[^\x00-\x7f]/.test(host)) {
+      signals.push({ id: 'url_lookalike', label: 'Nom de site avec des lettres d\'un autre alphabet, souvent utilisées pour imiter une marque', weight: 35 });
+    }
   }
   if (RISKY_TLDS.includes(tld)) {
     signals.push({ id: 'url_risky_tld', label: `Terminaison de site souvent utilisée pour les arnaques (.${tld})`, weight: 15 });
@@ -253,6 +313,17 @@ function adviceFor(level: ScamLevel, signalIds: Set<string>): string[] {
   return advice;
 }
 
+export function summaryFor(level: ScamLevel, signals: ScamSignal[]): string {
+  const top = [...signals].filter(s => s.weight > 0).sort((a, b) => b.weight - a.weight).slice(0, 3).map(s => s.label.charAt(0).toLowerCase() + s.label.slice(1));
+  if (level === 'PEU_DE_SIGNAUX') {
+    return top.length > 0
+      ? `Peu de signaux d'arnaque, mais attention : ${top.join(' ; ')}. Cela ne prouve pas que c'est fiable.`
+      : "Aucun signal d'arnaque connu. Cela ne prouve pas que c'est fiable : restez prudent avec toute demande d'argent ou de code.";
+  }
+  const lead = level === 'DANGER' ? 'Danger : ce message cumule plusieurs signes classiques d\'arnaque' : 'Suspect : certains signes ressemblent à une arnaque';
+  return `${lead} (${top.join(' ; ')}).`;
+}
+
 export function levelFromScore(score: number): ScamLevel {
   if (score >= 60) return 'DANGER';
   if (score >= 30) return 'SUSPECT';
@@ -264,8 +335,13 @@ export function analyzeScamInput(input: string): ScamAnalysis {
   const text = String(input || '').slice(0, 4000);
   const signals: ScamSignal[] = [];
 
+  // Un message qui met EN GARDE (« ne donnez jamais votre code ») n'est pas une demande de code.
+  const WARNING = /(ne\s+(?:donnez|donne|communiquez|communique|partagez|partage|divulguez|divulgue|transmettez|transmets)\s+(?:jamais|pas)|jamais\s+(?:donner|communiquer|partager|divulguer|transmettre)|ne\s+(?:le|la|les)\s+(?:donnez|communiquez|partagez)\s+(?:jamais|pas))/i;
+  const textWithoutWarnings = text.split(/(?<=[.!?\n])/).filter(part => !WARNING.test(part)).join(' ');
+
   for (const rule of TEXT_RULES) {
-    if (rule.test.test(text)) {
+    const subject = rule.id === 'ask_pin' || rule.id === 'fake_urgency' ? textWithoutWarnings : text;
+    if (rule.test.test(subject)) {
       signals.push({ id: rule.id, label: rule.label, weight: rule.weight });
     }
   }
@@ -292,10 +368,13 @@ export function analyzeScamInput(input: string): ScamAnalysis {
   let score = signals.reduce((sum, s) => sum + s.weight, 0);
   if (ids.has('ask_pin') && (ids.has('impersonate_operator') || ids.has('fake_urgency'))) score += 20;
   if (ids.has('url_brand_fake') && (ids.has('ask_pin') || ids.has('fake_urgency'))) score += 15;
+  if (ids.has('family_in_distress') && ids.has('fake_urgency')) score += 15;
+  if (ids.has('url_shortener') && [...ids].some(i => ['fake_prize', 'advance_fee', 'ask_pin', 'fake_sale', 'gift_fee', 'guaranteed_returns'].includes(i))) score += 15;
+  if (ids.has('url_lookalike') && (ids.has('ask_pin') || ids.has('fake_urgency'))) score += 15;
   score = Math.max(0, Math.min(100, score));
 
   const level = levelFromScore(score);
-  return { level, score, signals, urls, phones, advice: adviceFor(level, ids) };
+  return { level, score, signals, urls, phones, advice: adviceFor(level, ids), summary: summaryFor(level, signals) };
 }
 
 export interface KnownScamScript {

@@ -697,3 +697,22 @@ describe('Correctifs issus de la relecture Pro', () => {
     expect(srvR).toContain('Lecture impossible : on ne propose pas le prix de lancement');
   });
 });
+
+describe('Chasseur d’arnaque phase 1 : moteur, comptage par personnes, textes honnêtes', () => {
+  const eng = fs.readFileSync('src/shared/scamEngine.ts', 'utf8');
+  const srvS = fs.readFileSync('server.ts', 'utf8');
+  const uiS = fs.readFileSync('src/components/Views/ScamReportView.tsx', 'utf8');
+  it('le moteur détecte liens raccourcis sans http, noms déguisés, faux proche et fausse vente', () => {
+    for (const id of ['url_lookalike', 'url_user_content', 'family_in_distress', 'fake_sale', 'gift_fee']) expect(eng).toContain(id);
+    expect(eng).toContain('bit\\.ly');
+  });
+  it('les signalements en attente comptent des personnes et ne changent pas le niveau', () => {
+    expect(srvS).toContain('pendingPeople');
+    expect(srvS).toContain("cela n'augmente pas le niveau");
+    expect(srvS).not.toContain('community_pending_many');
+  });
+  it('les textes ne promettent plus un hash ni une validation manuelle avant recoupement', () => {
+    expect(uiS).not.toContain('hash SHA-256');
+    expect(uiS).toContain('scam-summary');
+  });
+});

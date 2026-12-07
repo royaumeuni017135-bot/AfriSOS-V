@@ -36,7 +36,7 @@ import { registerScamPhotoRoutes } from "./server/scam/photoCheck";
 import { guardedSmsSend, smsBlockedReason, readSmsMode, userMessageFor, type SmsKind, type SmsGuardResult } from "./server/sms/smsGuard";
 import { getOrangeAuth } from "./server/sms/orangeAuth";
 import { parseFounderAlertPhones } from "./server/sms/founderPhones";
-import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
+import { analyzeScamInput, canonicalScamValue, levelFromScore, summaryFor } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
   REPORTED_BADGE_IDS, 
@@ -7552,14 +7552,17 @@ async function lookupScamCommunity(items: Array<{ type: string; value: string }>
   const snap = await adminDb.collection("scamReports").where("hash", "in", list).limit(100).get();
   const out = { ...empty, categories: [] as string[] };
   const dates: number[] = [];
+  // Signalements en attente : on compte des PERSONNES différentes (un même compte ne compte qu'une fois)
+  const pendingPeople = new Set<string>();
   snap.docs.forEach(d => {
     const data: any = d.data();
     if (data.status === "VALIDATED") out.validated += 1;
-    else if (data.status === "PENDING") out.pending += 1;
+    else if (data.status === "PENDING") pendingPeople.add(String(data.reporterId || d.id));
     else return;
     if (data.category && !out.categories.includes(data.category)) out.categories.push(data.category);
     if (data.createdAt) dates.push(new Date(data.createdAt).getTime());
   });
+  out.pending = pendingPeople.size;
   if (dates.length > 0) {
     dates.sort((a, b) => a - b);
     out.firstDate = new Date(dates[0]).toISOString();
@@ -7609,12 +7612,9 @@ app.post("/api/scam/check", async (req, res) => {
   if (community.validated > 0) {
     signals.push({ id: "community_validated", label: `Signalé ${community.validated} fois par la communauté et validé par AfriSOS`, weight: 60 });
     score = Math.max(score, 85);
-  } else if (community.pending >= 3) {
-    signals.push({ id: "community_pending_many", label: `Signalé ${community.pending} fois par des citoyens (en attente de validation)`, weight: 35 });
-    score = Math.max(score, 45);
   } else if (community.pending > 0) {
-    signals.push({ id: "community_pending", label: `Signalé ${community.pending} fois par des citoyens (en attente de validation)`, weight: 15 });
-    score = Math.min(100, score + 15);
+    // Non vérifié : on l'affiche, mais cela ne change PAS le niveau (protège un numéro honnête contre de faux signalements)
+    signals.push({ id: "community_pending", label: `Signalé par ${community.pending} personne(s), pas encore vérifié par AfriSOS (cela n'augmente pas le niveau)`, weight: 0 });
   }
   const level = levelFromScore(score);
   return res.json({
@@ -7625,6 +7625,7 @@ app.post("/api/scam/check", async (req, res) => {
     phones: analysis.phones,
     urls: analysis.urls,
     advice: analysis.advice,
+    summary: summaryFor(level, signals),
     community,
     disclaimer: "Résultat indicatif : il décrit des signaux observables et ne désigne personne comme coupable. Le texte analysé n'est pas conservé.",
   });
