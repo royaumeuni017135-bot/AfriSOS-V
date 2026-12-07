@@ -49,6 +49,7 @@ interface CheckResult {
   signals: ScamSignal[];
   advice: string[];
   summary?: string;
+  sources?: Array<{ name: string; status: string }>;
   phones: string[];
   urls: string[];
   community: { validated: number; pending: number; categories: string[] } | null;
@@ -158,6 +159,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
         signals: data.signals || [],
         advice: data.advice || [],
         summary: data.summary,
+        sources: data.sources || [],
         phones: data.phones || [],
         urls: data.urls || [],
         community: data.community || null,
@@ -328,6 +330,17 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                 {checkResult.summary && (
                   <p className="text-sm text-[#171513] dark:text-gray-100 leading-relaxed" data-testid="scam-summary">{checkResult.summary}</p>
                 )}
+
+                {(() => {
+                  const src = (checkResult.sources || []).filter(x => x.status !== 'unavailable');
+                  if (src.length === 0) return null;
+                  const flagged = src.filter(x => x.status === 'flagged').length;
+                  return (
+                    <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]" data-testid="scam-sources">
+                      Sources externes consultées : {flagged} sur {src.length} signalent ce lien ({src.map(x => x.name).join(', ')}). Un lien « propre » n'est jamais une garantie.
+                    </p>
+                  );
+                })()}
 
                 {checkResult.signals.length > 0 && (
                   <ul className="space-y-1.5">

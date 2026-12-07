@@ -716,3 +716,19 @@ describe('Chasseur d’arnaque phase 1 : moteur, comptage par personnes, textes 
     expect(uiS).toContain('scam-summary');
   });
 });
+
+describe('Chasseur d\'arnaque - phase 2 (sources externes)', () => {
+  it('le serveur consulte les sources externes sans jamais bloquer', () => {
+    const srv = fs.readFileSync('server.ts', 'utf8');
+    expect(srv).toContain('checkLinkIntel(analysis.urls)');
+    const intel = fs.readFileSync('server/scam/linkIntel.ts', 'utf8');
+    expect(intel).toContain('GOOGLE_SAFE_BROWSING_API_KEY');
+    expect(intel).toContain('URLHAUS_AUTH_KEY');
+    expect(intel).toContain('unavailable');
+  });
+  it('l\'écran affiche le nombre de sources et ne promet pas la sécurité', () => {
+    const v = fs.readFileSync('src/components/Views/ScamReportView.tsx', 'utf8');
+    expect(v).toContain('scam-sources');
+    expect(v).toContain("jamais une garantie");
+  });
+});
