@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { launchRemaining, isLaunchActive, planNetXof } from './launchPricing.ts';
+assert.equal(launchRemaining('PRO', 0), 50);
+assert.equal(launchRemaining('PRO', 49), 1);
+assert.equal(launchRemaining('PRO', 50), 0);
+assert.equal(launchRemaining('PRO', 80), 0);
+assert.equal(launchRemaining('ENTERPRISE', 0), 0);
+assert.equal(isLaunchActive('PRO', 10), true);
+assert.deepEqual(planNetXof('PRO', 'monthly', 10000, 100000, 3), { netXof: 7000, launch: true });
+assert.deepEqual(planNetXof('PRO', 'yearly', 10000, 100000, 3), { netXof: 70000, launch: true });
+assert.deepEqual(planNetXof('PRO', 'monthly', 10000, 100000, 50), { netXof: 10000, launch: false });
+assert.deepEqual(planNetXof('ENTERPRISE', 'monthly', 45000, 450000, 0), { netXof: 45000, launch: false });
+assert.equal(launchRemaining('PRO', NaN), 50);
+console.log('ok');

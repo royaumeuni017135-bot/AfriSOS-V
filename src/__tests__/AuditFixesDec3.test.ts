@@ -649,3 +649,19 @@ describe('Pack Communauté : forfait réel', () => {
     expect(limits).toContain('maxMembers: 100');
   });
 });
+
+describe('Prix de lancement Pro : compteur réel tenu par le serveur', () => {
+  const srvL = fs.readFileSync('server.ts', 'utf8');
+  const lp = fs.readFileSync('src/config/launchPricing.ts', 'utf8');
+  const modalL = fs.readFileSync('src/components/SubscriptionPlansModal.tsx', 'utf8');
+  it('le serveur recalcule le prix et compte chaque achat', () => {
+    expect(lp).toContain('limit: 50');
+    expect(srvL).toContain('/api/pricing/launch');
+    expect(srvL).toContain('FieldValue.increment(1)');
+    expect(srvL).toContain('planNetXof(');
+  });
+  it('l’affichage montre le vrai nombre de places restantes', () => {
+    expect(modalL).toContain('Prix de lancement : il reste');
+    expect(modalL).toContain('launchInfo.remaining');
+  });
+});
