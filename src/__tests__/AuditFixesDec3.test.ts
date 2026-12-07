@@ -765,3 +765,18 @@ describe('Pack Sécurité - fenêtre d\'achat et carrousel', () => {
     expect(d).toContain('ml-4 pl-2 border-l');
   });
 });
+
+describe('Page favorite de la barre du bas', () => {
+  it('un seul emplacement libre, suivi par le compte, Profil quitte l\'en-tête', () => {
+    const cfg = fs.readFileSync('src/config/navSlot.ts', 'utf8');
+    expect(cfg).toContain("DEFAULT_NAV_SLOT: NavSlotId = 'sentinel'");
+    expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot');
+    const nav = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
+    expect(nav).toContain('onOpenNavSlot');
+    expect(nav).toContain("onTabChange('home')");
+    expect(nav).toContain("onTabChange('map')");
+    expect(nav).toContain("onTabChange('alerts')");
+    expect(fs.readFileSync('src/components/Navigation/Header.tsx', 'utf8')).toContain('profileInBottomBar');
+    expect(fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8')).toContain('settings-nav-slot-section');
+  });
+});

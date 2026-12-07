@@ -1,3 +1,5 @@
+import { useNavSlot } from '../../hooks/useNavSlot';
+import { NavigationConfigService } from '../../services/NavigationConfigService';
 import React, { useState, useMemo } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { 
@@ -141,6 +143,9 @@ export const Header: React.FC<HeaderProps> = ({
 
   const showSettings = isModuleVisible('settings', 'nav');
   const showProfile = isModuleVisible('profile', 'nav');
+  // Si la personne a mis « Profil » dans la barre du bas, il disparaît du coin de l'en-tête
+  const navSlotChoice = useNavSlot();
+  const profileInBottomBar = navSlotChoice === 'profile' && NavigationConfigService.getInitialPosition() === 'bottom';
 
   return (
     <div
@@ -235,7 +240,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             ) : null}
 
-            {(showProfile || !!onOpenProfile) && onOpenProfile && (
+            {(showProfile || !!onOpenProfile) && onOpenProfile && !profileInBottomBar && (
               <button
                 onClick={onOpenProfile}
                 className="p-0.5 rounded-full transition-colors shrink-0 relative group w-[36px] h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"

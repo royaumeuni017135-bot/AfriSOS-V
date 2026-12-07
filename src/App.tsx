@@ -2054,6 +2054,11 @@ function MainAppContent() {
                 changeTab(tab);
               }}
               unreadAlertsCount={unreadNotifsCount}
+              onOpenNavSlot={(target) => {
+                if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
+                if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
+                changeView(target as typeof secondaryView);
+              }}
               isSuperFounder={isSovereignFounder && founderModeActive}
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');
