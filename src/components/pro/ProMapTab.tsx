@@ -198,7 +198,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           <div className="flex items-center gap-2">
             <ProButton
               variant={isOnDuty ? 'danger' : 'primary'}
-              onClick={onToggleDuty}
+              onClick={() => onToggleDuty()}
               isLoading={isSubmittingDuty}
               leftIcon={<Power className="w-4 h-4" />}
               className="min-h-[44px] text-xs px-3"

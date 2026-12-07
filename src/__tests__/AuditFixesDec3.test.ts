@@ -677,3 +677,23 @@ describe('Prix de lancement : le hook est dans le composant qui affiche le prix'
     expect(o.match(/useLaunchPricing\(\)/g)?.length).toBe(1);
   });
 });
+
+describe('Correctifs issus de la relecture Pro', () => {
+  const srvR = fs.readFileSync('server.ts', 'utf8');
+  const routesR = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
+  const dashR = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  const mapR = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
+  it('le bouton de service de la carte ne saute plus la demande d’accord', () => {
+    expect(mapR).toContain('onClick={() => onToggleDuty()}');
+  });
+  it('plus de fausse position pour les alertes de flotte', () => {
+    expect(dashR).not.toContain('lat: 5.3484, lng: -4.0197');
+  });
+  it('un chauffeur indépendant ne peut pas être rejoint par code', () => {
+    expect(routesR).toContain('SOLO_ACCOUNT');
+  });
+  it('le prix de lancement ne s’applique pas au renouvellement', () => {
+    expect(srvR).toContain('isRenewal');
+    expect(srvR).toContain('Lecture impossible : on ne propose pas le prix de lancement');
+  });
+});

@@ -41,7 +41,7 @@ const ms = (v: unknown): number => {
 const isFuture = (v: unknown, nowMs: number) => ms(v) > nowMs;
 const iso = (v: unknown): string | null => (Number.isFinite(ms(v)) ? new Date(ms(v)).toISOString() : null);
 
-const PLAN_LABEL: Record<string, string> = { PRO: "Abonnement Pro", DRIVER: "Abonnement Chauffeur", CHAUFFEUR: "Abonnement Chauffeur", ULTRA: "Abonnement Ultra" };
+const PLAN_LABEL: Record<string, string> = { PRO: "Abonnement Pro", DRIVER: "Abonnement Chauffeur", CHAUFFEUR: "Abonnement Chauffeur", PREMIUM_CHAUFFEUR: "Abonnement Chauffeur", COMMUNAUTE: "Abonnement Communauté", ENTERPRISE: "Abonnement Ultra", ULTRA: "Abonnement Ultra" };
 export const planTitle = (planId: string, period?: string) =>
   `${PLAN_LABEL[String(planId).toUpperCase()] || `Abonnement ${planId}`}${period === "yearly" ? " (annuel)" : period === "monthly" ? " (mensuel)" : ""}`;
 

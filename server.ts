@@ -29,7 +29,7 @@ import {
   VERIFICATION_FEE_XOF,
   VERIFICATION_RENEWAL_XOF
 } from "./shared/pricing";
-import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
+import { PLAN_LIMITS as SERVER_PLAN_LIMITS, PLAN_DISPLAY_NAMES } from "./src/shared/proLimits";
 import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
 import { buildUssdServices } from "./server/ussd/ussdServices";
 import { registerScamPhotoRoutes } from "./server/scam/photoCheck";
@@ -531,10 +531,14 @@ const saspayDeps = {
     if (type === "PLAN_SUBSCRIPTION") {
       const plan = SERVER_BUSINESS_PLANS[itemId as keyof typeof SERVER_BUSINESS_PLANS];
       if (!plan) throw new Error("Forfait inconnu.");
-      const launchSold = await readLaunchSold(String(itemId));
+      // Prix de lancement : première souscription seulement (un renouvellement paie le prix normal)
+      const existingSub = await adminDb.collection("subscriptions").doc(authUser.uid).get();
+      const isRenewal = existingSub.exists && existingSub.data()?.planId === itemId;
+      const launchSold = isRenewal ? 1_000_000 : await readLaunchSold(String(itemId));
       const net = planNetXof(String(itemId), period === "yearly" ? "yearly" : "monthly", plan.priceMonthlyXof, plan.priceYearlyXof, launchSold).netXof;
       if (!net || net <= 0) throw new Error("Tarif non configuré (offre sur mesure).");
-      return { netXof: net, label: `Abonnement ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period } };
+      const planName = (PLAN_DISPLAY_NAMES as Record<string, string>)[String(itemId)] || String(itemId);
+      return { netXof: net, label: `Abonnement ${planName} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period } };
     }
     if (type === "FAMILY_PLAN") {
       const requestedTargetId = String(body?.targetId || "").trim();
@@ -2502,7 +2506,7 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         const planKey = itemId as keyof typeof SERVER_BUSINESS_PLANS;
         const planInfo = SERVER_BUSINESS_PLANS[planKey];
         if (!planInfo) throw new Error("Plan d'abonnement inconnu.");
-        const launchPlan = planNetXof(String(planKey), billingPeriod === "yearly" ? "yearly" : "monthly", planInfo.priceMonthlyXof, planInfo.priceYearlyXof, launchSoldInTx);
+        const launchPlan = planNetXof(String(planKey), billingPeriod === "yearly" ? "yearly" : "monthly", planInfo.priceMonthlyXof, planInfo.priceYearlyXof, subSnap?.exists && subSnap.data()?.planId === planKey ? 1_000_000 : launchSoldInTx);
         price = launchPlan.netXof;
         launchApplied = launchPlan.launch;
         description = `Abonnement ${planKey} (${billingPeriod})`;
@@ -2953,7 +2957,8 @@ async function readLaunchSold(planId: string): Promise<number> {
     const v = snap.exists ? Number(snap.data()?.[soldField(planId)]) : 0;
     return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
   } catch {
-    return 0;
+    // Lecture impossible : on ne propose pas le prix de lancement par prudence
+    return 1_000_000;
   }
 }
 
