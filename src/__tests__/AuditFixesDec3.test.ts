@@ -365,7 +365,7 @@ describe('Boutique : mode Fondateur/utilisateur, rayons séparés, menu ⋯ comp
   const m = fs.readFileSync('src/components/Views/StatusDotsMenu.tsx', 'utf8');
   const g = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
   it('interrupteur Fondateur / utilisateur', () => {
-    expect(b).toContain('useFounderModeActive');
+    expect(b).toContain('founder-view-toggle');
     expect(b).toContain('const isFounder = realFounder && founderView');
   });
   it('chaque rayon s\'ouvre seul', () => {
@@ -750,5 +750,18 @@ describe('Chasseur d\'arnaque - phase 3', () => {
     expect(fs.readFileSync('public/manifest.json', 'utf8')).toContain('share_target');
     expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain('scam-share');
     expect(fs.readFileSync('server.ts', 'utf8')).toContain('/api/scam/trending');
+  });
+});
+
+describe('Pack Sécurité - fenêtre d\'achat et carrousel', () => {
+  it('la confirmation s\'ouvre au centre et les packs défilent à l\'horizontale', () => {
+    const m = fs.readFileSync('src/components/SecurityPackModal.tsx', 'utf8');
+    expect(m).toContain('pack-confirm-overlay');
+    expect(m).toContain('createPortal');
+    expect(m).toContain('pack-carousel');
+  });
+  it('les enfants du menu latéral sont décalés vers la droite', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    expect(d).toContain('ml-4 pl-2 border-l');
   });
 });

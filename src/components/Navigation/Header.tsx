@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { 
   MapPin, 
   Download,
@@ -116,11 +115,10 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   // Contrôle d'accès souverain Fondateur (strictement par identifiant UID ou custom claim)
-  const founderModeActive = useFounderModeActive();
   const isFounderUser = Boolean(
     propIsSuperFounder ||
     isRegistrySuperFounder ||
-    (founderModeActive && isSupremeFounder(firebaseUser || user))
+    isSupremeFounder(firebaseUser || user)
   );
 
   // Synchronisation dynamique partagée : GPS réel, météo réelle, heure réelle, alertes réelles

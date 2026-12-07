@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, UserRound, Flame, Pencil, Sparkles, Gift } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
@@ -56,8 +55,15 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const { isModuleVisible, isModuleCitizenVisible, getModuleStatus, isSuperFounder, setModuleStatus } = useModuleRegistry();
   const raphaelShopSub = useSubFeature('raphael_shop');
 
-  // Mode Fondateur global (Paramètres, code, 12 h) : désactivé = la Boutique est vue exactement comme par un citoyen.
-  const founderView = useFounderModeActive();
+  // Interrupteur Fondateur : « Mode utilisateur » = je vois la Boutique exactement comme un citoyen.
+  const [founderView, setFounderView] = useState<boolean>(() => {
+    try { return localStorage.getItem('afrisos_boutique_founder_view') !== '0'; } catch { return true; }
+  });
+  const toggleFounderView = () => setFounderView((v) => {
+    const n = !v;
+    try { localStorage.setItem('afrisos_boutique_founder_view', n ? '1' : '0'); } catch { /* ignoré */ }
+    return n;
+  });
   const tileFileRef = useRef<HTMLInputElement>(null);
   const [busyTile, setBusyTile] = useState<string | null>(null);
   const pendingTile = useRef<ShowcaseTarget | null>(null);
@@ -274,6 +280,12 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
           )}
         </section>
 
+        {realFounder && (
+          <button type="button" onClick={toggleFounderView} data-testid="founder-view-toggle" aria-pressed={founderView} className="w-full min-h-[48px] rounded-2xl border border-[var(--gold)]/70 bg-[var(--card)] text-[var(--text-primary)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+            {founderView ? '👑 Mode Fondateur : je modifie' : '👤 Mode utilisateur : je vois comme un citoyen'}
+            <span className="text-xs text-[var(--gold)] underline">Changer</span>
+          </button>
+        )}
 
         {isFounder && (
           <div className="space-y-2">

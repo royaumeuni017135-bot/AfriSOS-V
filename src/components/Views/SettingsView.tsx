@@ -61,6 +61,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
+import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
@@ -71,8 +72,6 @@ import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
-import { FounderModeSwitch } from '../founder/FounderModeSwitch';
-import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { NavigationConfigService, NavBarPosition, NavBarStyle } from '../../services/NavigationConfigService';
 
 export interface SettingsViewProps {
@@ -267,11 +266,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Outils de test (notification, apparence SOS) : réservés au SEUL Fondateur Suprême
   // (reconnu par UID ou claim, jamais par e-mail ; ni cofondateurs, ni utilisateurs normaux).
   const hasSupremeFounderClaim = useSupremeFounderClaim();
-  const founderModeActive = useFounderModeActive();
   const [founderWallpaperId, setFounderWallpaperId] = useState<string>((currentUser as any)?.styleWallpaper || '');
   const canTestPush = Boolean(
     !isGuest &&
-    founderModeActive &&
     (hasSupremeFounderClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(currentUser))
   );
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
@@ -657,45 +654,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, []);
 
-  const [gpsMessage, setGpsMessage] = useState<{ ok: boolean; text: string } | null>(null);
-
-  // Test réel du capteur : d'abord haute précision (laisse le temps au premier signal), puis précision normale.
   const handleCheckGps = async () => {
-    if (isCheckingGps) return;
     setIsCheckingGps(true);
-    setGpsMessage(null);
     try {
-      if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-        setGpsStatus('Indisponible');
-        setGpsMessage({ ok: false, text: "Cet appareil ou ce navigateur ne propose pas la localisation." });
-        return;
-      }
-      const readOnce = (high: boolean, timeout: number) =>
-        new Promise<{ pos?: GeolocationPosition; err?: GeolocationPositionError }>((resolve) => {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => resolve({ pos }),
-            (err) => resolve({ err }),
-            { enableHighAccuracy: high, timeout, maximumAge: 0 }
-          );
-        });
-      let r = await readOnce(true, 15000);
-      if (!r.pos && r.err && r.err.code !== r.err.PERMISSION_DENIED) {
-        r = await readOnce(false, 10000);
-      }
-      if (r.pos) {
-        const acc = Math.round(r.pos.coords.accuracy || 0);
+      const res = await LocationService.getCurrentPosition();
+      if (res.locationAvailable) {
         setGpsStatus('Disponible');
-        setGpsMessage({ ok: true, text: acc ? `Signal GPS reçu (précision ±${acc} m).` : 'Signal GPS reçu.' });
-      } else if (r.err && r.err.code === r.err.PERMISSION_DENIED) {
+      } else if (res.status === 'DENIED') {
         setGpsStatus('Refusée');
-        setGpsMessage({ ok: false, text: "Localisation refusée. Autorise-la dans les réglages du navigateur ou du téléphone (Localisation → Autoriser), puis réessaie." });
       } else {
         setGpsStatus('Indisponible');
-        setGpsMessage({ ok: false, text: "Aucun signal reçu. Active la localisation du téléphone, va près d'une fenêtre ou à l'air libre, puis réessaie." });
       }
     } catch {
       setGpsStatus('Indisponible');
-      setGpsMessage({ ok: false, text: "Le test GPS a échoué. Réessaie dans un instant." });
     } finally {
       setIsCheckingGps(false);
     }
@@ -1026,12 +997,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               "Autorisation de géolocalisation en attente. Appuyez sur Vérifier pour tester le capteur GPS de l'appareil."
             )}
           </p>
-
-          {gpsMessage && (
-            <p data-testid="gps-check-message" role="status" className={`text-xs font-semibold ${gpsMessage.ok ? 'text-emerald-500' : 'text-amber-500'}`}>
-              {gpsMessage.text}
-            </p>
-          )}
 
           <div className="pt-1 flex justify-end">
             <button
@@ -2328,8 +2293,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       )}
-
-      <FounderModeSwitch />
 
     </div>
   );
