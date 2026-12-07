@@ -732,3 +732,13 @@ describe('Chasseur d\'arnaque - phase 2 (sources externes)', () => {
     expect(v).toContain("jamais une garantie");
   });
 });
+
+describe('Menu latéral - sections repliables', () => {
+  it('les 4 sections se plient et seule la sécurité est ouverte au départ', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    for (const k of ['security', 'discovery', 'myspace', 'support']) {
+      expect(d).toContain(`drawer-section-toggle-${k}`);
+    }
+    expect(d).toContain('security: true, discovery: false, myspace: false, support: false');
+  });
+});
