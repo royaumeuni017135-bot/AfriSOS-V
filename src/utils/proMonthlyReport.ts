@@ -86,7 +86,7 @@ export function computeMonthlyReport(
     byType,
     avgAckMinutes: avgMinutes(inMonth.filter((a) => a.acknowledgedAt).map((a) => [a.createdAt, a.acknowledgedAt as string])),
     avgCloseMinutes: avgMinutes(inMonth.filter((a) => a.closedAt).map((a) => [a.createdAt, a.closedAt as string])),
-    membersCount: members.length,
+    membersCount: activeMembers.length,
     onDutyNow: members.filter((m) => m.onDuty).length,
     gpsConsentCount: activeMembers.filter((m) => m.gpsConsent?.given === true).length,
     vehiclesCount: vehicles.length,

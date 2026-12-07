@@ -424,8 +424,9 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
 
   const isWalletActive = walletSub.active || saspayOn;
   const shownPrice = (n: number) => (saspayOn ? priceWithFees(n) : n);
+  // Le prix de lancement s'applique à la première souscription d'un forfait, jamais à son renouvellement
   const planNet = (key: SubscriptionPlanId, period: 'monthly' | 'yearly') =>
-    netWithLaunch(launchOffers, key, period, BUSINESS_PLANS[key].priceMonthlyXof, BUSINESS_PLANS[key].priceYearlyXof);
+    netWithLaunch(userPlan.planId === key && userPlan.status === 'active' ? null : launchOffers, key, period, BUSINESS_PLANS[key].priceMonthlyXof, BUSINESS_PLANS[key].priceYearlyXof);
 
   return (
     <>
@@ -560,7 +561,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                       {BUSINESS_PLANS[selectedPlanForCheckout].name}
                     </div>
                     <div className="text-xl font-black text-[#D4AF37] light:text-[#A98720]">
-                      {formatXof(planNet(selectedPlanForCheckout, billingPeriod))}
+                      {formatXof(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof)}
                       <span className="text-xs text-gray-400 font-normal"> / {billingPeriod === 'monthly' ? 'mois' : 'an'} (Montant fixe)</span>
                     </div>
                   </div>

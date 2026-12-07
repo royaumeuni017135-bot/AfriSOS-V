@@ -442,10 +442,22 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     message: string
   ) => {
     if (!businessAccount || simData) return;
+    // Vraie position de l'appareil ; sans GPS, l'alerte part sans coordonnées (jamais de fausse position)
+    let alertLocation: { lat: number; lng: number } | undefined;
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      try {
+        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 });
+        });
+        alertLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      } catch {
+        /* position indisponible */
+      }
+    }
     const res = await triggerFleetAlertFirestore(businessAccount.id, {
       type,
       message,
-      location: { lat: 5.3484, lng: -4.0197 }
+      ...(alertLocation ? { location: alertLocation } : {})
     });
     if (!res.success) {
       setError(res.errorMsg || "Impossible d'envoyer l'alerte.");

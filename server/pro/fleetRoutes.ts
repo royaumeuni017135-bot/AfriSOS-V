@@ -435,6 +435,10 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
           return { alreadyMember: true, businessId: bizSnap.id, role: "OWNER" };
         }
 
+        if (biz.accountType === "CHAUFFEUR") {
+          throw new Error("SOLO_ACCOUNT");
+        }
+
         const ownerPlan = await getOwnerEffectivePlan(db, biz.ownerUserId, tx);
         const limits = getPlanLimitsFor(ownerPlan);
         const maxMembers = limits.maxMembers;
@@ -500,6 +504,9 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
 
       return res.json({ success: true, ...result });
     } catch (err: any) {
+      if (err.message === "SOLO_ACCOUNT") {
+        return res.status(403).json({ success: false, error: "Ce compte est un chauffeur indépendant : il n'accepte pas de membres." });
+      }
       if (err.message === "BIZ_NOT_FOUND") {
         return res.status(404).json({ success: false, error: "Équipe introuvable." });
       }
