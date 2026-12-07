@@ -806,7 +806,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     </div>
                   )}
 
-                  {(['FREE', 'PREMIUM_CHAUFFEUR', 'PRO', 'ENTERPRISE'] as SubscriptionPlanId[]).map((planKey) => {
+                  {(['FREE', 'PREMIUM_CHAUFFEUR', 'COMMUNAUTE', 'PRO', 'ENTERPRISE'] as SubscriptionPlanId[]).map((planKey) => {
                     const plan = BUSINESS_PLANS[planKey];
                     const isCurrent = userPlan.planId === planKey;
                     const isPending = pendingPlanIds.has(planKey);

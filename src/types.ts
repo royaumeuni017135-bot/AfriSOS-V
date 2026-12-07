@@ -549,7 +549,7 @@ export interface CopilotMessage {
   };
 }
 
-export type SubscriptionPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'PRO' | 'ENTERPRISE';
+export type SubscriptionPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'COMMUNAUTE' | 'PRO' | 'ENTERPRISE';
 
 
 export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'cancelled' | 'expired';

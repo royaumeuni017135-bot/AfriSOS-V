@@ -52,6 +52,31 @@ export const BUSINESS_PLANS: Record<SubscriptionPlanId, Plan> = {
     badgeColor: 'bg-[#D4AF37]/20 text-[#D4AF37] border-[#D4AF37]/40',
     popular: true,
   },
+  COMMUNAUTE: {
+    id: 'COMMUNAUTE',
+    name: PLAN_DISPLAY_NAMES.COMMUNAUTE,
+    tagline: 'Pour un quartier, une école ou une association : une alerte pour tout le groupe',
+    priceMonthlyXof: PLAN_PRICING.COMMUNAUTE.monthly,
+    priceYearlyXof: PLAN_PRICING.COMMUNAUTE.yearly,
+    currency: 'FCFA',
+    features: [
+      `Jusqu'à ${PLAN_LIMITS.COMMUNAUTE.maxMembers} membres (habitants, élèves ou adhérents) avec gestion des rôles`,
+      `${PLAN_LIMITS.COMMUNAUTE.maxFleets} groupe et jusqu'à ${PLAN_LIMITS.COMMUNAUTE.maxVehicles} véhicules / unités (bus, poste…)`,
+      'Alerte SOS partagée avec tout le groupe (prise en charge et clôture)',
+      'Code d\'invitation du groupe et messagerie interne d\'annonces',
+      `Rayon d'alerte de ${PLAN_LIMITS.COMMUNAUTE.alertRadiusKm} km : incidents citoyens graves autour de vos membres sur la carte`,
+      'Rapport mensuel d\'activité du groupe',
+      'Éligibilité à la demande de badge officiel de vérification'
+    ],
+    limits: {
+      maxActiveAlertsRadiusKm: PLAN_LIMITS.COMMUNAUTE.alertRadiusKm,
+      canAccessAdvancedZones: true,
+      canManageFleet: false,
+      prioritySupport: false,
+      apiAccess: false,
+    },
+    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+  },
   PRO: {
     id: 'PRO',
     name: PLAN_DISPLAY_NAMES.PRO,

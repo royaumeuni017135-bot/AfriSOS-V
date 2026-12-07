@@ -19,7 +19,7 @@ export interface FamilyCitizenTestModeState {
   sosTriggered: boolean;
 }
 
-export type SimulatedPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'PRO' | 'ENTERPRISE';
+export type SimulatedPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'COMMUNAUTE' | 'PRO' | 'ENTERPRISE';
 
 export interface PlanSimulationState {
   planId: SimulatedPlanId;
