@@ -36,6 +36,7 @@ import { registerScamPhotoRoutes } from "./server/scam/photoCheck";
 import { guardedSmsSend, smsBlockedReason, readSmsMode, userMessageFor, type SmsKind, type SmsGuardResult } from "./server/sms/smsGuard";
 import { getOrangeAuth } from "./server/sms/orangeAuth";
 import { parseFounderAlertPhones } from "./server/sms/founderPhones";
+import { checkLinkIntel } from "./server/scam/linkIntel";
 import { analyzeScamInput, canonicalScamValue, levelFromScore, summaryFor } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
@@ -7609,6 +7610,17 @@ app.post("/api/scam/check", async (req, res) => {
 
   let score = analysis.score;
   const signals = [...analysis.signals];
+  let intelSources: Array<{ name: string; status: string }> = [];
+  try {
+    const intel = await checkLinkIntel(analysis.urls);
+    intelSources = intel.sources;
+    for (const sg of intel.signals) {
+      signals.push(sg);
+      score = Math.min(100, score + sg.weight);
+    }
+  } catch (err: any) {
+    console.error("[scam/check] intel", err?.message || err);
+  }
   if (community.validated > 0) {
     signals.push({ id: "community_validated", label: `Signalé ${community.validated} fois par la communauté et validé par AfriSOS`, weight: 60 });
     score = Math.max(score, 85);
@@ -7627,6 +7639,7 @@ app.post("/api/scam/check", async (req, res) => {
     advice: analysis.advice,
     summary: summaryFor(level, signals),
     community,
+    sources: intelSources,
     disclaimer: "Résultat indicatif : il décrit des signaux observables et ne désigne personne comme coupable. Le texte analysé n'est pas conservé.",
   });
 });
