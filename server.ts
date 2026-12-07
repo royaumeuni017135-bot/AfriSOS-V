@@ -80,6 +80,7 @@ export const isBackgroundJobsDisabled = process.env.DISABLE_BACKGROUND_JOBS === 
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { LAUNCH_DOC, LAUNCH_OFFERS, soldField, planNetXof, launchRemaining } from "./src/config/launchPricing";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
@@ -530,7 +531,8 @@ const saspayDeps = {
     if (type === "PLAN_SUBSCRIPTION") {
       const plan = SERVER_BUSINESS_PLANS[itemId as keyof typeof SERVER_BUSINESS_PLANS];
       if (!plan) throw new Error("Forfait inconnu.");
-      const net = period === "yearly" ? plan.priceYearlyXof : plan.priceMonthlyXof;
+      const launchSold = await readLaunchSold(String(itemId));
+      const net = planNetXof(String(itemId), period === "yearly" ? "yearly" : "monthly", plan.priceMonthlyXof, plan.priceYearlyXof, launchSold).netXof;
       if (!net || net <= 0) throw new Error("Tarif non configuré (offre sur mesure).");
       return { netXof: net, label: `Abonnement ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period } };
     }
@@ -2410,6 +2412,15 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         moduleSnap = await transaction.get(moduleRef);
       }
 
+      let launchSoldInTx = 0;
+      let launchApplied = false;
+      const launchRef = db.collection(LAUNCH_DOC.collection).doc(LAUNCH_DOC.id);
+      if ((type === "PLAN_SUBSCRIPTION" || type === "SUBSCRIPTION") && LAUNCH_OFFERS[String(itemId)]) {
+        const launchSnap = await transaction.get(launchRef);
+        const v = launchSnap.exists ? Number(launchSnap.data()?.[soldField(String(itemId))]) : 0;
+        launchSoldInTx = Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+      }
+
       let skillDocSnap = null;
       if (type === "RAPHAEL_SKILL") {
         if (currentRaphaelSkillsMode !== "ACTIVE") {
@@ -2491,7 +2502,9 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         const planKey = itemId as keyof typeof SERVER_BUSINESS_PLANS;
         const planInfo = SERVER_BUSINESS_PLANS[planKey];
         if (!planInfo) throw new Error("Plan d'abonnement inconnu.");
-        price = billingPeriod === "yearly" ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        const launchPlan = planNetXof(String(planKey), billingPeriod === "yearly" ? "yearly" : "monthly", planInfo.priceMonthlyXof, planInfo.priceYearlyXof, launchSoldInTx);
+        price = launchPlan.netXof;
+        launchApplied = launchPlan.launch;
         description = `Abonnement ${planKey} (${billingPeriod})`;
       } else if (type === "RAPHAEL_SKILL") {
         let skillData: any = null;
@@ -2837,6 +2850,10 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           updatedAt: now.toISOString()
         };
         transaction.set(subRef, subscriptionData);
+        if (launchApplied) {
+          // Un achat de plus au prix de lancement (compteur tenu par le serveur)
+          transaction.set(launchRef, { [soldField(String(itemId))]: FieldValue.increment(1), updatedAt: now.toISOString() }, { merge: true });
+        }
       } else if (type === "RAPHAEL_SKILL") {
         if (progressSnap && progressSnap.exists) {
           transaction.update(progressRef, {
@@ -2926,6 +2943,18 @@ function cleanFamilyText(value: unknown, max: number): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, max);
+}
+
+/** Nombre d'achats déjà faits au prix de lancement d'un forfait (0 si aucun compteur). */
+async function readLaunchSold(planId: string): Promise<number> {
+  if (!adminDb || !LAUNCH_OFFERS[planId]) return 0;
+  try {
+    const snap = await adminDb.collection(LAUNCH_DOC.collection).doc(LAUNCH_DOC.id).get();
+    const v = snap.exists ? Number(snap.data()?.[soldField(planId)]) : 0;
+    return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** Tarifs et plafonds : réglages du Fondateur (pricing_config/family_plans) avec repli sur les valeurs par défaut du serveur. */
@@ -21296,6 +21325,28 @@ async function startServer() {
   });
 
   // 1c. Lecture publique/authentifiée des packs de jetons cosmétiques (avec initialisation automatique si vide)
+  // Prix de lancement des forfaits Pro : prix, places restantes (public, sans données personnelles)
+  app.get("/api/pricing/launch", async (_req, res) => {
+    try {
+      const out: Record<string, any> = {};
+      for (const planId of Object.keys(LAUNCH_OFFERS)) {
+        const sold = await readLaunchSold(planId);
+        const remaining = launchRemaining(planId, sold);
+        out[planId] = {
+          active: remaining > 0,
+          remaining,
+          limit: LAUNCH_OFFERS[planId].limit,
+          monthlyXof: LAUNCH_OFFERS[planId].monthlyXof,
+          yearlyXof: LAUNCH_OFFERS[planId].yearlyXof
+        };
+      }
+      res.set("Cache-Control", "public, max-age=30");
+      return res.json({ success: true, offers: out });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: "Prix de lancement indisponible." });
+    }
+  });
+
   app.get("/api/tokens/packs", async (req, res) => {
     try {
       const modCheck = await assertModuleOperationalForCitizen(req, "cosmetic_token_satchel", "Sacoche de Jetons", {

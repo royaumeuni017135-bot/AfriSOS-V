@@ -44,6 +44,7 @@ import { useSubFeature } from '../context/ModuleRegistryContext';
 import { useAuth } from '../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../utils/emailVerificationGuard';
 import { useSentinelPass } from '../hooks/useSentinelPass';
+import { useLaunchPricing, netWithLaunch } from '../hooks/useLaunchPricing';
 import { SENTINEL_PASS_CONFIG } from '../config/sentinelPass';
 
 const ESTIMATED_VERIFICATION_HOURS = 2;
@@ -181,6 +182,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     }
   }, [isOpen, initialPlanId, initialFocus, isSentinelPassOffered, plansSub.active, isGuest, firebaseUser]);
 
+  const launchOffers = useLaunchPricing();
   if (!isOpen) return null;
 
   const pendingRequests = myRequests.filter((r) => r.status === 'PENDING');
@@ -276,7 +278,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
     setCheckoutError(null);
     setIsSubmitting(true);
     const plan = BUSINESS_PLANS[selectedPlanForCheckout];
-    const net = billingPeriod === 'monthly' ? plan.priceMonthlyXof : plan.priceYearlyXof;
+    const net = planNet(selectedPlanForCheckout, billingPeriod);
     try {
       await payOfferWithSaspay(
         { type: 'PLAN_SUBSCRIPTION', itemId: selectedPlanForCheckout, billingPeriod },
@@ -422,6 +424,8 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
 
   const isWalletActive = walletSub.active || saspayOn;
   const shownPrice = (n: number) => (saspayOn ? priceWithFees(n) : n);
+  const planNet = (key: SubscriptionPlanId, period: 'monthly' | 'yearly') =>
+    netWithLaunch(launchOffers, key, period, BUSINESS_PLANS[key].priceMonthlyXof, BUSINESS_PLANS[key].priceYearlyXof);
 
   return (
     <>
@@ -501,7 +505,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                       {BUSINESS_PLANS[selectedPlanForCheckout].name}
                     </div>
                     <div className="text-xl font-black text-[#D4AF37] light:text-[#A98720]">
-                      {formatXof(shownPrice(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof))}
+                      {formatXof(shownPrice(planNet(selectedPlanForCheckout, billingPeriod)))}
                       <span className="text-xs text-gray-400 font-normal"> / {billingPeriod === 'monthly' ? 'mois' : 'an'}</span>
                     </div>
                     <ul className="pt-2 space-y-1.5">
@@ -556,7 +560,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                       {BUSINESS_PLANS[selectedPlanForCheckout].name}
                     </div>
                     <div className="text-xl font-black text-[#D4AF37] light:text-[#A98720]">
-                      {formatXof(billingPeriod === 'monthly' ? BUSINESS_PLANS[selectedPlanForCheckout].priceMonthlyXof : BUSINESS_PLANS[selectedPlanForCheckout].priceYearlyXof)}
+                      {formatXof(planNet(selectedPlanForCheckout, billingPeriod))}
                       <span className="text-xs text-gray-400 font-normal"> / {billingPeriod === 'monthly' ? 'mois' : 'an'} (Montant fixe)</span>
                     </div>
                   </div>
@@ -810,7 +814,9 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     const plan = BUSINESS_PLANS[planKey];
                     const isCurrent = userPlan.planId === planKey;
                     const isPending = pendingPlanIds.has(planKey);
-                    const price = billingPeriod === 'monthly' ? plan.priceMonthlyXof : plan.priceYearlyXof;
+                    const price = planNet(planKey, billingPeriod);
+                    const launchInfo = launchOffers?.[planKey];
+                    const onLaunch = Boolean(launchInfo && launchInfo.active && launchInfo.remaining > 0);
 
                     return (
                       <div
@@ -843,6 +849,11 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                                 {planKey === 'FREE' ? 'Gratuit' : formatXof(shownPrice(price))}
                               </span>
                             </div>
+                            {onLaunch && launchInfo && (
+                              <p className="text-xs font-bold text-emerald-400 light:text-emerald-800 mt-0.5" data-testid={`launch-note-${planKey}`}>
+                                Prix de lancement : il reste {launchInfo.remaining} offre{launchInfo.remaining > 1 ? 's' : ''} sur {launchInfo.limit} (puis {formatXof(shownPrice(billingPeriod === 'monthly' ? plan.priceMonthlyXof : plan.priceYearlyXof))})
+                              </p>
+                            )}
                             <p className="text-xs text-gray-400 light:text-[#57524D] mt-0.5">{plan.tagline}</p>
                           </div>
                         </div>

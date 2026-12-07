@@ -6,6 +6,7 @@ import { ProButton } from './ProButton';
 import { priceWithFees } from '../../config/securityPacks';
 import { payOfferWithSaspay } from '../../services/offerCheckout';
 import { splitInvoice } from '../../utils/proBilling';
+import { useLaunchPricing, netWithLaunch } from '../../hooks/useLaunchPricing';
 
 interface ProSubscriptionCardProps {
   userPlan: UserPlan;
@@ -23,6 +24,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
 }) => {
   const [renewBusy, setRenewBusy] = useState(false);
   const [renewMsg, setRenewMsg] = useState<string | null>(null);
+  const launchOffers = useLaunchPricing();
   const planInfo = BUSINESS_PLANS[userPlan.planId] || BUSINESS_PLANS.FREE;
   const isPaidPlan =
     userPlan.planId === 'PREMIUM_CHAUFFEUR' ||
@@ -117,7 +119,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
 
       {/* Détail du prix et renouvellement en un clic (pas de renouvellement automatique) */}
       {isPaidPlan && (() => {
-        const net = userPlan.billingPeriod === 'yearly' ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        const net = netWithLaunch(launchOffers, userPlan.planId, userPlan.billingPeriod === 'yearly' ? 'yearly' : 'monthly', planInfo.priceMonthlyXof, planInfo.priceYearlyXof);
         if (!net || net <= 0) return null;
         const inv = splitInvoice(net, priceWithFees(net));
         return (

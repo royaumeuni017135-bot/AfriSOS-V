@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useLaunchPricing } from '../hooks/useLaunchPricing';
 import { Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown, Check } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
@@ -403,7 +404,9 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
                   <o.Icon className="w-5 h-5 shrink-0" /> {o.title}
                 </span>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
-                  {o.price}
+                  {o.id === 'pro' && launchOffers?.PRO?.active && launchOffers.PRO.remaining > 0
+                    ? `${formatXof(priceWithFees(launchOffers.PRO.monthlyXof))} / mois`
+                    : o.price}
                 </span>
               </div>
               <p className="text-sm text-gray-300 light:text-[#171513] leading-relaxed">{o.text}</p>
@@ -471,6 +474,7 @@ interface OffersPageProps {
 
 /** Page plein écran « Toutes les offres », groupée par rayon. */
 export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenFamily }) => {
+  const launchOffers = useLaunchPricing();
   const [rayon, setRayon] = useState<RayonId>('me');
   const [showManage, setShowManage] = useState(false);
   const { visibleRayons, stateOf } = useRayonAccess();
