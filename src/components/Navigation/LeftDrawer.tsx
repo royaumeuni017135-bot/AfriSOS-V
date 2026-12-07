@@ -183,6 +183,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const [editingPage, setEditingPage] = useState<{ path: string; label: string } | null>(null);
   const [isOpenLinkOpen, setIsOpenLinkOpen] = useState(false);
   const [isQuickOpen, setIsQuickOpen] = useState(false);
+  // Menu plus court : seule la section Sécurité est ouverte au départ, les autres se déplient d'un toucher
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ security: true, discovery: false, myspace: false, support: false });
+  const toggleSection = (k: string) => setOpenSections(prev => ({ ...prev, [k]: !prev[k] }));
   const [openLinkValue, setOpenLinkValue] = useState('');
   const [openLinkError, setOpenLinkError] = useState('');
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
@@ -614,15 +617,16 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {showSectionSecurity && (showMap || showTripProtection || showFamily || showCopilot) && (
             <div className="space-y-1.5" data-testid="drawer-security-section">
               <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+                <button type="button" data-testid="drawer-section-toggle-security" aria-expanded={openSections.security} onClick={() => toggleSection('security')} className="flex items-center gap-1.5 min-h-[44px] flex-1 text-left text-xs font-mono font-bold uppercase tracking-widest text-gray-300 light:text-[#57524D]">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openSections.security ? '' : '-rotate-90'}`} />
                   SÉCURITÉ & VIGILANCE
-                </span>
+                </button>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_security_vigilance')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1 ${openSections.security ? '' : 'hidden'}`}>
                 {/* Carte Interactive & Radars */}
                 {showMap && onOpenMap && (
                   <button
@@ -754,15 +758,16 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {showSectionDiscovery && (showExplore || showPublications || showServices || showMissingPersons || showIntelligence || showInbox || ((isScamHunterActive || effectiveIsSuperFounder) && Boolean(onOpenScamReport))) && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+                <button type="button" data-testid="drawer-section-toggle-discovery" aria-expanded={openSections.discovery} onClick={() => toggleSection('discovery')} className="flex items-center gap-1.5 min-h-[44px] flex-1 text-left text-xs font-mono font-bold uppercase tracking-widest text-gray-300 light:text-[#57524D]">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openSections.discovery ? '' : '-rotate-90'}`} />
                   DÉCOUVERTES & SERVICES
-                </span>
+                </button>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_discovery_services')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1 ${openSections.discovery ? '' : 'hidden'}`}>
                 {/* Publications Citoyennes */}
                 {showPublications && onOpenPublications && (
                   <button
@@ -1019,15 +1024,16 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {showSectionMySpace && (showWallet || showMonetization || showPro) && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+                <button type="button" data-testid="drawer-section-toggle-myspace" aria-expanded={openSections.myspace} onClick={() => toggleSection('myspace')} className="flex items-center gap-1.5 min-h-[44px] flex-1 text-left text-xs font-mono font-bold uppercase tracking-widest text-gray-300 light:text-[#57524D]">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openSections.myspace ? '' : '-rotate-90'}`} />
                   MON ESPACE & OFFRES
-                </span>
+                </button>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_my_space_offers')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1 ${openSections.myspace ? '' : 'hidden'}`}>
                 {/* Wallet */}
                 {showWallet && (
                   <button
@@ -1128,15 +1134,16 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {showSectionAppSupport && (showSettings || showHelp || showSupportChat || showPwa) && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+                <button type="button" data-testid="drawer-section-toggle-support" aria-expanded={openSections.support} onClick={() => toggleSection('support')} className="flex items-center gap-1.5 min-h-[44px] flex-1 text-left text-xs font-mono font-bold uppercase tracking-widest text-gray-300 light:text-[#57524D]">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openSections.support ? '' : '-rotate-90'}`} />
                   APPLICATION & SUPPORT
-                </span>
+                </button>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_app_support')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1 ${openSections.support ? '' : 'hidden'}`}>
                 {/* Paramètres */}
                 {showSettings && (
                   <button
