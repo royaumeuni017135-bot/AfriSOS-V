@@ -559,7 +559,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
       {isTestMode && simState !== null && (
         <details className="rounded-2xl bg-amber-50 dark:bg-[#121620] border border-[#D4AF37]/50 p-2">
-          <summary className="cursor-pointer list-none min-h-[40px] flex items-center px-2 text-[11px] font-black text-[#171513] dark:text-white">
+          <summary className="cursor-pointer list-none min-h-[40px] flex items-center px-2 text-xs font-black text-[#171513] dark:text-white">
             🧪 Fondateur : simuler un secteur (replié)
           </summary>
           <div className="flex flex-wrap gap-1.5 p-2">
@@ -569,7 +569,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 type="button"
                 onClick={() => setSimSector(o.value as SectorType)}
                 aria-pressed={(simSector || businessAccount?.sector) === o.value}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer ${(simSector || businessAccount?.sector) === o.value ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-400 dark:border-gray-600 text-gray-900 dark:text-gray-100'}`}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold border cursor-pointer ${(simSector || businessAccount?.sector) === o.value ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-400 dark:border-gray-600 text-gray-900 dark:text-gray-100'}`}
               >
                 {o.label}
               </button>
@@ -650,7 +650,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 flex items-center justify-between gap-3 flex-wrap shadow-xs"
           >
             <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#57524D] dark:text-[#CBD5E1] block">
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#57524D] dark:text-[#CBD5E1] block">
                 Mon abonnement Pro
               </span>
               <p className="text-sm font-serif font-black text-[#171513] dark:text-white">
@@ -659,7 +659,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                   : `Vous êtes ${PLAN_DISPLAY_NAMES[realPlanId] || realPlanId}`}
               </p>
               {realPlanId !== 'FREE' && realUserPlan.expiresAt && (
-                <p className="text-[11px] text-[#8A6A12] dark:text-[#D4AF37] font-mono">
+                <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37] font-mono">
                   Actif jusqu'au {new Date(realUserPlan.expiresAt).toLocaleDateString('fr-FR')}
                 </p>
               )}
@@ -674,7 +674,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               <Users className="w-8 h-8" />
             </div>
             <div className="space-y-1.5">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
                 Poste de Commandement Flotte
               </span>
               <h2 className="text-base font-serif font-black text-white">
@@ -716,7 +716,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               <KeyRound className="w-4 h-4" />
               <h3 className="text-xs font-bold uppercase">Rejoindre une flotte existante</h3>
             </div>
-            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
               Votre patron ou chef de terrain vous a remis un code d'équipe (ex: <span className="font-mono font-bold">AFS-PRO-XXXX</span>) ? Entrez-le ci-dessous.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -783,7 +783,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                   aria-selected={isActive}
                   data-testid={`pro-tab-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[42px] px-2 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#D4AF37] text-[#0A0D14] shadow-xs font-black'
                       : 'text-[#171513] dark:text-[#CBD5E1] hover:bg-black/5 dark:hover:bg-white/5'
@@ -793,7 +793,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                   <span className="truncate">{tab.label}</span>
                   {'badge' in tab && typeof tab.badge === 'number' && tab.badge > 0 && (
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black ${
+                      className={`px-1.5 py-0.2 rounded-full text-xs font-mono font-black ${
                         isActive
                           ? 'bg-[#0A0D14] text-[#D4AF37]'
                           : tab.id === 'alertes'
@@ -820,7 +820,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 <span className="text-2xl" aria-hidden="true">{sectorVocab.emoji}</span>
                 <div className="min-w-0">
                   <p className="text-xs font-black">{businessAccount?.sector === 'Autre' && businessAccount?.sectorLabel ? businessAccount.sectorLabel : sectorVocab.label}</p>
-                  <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">{sectorVocab.tagline}</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">{sectorVocab.tagline}</p>
                 </div>
               </div>
 
@@ -866,7 +866,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                           {isOnDuty ? 'EN SERVICE' : 'HORS SERVICE'}
                         </span>
                       </p>
-                      <p className="text-[10px] text-[#57524D] dark:text-[#CBD5E1]">
+                      <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
                         {onDutyCount} agent(s) en service • {openAlertsCount} alerte(s) ouverte(s)
                       </p>
                       {myGpsConsent && !simData && (
@@ -1155,7 +1155,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                           <ChevronDown className="w-4 h-4 text-[#57524D] dark:text-[#CBD5E1]" />
                         )}
                       </div>
-                      <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono">
+                      <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono">
                         {fleets.length} / {maxFleets} flotte(s)
                       </p>
                     </div>
@@ -1176,11 +1176,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                         >
                           <div className="min-w-0">
                             <h4 className="text-xs font-bold text-[#171513] dark:text-white truncate">{f.name}</h4>
-                            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] truncate font-mono">
+                            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] truncate font-mono">
                               {vehicles.filter(v => v.fleetId === f.id).length} véhicule(s) assigné(s)
                             </p>
                           </div>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                          <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
                             Standard
                           </span>
                         </div>
@@ -1253,7 +1253,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                           </span>
                           <ArrowRight className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
                         </div>
-                        <p className="text-[10px] text-[#57524D] dark:text-[#CBD5E1] leading-tight font-medium">
+                        <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] leading-tight font-medium">
                           {PLAN_LIMITS[pId as 'PRO' | 'ENTERPRISE'].maxMembers} membres, {PLAN_LIMITS[pId as 'PRO' | 'ENTERPRISE'].alertRadiusKm} km
                         </p>
                       </ProButton>

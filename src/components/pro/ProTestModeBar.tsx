@@ -22,7 +22,7 @@ export const ProTestModeBar: React.FC<ProTestModeBarProps> = ({
               Espace Fondateur – Mode Test inactif
             </span>
           </div>
-          <span className="text-[10px] bg-[#D4AF37] text-[#171513] font-black px-2.5 py-0.5 rounded-full">
+          <span className="text-xs bg-[#D4AF37] text-[#171513] font-black px-2.5 py-0.5 rounded-full">
             Fondateur
           </span>
         </div>
