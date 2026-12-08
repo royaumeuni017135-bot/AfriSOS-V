@@ -880,3 +880,10 @@ describe('Page favorite : « Offres » retirée (fenêtre, pas d\'en-tête de l\
     expect(c).not.toContain("id: 'monetization'");
   });
 });
+
+describe('Page favorite : « Espace Pro » retiré', () => {
+  it('Espace Pro n\'est plus un choix', () => {
+    const c = fs.readFileSync('src/config/navSlot.ts', 'utf8');
+    expect(c).not.toContain("id: 'pro_dashboard'");
+  });
+});
