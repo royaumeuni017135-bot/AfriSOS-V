@@ -865,3 +865,11 @@ describe('Page favorite sauvegardée + Sentinelles dans le menu', () => {
     expect(s).toContain('savePreferences({ navSlot: o.id })); flushCloudSettingsSync()');
   });
 });
+
+describe('Page favorite = Profil : en-tête de l\'application conservé', () => {
+  it('slotEmbedded gère aussi les onglets (tab:...)', () => {
+    const a = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(a).toContain("slotViewOpen.startsWith('tab:')");
+    expect(a).toContain('setSlotViewOpen(target);');
+  });
+});
