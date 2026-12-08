@@ -1,3 +1,4 @@
+import { useFounderModeActive } from '../hooks/useFounderMode';
 import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
 import { CountryConfig, CountryStatus } from '../types/countryRegistry';
 import { CountryRegistryRepository } from '../repositories/CountryRegistryRepository';
@@ -24,14 +25,16 @@ const CountryRegistryContext = createContext<CountryRegistryContextType | undefi
 
 export const CountryRegistryProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { user, firebaseUser } = useAuth();
+  const founderModeActive = useFounderModeActive();
   
   // Super founder verification
   const isSuperFounder = useMemo(() => {
     const email = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+    if (!founderModeActive) return false;
     if (isSupremeFounder(user)) return true;
     if (user?.role === 'FOUNDER' || (user as any)?.displayRole === 'COFOUNDER' || (user as any)?.isFounder || (user as any)?.isCoFounder) return true;
     return PublicationService.isFounder(email, user);
-  }, [firebaseUser?.email, user]);
+  }, [firebaseUser?.email, user, founderModeActive]);
 
   const [countries, setCountries] = useState<Record<string, CountryConfig>>(
     CountryRegistryRepository.getCountriesFromCache()

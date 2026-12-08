@@ -58,7 +58,7 @@ export const FounderModeSwitch: React.FC = () => {
   };
 
   return (
-    <div className="mt-10 mb-6 flex flex-col items-center" data-testid="founder-mode-switch">
+    <div className="mt-[45vh] pb-32 flex flex-col items-center" data-testid="founder-mode-switch">
       <button
         type="button"
         role="switch"
