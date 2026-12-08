@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useProTextScale } from '../../hooks/useProTextScale';
+import { proTextZoom } from '../../config/proTextScale';
 import { 
   Building2, Car, Users, Sparkles, Plus, Settings,
   AlertCircle, WifiOff, Lock, ArrowRight, Download, Mail, UserPlus, Layers, ChevronDown, ChevronUp, RefreshCw,
@@ -92,6 +94,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   onOpenTripProtection
 }) => {
   const { firebaseUser, user } = useAuth();
+  const proTextScale = useProTextScale();
   const { planId: realPlanId, userPlan: realUserPlan, isFounder, clearSimulatedPlan } = useEffectivePlan();
   const { isModuleActive, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
 
@@ -515,7 +518,12 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   }
 
   return (
-    <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513] dark:text-white animate-in fade-in duration-200">
+    <div
+      data-testid="pro-dashboard-root"
+      data-text-scale={proTextScale}
+      style={proTextScale !== 'normal' ? ({ zoom: proTextZoom(proTextScale) } as React.CSSProperties) : undefined}
+      className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513] dark:text-white animate-in fade-in duration-200"
+    >
       
       {/* (a) En-tête commun PageHeader : titre en or + petit bouton retour flèche seule */}
       <div className="contents">

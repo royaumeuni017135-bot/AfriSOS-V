@@ -826,3 +826,12 @@ describe('Retour vers une page favorite de la barre du bas', () => {
     expect(a).toContain('{ ...e, slotView: target }');
   });
 });
+
+describe('Espace Pro : taille du texte au choix', () => {
+  it('réglage dans Paramètres de l\'équipe, suivi par le compte, appliqué au tableau de bord', () => {
+    expect(fs.readFileSync('src/components/pro/ProSettings.tsx', 'utf8')).toContain('pro-text-scale');
+    expect(fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8')).toContain('proTextZoom(proTextScale)');
+    expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('proTextScale: normalizeProTextScale(prefs.proTextScale');
+    expect(fs.readFileSync('src/config/proTextScale.ts', 'utf8')).toContain("DEFAULT_PRO_TEXT_SCALE: ProTextScale = 'normal'");
+  });
+});

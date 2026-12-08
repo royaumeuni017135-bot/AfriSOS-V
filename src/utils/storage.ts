@@ -1,4 +1,5 @@
 import { normalizeQuickReplace } from '../config/quickPages';
+import { ProTextScale, DEFAULT_PRO_TEXT_SCALE, normalizeProTextScale } from '../config/proTextScale';
 import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlot';
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
 import { getSosSendMode, setSosSendMode } from '../services/SosSendModeService';
@@ -269,6 +270,7 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
             effectivePrefs.appPrefs.quickActionsOrder ?? currentApp.quickActionsOrder
           ),
           navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot ?? currentApp.navSlot),
+          proTextScale: normalizeProTextScale(effectivePrefs.appPrefs.proTextScale ?? currentApp.proTextScale),
           quickActionsReplace: normalizeQuickReplace(effectivePrefs.appPrefs.quickActionsReplace ?? currentApp.quickActionsReplace)
         };
         inMemoryPrefsFallback = mergedApp;
@@ -380,6 +382,7 @@ export interface AppPreferences {
   quickActionsEnabled: boolean;
   quickActionsOrder: HomeQuickActionId[];
   navSlot: NavSlotId;
+  proTextScale: ProTextScale;
   quickActionsReplace: Record<string, string>;
 }
 
@@ -400,6 +403,7 @@ export function getStoredPreferences(): AppPreferences {
           quickActionsEnabled: typeof parsed.quickActionsEnabled === 'boolean' ? parsed.quickActionsEnabled : false,
           quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder),
           navSlot: normalizeNavSlot(parsed.navSlot),
+          proTextScale: normalizeProTextScale(parsed.proTextScale),
           quickActionsReplace: normalizeQuickReplace(parsed.quickActionsReplace)
         };
       }
@@ -413,6 +417,7 @@ export function getStoredPreferences(): AppPreferences {
         quickActionsEnabled: false,
         quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
         navSlot: DEFAULT_NAV_SLOT,
+        proTextScale: DEFAULT_PRO_TEXT_SCALE,
         quickActionsReplace: {}
       };
     }
@@ -422,6 +427,7 @@ export function getStoredPreferences(): AppPreferences {
         ...inMemoryPrefsFallback,
         quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
         navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot),
+        proTextScale: normalizeProTextScale(inMemoryPrefsFallback.proTextScale),
         quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
       };
     }
@@ -431,6 +437,7 @@ export function getStoredPreferences(): AppPreferences {
       ...inMemoryPrefsFallback,
       quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
         navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot),
+        proTextScale: normalizeProTextScale(inMemoryPrefsFallback.proTextScale),
         quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
     };
   }
@@ -443,6 +450,7 @@ export function getStoredPreferences(): AppPreferences {
     quickActionsEnabled: false,
     quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
         navSlot: DEFAULT_NAV_SLOT,
+        proTextScale: DEFAULT_PRO_TEXT_SCALE,
         quickActionsReplace: {}
   };
 }
@@ -456,6 +464,7 @@ export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences 
       prefs.quickActionsOrder !== undefined ? prefs.quickActionsOrder : current.quickActionsOrder
     ),
     navSlot: normalizeNavSlot(prefs.navSlot !== undefined ? prefs.navSlot : current.navSlot),
+    proTextScale: normalizeProTextScale(prefs.proTextScale !== undefined ? prefs.proTextScale : current.proTextScale),
     quickActionsReplace: normalizeQuickReplace(prefs.quickActionsReplace !== undefined ? prefs.quickActionsReplace : current.quickActionsReplace)
   };
   inMemoryPrefsFallback = updated;
