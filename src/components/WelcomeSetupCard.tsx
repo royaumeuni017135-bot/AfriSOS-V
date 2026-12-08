@@ -153,18 +153,28 @@ export const WelcomeSetupCard: React.FC<Props> = ({ isGuest, firebaseUser, isFou
   const last = step === steps.length - 1;
 
   return (
-    <div className="fixed inset-0 z-[9500] flex items-end sm:items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Bienvenue sur AfriSOS">
-      <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#0B1020] border border-[#D4AF37]/40 p-5 space-y-4 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <p className="text-[11px] font-bold uppercase tracking-widest text-[#8A6A12] dark:text-[#D4AF37]">Bienvenue · étape {step + 1}/{steps.length}</p>
-          <button type="button" onClick={finish} aria-label="Fermer" className="p-1 text-gray-500 dark:text-gray-400"><X className="w-5 h-5" /></button>
-        </div>
-        <div className="flex items-center gap-3">{cur.icon}<h2 className="text-lg font-black text-gray-900 dark:text-white">{cur.title}</h2></div>
-        <p className="text-sm text-gray-700 dark:text-gray-300">{cur.text}</p>
+    <div className="fixed inset-0 z-[9500] flex flex-col bg-white dark:bg-[#0B1020]" role="dialog" aria-modal="true" aria-label="Bienvenue sur AfriSOS" data-testid="welcome-fullpage">
+      <div className="flex items-center justify-between px-5 pt-6">
+        <p className="text-xs font-bold uppercase tracking-widest text-[#8A6A12] dark:text-[#D4AF37]">Bienvenue · étape {step + 1}/{steps.length}</p>
+        <button type="button" onClick={finish} className="min-h-[44px] px-3 text-sm font-bold text-gray-600 dark:text-gray-300 underline">Passer</button>
+      </div>
+      <div className="flex-1 w-full max-w-md mx-auto flex flex-col justify-center px-6 space-y-6 overflow-y-auto">
+        <div className="w-16 h-16 rounded-3xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center">{cur.icon}</div>
+        <h2 className="text-2xl font-black text-gray-900 dark:text-white">{cur.title}</h2>
+        <p className="text-base text-gray-700 dark:text-gray-300">{cur.text}</p>
         {cur.body}
-        <div className="flex items-center justify-between pt-1">
-          <button type="button" onClick={finish} className="text-xs text-gray-600 dark:text-gray-400 underline">Plus tard</button>
-          {!last && <button type="button" onClick={() => setStep(step + 1)} className="text-sm font-bold text-[#8A6A12] dark:text-[#D4AF37]">{step === 0 ? 'Continuer' : 'Passer'} →</button>}
+      </div>
+      <div className="w-full max-w-md mx-auto px-6 pb-8 pt-3 space-y-4">
+        <div className="flex items-center justify-center gap-2" aria-hidden="true">
+          {steps.map((_, i) => (
+            <span key={i} className={`h-2 rounded-full transition-all ${i === step ? 'w-6 bg-[#D4AF37]' : 'w-2 bg-gray-300 dark:bg-gray-600'}`} />
+          ))}
+        </div>
+        <div className="flex items-center justify-between">
+          <button type="button" onClick={finish} className="min-h-[44px] text-sm text-gray-600 dark:text-gray-400 underline">Plus tard</button>
+          {!last
+            ? <button type="button" onClick={() => setStep(step + 1)} className="min-h-[44px] px-5 rounded-2xl bg-[#D4AF37] text-black text-sm font-black">{step === 0 ? 'Continuer' : 'Suivant'} →</button>
+            : <button type="button" onClick={finish} className="min-h-[44px] px-5 rounded-2xl bg-[#D4AF37] text-black text-sm font-black">Terminer</button>}
         </div>
       </div>
     </div>
