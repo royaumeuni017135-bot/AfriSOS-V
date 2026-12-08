@@ -9,6 +9,7 @@ import { BottomNav, MainTab } from './components/Navigation/BottomNav';
 import { TopTabBar } from './components/Navigation/TopTabBar';
 import { FounderReportChoiceMenu } from './components/Navigation/FounderReportChoiceMenu';
 import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
+import { EmbeddedPageContext } from './components/Navigation/EmbeddedPageContext';
 import { NavigationConfigService, NavBarPosition } from './services/NavigationConfigService';
 import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
 import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
@@ -403,6 +404,8 @@ function MainAppContent() {
     { activeTab: 'home', secondaryView: 'none' }
   ]);
   const [isReturningFromDetailToHome, setIsReturningFromDetailToHome] = useState(false);
+  // Page ouverte depuis la « page favorite » de la barre du bas : on garde l'en-tête et la barre de l'accueil
+  const [slotViewOpen, setSlotViewOpen] = useState<string | null>(null);
 
   // Modals state
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -884,6 +887,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
     window.history.pushState({ view }, '');
@@ -904,6 +908,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     // L'accueil garde sa position : au retour depuis la page ouverte par le menu, on le retrouve tel quel
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
@@ -917,6 +922,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition('home');
     resetViewScrollPosition(tab);
     window.history.pushState({ tab }, '');
@@ -939,6 +945,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition('home');
     resetViewScrollPosition(tab);
     window.history.pushState({ tab, fromDrawer: true }, '');
@@ -1672,6 +1679,7 @@ function MainAppContent() {
     return <SplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
   }
 
+  const slotEmbedded = slotViewOpen !== null && secondaryView === slotViewOpen;
   const isHomeDisplayedAndReady = splashDone && isAppBootReady && activeTab === 'home' && secondaryView === 'none';
 
   // Maintenance (immédiate ou programmée) : verrouille tous les utilisateurs sauf le Fondateur
@@ -1980,13 +1988,13 @@ function MainAppContent() {
         }
         header={
           !isFounderActiveInPc &&
-          (secondaryView === 'none' || secondaryView === 'sentinel') && (
+          (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
             activeTab === 'sentinel' ||
             activeTab === 'alerts' ||
             secondaryView === 'sentinel'
-          ) ? (
+          )) ? (
           <>
             <Header
               selectedCity={selectedCity}
@@ -2040,15 +2048,16 @@ function MainAppContent() {
         ) : undefined}
         bottomNav={
           navBarPosition === 'bottom' &&
-          (secondaryView === 'none' || secondaryView === 'sentinel') && (
+          (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
             activeTab === 'sentinel' ||
             activeTab === 'alerts' ||
             secondaryView === 'sentinel'
-          ) ? (
+          )) ? (
             <BottomNav
-              activeTab={secondaryView === 'sentinel' ? 'sentinel' : activeTab}
+              slotActive={slotEmbedded}
+              activeTab={slotEmbedded || secondaryView === 'sentinel' ? 'sentinel' : activeTab}
               onTabChange={(tab) => {
                 if (secondaryView === 'sentinel') setSecondaryView('none');
                 changeTab(tab);
@@ -2058,6 +2067,7 @@ function MainAppContent() {
                 if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
                 if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
                 changeView(target as typeof secondaryView);
+                setSlotViewOpen(target);
               }}
               isSuperFounder={isSovereignFounder && founderModeActive}
               onOpenFounderTerritory={() => {
@@ -2067,6 +2077,7 @@ function MainAppContent() {
           ) : undefined
         }
       >
+        <EmbeddedPageContext.Provider value={slotEmbedded}>
         {/* Mode PC : Espace Fondateur Intégré Pleine Largeur (sans colonne droite, avec navigation interne et tables élargies) */}
         {isFounderActiveInPc && (
           <div className="w-full h-full min-h-0 flex-1 flex flex-col bg-[#050505] text-white light:bg-[#FFFFFF] light:text-[#000000] overflow-hidden">
@@ -2713,6 +2724,7 @@ function MainAppContent() {
             </ErrorBoundary>
           </ModuleStatusGuard>
         </ViewScrollContainer>
+        </EmbeddedPageContext.Provider>
       </AndroidPageLayout>
 
       {/* Global Modals */}
