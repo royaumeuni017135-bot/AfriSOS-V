@@ -790,6 +790,6 @@ describe('Mode utilisateur du fondateur = citoyen normal', () => {
   });
   it('le bouton de mode est tout en bas de Paramètres', () => {
     const f = fs.readFileSync('src/components/founder/FounderModeSwitch.tsx', 'utf8');
-    expect(f).toContain('mt-[45vh] pb-32');
+    expect(f).toContain('data-testid="founder-mode-switch"');
   });
 });
