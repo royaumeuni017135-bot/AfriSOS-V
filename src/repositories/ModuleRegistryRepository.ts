@@ -218,6 +218,32 @@ export class ModuleRegistryRepository {
             }
           }
 
+          // Migration ponctuelle (7 déc.) : Trajet en famille et Personnes disparues deviennent actifs pour tous.
+          // Appliquée une seule fois par module (drapeau activatedV1) ; le Fondateur peut ensuite les repasser en masqué sans qu'elle revienne.
+          ['family', 'family_trip_alerts', 'missing_persons'].forEach((modId) => {
+            const cur = remoteConfigs[modId] as (Partial<SystemModuleConfig> & { activatedV1?: boolean }) | undefined;
+            if (cur && cur.activatedV1) return;
+            remoteConfigs[modId] = {
+              ...(cur || {}),
+              id: modId,
+              status: 'ACTIVE',
+              isCitizenVisible: true,
+              ...({ activatedV1: true } as any)
+            };
+            if (isSupremeFounder()) {
+              try {
+                setDoc(doc(db, COLLECTION_NAME, modId), {
+                  status: 'ACTIVE',
+                  isCitizenVisible: true,
+                  activatedV1: true,
+                  updatedAt: new Date().toISOString()
+                }, { merge: true }).catch(() => {});
+              } catch {
+                // Ignore
+              }
+            }
+          });
+
           // Merge canonical modules with Firestore overrides to ensure new code modules are always present
           const merged: Record<string, SystemModuleConfig> = {};
           CANONICAL_DEFAULT_MODULES.forEach(defMod => {
