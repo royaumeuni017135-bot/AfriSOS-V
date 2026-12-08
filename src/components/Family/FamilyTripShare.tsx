@@ -60,7 +60,7 @@ export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
           </div>
         )}
         {simStep === 1 && (
-          <button type="button" disabled={simPicked.length === 0} onClick={() => setSimStep(2)} className="w-full min-h-[44px] rounded-xl bg-black text-white text-xs font-black cursor-pointer disabled:opacity-40">Étape 2 : je pars</button>
+          <button type="button" disabled={simPicked.length === 0} onClick={() => setSimStep(2)} className="w-full min-h-[44px] rounded-xl bg-white text-[#171513] border border-[#171513]/25 hover:bg-[#FAF7F0] dark:bg-[#121620] dark:text-white dark:border-white/25 dark:hover:bg-[#1A2030] text-xs font-black cursor-pointer disabled:opacity-40">Étape 2 : je pars</button>
         )}
         {simStep >= 2 && (
           <div className="rounded-xl bg-white dark:bg-[#0B1020] border border-gray-200 dark:border-gray-700 p-2 text-[11px] text-gray-900 dark:text-gray-100">
@@ -69,7 +69,7 @@ export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
           </div>
         )}
         {simStep === 2 && (
-          <button type="button" onClick={() => setSimStep(3)} className="w-full min-h-[44px] rounded-xl bg-black text-white text-xs font-black cursor-pointer">Étape 3 : j'arrive</button>
+          <button type="button" onClick={() => setSimStep(3)} className="w-full min-h-[44px] rounded-xl bg-white text-[#171513] border border-[#171513]/25 hover:bg-[#FAF7F0] dark:bg-[#121620] dark:text-white dark:border-white/25 dark:hover:bg-[#1A2030] text-xs font-black cursor-pointer">Étape 3 : j'arrive</button>
         )}
         {simStep === 3 && (
           <div className="rounded-xl bg-white dark:bg-[#0B1020] border border-gray-200 dark:border-gray-700 p-2 text-[11px] text-gray-900 dark:text-gray-100">
