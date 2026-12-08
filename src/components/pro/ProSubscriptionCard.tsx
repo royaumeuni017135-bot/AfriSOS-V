@@ -57,7 +57,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
             <Crown className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <span className="text-[10px] font-mono text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase tracking-wider block">
+            <span className="text-xs font-mono text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase tracking-wider block">
               Statut d'abonnement
             </span>
             <h3 className="text-sm font-serif font-black text-[#171513] dark:text-white truncate">
@@ -66,7 +66,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
           </div>
         </div>
 
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
+        <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
           {isPaidPlan ? (userPlan.billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel') : 'Gratuit'}
         </span>
       </div>

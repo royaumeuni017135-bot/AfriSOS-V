@@ -120,7 +120,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
             </div>
           )}
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Choisis ton secteur</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">Choisis ton secteur</label>
             <div role="radiogroup" aria-label="Choisis ton secteur" className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto p-1 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-[#070B14]">
               {sectorCards(sectorsOpen, initialData?.sector).filter((o) => !isChauffeur || ['Taxi', 'VTC', 'Livraison', 'Transport'].includes(o.value)).map((o) => {
                 const on = sector === o.value;
@@ -135,12 +135,12 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
                     style={on ? { borderColor: o.accent } : undefined}
                   >
                     <span className="text-xl" aria-hidden="true">{o.emoji}</span>
-                    <span className="block text-[11px] font-bold leading-tight text-[#171513] dark:text-white">{o.label}</span>
+                    <span className="block text-xs font-bold leading-tight text-[#171513] dark:text-white">{o.label}</span>
                   </button>
                 );
               })}
             </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 px-1">{getSectorVocab(sector).tagline}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 px-1">{getSectorVocab(sector).tagline}</p>
             {sector === 'Autre' && (
               <input
                 type="text"
@@ -155,7 +155,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">{isChauffeur ? 'Votre nom *' : "Nom de l'entreprise *"}</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{isChauffeur ? 'Votre nom *' : "Nom de l'entreprise *"}</label>
             <input
               type="text"
               value={companyName}
@@ -166,7 +166,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Email professionnel *</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">Email professionnel *</label>
             <input
               type="email"
               value={contactEmail}
@@ -177,7 +177,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
           </div>
 
           {!isChauffeur && (<div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">RCCM (Optionnel)</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">RCCM (Optionnel)</label>
             <input
               type="text"
               value={rccm}
@@ -274,7 +274,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Numéro RCCM officiel *</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">Numéro RCCM officiel *</label>
             <input
               type="text"
               value={rccm}
@@ -377,7 +377,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">{vocab.idLabel}</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{vocab.idLabel}</label>
             <input
               type="text"
               value={name}
@@ -388,7 +388,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">{vocab.typeLabel}</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{vocab.typeLabel}</label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as VehicleType)}
@@ -401,7 +401,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Immatriculation</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">Immatriculation</label>
             <input
               type="text"
               value={registration}
@@ -537,7 +537,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
             )}
 
             <div className="space-y-1">
-              <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Nom complet *</label>
+              <label className="block text-xs font-black uppercase text-gray-400 px-1">Nom complet *</label>
               <input
                 type="text"
                 value={name}
@@ -548,7 +548,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Email ou Téléphone *</label>
+              <label className="block text-xs font-black uppercase text-gray-400 px-1">Email ou Téléphone *</label>
               <input
                 type="text"
                 value={emailOrPhone}
@@ -559,7 +559,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-[10px] font-black uppercase text-gray-400 px-1">Rôle</label>
+              <label className="block text-xs font-black uppercase text-gray-400 px-1">Rôle</label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as MemberRole)}

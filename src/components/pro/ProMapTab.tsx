@@ -187,7 +187,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
               <h3 className="text-sm font-bold text-white">
                 Mon statut terrain : {isOnDuty ? 'EN SERVICE' : 'HORS SERVICE'}
               </h3>
-              <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
                 {isOnDuty
                   ? 'Votre position est partagée avec le Patron et les Chefs de terrain.'
                   : 'Aucune position envoyée. Votre position est effacée dès que vous êtes Hors service.'}
@@ -217,7 +217,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           </div>
         </div>
 
-        <div className="p-2.5 rounded-2xl bg-black/5 dark:bg-white/5 border border-gray-300 dark:border-white/10 flex items-start gap-2 text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+        <div className="p-2.5 rounded-2xl bg-black/5 dark:bg-white/5 border border-gray-300 dark:border-white/10 flex items-start gap-2 text-xs text-[#57524D] dark:text-[#CBD5E1]">
           <Shield className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
           <span>
             {isManager
@@ -250,7 +250,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
               Positions en service ({positions.length})
             </h4>
           </div>
-          <span className="text-[10px] font-mono text-[#57524D] dark:text-[#CBD5E1]">
+          <span className="text-xs font-mono text-[#57524D] dark:text-[#CBD5E1]">
             Purge auto &lt; 30j
           </span>
         </div>
@@ -273,17 +273,17 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
                       {pos.memberName}
                     </span>
                     {pos.vehicleName && (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
                         <Car className="w-3 h-3" /> {pos.vehicleName}
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] font-mono text-[#57524D] dark:text-[#CBD5E1] mt-0.5">
+                  <p className="text-xs font-mono text-[#57524D] dark:text-[#CBD5E1] mt-0.5">
                     {pos.lat.toFixed(4)}, {pos.lng.toFixed(4)}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
+                  <span className="inline-flex items-center gap-1 text-xs font-mono text-emerald-700 dark:text-emerald-300">
                     <Clock className="w-3 h-3" />
                     {new Date(pos.updatedAt).toLocaleTimeString('fr-FR', {
                       hour: '2-digit',

@@ -274,7 +274,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                     Niveau : <span className="font-black uppercase">{existingRequest.level}</span>.
                   </p>
                   {existingRequest.timestamps.expiresAt && (
-                    <p className="text-[11px] mt-2 text-gray-500 dark:text-gray-400">
+                    <p className="text-xs mt-2 text-gray-500 dark:text-gray-400">
                       Valide jusqu'au : {new Date(existingRequest.timestamps.expiresAt).toLocaleDateString('fr-FR')}
                     </p>
                   )}
@@ -318,18 +318,18 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                       placeholder="Précisez ici les informations ou clarifications demandées..."
                       className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5] dark:border-[#2A303C] bg-white dark:bg-[#121620] text-xs focus:outline-none focus:border-[#D4AF37]"
                     />
-                    <div className="text-[10px] text-right text-gray-400 mt-0.5">
+                    <div className="text-xs text-right text-gray-400 mt-0.5">
                       {supplementMessage.length} / 500 caractères
                     </div>
                   </div>
 
                   <div className="pt-2 border-t border-gray-100 dark:border-white/5 space-y-2">
-                    <span className="text-[11px] font-semibold text-gray-600 dark:text-gray-300 block">
+                    <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 block">
                       Nouvelles pièces justificatives (si de nouveaux documents sont demandés) :
                     </span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="text-[11px] text-gray-500 block mb-1">Pièce d'identité (Recto)</label>
+                        <label className="text-xs text-gray-500 block mb-1">Pièce d'identité (Recto)</label>
                         <input
                           type="file"
                           accept="image/*,application/pdf"
@@ -337,12 +337,12 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                             const f = e.target.files?.[0];
                             if (f) handleFileUpload(f, setSupplementIdFrontKey, "idFrontKey");
                           }}
-                          className="text-[10px] w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
+                          className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
                         />
-                        {supplementIdFrontKey && <span className="text-[10px] text-emerald-500 font-bold block mt-0.5">✓ Document téléversé</span>}
+                        {supplementIdFrontKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ Document téléversé</span>}
                       </div>
                       <div>
-                        <label className="text-[11px] text-gray-500 block mb-1">Pièce d'identité (Verso)</label>
+                        <label className="text-xs text-gray-500 block mb-1">Pièce d'identité (Verso)</label>
                         <input
                           type="file"
                           accept="image/*,application/pdf"
@@ -350,12 +350,12 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                             const f = e.target.files?.[0];
                             if (f) handleFileUpload(f, setSupplementIdBackKey, "idBackKey");
                           }}
-                          className="text-[10px] w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
+                          className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
                         />
-                        {supplementIdBackKey && <span className="text-[10px] text-emerald-500 font-bold block mt-0.5">✓ Document téléversé</span>}
+                        {supplementIdBackKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ Document téléversé</span>}
                       </div>
                       <div>
-                        <label className="text-[11px] text-gray-500 block mb-1">Photo Selfie avec pièce</label>
+                        <label className="text-xs text-gray-500 block mb-1">Photo Selfie avec pièce</label>
                         <input
                           type="file"
                           accept="image/*"
@@ -363,13 +363,13 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                             const f = e.target.files?.[0];
                             if (f) handleFileUpload(f, setSupplementSelfieKey, "selfieKey");
                           }}
-                          className="text-[10px] w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
+                          className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
                         />
-                        {supplementSelfieKey && <span className="text-[10px] text-emerald-500 font-bold block mt-0.5">✓ Photo téléversée</span>}
+                        {supplementSelfieKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ Photo téléversée</span>}
                       </div>
                       {existingRequest.level === 'COMPANY' && (
                         <div>
-                          <label className="text-[11px] text-gray-500 block mb-1">Registre RCCM</label>
+                          <label className="text-xs text-gray-500 block mb-1">Registre RCCM</label>
                           <input
                             type="file"
                             accept="image/*,application/pdf"
@@ -377,9 +377,9 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                               const f = e.target.files?.[0];
                               if (f) handleFileUpload(f, setSupplementRccmDocKey, "rccmDocKey");
                             }}
-                            className="text-[10px] w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
+                            className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
                           />
-                          {supplementRccmDocKey && <span className="text-[10px] text-emerald-500 font-bold block mt-0.5">✓ Document RCCM téléversé</span>}
+                          {supplementRccmDocKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ Document RCCM téléversé</span>}
                         </div>
                       )}
                     </div>
