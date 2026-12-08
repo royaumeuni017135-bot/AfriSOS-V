@@ -896,3 +896,10 @@ describe('Remerciement pour signalement d\'arnaque validé', () => {
     expect(s).toContain("if (status === 'VALIDATED') {");
   });
 });
+
+describe('En-tête qui tremble au toucher', () => {
+  it('le conteneur de page bloque le rebond de défilement', () => {
+    const c = fs.readFileSync('src/components/Navigation/ViewScrollContainer.tsx', 'utf8');
+    expect(c).toContain('overscroll-y-contain');
+  });
+});
