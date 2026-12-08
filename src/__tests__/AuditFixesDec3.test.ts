@@ -887,3 +887,12 @@ describe('Page favorite : « Espace Pro » retiré', () => {
     expect(c).not.toContain("id: 'pro_dashboard'");
   });
 });
+
+describe('Remerciement pour signalement d\'arnaque validé', () => {
+  it('notification envoyée au signaleur, une seule fois, seulement si VALIDATED', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('scam_validated_${reportId}');
+    expect(s).toContain("kind: \"scam_report_validated\"");
+    expect(s).toContain("if (status === 'VALIDATED') {");
+  });
+});
