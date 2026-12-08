@@ -855,3 +855,13 @@ describe('Ordre : âge → politique → tutoriel', () => {
     expect(b).toContain('__afrisosConsent');
   });
 });
+
+describe('Page favorite sauvegardée + Sentinelles dans le menu', () => {
+  it('menu : Sentinelles seulement si perdu sa place ; sauvegarde immédiate sur le compte', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(d).toContain('sentinelLostNavPlace');
+    expect(d).toContain('drawer-sentinel-item');
+    expect(s).toContain('savePreferences({ navSlot: o.id })); flushCloudSettingsSync()');
+  });
+});
