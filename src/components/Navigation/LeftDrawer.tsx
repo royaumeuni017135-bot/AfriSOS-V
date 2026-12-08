@@ -155,11 +155,8 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const appVersionState = useAppVersion();
 
   const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
-  const effectiveIsSuperFounder = Boolean(
-    isSuperFounder ||
-    registryIsSuperFounder ||
-    (user && user.id && user.id !== 'guest_user_id' && user.role === 'FOUNDER')
-  );
+  // En mode utilisateur, le fondateur voit exactement ce que voit un citoyen (isSuperFounder dépend du Mode Fondateur)
+  const effectiveIsSuperFounder = Boolean(isSuperFounder || registryIsSuperFounder);
   const checkDrawerVisible = (moduleId: string): boolean =>
     effectiveIsSuperFounder || isModuleVisible(moduleId, 'drawer');
   const { visibleCountriesList } = useCountryRegistry();

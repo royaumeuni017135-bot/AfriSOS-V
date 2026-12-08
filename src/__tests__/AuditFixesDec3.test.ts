@@ -780,3 +780,16 @@ describe('Page favorite de la barre du bas', () => {
     expect(fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8')).toContain('settings-nav-slot-section');
   });
 });
+
+describe('Mode utilisateur du fondateur = citoyen normal', () => {
+  it('le menu et les pays ne dépendent plus du rôle seul, mais du Mode Fondateur', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    expect(d).toContain('const effectiveIsSuperFounder = Boolean(isSuperFounder || registryIsSuperFounder);');
+    const c = fs.readFileSync('src/context/CountryRegistryContext.tsx', 'utf8');
+    expect(c).toContain('if (!founderModeActive) return false;');
+  });
+  it('le bouton de mode est tout en bas de Paramètres', () => {
+    const f = fs.readFileSync('src/components/founder/FounderModeSwitch.tsx', 'utf8');
+    expect(f).toContain('mt-[45vh] pb-32');
+  });
+});
