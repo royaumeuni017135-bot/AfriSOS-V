@@ -1,8 +1,9 @@
 // « Page favorite » de la barre du bas : un seul emplacement libre (celui de Sentinelle).
+// « Offres » n'est pas proposée : elle s'ouvre en fenêtre et ne peut pas garder l'en-tête de l'application.
 // Accueil, Carte, Signaler (au centre) et Notifications ne changent jamais.
 export type NavSlotId =
   | 'sentinel' | 'profile' | 'missing_persons' | 'services' | 'explore'
-  | 'publications' | 'family' | 'trip_protection' | 'pro_dashboard' | 'monetization';
+  | 'publications' | 'family' | 'trip_protection' | 'pro_dashboard';
 
 export interface NavSlotOption {
   id: NavSlotId;
@@ -25,7 +26,6 @@ export const NAV_SLOT_OPTIONS: NavSlotOption[] = [
   { id: 'family', label: 'Famille', moduleId: 'family', target: 'family' },
   { id: 'trip_protection', label: 'Trajet protégé', moduleId: 'trip_protection', target: 'trip-protection' },
   { id: 'pro_dashboard', label: 'Espace Pro', moduleId: 'pro_dashboard', target: 'pro' },
-  { id: 'monetization', label: 'Offres', moduleId: 'monetization', target: 'offers' },
 ];
 
 export function normalizeNavSlot(raw: unknown): NavSlotId {

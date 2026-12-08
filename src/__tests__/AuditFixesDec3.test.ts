@@ -873,3 +873,10 @@ describe('Page favorite = Profil : en-tête de l\'application conservé', () => 
     expect(a).toContain('setSlotViewOpen(target);');
   });
 });
+
+describe('Page favorite : « Offres » retirée (fenêtre, pas d\'en-tête de l\'app)', () => {
+  it('Offres n\'est plus un choix', () => {
+    const c = fs.readFileSync('src/config/navSlot.ts', 'utf8');
+    expect(c).not.toContain("id: 'monetization'");
+  });
+});
