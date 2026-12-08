@@ -399,6 +399,8 @@ function MainAppContent() {
     activeTab: MainTab;
     secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
     fromDrawer?: boolean;
+    /** Page ouverte depuis la « page favorite » de la barre du bas : au retour, elle garde l'en-tête de l'accueil */
+    slotView?: string;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
@@ -822,6 +824,7 @@ function MainAppContent() {
       setNavStack(newStack);
       setActiveTab(prevState.activeTab);
       setSecondaryView(prevState.secondaryView);
+      setSlotViewOpen(prevState.slotView ?? null);
       if (prevState.secondaryView !== 'copilot') {
         setCopilotInitialQuery(undefined);
       }
@@ -2073,6 +2076,8 @@ function MainAppContent() {
                 if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
                 if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
                 changeView(target as typeof secondaryView);
+                // On retient sur l'entrée de navigation que cette page vient de la barre du bas (utile au bouton Retour)
+                setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
                 setSlotViewOpen(target);
               }}
               isSuperFounder={isSovereignFounder && founderModeActive}

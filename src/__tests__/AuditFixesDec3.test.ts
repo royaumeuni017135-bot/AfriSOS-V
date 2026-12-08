@@ -817,3 +817,12 @@ describe('Paramètres : bouton de mode en bas, ajouter une page aux Actions rapi
     expect(fs.readFileSync('src/components/Navigation/PageHeader.tsx', 'utf8')).toContain("calc(-1 * var(--page-pad, 0px))");
   });
 });
+
+describe('Retour vers une page favorite de la barre du bas', () => {
+  it('le retour retrouve l\'en-tête de l\'accueil (et non l\'en-tête propre de la page)', () => {
+    const a = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(a).toContain('slotView?: string;');
+    expect(a).toContain('setSlotViewOpen(prevState.slotView ?? null);');
+    expect(a).toContain('{ ...e, slotView: target }');
+  });
+});
