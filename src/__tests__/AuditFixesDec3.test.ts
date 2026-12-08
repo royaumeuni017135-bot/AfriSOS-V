@@ -835,3 +835,13 @@ describe('Espace Pro : taille du texte au choix', () => {
     expect(fs.readFileSync('src/config/proTextScale.ts', 'utf8')).toContain("DEFAULT_PRO_TEXT_SCALE: ProTextScale = 'normal'");
   });
 });
+
+describe('Bienvenue : les 3 étapes en page complète, avec Passer', () => {
+  it('page complète, points de progression, Passer toujours visible', () => {
+    const c = fs.readFileSync('src/components/WelcomeSetupCard.tsx', 'utf8');
+    expect(c).toContain('welcome-fullpage');
+    expect(c).toContain('flex flex-col bg-white dark:bg-[#0B1020]');
+    expect(c).toContain('>Passer</button>');
+    expect(c).toContain('z-[9500]');
+  });
+});
