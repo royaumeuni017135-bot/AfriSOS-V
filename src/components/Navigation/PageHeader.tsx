@@ -1,5 +1,6 @@
 import React from 'react';
 import { AndroidBackButton } from './AndroidBackButton';
+import { useEmbeddedPage } from './EmbeddedPageContext';
 
 export interface PageHeaderProps {
   title: string;
@@ -20,6 +21,15 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   rightAction,
   className = ""
 }) => {
+  const embedded = useEmbeddedPage();
+  // Page ouverte depuis la barre du bas : l'en-tête de l'accueil est déjà là, on ne garde que les boutons utiles
+  if (embedded) {
+    return rightAction ? (
+      <div className="flex items-center justify-end gap-[8px] px-[12px] pt-[8px]" data-testid="page-header-embedded">
+        {rightAction}
+      </div>
+    ) : null;
+  }
   const isFlush = className.includes('mx-0') || className.includes('!m-0');
   const spacingClasses = isFlush
     ? 'afrisos-safe-header px-[12px] py-[10px] top-0'

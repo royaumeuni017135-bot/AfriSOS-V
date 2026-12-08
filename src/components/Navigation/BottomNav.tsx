@@ -37,6 +37,8 @@ interface BottomNavProps {
   overrideNavConfig?: HomeNavigationConfig;
   /** Ouvre la page favorite choisie pour l'emplacement libre (hors Sentinelles) */
   onOpenNavSlot?: (target: string) => void;
+  /** La page favorite est actuellement ouverte (son bouton est mis en avant) */
+  slotActive?: boolean;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -46,7 +48,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   isSuperFounder = false,
   onOpenSovereignSignal,
   overrideNavConfig,
-  onOpenNavSlot
+  onOpenNavSlot,
+  slotActive = false
 }) => {
   const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
   const authCtx = useAuth() as {
@@ -304,10 +307,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               data-nav-slot={slotUsable ? chosenSlot : 'sentinel'}
               onClick={() => (slotUsable ? onOpenNavSlot!(slotOption.target) : onTabChange('sentinel'))}
               className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
-                !slotUsable && activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+                (slotUsable ? slotActive : activeTab === 'sentinel') ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
               }`}
             >
-              {(() => { const SlotIcon = slotUsable ? (NAV_SLOT_ICONS[chosenSlot] || SentinelIcon) : SentinelIcon; return <SlotIcon className={getNavTabIconClass(!slotUsable && activeTab === 'sentinel')} />; })()}
+              {(() => { const SlotIcon = slotUsable ? (NAV_SLOT_ICONS[chosenSlot] || SentinelIcon) : SentinelIcon; return <SlotIcon className={getNavTabIconClass(slotUsable ? slotActive : activeTab === 'sentinel')} />; })()}
               <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
                 {slotUsable ? slotOption.label : 'Sentinelles'}
               </span>
