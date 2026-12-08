@@ -56,7 +56,7 @@ export const ProTestModeBar: React.FC<ProTestModeBarProps> = ({
       <div className="grid grid-cols-2 gap-2">
         <button
           onClick={() => onSetState(1)}
-          className="min-h-[44px] px-3 rounded-xl bg-black/20 hover:bg-black/30 text-current text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-black/20 active:scale-[0.98]"
+          className="min-h-[44px] px-3 rounded-xl bg-white/90 hover:bg-white text-[#171513] dark:bg-[#121620] dark:hover:bg-[#1A2030] dark:text-white text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer border border-[#171513]/25 dark:border-white/25 active:scale-[0.98]"
           title="Resimuler"
           aria-label="Resimuler le parcours"
         >
@@ -65,7 +65,7 @@ export const ProTestModeBar: React.FC<ProTestModeBarProps> = ({
         </button>
         <button
           onClick={() => onSetState(null)}
-          className="min-h-[44px] px-3 rounded-xl bg-black text-white hover:bg-neutral-900 text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-[0.98]"
+          className="min-h-[44px] px-3 rounded-xl bg-white text-[#171513] border border-[#171513]/25 hover:bg-[#FAF7F0] dark:bg-[#121620] dark:text-white dark:border-white/25 dark:hover:bg-[#1A2030] text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-[0.98]"
           title="Quitter le mode test"
           aria-label="Quitter le mode test"
         >
@@ -78,7 +78,7 @@ export const ProTestModeBar: React.FC<ProTestModeBarProps> = ({
       {state < 7 && (
         <button
           onClick={() => onSetState((state + 1) as ProSimulationState)}
-          className="w-full min-h-[44px] px-4 bg-black text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 transition-all cursor-pointer shadow-sm active:scale-[0.98]"
+          className="w-full min-h-[44px] px-4 bg-white text-[#171513] border border-[#171513]/25 hover:bg-[#FAF7F0] dark:bg-[#121620] dark:text-white dark:border-white/25 dark:hover:bg-[#1A2030] rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 transition-all cursor-pointer shadow-sm active:scale-[0.98]"
         >
           <span className="truncate">{getNextStepAction(state)}</span>
           <ArrowRight className="w-4 h-4 shrink-0" />
@@ -88,7 +88,7 @@ export const ProTestModeBar: React.FC<ProTestModeBarProps> = ({
       {state === 7 && (
         <button
           onClick={() => onSetState(1)}
-          className="w-full min-h-[44px] px-4 bg-black text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 transition-all cursor-pointer shadow-sm active:scale-[0.98]"
+          className="w-full min-h-[44px] px-4 bg-white text-[#171513] border border-[#171513]/25 hover:bg-[#FAF7F0] dark:bg-[#121620] dark:text-white dark:border-white/25 dark:hover:bg-[#1A2030] rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 transition-all cursor-pointer shadow-sm active:scale-[0.98]"
         >
           <span>Simuler la suppression de l'équipe (Retour à l'État 1)</span>
           <RefreshCw className="w-4 h-4 shrink-0" />
