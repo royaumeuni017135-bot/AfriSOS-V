@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useLaunchPricing } from '../hooks/useLaunchPricing';
 import { Car, Shield, Store, ShieldCheck, Users, User, Building2, Route, HeartPulse, GraduationCap, Gift, Home, Crown, Check } from 'lucide-react';
 import { SubscriptionPlansModal } from './SubscriptionPlansModal';
 import { SecurityPackModal } from './SecurityPackModal';
@@ -66,6 +67,7 @@ export function buildOfferDefs(
   const chauffeurPlan = BUSINESS_PLANS.PREMIUM_CHAUFFEUR;
   const proPlan = BUSINESS_PLANS.PRO;
   const ultraPlan = BUSINESS_PLANS.ENTERPRISE;
+  const communautePlan = BUSINESS_PLANS.COMMUNAUTE;
 
   return [
     {
@@ -246,12 +248,15 @@ export function buildOfferDefs(
       moduleId: 'offer_pack_communaute',
       rayon: 'biz',
       title: 'Pack Quartier / École / Association',
-      price: 'Bientôt',
+      price: `${formatXof(priceWithFees(communautePlan.priceMonthlyXof))} / mois`,
       Icon: Users,
-      action: 'none',
-      buyLabel: '',
-      upcoming: true,
-      text: 'Une alerte pour tout un groupe : habitants, élèves ou membres.'
+      action: 'plans',
+      buyLabel: 'Choisir',
+      text: 'Une alerte pour tout un groupe : habitants, élèves ou adhérents.',
+      benefits: [
+        ...communautePlan.features,
+        `Tarif annuel avantageux : ${formatXof(priceWithFees(communautePlan.priceYearlyXof))} / an (2 mois offerts)`
+      ]
     },
   ];
 }
@@ -287,6 +292,7 @@ const BTN = 'w-full min-h-[48px] py-3 px-4 rounded-xl bg-gradient-to-r from-[#E6
 
 /** Offres d'un rayon. Chaque offre a son propre module : actif, bientôt, maintenance ou masqué. */
 export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }> = ({ rayon }) => {
+  const launchOffers = useLaunchPricing();
   const { getModuleStatus, isModuleCitizenVisible, isSuperFounder } = useModuleRegistry();
   const [familyPlans, setFamilyPlans] = useState<Record<'FREE' | 'PLUS' | 'PRO' | 'MAX', FamilyPlanInfo>>(FAMILY_PLANS);
   const [showPlans, setShowPlans] = useState(false);
@@ -349,6 +355,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
       } else {
         const mappedPlan: SubscriptionPlanId | null =
           o.id === 'chauffeur' ? 'PREMIUM_CHAUFFEUR'
+          : o.id === 'pack_communaute' ? 'COMMUNAUTE'
           : o.id === 'pro' ? 'PRO'
           : o.id === 'ultra' ? 'ENTERPRISE'
           : null;
@@ -398,7 +405,9 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
                   <o.Icon className="w-5 h-5 shrink-0" /> {o.title}
                 </span>
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
-                  {o.price}
+                  {o.id === 'pro' && launchOffers?.PRO?.active && launchOffers.PRO.remaining > 0
+                    ? `${formatXof(priceWithFees(launchOffers.PRO.monthlyXof))} / mois`
+                    : o.price}
                 </span>
               </div>
               <p className="text-sm text-gray-300 light:text-[#171513] leading-relaxed">{o.text}</p>
@@ -479,7 +488,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
     <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans animate-in fade-in">
       <PageHeader
         title="Offres & abonnements"
-        subtitle="Tarifs officiels AfriSOS en FCFA, frais inclus"
+        subtitle="Tarifs officiels AfriSOS en FCFA"
         icon={Crown}
         onBack={onClose}
         className="mx-0"
@@ -494,9 +503,9 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
               role="tab"
               aria-selected={activeRayon === id}
               onClick={() => setRayon(id)}
-              className={`min-h-[46px] px-1.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${activeRayon === id ? 'bg-[#D4AF37] text-[#050505] shadow' : 'text-gray-300 light:text-[#57524D] hover:bg-white/10'}`}
+              className={`min-h-[52px] px-1 py-1 rounded-xl text-xs font-extrabold leading-tight flex flex-col items-center justify-center gap-0.5 text-center transition-all cursor-pointer ${activeRayon === id ? 'bg-[#D4AF37] text-[#050505] shadow' : 'text-gray-300 light:text-[#57524D] hover:bg-white/10'}`}
             >
-              <Icon className="w-4 h-4 shrink-0" /> <span className="truncate">{label}</span>
+              <Icon className="w-4 h-4 shrink-0" /> <span>{label}</span>
             </button>
           ))}
         </div>

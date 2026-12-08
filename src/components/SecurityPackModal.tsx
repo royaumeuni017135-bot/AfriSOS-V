@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useCallback } from 'react';
 import { InfoBubble } from './ui/InfoBubble';
 import {
@@ -371,8 +372,15 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
           )}
 
           {/* FENÊTRE DE CONFIRMATION D'ACTIVATION */}
-          {confirmingPack && (
-            <div className="mx-4 mt-3 p-4 rounded-2xl bg-amber-50/90 dark:bg-[#18150E] border-2 border-amber-400 dark:border-[#D4AF37] space-y-3 text-xs shadow-md">
+          {confirmingPack && createPortal(
+            <div
+              data-testid="pack-confirm-overlay"
+              className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+              onClick={() => { if (!submitting) setConfirmingPack(null); }}
+            >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md max-h-[88vh] overflow-y-auto p-4 rounded-2xl bg-amber-50 dark:bg-[#18150E] border-2 border-amber-400 dark:border-[#D4AF37] space-y-3 text-xs shadow-2xl">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="font-serif font-black uppercase text-amber-900 dark:text-[#D4AF37] flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4" /> Confirmation d'activation
@@ -449,6 +457,8 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                 </div>
               )}
             </div>
+            </div>,
+            document.body
           )}
 
           {/* LISTE DES PACKS ACTIFS */}
@@ -604,7 +614,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-1 px-1" data-testid="pack-carousel">
               {activePacks.map((pack) => {
                 const effectivePrice = priceWithFees(getSecurityPackEffectivePriceXof(pack));
                 const isOfferNotExpired =
@@ -625,7 +635,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                 return (
                   <div
                     key={pack.id}
-                    className={`p-4 rounded-2xl border-2 transition-all relative space-y-3 ${
+                    className={`shrink-0 snap-start w-[68%] max-w-[270px] p-3 rounded-2xl border-2 transition-all relative space-y-2.5 ${
                       pack.popular
                         ? 'bg-amber-50/70 dark:bg-gradient-to-br dark:from-[#1E1B13] dark:to-[#11100C] border-amber-400 dark:border-[#D4AF37] shadow-sm'
                         : 'bg-white dark:bg-[#141414] border-gray-200 dark:border-gray-800'

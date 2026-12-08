@@ -54,7 +54,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                 <ChevronDown className="w-4 h-4 text-[#57524D] dark:text-[#CBD5E1]" />
               )}
             </div>
-            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono">
               {vehicles.length} {vocab.unitSingular}(s) enregistrés
             </p>
           </div>
@@ -84,7 +84,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
               </div>
               <div className="space-y-1">
                 <h4 className="text-xs font-bold text-[#171513] dark:text-white">{vocab.emptyTitle}</h4>
-                <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] max-w-xs mx-auto">
+                <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] max-w-xs mx-auto">
                   {vocab.emptyHint}
                 </p>
               </div>
@@ -114,7 +114,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                           {v.name}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                          className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${
                             v.status === 'ACTIF'
                               ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
                               : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA]'
@@ -123,7 +123,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                           {v.status}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
+                      <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
                         Immatriculation : <strong className="text-[#8A6A12] dark:text-[#D4AF37] font-bold">{v.registration || '—'}</strong>
                       </p>
                     </div>
@@ -150,7 +150,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
 
                   {/* Driver assignment row */}
                   <div className="pt-2 border-t border-gray-200/70 dark:border-gray-800 flex items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+                    <div className="flex items-center gap-1.5 text-xs text-[#57524D] dark:text-[#CBD5E1]">
                       <UserCheck className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
                       <span>{vocab.assignLabel}</span>
                       <strong className="text-[#171513] dark:text-white">
@@ -167,7 +167,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                           )?.id || ''
                         }
                         onChange={(e) => onAssignDriver(v.id, e.target.value || null)}
-                        className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-[#0A0D14] border border-gray-200 dark:border-gray-700 text-[11px] outline-none cursor-pointer"
+                        className="min-h-[36px] px-2.5 rounded-xl bg-white dark:bg-[#0A0D14] border border-gray-200 dark:border-gray-700 text-xs outline-none cursor-pointer"
                       >
                         <option value="">{vocab.noAssign}</option>
                         {members.map((m) => (

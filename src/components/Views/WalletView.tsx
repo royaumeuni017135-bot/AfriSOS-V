@@ -563,7 +563,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
     let res;
 
     // Check if it's a plan subscription
-    if (['PREMIUM_CHAUFFEUR', 'PRO', 'ENTERPRISE'].includes(selectedItemForCheckout.id)) {
+    if (['PREMIUM_CHAUFFEUR', 'COMMUNAUTE', 'PRO', 'ENTERPRISE'].includes(selectedItemForCheckout.id)) {
       res = await purchasePlanWithWallet(userId, selectedItemForCheckout.id, 'monthly', idempotencyKey);
     } else {
       res = await purchaseServiceWithWallet(userId, selectedItemForCheckout.id, idempotencyKey);

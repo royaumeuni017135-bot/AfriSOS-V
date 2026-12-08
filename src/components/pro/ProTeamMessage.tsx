@@ -47,7 +47,7 @@ export const ProTeamMessage: React.FC<Props> = ({ businessId, canSend, simulated
         <Megaphone className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
         <p className="text-xs font-black text-[#171513] dark:text-white">Message à l'équipe</p>
       </div>
-      <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">Seuls les membres de ton équipe le reçoivent. Pas de numéro ni de position.</p>
+      <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">Seuls les membres de ton équipe le reçoivent. Pas de numéro ni de position.</p>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value.slice(0, 300))}
@@ -65,8 +65,8 @@ export const ProTeamMessage: React.FC<Props> = ({ businessId, canSend, simulated
       >
         <Send className="w-4 h-4" />{busy ? 'Envoi…' : 'Envoyer à l\'équipe'}
       </button>
-      {info && <p role="status" className="text-[11px] text-emerald-700 dark:text-emerald-400">{info}</p>}
-      {err && <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">{err}</p>}
+      {info && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-400">{info}</p>}
+      {err && <p role="alert" className="text-xs text-red-600 dark:text-red-400">{err}</p>}
     </div>
   );
 };

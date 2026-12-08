@@ -39,17 +39,17 @@ export const PartnerSimulationBar: React.FC<Props> = ({ state, onSetState }) => 
       </div>
       <p className="text-[10px] font-bold opacity-80">Rien n'est enregistré : tout est simulé en mémoire. Vous pouvez aussi toucher les vrais boutons de la page.</p>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => onSetState(1)} className="min-h-[44px] px-3 rounded-xl bg-black/20 hover:bg-black/30 text-current text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer border border-black/20 active:scale-[0.98]">
+        <button type="button" onClick={() => onSetState(1)} className="min-h-[44px] px-3 rounded-xl bg-white/90 hover:bg-white text-[#171513] dark:bg-[#121620] dark:hover:bg-[#1A2030] dark:text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer border border-[#171513]/25 dark:border-white/25 active:scale-[0.98]">
           <RefreshCw className="w-4 h-4" />
           <span>Resimuler</span>
         </button>
-        <button type="button" onClick={() => onSetState(null)} className="min-h-[44px] px-3 rounded-xl bg-black text-white hover:bg-neutral-900 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]">
+        <button type="button" onClick={() => onSetState(null)} className="min-h-[44px] px-3 rounded-xl bg-white text-[#171513] border border-[#171513]/25 hover:bg-[#FAF7F0] dark:bg-[#121620] dark:text-white dark:border-white/25 dark:hover:bg-[#1A2030] text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]">
           <X className="w-4 h-4" />
           <span>Quitter le test</span>
         </button>
       </div>
       {state < PARTNER_SIM_LAST && (
-        <button type="button" onClick={() => onSetState((state + 1) as PartnerSimState)} className="w-full min-h-[44px] px-4 bg-black text-white rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 cursor-pointer active:scale-[0.98]">
+        <button type="button" onClick={() => onSetState((state + 1) as PartnerSimState)} className="w-full min-h-[44px] px-4 bg-white text-[#171513] border border-[#171513]/25 hover:bg-[#FAF7F0] dark:bg-[#121620] dark:text-white dark:border-white/25 dark:hover:bg-[#1A2030] rounded-2xl font-black text-xs flex items-center justify-center gap-2 hover:bg-neutral-900 cursor-pointer active:scale-[0.98]">
           <span className="truncate">{PARTNER_SIM_NEXT[state]}</span>
           <ArrowRight className="w-4 h-4 shrink-0" />
         </button>

@@ -1,3 +1,6 @@
+import { normalizeQuickReplace } from '../config/quickPages';
+import { ProTextScale, DEFAULT_PRO_TEXT_SCALE, normalizeProTextScale } from '../config/proTextScale';
+import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlot';
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
 import { getSosSendMode, setSosSendMode } from '../services/SosSendModeService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
@@ -265,7 +268,10 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
               : currentApp.quickActionsEnabled,
           quickActionsOrder: normalizeQuickActionsOrder(
             effectivePrefs.appPrefs.quickActionsOrder ?? currentApp.quickActionsOrder
-          )
+          ),
+          navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot ?? currentApp.navSlot),
+          proTextScale: normalizeProTextScale(effectivePrefs.appPrefs.proTextScale ?? currentApp.proTextScale),
+          quickActionsReplace: normalizeQuickReplace(effectivePrefs.appPrefs.quickActionsReplace ?? currentApp.quickActionsReplace)
         };
         inMemoryPrefsFallback = mergedApp;
         localStorage.setItem('afrisos_preferences_v1', JSON.stringify(mergedApp));
@@ -375,6 +381,9 @@ export interface AppPreferences {
   raphaelSummary: boolean;
   quickActionsEnabled: boolean;
   quickActionsOrder: HomeQuickActionId[];
+  navSlot: NavSlotId;
+  proTextScale: ProTextScale;
+  quickActionsReplace: Record<string, string>;
 }
 
 let inMemoryPrefsFallback: AppPreferences | null = null;
@@ -392,7 +401,10 @@ export function getStoredPreferences(): AppPreferences {
           emergencyAlerts: parsed.emergencyAlerts ?? true,
           raphaelSummary: parsed.raphaelSummary ?? true,
           quickActionsEnabled: typeof parsed.quickActionsEnabled === 'boolean' ? parsed.quickActionsEnabled : false,
-          quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder)
+          quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder),
+          navSlot: normalizeNavSlot(parsed.navSlot),
+          proTextScale: normalizeProTextScale(parsed.proTextScale),
+          quickActionsReplace: normalizeQuickReplace(parsed.quickActionsReplace)
         };
       }
       inMemoryPrefsFallback = null;
@@ -403,21 +415,30 @@ export function getStoredPreferences(): AppPreferences {
         emergencyAlerts: true,
         raphaelSummary: true,
         quickActionsEnabled: false,
-        quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER]
+        quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
+        navSlot: DEFAULT_NAV_SLOT,
+        proTextScale: DEFAULT_PRO_TEXT_SCALE,
+        quickActionsReplace: {}
       };
     }
   } catch {
     if (inMemoryPrefsFallback) {
       return {
         ...inMemoryPrefsFallback,
-        quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder)
+        quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
+        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot),
+        proTextScale: normalizeProTextScale(inMemoryPrefsFallback.proTextScale),
+        quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
       };
     }
   }
   if (inMemoryPrefsFallback) {
     return {
       ...inMemoryPrefsFallback,
-      quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder)
+      quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
+        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot),
+        proTextScale: normalizeProTextScale(inMemoryPrefsFallback.proTextScale),
+        quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
     };
   }
   return {
@@ -427,7 +448,10 @@ export function getStoredPreferences(): AppPreferences {
     emergencyAlerts: true,
     raphaelSummary: true,
     quickActionsEnabled: false,
-    quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER]
+    quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
+        navSlot: DEFAULT_NAV_SLOT,
+        proTextScale: DEFAULT_PRO_TEXT_SCALE,
+        quickActionsReplace: {}
   };
 }
 
@@ -438,7 +462,10 @@ export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences 
     ...prefs,
     quickActionsOrder: normalizeQuickActionsOrder(
       prefs.quickActionsOrder !== undefined ? prefs.quickActionsOrder : current.quickActionsOrder
-    )
+    ),
+    navSlot: normalizeNavSlot(prefs.navSlot !== undefined ? prefs.navSlot : current.navSlot),
+    proTextScale: normalizeProTextScale(prefs.proTextScale !== undefined ? prefs.proTextScale : current.proTextScale),
+    quickActionsReplace: normalizeQuickReplace(prefs.quickActionsReplace !== undefined ? prefs.quickActionsReplace : current.quickActionsReplace)
   };
   inMemoryPrefsFallback = updated;
   try {

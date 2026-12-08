@@ -86,7 +86,7 @@ export const MissingPersonsTestBar: React.FC<Props> = ({ verdicts, onVerdict, on
             <button type="button" onClick={copyReport} className="min-h-[44px] rounded-xl bg-[#D4AF37] text-[#171513] text-xs font-black flex items-center justify-center gap-1.5">
               <Copy className="w-4 h-4" /> Copier le rapport
             </button>
-            <button type="button" onClick={onReset} className="min-h-[44px] rounded-xl bg-black text-white text-xs font-black">Tout effacer</button>
+            <button type="button" onClick={onReset} className="min-h-[44px] rounded-xl bg-white text-[#171513] border border-[#171513]/25 hover:bg-[#FAF7F0] dark:bg-[#121620] dark:text-white dark:border-white/25 dark:hover:bg-[#1A2030] text-xs font-black">Tout effacer</button>
           </div>
         </div>
       )}

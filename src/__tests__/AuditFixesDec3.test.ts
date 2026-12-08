@@ -365,7 +365,7 @@ describe('Boutique : mode Fondateur/utilisateur, rayons séparés, menu ⋯ comp
   const m = fs.readFileSync('src/components/Views/StatusDotsMenu.tsx', 'utf8');
   const g = fs.readFileSync('src/components/profile/GrandeBoutiqueModal.tsx', 'utf8');
   it('interrupteur Fondateur / utilisateur', () => {
-    expect(b).toContain('founder-view-toggle');
+    expect(b).toContain('useFounderModeActive');
     expect(b).toContain('const isFounder = realFounder && founderView');
   });
   it('chaque rayon s\'ouvre seul', () => {
@@ -521,5 +521,337 @@ describe('Tendances = affiches qui défilent seules', () => {
     expect(c).toContain('poster_avatars');
     expect(c).toContain('poster_raphael');
     expect(c).toContain('poster_watcher');
+  });
+});
+
+describe('Pro SaaS étape 1 : consentement GPS des employés', () => {
+  const routes = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
+  const dash = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  it('le serveur refuse de stocker une position sans accord', () => {
+    expect(routes).toContain('/api/pro/consent');
+    expect(routes).toContain('gpsConsentGiven');
+    expect(routes).toContain('needsConsent');
+    expect(routes).toContain('consentedIds');
+  });
+  it("l'interface demande l'accord et n'invente plus de position", () => {
+    expect(dash).toContain('gps-consent-modal');
+    expect(dash).toContain('gps-consent-withdraw');
+    expect(dash).not.toContain('5.3484, lng = -4.0197');
+  });
+});
+
+describe('Pro SaaS étape 2 : rôle Lecteur appliqué par le serveur', () => {
+  const routes = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
+  it('LECTEUR autorisé comme rôle et bloqué sur service, accord GPS et alertes', () => {
+    expect(routes).toContain('"LECTEUR"');
+    expect((routes.match(/READ_ONLY_ERROR/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('Pro SaaS étape 2 : invitation avec rôle Lecteur', () => {
+  it("l'invitation serveur accepte LECTEUR et le formulaire le propose", () => {
+    const srv2 = fs.readFileSync('server.ts', 'utf8');
+    const modals = fs.readFileSync('src/components/pro/ProModals.tsx', 'utf8');
+    expect(srv2).toContain('["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"]');
+    expect(modals).toContain('value="LECTEUR"');
+    expect(modals).toContain('role-help');
+  });
+});
+
+describe('Pro SaaS étape 3 : écrans par rôle, rapport mensuel, simulateur de rôle', () => {
+  const dash3 = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  it('le rapport mensuel est réservé au propriétaire et à l’administrateur', () => {
+    expect(dash3).toContain('<ProMonthlyReport');
+    expect(dash3).toContain("(myRole === 'OWNER' || myRole === 'ADMIN') && (");
+  });
+  it('chaque rôle a son écran d’accueil', () => {
+    for (const id of ['agent-home-card', 'reader-home-note', 'field-home-card']) expect(dash3).toContain(id);
+  });
+  it('le fondateur peut changer de rôle en mode test', () => {
+    expect(dash3).toContain('isTestMode && <ProRoleSwitcher');
+    const sw = fs.readFileSync('src/components/pro/ProRoleSwitcher.tsx', 'utf8');
+    for (const r of ['OWNER', 'ADMIN', 'FIELD_ORGANIZER', 'MEMBER', 'LECTEUR']) expect(sw).toContain(r);
+  });
+});
+
+describe('Pro SaaS étape 4 : facturation et renouvellement en un clic', () => {
+  const card = fs.readFileSync('src/components/pro/ProSubscriptionCard.tsx', 'utf8');
+  const inv = fs.readFileSync('src/components/pro/ProInvoices.tsx', 'utf8');
+  const dash4 = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  it('le renouvellement passe par SasPay avec prix net + frais, sans promesse de prélèvement automatique', () => {
+    expect(card).toContain('payOfferWithSaspay');
+    expect(card).toContain('priceWithFees');
+    expect(card).toContain('Pas de prélèvement automatique');
+    expect(card).not.toMatch(/renouvellement automatique activé/i);
+  });
+  it('le propriétaire seul voit le renouvellement et les factures', () => {
+    expect(dash4).toContain("canRenew={myRole === 'OWNER' && !simData}");
+    expect(dash4).toContain("myRole === 'OWNER' && !simData && <ProInvoices />");
+  });
+  it('les factures montrent net, frais et total et gèrent thème clair/sombre', () => {
+    expect(inv).toContain('frais de paiement');
+    expect(inv).toContain('dark:text-white');
+    expect(inv).toContain('dark:bg-[#0A0D14]');
+  });
+});
+
+describe('Pro SaaS étape 5 : avantages réellement livrés', () => {
+  it('les zones à risque dépendent du forfait et du rayon', () => {
+    const d = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+    const m = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
+    expect(d).toContain("hasFeature(effectivePlanId, 'canAccessAdvancedZones')");
+    expect(d).toContain('radiusKm={radiusKm}');
+    expect(m).toContain('withinRadiusOfAny');
+  });
+  it('les forfaits ne promettent plus d’alertes routières en temps réel', () => {
+    const b = fs.readFileSync('src/config/businessPlans.ts', 'utf8');
+    expect(b).not.toContain('alertes routières en temps réel');
+  });
+});
+
+describe('Espace Pro : choix Chauffeur indépendant ou Entreprise', () => {
+  const srvC = fs.readFileSync('server.ts', 'utf8');
+  const modalC = fs.readFileSync('src/components/pro/ProModals.tsx', 'utf8');
+  const dashC = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  it('le serveur enregistre le type de compte et interdit les membres à un chauffeur seul', () => {
+    expect(srvC).toContain('accountType,');
+    expect(srvC).toContain('Un compte chauffeur indépendant n\'a pas d\'équipe');
+  });
+  it('le formulaire propose le choix et l\'accueil chauffeur existe', () => {
+    expect(modalC).toContain('account-type-choice');
+    expect(dashC).toContain('chauffeur-home-card');
+    expect(dashC).toContain('if (isChauffeur) return tab.id !== \'equipe\'');
+  });
+});
+
+describe('Pass Sentinelle : mise en avant réelle', () => {
+  it('à gravité égale, les signalements du Pass passent en premier', () => {
+    const sv = fs.readFileSync('src/components/Views/SentinelView.tsx', 'utf8');
+    expect(sv).toContain('Mise en avant du Pass Sentinelle');
+    expect(sv).toContain('pB - pA');
+  });
+});
+
+describe('Pack Communauté : forfait réel', () => {
+  const plans = fs.readFileSync('src/config/businessPlans.ts', 'utf8');
+  const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+  const limits = fs.readFileSync('src/shared/proLimits.ts', 'utf8');
+  const server4 = fs.readFileSync('server.ts', 'utf8');
+  it('le forfait existe côté serveur et côté offres', () => {
+    expect(plans).toContain("id: 'COMMUNAUTE'");
+    expect(server4).toContain('"COMMUNAUTE", "PRO", "ENTERPRISE"');
+    expect(offers).toContain("o.id === 'pack_communaute' ? 'COMMUNAUTE'");
+    expect(offers).not.toContain("price: 'Bientôt',\n      Icon: Users,\n      action: 'none'");
+  });
+  it('les capacités restent cohérentes : Communauté < Pro < Ultra', () => {
+    expect(limits).toContain('maxMembers: 15');
+    expect(limits).toContain('maxMembers: 35');
+    expect(limits).toContain('maxMembers: 100');
+  });
+});
+
+describe('Prix de lancement Pro : compteur réel tenu par le serveur', () => {
+  const srvL = fs.readFileSync('server.ts', 'utf8');
+  const lp = fs.readFileSync('src/config/launchPricing.ts', 'utf8');
+  const modalL = fs.readFileSync('src/components/SubscriptionPlansModal.tsx', 'utf8');
+  it('le serveur recalcule le prix et compte chaque achat', () => {
+    expect(lp).toContain('limit: 50');
+    expect(srvL).toContain('/api/pricing/launch');
+    expect(srvL).toContain('FieldValue.increment(1)');
+    expect(srvL).toContain('planNetXof(');
+  });
+  it('l’affichage montre le vrai nombre de places restantes', () => {
+    expect(modalL).toContain('Prix de lancement : il reste');
+    expect(modalL).toContain('launchInfo.remaining');
+  });
+});
+
+describe('Prix de lancement : le hook est dans le composant qui affiche le prix', () => {
+  it('RayonOffers déclare launchOffers avant de l’utiliser', () => {
+    const o = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
+    const iComp = o.indexOf('export const RayonOffers');
+    const iHook = o.indexOf('const launchOffers = useLaunchPricing();');
+    const iUse = o.indexOf('launchOffers?.PRO?.active');
+    expect(iHook).toBeGreaterThan(iComp);
+    expect(iUse).toBeGreaterThan(iHook);
+    expect(o.match(/useLaunchPricing\(\)/g)?.length).toBe(1);
+  });
+});
+
+describe('Correctifs issus de la relecture Pro', () => {
+  const srvR = fs.readFileSync('server.ts', 'utf8');
+  const routesR = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
+  const dashR = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+  const mapR = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
+  it('le bouton de service de la carte ne saute plus la demande d’accord', () => {
+    expect(mapR).toContain('onClick={() => onToggleDuty()}');
+  });
+  it('plus de fausse position pour les alertes de flotte', () => {
+    expect(dashR).not.toContain('lat: 5.3484, lng: -4.0197');
+  });
+  it('un chauffeur indépendant ne peut pas être rejoint par code', () => {
+    expect(routesR).toContain('SOLO_ACCOUNT');
+  });
+  it('le prix de lancement ne s’applique pas au renouvellement', () => {
+    expect(srvR).toContain('isRenewal');
+    expect(srvR).toContain('Lecture impossible : on ne propose pas le prix de lancement');
+  });
+});
+
+describe('Chasseur d’arnaque phase 1 : moteur, comptage par personnes, textes honnêtes', () => {
+  const eng = fs.readFileSync('src/shared/scamEngine.ts', 'utf8');
+  const srvS = fs.readFileSync('server.ts', 'utf8');
+  const uiS = fs.readFileSync('src/components/Views/ScamReportView.tsx', 'utf8');
+  it('le moteur détecte liens raccourcis sans http, noms déguisés, faux proche et fausse vente', () => {
+    for (const id of ['url_lookalike', 'url_user_content', 'family_in_distress', 'fake_sale', 'gift_fee']) expect(eng).toContain(id);
+    expect(eng).toContain('bit\\.ly');
+  });
+  it('les signalements en attente comptent des personnes et ne changent pas le niveau', () => {
+    expect(srvS).toContain('pendingPeople');
+    expect(srvS).toContain("cela n'augmente pas le niveau");
+    expect(srvS).not.toContain('community_pending_many');
+  });
+  it('les textes ne promettent plus un hash ni une validation manuelle avant recoupement', () => {
+    expect(uiS).not.toContain('hash SHA-256');
+    expect(uiS).toContain('scam-summary');
+  });
+});
+
+describe('Chasseur d\'arnaque - phase 2 (sources externes)', () => {
+  it('le serveur consulte les sources externes sans jamais bloquer', () => {
+    const srv = fs.readFileSync('server.ts', 'utf8');
+    expect(srv).toContain('checkLinkIntel(analysis.urls)');
+    const intel = fs.readFileSync('server/scam/linkIntel.ts', 'utf8');
+    expect(intel).toContain('GOOGLE_SAFE_BROWSING_API_KEY');
+    expect(intel).toContain('URLHAUS_AUTH_KEY');
+    expect(intel).toContain('unavailable');
+  });
+  it('l\'écran affiche le nombre de sources et ne promet pas la sécurité', () => {
+    const v = fs.readFileSync('src/components/Views/ScamReportView.tsx', 'utf8');
+    expect(v).toContain('scam-sources');
+    expect(v).toContain("jamais une garantie");
+  });
+});
+
+describe('Menu latéral - sections repliables', () => {
+  it('les 4 sections se plient et seule la sécurité est ouverte au départ', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    for (const k of ['security', 'discovery', 'myspace', 'support']) {
+      expect(d).toContain(`drawer-section-toggle-${k}`);
+    }
+    expect(d).toContain('security: true, discovery: false, myspace: false, support: false');
+  });
+});
+
+describe('Chasseur d\'arnaque - phase 3', () => {
+  it('partage, QR, arnaque du moment et prévenir un proche', () => {
+    const v = fs.readFileSync('src/components/Views/ScamReportView.tsx', 'utf8');
+    for (const k of ['afrisos_scam_share', 'scam-trending', 'scam-qr-scan', 'scam-warn-relative', '/api/scam/trending']) expect(v).toContain(k);
+    expect(fs.readFileSync('public/manifest.json', 'utf8')).toContain('share_target');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain('scam-share');
+    expect(fs.readFileSync('server.ts', 'utf8')).toContain('/api/scam/trending');
+  });
+});
+
+describe('Pack Sécurité - fenêtre d\'achat et carrousel', () => {
+  it('la confirmation s\'ouvre au centre et les packs défilent à l\'horizontale', () => {
+    const m = fs.readFileSync('src/components/SecurityPackModal.tsx', 'utf8');
+    expect(m).toContain('pack-confirm-overlay');
+    expect(m).toContain('createPortal');
+    expect(m).toContain('pack-carousel');
+  });
+  it('les enfants du menu latéral sont décalés vers la droite', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    expect(d).toContain('ml-4 pl-2 border-l');
+  });
+});
+
+describe('Page favorite de la barre du bas', () => {
+  it('un seul emplacement libre, suivi par le compte, Profil quitte l\'en-tête', () => {
+    const cfg = fs.readFileSync('src/config/navSlot.ts', 'utf8');
+    expect(cfg).toContain("DEFAULT_NAV_SLOT: NavSlotId = 'sentinel'");
+    expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot');
+    const nav = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
+    expect(nav).toContain('onOpenNavSlot');
+    expect(nav).toContain("onTabChange('home')");
+    expect(nav).toContain("onTabChange('map')");
+    expect(nav).toContain("onTabChange('alerts')");
+    expect(fs.readFileSync('src/components/Navigation/Header.tsx', 'utf8')).toContain('profileInBottomBar');
+    expect(fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8')).toContain('settings-nav-slot-section');
+  });
+});
+
+describe('Mode utilisateur du fondateur = citoyen normal', () => {
+  it('le menu et les pays ne dépendent plus du rôle seul, mais du Mode Fondateur', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    expect(d).toContain('const effectiveIsSuperFounder = Boolean(isSuperFounder || registryIsSuperFounder);');
+    const c = fs.readFileSync('src/context/CountryRegistryContext.tsx', 'utf8');
+    expect(c).toContain('if (!founderModeActive) return false;');
+  });
+  it('le bouton de mode est tout en bas de Paramètres', () => {
+    const f = fs.readFileSync('src/components/founder/FounderModeSwitch.tsx', 'utf8');
+    expect(f).toContain('data-testid="founder-mode-switch"');
+  });
+});
+
+describe('Paramètres : bouton de mode en bas, ajouter une page aux Actions rapides', () => {
+  it('le bouton du Mode Fondateur est dans la zone qui défile, tout à la fin', () => {
+    const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(s.split('<FounderModeSwitch />').length - 1).toBe(1);
+    const iSwitch = s.indexOf('<FounderModeSwitch />');
+    const iPicker = s.indexOf('SÉLECTEUR DE POLICE');
+    expect(iSwitch).toBeGreaterThan(0);
+    expect(iSwitch).toBeLessThan(iPicker);
+  });
+  it('Ajouter une page : popup au centre, une page remplace un des 4 raccourcis', () => {
+    const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(s).toContain('quick-action-add-page');
+    expect(s).toContain('quick-action-add-overlay');
+    expect(s).toContain('quickActionsReplace');
+    const h = fs.readFileSync('src/components/Views/HomeView.tsx', 'utf8');
+    expect(h).toContain('onOpenPage');
+    expect(h).toContain('pillsWithReplacements');
+    expect(fs.readFileSync('src/config/quickPages.ts', 'utf8')).toContain("QUICK_ORIGINAL_IDS = ['raphael_ia', 'family', 'trip_protection', 'services']");
+  });
+  it('page ouverte depuis la barre du bas : moins d\'espace vide en haut', () => {
+    expect(fs.readFileSync('src/components/Navigation/PageHeader.tsx', 'utf8')).toContain("calc(-1 * var(--page-pad, 0px))");
+  });
+});
+
+describe('Retour vers une page favorite de la barre du bas', () => {
+  it('le retour retrouve l\'en-tête de l\'accueil (et non l\'en-tête propre de la page)', () => {
+    const a = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(a).toContain('slotView?: string;');
+    expect(a).toContain('setSlotViewOpen(prevState.slotView ?? null);');
+    expect(a).toContain('{ ...e, slotView: target }');
+  });
+});
+
+describe('Espace Pro : taille du texte au choix', () => {
+  it('réglage dans Paramètres de l\'équipe, suivi par le compte, appliqué au tableau de bord', () => {
+    expect(fs.readFileSync('src/components/pro/ProSettings.tsx', 'utf8')).toContain('pro-text-scale');
+    expect(fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8')).toContain('proTextZoom(proTextScale)');
+    expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('proTextScale: normalizeProTextScale(prefs.proTextScale');
+    expect(fs.readFileSync('src/config/proTextScale.ts', 'utf8')).toContain("DEFAULT_PRO_TEXT_SCALE: ProTextScale = 'normal'");
+  });
+});
+
+describe('Bienvenue : les 3 étapes en page complète, avec Passer', () => {
+  it('page complète, points de progression, Passer toujours visible', () => {
+    const c = fs.readFileSync('src/components/WelcomeSetupCard.tsx', 'utf8');
+    expect(c).toContain('welcome-fullpage');
+    expect(c).toContain('flex flex-col bg-white dark:bg-[#0B1020]');
+    expect(c).toContain('>Passer</button>');
+    expect(c).toContain('z-[9500]');
+  });
+});
+
+describe('Ordre : âge → politique → tutoriel', () => {
+  it('le tutoriel attend la fin du consentement', () => {
+    const w = fs.readFileSync('src/components/WelcomeSetupCard.tsx', 'utf8');
+    const b = fs.readFileSync('src/components/LegalConsentBanner.tsx', 'utf8');
+    expect(w).toContain('afrisos_consent_changed');
+    expect(w).toContain('wanted && consentOk');
+    expect(b).toContain('__afrisosConsent');
   });
 });

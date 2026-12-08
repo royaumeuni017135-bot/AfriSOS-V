@@ -9,6 +9,7 @@ import { BottomNav, MainTab } from './components/Navigation/BottomNav';
 import { TopTabBar } from './components/Navigation/TopTabBar';
 import { FounderReportChoiceMenu } from './components/Navigation/FounderReportChoiceMenu';
 import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
+import { EmbeddedPageContext } from './components/Navigation/EmbeddedPageContext';
 import { NavigationConfigService, NavBarPosition } from './services/NavigationConfigService';
 import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
 import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
@@ -106,6 +107,7 @@ import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 import { useKeyboardInset } from './hooks/useKeyboardInset';
+import { useFounderModeActive } from './hooks/useFounderMode';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
@@ -266,7 +268,9 @@ function MainAppContent() {
 
   // Check if current authenticated user is the Super Founder or accredited Co-Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const founderModeActive = useFounderModeActive();
   const isSuperFounder = Boolean(
+    founderModeActive &&
     !isGuest &&
     (firebaseUser || (user && user.email)) &&
     (isSovereignFounder ||
@@ -395,11 +399,15 @@ function MainAppContent() {
     activeTab: MainTab;
     secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
     fromDrawer?: boolean;
+    /** Page ouverte depuis la « page favorite » de la barre du bas : au retour, elle garde l'en-tête de l'accueil */
+    slotView?: string;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
   ]);
   const [isReturningFromDetailToHome, setIsReturningFromDetailToHome] = useState(false);
+  // Page ouverte depuis la « page favorite » de la barre du bas : on garde l'en-tête et la barre de l'accueil
+  const [slotViewOpen, setSlotViewOpen] = useState<string | null>(null);
 
   // Modals state
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -816,6 +824,7 @@ function MainAppContent() {
       setNavStack(newStack);
       setActiveTab(prevState.activeTab);
       setSecondaryView(prevState.secondaryView);
+      setSlotViewOpen(prevState.slotView ?? null);
       if (prevState.secondaryView !== 'copilot') {
         setCopilotInitialQuery(undefined);
       }
@@ -881,6 +890,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
     window.history.pushState({ view }, '');
@@ -901,6 +911,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     // L'accueil garde sa position : au retour depuis la page ouverte par le menu, on le retrouve tel quel
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
@@ -914,6 +925,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition('home');
     resetViewScrollPosition(tab);
     window.history.pushState({ tab }, '');
@@ -936,6 +948,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition('home');
     resetViewScrollPosition(tab);
     window.history.pushState({ tab, fromDrawer: true }, '');
@@ -986,6 +999,15 @@ function MainAppContent() {
         window.history.replaceState({}, '', '/');
         setActiveTab('sentinel');
         setSecondaryView('none');
+      }
+
+      // Partage depuis WhatsApp/SMS vers AfriSOS (PWA installée) : le texte arrive pré-rempli dans le Chasseur d'arnaque
+      if (/^\/scam-share\/?$/i.test(path)) {
+        const sp = new URLSearchParams(window.location.search);
+        const shared = [sp.get('title'), sp.get('text'), sp.get('url')].filter(Boolean).join('\n').trim().slice(0, 2000);
+        try { if (shared) sessionStorage.setItem('afrisos_scam_share', shared); } catch { /* ignoré */ }
+        window.history.replaceState({}, '', '/');
+        setSecondaryView('scam-report');
       }
 
       const urlParams = new URLSearchParams(window.location.search);
@@ -1660,6 +1682,13 @@ function MainAppContent() {
     return <SplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
   }
 
+  const slotEmbedded = slotViewOpen !== null && secondaryView === slotViewOpen;
+  // Ouvre une page choisie par la personne (Actions rapides) : onglet, fenêtre des offres ou vue secondaire
+  const openChosenPage = (target: string) => {
+    if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
+    if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
+    changeView(target as typeof secondaryView);
+  };
   const isHomeDisplayedAndReady = splashDone && isAppBootReady && activeTab === 'home' && secondaryView === 'none';
 
   // Maintenance (immédiate ou programmée) : verrouille tous les utilisateurs sauf le Fondateur
@@ -1847,7 +1876,7 @@ function MainAppContent() {
       {/* MÉCANISME COMMUN UNIQUE DE CHOIX DE SIGNALEMENT (FONDATEUR UNIQUEMENT) */}
       <FounderReportChoiceMenu
         isOpen={isFounderReportChoiceOpen}
-        isSuperFounder={isSovereignFounder}
+        isSuperFounder={isSovereignFounder && founderModeActive}
         sovereignSignalEnabled={isSovereignSignalEnabled}
         onClose={() => setIsFounderReportChoiceOpen(false)}
         onSelectIncidentReport={() => openReportNormalModal(reportInitialDescription)}
@@ -1968,13 +1997,13 @@ function MainAppContent() {
         }
         header={
           !isFounderActiveInPc &&
-          (secondaryView === 'none' || secondaryView === 'sentinel') && (
+          (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
             activeTab === 'sentinel' ||
             activeTab === 'alerts' ||
             secondaryView === 'sentinel'
-          ) ? (
+          )) ? (
           <>
             <Header
               selectedCity={selectedCity}
@@ -2028,21 +2057,30 @@ function MainAppContent() {
         ) : undefined}
         bottomNav={
           navBarPosition === 'bottom' &&
-          (secondaryView === 'none' || secondaryView === 'sentinel') && (
+          (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
             activeTab === 'sentinel' ||
             activeTab === 'alerts' ||
             secondaryView === 'sentinel'
-          ) ? (
+          )) ? (
             <BottomNav
-              activeTab={secondaryView === 'sentinel' ? 'sentinel' : activeTab}
+              slotActive={slotEmbedded}
+              activeTab={slotEmbedded || secondaryView === 'sentinel' ? 'sentinel' : activeTab}
               onTabChange={(tab) => {
                 if (secondaryView === 'sentinel') setSecondaryView('none');
                 changeTab(tab);
               }}
               unreadAlertsCount={unreadNotifsCount}
-              isSuperFounder={isSovereignFounder}
+              onOpenNavSlot={(target) => {
+                if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
+                if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
+                changeView(target as typeof secondaryView);
+                // On retient sur l'entrée de navigation que cette page vient de la barre du bas (utile au bouton Retour)
+                setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
+                setSlotViewOpen(target);
+              }}
+              isSuperFounder={isSovereignFounder && founderModeActive}
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');
               }}
@@ -2050,6 +2088,7 @@ function MainAppContent() {
           ) : undefined
         }
       >
+        <EmbeddedPageContext.Provider value={slotEmbedded}>
         {/* Mode PC : Espace Fondateur Intégré Pleine Largeur (sans colonne droite, avec navigation interne et tables élargies) */}
         {isFounderActiveInPc && (
           <div className="w-full h-full min-h-0 flex-1 flex flex-col bg-[#050505] text-white light:bg-[#FFFFFF] light:text-[#000000] overflow-hidden">
@@ -2200,6 +2239,7 @@ function MainAppContent() {
             <ModuleStatusGuard moduleId="pro_dashboard" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ProDashboardView
                 incidents={incidents}
+                onOpenTripProtection={() => changeView('trip-protection')}
                 onOpenPlans={() => {
                   window.history.pushState({ modal: 'monetization' }, '');
                   setIsMonetizationOpen(true);
@@ -2495,6 +2535,7 @@ function MainAppContent() {
             onOpenExpiredView={() => changeView('expired')}
             onOpenTripProtection={() => changeView('trip-protection')}
             onOpenServices={() => changeView('services')}
+              onOpenPage={openChosenPage}
             onOpenProDashboard={() => changeView('pro')}
             onOpenSentinelHub={() => changeView('sentinel')}
             onOpenIntelligence={() => changeView('intelligence')}
@@ -2543,6 +2584,7 @@ function MainAppContent() {
               onOpenExpiredView={() => changeView('expired')}
               onOpenTripProtection={() => changeView('trip-protection')}
               onOpenServices={() => changeView('services')}
+              onOpenPage={openChosenPage}
               onOpenProDashboard={() => changeView('pro')}
               onOpenSentinelHub={() => changeView('sentinel')}
               onOpenIntelligence={() => changeView('intelligence')}
@@ -2695,6 +2737,7 @@ function MainAppContent() {
             </ErrorBoundary>
           </ModuleStatusGuard>
         </ViewScrollContainer>
+        </EmbeddedPageContext.Provider>
       </AndroidPageLayout>
 
       {/* Global Modals */}

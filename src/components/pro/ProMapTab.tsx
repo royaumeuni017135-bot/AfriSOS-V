@@ -3,12 +3,15 @@ import L from 'leaflet';
 import { MapPin, Shield, Power, RefreshCw, Car, AlertTriangle, Clock } from 'lucide-react';
 import { FleetLivePosition, FleetAlert, MemberRole, Incident } from '../../types';
 import { ProButton } from './ProButton';
+import { withinRadiusOfAny } from '../../utils/proRiskRadius';
 
 interface ProMapTabProps {
   positions: FleetLivePosition[];
   alerts: FleetAlert[];
   /** Incidents citoyens (zones à risque avancées, plans Pro/Ultra/Chauffeur). Absent = couche masquée. */
   riskIncidents?: Incident[];
+  /** Rayon du forfait : seuls les incidents à moins de ce rayon d'un agent en service ou d'une alerte sont montrés. */
+  radiusKm?: number;
   myRole: MemberRole;
   isOnDuty: boolean;
   isSubmittingDuty?: boolean;
@@ -20,6 +23,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
   positions,
   alerts,
   riskIncidents,
+  radiusKm,
   myRole,
   isOnDuty,
   isSubmittingDuty = false,
@@ -30,7 +34,16 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
-  const riskZones = (riskIncidents || [])
+  const radiusCenters = [
+    ...positions.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)).map((p) => ({ lat: p.lat, lng: p.lng })),
+    ...alerts
+      .filter((a) => a.status !== 'CLOSED' && typeof a.lat === 'number' && typeof a.lng === 'number')
+      .map((a) => ({ lat: a.lat as number, lng: a.lng as number }))
+  ];
+  const scopedIncidents = radiusKm && radiusKm > 0 && riskIncidents
+    ? withinRadiusOfAny(riskIncidents as any[], radiusCenters, radiusKm) as Incident[]
+    : riskIncidents;
+  const riskZones = (scopedIncidents || [])
     .filter((i) => {
       if (!i || !i.location || !Number.isFinite(i.location.lat) || !Number.isFinite(i.location.lng)) return false;
       if (i.severity !== 'eleve' && i.severity !== 'critique') return false;
@@ -174,7 +187,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
               <h3 className="text-sm font-bold text-white">
                 Mon statut terrain : {isOnDuty ? 'EN SERVICE' : 'HORS SERVICE'}
               </h3>
-              <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
                 {isOnDuty
                   ? 'Votre position est partagée avec le Patron et les Chefs de terrain.'
                   : 'Aucune position envoyée. Votre position est effacée dès que vous êtes Hors service.'}
@@ -185,7 +198,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           <div className="flex items-center gap-2">
             <ProButton
               variant={isOnDuty ? 'danger' : 'primary'}
-              onClick={onToggleDuty}
+              onClick={() => onToggleDuty()}
               isLoading={isSubmittingDuty}
               leftIcon={<Power className="w-4 h-4" />}
               className="min-h-[44px] text-xs px-3"
@@ -204,7 +217,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           </div>
         </div>
 
-        <div className="p-2.5 rounded-2xl bg-black/5 dark:bg-white/5 border border-gray-300 dark:border-white/10 flex items-start gap-2 text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+        <div className="p-2.5 rounded-2xl bg-black/5 dark:bg-white/5 border border-gray-300 dark:border-white/10 flex items-start gap-2 text-xs text-[#57524D] dark:text-[#CBD5E1]">
           <Shield className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
           <span>
             {isManager
@@ -223,7 +236,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         />
         {riskIncidents && (
           <p className="px-3 py-2 text-xs text-[#57524D] dark:text-[#CBD5E1] bg-white dark:bg-[#0A0D14]" data-testid="pro-risk-zones-legend">
-            Zones à risque : {riskZones.length > 0 ? `${riskZones.length} signalement(s) élevés ou critiques des dernières 48 h (orange = élevé, rouge = critique).` : 'aucun signalement élevé ou critique ces dernières 48 h.'}
+            Zones à risque{radiusKm ? ` (à moins de ${radiusKm} km de vos agents en service)` : ''} : {riskZones.length > 0 ? `${riskZones.length} signalement(s) élevés ou critiques des dernières 48 h (orange = élevé, rouge = critique).` : 'aucun signalement élevé ou critique ces dernières 48 h.'}
           </p>
         )}
       </div>
@@ -237,7 +250,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
               Positions en service ({positions.length})
             </h4>
           </div>
-          <span className="text-[10px] font-mono text-[#57524D] dark:text-[#CBD5E1]">
+          <span className="text-xs font-mono text-[#57524D] dark:text-[#CBD5E1]">
             Purge auto &lt; 30j
           </span>
         </div>
@@ -260,17 +273,17 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
                       {pos.memberName}
                     </span>
                     {pos.vehicleName && (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
+                      <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 flex items-center gap-1">
                         <Car className="w-3 h-3" /> {pos.vehicleName}
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] font-mono text-[#57524D] dark:text-[#CBD5E1] mt-0.5">
+                  <p className="text-xs font-mono text-[#57524D] dark:text-[#CBD5E1] mt-0.5">
                     {pos.lat.toFixed(4)}, {pos.lng.toFixed(4)}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
+                  <span className="inline-flex items-center gap-1 text-xs font-mono text-emerald-700 dark:text-emerald-300">
                     <Clock className="w-3 h-3" />
                     {new Date(pos.updatedAt).toLocaleTimeString('fr-FR', {
                       hour: '2-digit',

@@ -61,7 +61,6 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
-import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
@@ -70,8 +69,13 @@ import { STYLE_CATALOG } from '../../shared/styleShop';
 import { StyleService } from '../../services/communityService';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
+import { createPortal } from 'react-dom';
+import { QUICK_PAGE_OPTIONS, QUICK_ORIGINAL_IDS } from '../../config/quickPages';
+import { NAV_SLOT_OPTIONS, normalizeNavSlot } from '../../config/navSlot';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
+import { FounderModeSwitch } from '../founder/FounderModeSwitch';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { NavigationConfigService, NavBarPosition, NavBarStyle } from '../../services/NavigationConfigService';
 
 export interface SettingsViewProps {
@@ -266,9 +270,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Outils de test (notification, apparence SOS) : réservés au SEUL Fondateur Suprême
   // (reconnu par UID ou claim, jamais par e-mail ; ni cofondateurs, ni utilisateurs normaux).
   const hasSupremeFounderClaim = useSupremeFounderClaim();
+  const founderModeActive = useFounderModeActive();
   const [founderWallpaperId, setFounderWallpaperId] = useState<string>((currentUser as any)?.styleWallpaper || '');
   const canTestPush = Boolean(
     !isGuest &&
+    founderModeActive &&
     (hasSupremeFounderClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(currentUser))
   );
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
@@ -360,6 +366,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Préférences d'alertes & notifications synchronisées
   const [prefs, setPrefs] = useState<AppPreferences>(() => getStoredPreferences());
+  // « Ajouter une page » aux Actions rapides : 1) on choisit la page, 2) on choisit quel raccourci elle remplace
+  const [addPageOpen, setAddPageOpen] = useState(false);
+  const [addPagePicked, setAddPagePicked] = useState<string | null>(null);
 
   useEffect(() => {
     const handlePrefsUpdated = (e: any) => {
@@ -654,19 +663,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, []);
 
+  const [gpsMessage, setGpsMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Test réel du capteur : d'abord haute précision (laisse le temps au premier signal), puis précision normale.
   const handleCheckGps = async () => {
+    if (isCheckingGps) return;
     setIsCheckingGps(true);
+    setGpsMessage(null);
     try {
-      const res = await LocationService.getCurrentPosition();
-      if (res.locationAvailable) {
+      if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+        setGpsStatus('Indisponible');
+        setGpsMessage({ ok: false, text: "Cet appareil ou ce navigateur ne propose pas la localisation." });
+        return;
+      }
+      const readOnce = (high: boolean, timeout: number) =>
+        new Promise<{ pos?: GeolocationPosition; err?: GeolocationPositionError }>((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ pos }),
+            (err) => resolve({ err }),
+            { enableHighAccuracy: high, timeout, maximumAge: 0 }
+          );
+        });
+      let r = await readOnce(true, 15000);
+      if (!r.pos && r.err && r.err.code !== r.err.PERMISSION_DENIED) {
+        r = await readOnce(false, 10000);
+      }
+      if (r.pos) {
+        const acc = Math.round(r.pos.coords.accuracy || 0);
         setGpsStatus('Disponible');
-      } else if (res.status === 'DENIED') {
+        setGpsMessage({ ok: true, text: acc ? `Signal GPS reçu (précision ±${acc} m).` : 'Signal GPS reçu.' });
+      } else if (r.err && r.err.code === r.err.PERMISSION_DENIED) {
         setGpsStatus('Refusée');
+        setGpsMessage({ ok: false, text: "Localisation refusée. Autorise-la dans les réglages du navigateur ou du téléphone (Localisation → Autoriser), puis réessaie." });
       } else {
         setGpsStatus('Indisponible');
+        setGpsMessage({ ok: false, text: "Aucun signal reçu. Active la localisation du téléphone, va près d'une fenêtre ou à l'air libre, puis réessaie." });
       }
     } catch {
       setGpsStatus('Indisponible');
+      setGpsMessage({ ok: false, text: "Le test GPS a échoué. Réessaie dans un instant." });
     } finally {
       setIsCheckingGps(false);
     }
@@ -997,6 +1032,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               "Autorisation de géolocalisation en attente. Appuyez sur Vérifier pour tester le capteur GPS de l'appareil."
             )}
           </p>
+
+          {gpsMessage && (
+            <p data-testid="gps-check-message" role="status" className={`text-xs font-semibold ${gpsMessage.ok ? 'text-emerald-500' : 'text-amber-500'}`}>
+              {gpsMessage.text}
+            </p>
+          )}
 
           <div className="pt-1 flex justify-end">
             <button
@@ -1652,8 +1693,103 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               );
             })}
           </div>
+
+          {/* Ajouter une page : elle remplace l'un des 4 raccourcis */}
+          <div className="pt-1 space-y-2">
+            <button
+              type="button"
+              data-testid="quick-action-add-page"
+              onClick={() => { setAddPagePicked(null); setAddPageOpen(true); }}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D4AF37]/50 text-[#8a6d12] dark:text-[#D4AF37] text-xs font-bold cursor-pointer"
+            >
+              + Ajouter une page
+            </button>
+            {Object.keys(prefs.quickActionsReplace || {}).length > 0 && (
+              <button
+                type="button"
+                data-testid="quick-action-reset-pages"
+                onClick={() => setPrefs(savePreferences({ quickActionsReplace: {} }))}
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-gray-700 light:border-[#D5CFC2] text-xs font-bold text-gray-300 light:text-[#57524D] cursor-pointer"
+              >
+                Rétablir les 4 raccourcis de départ
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {addPageOpen && createPortal(
+        <div
+          data-testid="quick-action-add-overlay"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setAddPageOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0D0D0D] border-2 border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+          >
+            {addPagePicked === null ? (
+              <>
+                <p className="text-sm font-black text-[#171513] dark:text-white">Quelle page ajouter ?</p>
+                <div className="space-y-2">
+                  {QUICK_PAGE_OPTIONS
+                    .filter((o) => isModuleVisible(o.moduleId) && !Object.values(prefs.quickActionsReplace || {}).includes(o.id))
+                    .map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        data-testid={`quick-action-page-${o.id}`}
+                        onClick={() => setAddPagePicked(o.id)}
+                        className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-[#D4AF37]/40 text-left cursor-pointer"
+                      >
+                        <span className="block text-sm font-bold text-[#171513] dark:text-white">{o.label}</span>
+                        <span className="block text-xs text-[#57524D] dark:text-gray-400">{o.subtitle}</span>
+                      </button>
+                    ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-black text-[#171513] dark:text-white">
+                  Remplacer quel raccourci par « {QUICK_PAGE_OPTIONS.find((o) => o.id === addPagePicked)?.label} » ?
+                </p>
+                <p className="text-xs text-[#57524D] dark:text-gray-400">Il y a 4 raccourcis au maximum : choisis celui à remplacer.</p>
+                <div className="space-y-2">
+                  {QUICK_ORIGINAL_IDS.map((origId) => {
+                    const currentPageId = (prefs.quickActionsReplace || {})[origId];
+                    const label = currentPageId
+                      ? (QUICK_PAGE_OPTIONS.find((o) => o.id === currentPageId)?.label || origId)
+                      : (quickActionCatalog.find((c) => c.id === origId)?.label || origId);
+                    return (
+                      <button
+                        key={origId}
+                        type="button"
+                        data-testid={`quick-action-replace-${origId}`}
+                        onClick={() => {
+                          setPrefs(savePreferences({ quickActionsReplace: { ...(prefs.quickActionsReplace || {}), [origId]: addPagePicked } }));
+                          setAddPageOpen(false);
+                          setAddPagePicked(null);
+                        }}
+                        className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 text-left text-sm font-bold text-[#171513] dark:text-white cursor-pointer"
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setAddPageOpen(false)}
+              className="w-full min-h-[44px] rounded-xl text-xs font-bold text-[#57524D] dark:text-gray-400 cursor-pointer"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* ==========================================
           POSITION ET STYLE DE LA BARRE DE NAVIGATION
@@ -1745,6 +1881,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Barre d&apos;onglets en haut + bouton Signaler dans l&apos;en-tête
               </p>
             </button>
+          </div>
+        </div>
+
+        {/* Page favorite : le seul emplacement libre de la barre du bas (celui de Sentinelles) */}
+        <div className="space-y-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/60" data-testid="settings-nav-slot-section">
+          <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider block">
+            Ma page favorite dans la barre du bas
+          </label>
+          <p className="text-xs text-gray-300 light:text-[#57524D] leading-snug">
+            Accueil, Carte, Signaler et Notifications ne changent jamais. Seul l'emplacement de Sentinelles est à toi.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {NAV_SLOT_OPTIONS.filter(o => o.id === 'sentinel' || o.id === 'profile' || isModuleVisible(o.moduleId)).map(o => (
+              <button
+                key={o.id}
+                type="button"
+                data-testid={`settings-nav-slot-${o.id}`}
+                onClick={() => setPrefs(savePreferences({ navSlot: o.id }))}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
+                  normalizeNavSlot(prefs.navSlot) === o.id
+                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white'
+                    : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#57524D]'
+                }`}
+              >
+                {o.label}{o.id === 'sentinel' ? ' (par défaut)' : ''}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -2205,6 +2368,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           })()}
         </p>
       </div>
+
+      {/* Interrupteur du Mode Fondateur : tout en bas de la page, dans la zone qui défile (discret) */}
+      <FounderModeSwitch />
       </div>
 
       {/* ==========================================

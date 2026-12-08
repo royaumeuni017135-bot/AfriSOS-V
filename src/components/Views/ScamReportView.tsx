@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { InfoDialog } from '../ui/InfoBubble';
 import { 
   ShieldAlert, 
@@ -48,6 +48,8 @@ interface CheckResult {
   score: number;
   signals: ScamSignal[];
   advice: string[];
+  summary?: string;
+  sources?: Array<{ name: string; status: string }>;
   phones: string[];
   urls: string[];
   community: { validated: number; pending: number; categories: string[] } | null;
@@ -80,6 +82,57 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   const [checkResult, setCheckResult] = useState<CheckResult | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoKeyRef = React.useRef<string | null>(null);
+  const [trending, setTrending] = useState<Array<{ category: string; count: number }>>([]);
+  const [qrBusy, setQrBusy] = useState(false);
+
+  // Texte partagé depuis WhatsApp/SMS (PWA installée) : pré-rempli, l'utilisateur appuie sur Analyser
+  useEffect(() => {
+    try {
+      const shared = sessionStorage.getItem('afrisos_scam_share');
+      if (shared) { setCheckInput(shared.slice(0, 2000)); sessionStorage.removeItem('afrisos_scam_share'); }
+    } catch { /* ignoré */ }
+  }, []);
+
+  // « Arnaque du moment » : chiffres réels (signalements validés, 30 jours)
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const token = await (auth.currentUser as any)?.getIdToken?.();
+        if (!token) return;
+        const res = await fetch('/api/scam/trending', { headers: { Authorization: `Bearer ${token}` } });
+        const data = await res.json().catch(() => ({}));
+        if (alive && data?.success && Array.isArray(data.trending)) setTrending(data.trending);
+      } catch { /* la carte reste simplement cachée */ }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  // Scanner de QR code : lit la photo d'un QR (si le téléphone sait le faire) puis remplit le champ
+  const handleQr = async (file: File | undefined) => {
+    if (!file) return;
+    setCheckError(null);
+    setCheckResult(null);
+    const Detector = (window as any).BarcodeDetector;
+    if (!Detector) { setCheckError("Ce téléphone ne sait pas lire les QR codes ici. Copiez le lien et collez-le."); return; }
+    setQrBusy(true);
+    try {
+      const bmp = await createImageBitmap(file);
+      const codes = await new Detector({ formats: ['qr_code'] }).detect(bmp);
+      const value = String(codes?.[0]?.rawValue || '').trim();
+      if (!value) throw new Error("Aucun QR code lisible sur cette photo.");
+      setCheckInput(value.slice(0, 2000));
+    } catch (err: any) {
+      setCheckError(err?.message || "Lecture du QR code impossible.");
+    } finally {
+      setQrBusy(false);
+    }
+  };
+
+  const warnRelative = () => {
+    const txt = `⚠️ Attention, j'ai vérifié un message avec AfriSOS : il ressemble à une arnaque. Ne cliquez sur aucun lien, ne donnez jamais votre code PIN ni votre code de confirmation.`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+  };
 
   // Réduit la capture (le serveur refuse > ~900 Ko) puis l'envoie pour analyse (10 jetons).
   const handlePhoto = async (file: File | undefined) => {
@@ -118,7 +171,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
       photoKeyRef.current = null;
       if (data.text) setCheckInput(String(data.text).slice(0, 2000));
       setCheckResult({
-        level: data.level, score: data.score, signals: data.signals || [], advice: data.advice || [],
+        level: data.level, score: data.score, signals: data.signals || [], advice: data.advice || [], summary: data.summary,
         phones: data.phones || [], urls: data.urls || [], community: data.community || null, offline: false
       });
     } catch (err: any) {
@@ -156,6 +209,8 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
         score: data.score,
         signals: data.signals || [],
         advice: data.advice || [],
+        summary: data.summary,
+        sources: data.sources || [],
         phones: data.phones || [],
         urls: data.urls || [],
         community: data.community || null,
@@ -172,6 +227,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
           score: local.score,
           signals: local.signals,
           advice: local.advice,
+          summary: local.summary,
           phones: local.phones,
           urls: local.urls,
           community: null,
@@ -279,6 +335,14 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
 
         {tab === 'check' && (
           <div className="space-y-5">
+            {trending.length > 0 && (
+              <div className="rounded-2xl border border-[#D4AF37]/40 p-4 space-y-1" data-testid="scam-trending">
+                <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#8a6d12] dark:text-[#D4AF37]">Arnaques du moment</p>
+                <ul className="text-sm text-[#171513] dark:text-gray-100 space-y-0.5">
+                  {trending.map(t => (<li key={t.category}>{t.category} : {t.count} signalement{t.count > 1 ? 's' : ''} validé{t.count > 1 ? 's' : ''} en 30 jours</li>))}
+                </ul>
+              </div>
+            )}
             <form onSubmit={handleCheck} className="space-y-3">
               <label className="text-xs font-mono font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                 Collez ce que vous avez reçu
@@ -310,7 +374,11 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                   <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
               )}
-              <p className="text-[10px] text-gray-400">Votre texte n'est pas conservé. Aucun résultat ne garantit qu'un message est sûr.</p>
+              <label className={`w-full min-h-[44px] py-3 px-4 rounded-2xl border border-[#D4AF37] text-[#8a6d12] dark:text-[#D4AF37] font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer ${qrBusy ? 'opacity-50 pointer-events-none' : ''}`} data-testid="scam-qr-scan">
+                {qrBusy ? (<><Loader2 className="w-4 h-4 animate-spin" /><span>Lecture du QR code…</span></>) : (<><Search className="w-4 h-4" /><span>Scanner un QR code (photo)</span></>)}
+                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { void handleQr(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+              <p className="text-xs text-[#57524D] dark:text-gray-400">Votre texte n'est pas conservé. Aucun résultat ne garantit qu'un message est sûr.</p>
             </form>
 
             {checkResult && (
@@ -321,6 +389,21 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                   </span>
                   <h3 className="text-sm font-black text-[#171513] dark:text-white">{LEVEL_UI[checkResult.level].title}</h3>
                 </div>
+
+                {checkResult.summary && (
+                  <p className="text-sm text-[#171513] dark:text-gray-100 leading-relaxed" data-testid="scam-summary">{checkResult.summary}</p>
+                )}
+
+                {(() => {
+                  const src = (checkResult.sources || []).filter(x => x.status !== 'unavailable');
+                  if (src.length === 0) return null;
+                  const flagged = src.filter(x => x.status === 'flagged').length;
+                  return (
+                    <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]" data-testid="scam-sources">
+                      Sources externes consultées : {flagged} sur {src.length} signalent ce lien ({src.map(x => x.name).join(', ')}). Un lien « propre » n'est jamais une garantie.
+                    </p>
+                  );
+                })()}
 
                 {checkResult.signals.length > 0 && (
                   <ul className="space-y-1.5">
@@ -348,7 +431,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                 </div>
 
                 {checkResult.offline && (
-                  <p className="text-[10px] text-gray-500">Mode secours : analyse faite sur votre téléphone, sans la base des signalements.</p>
+                  <p className="text-xs text-[#57524D] dark:text-gray-400">Mode secours : analyse faite sur votre téléphone, sans la base des signalements.</p>
                 )}
 
                 {checkResult.level !== 'PEU_DE_SIGNAUX' && (
@@ -358,6 +441,16 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                     className="w-full py-2.5 rounded-xl bg-black/80 dark:bg-white/10 text-white text-xs font-mono font-bold cursor-pointer"
                   >
                     Signaler pour protéger les autres
+                  </button>
+                )}
+                {checkResult.level !== 'PEU_DE_SIGNAUX' && (
+                  <button
+                    type="button"
+                    onClick={warnRelative}
+                    data-testid="scam-warn-relative"
+                    className="w-full min-h-[44px] py-2.5 rounded-xl border border-[#D4AF37] text-[#8a6d12] dark:text-[#D4AF37] text-xs font-mono font-bold cursor-pointer"
+                  >
+                    Prévenir un proche sur WhatsApp
                   </button>
                 )}
               </div>
@@ -435,7 +528,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
               <div className="space-y-1">
                 <span className="font-bold block">Protection & Confidentialité</span>
                 <p className="text-[11px] leading-relaxed text-[#57524D] dark:text-gray-300">
-                  Raphaël ne qualifie jamais quelqu'un d'escroc sans preuve. Les signalements sont stockés sous forme de hash SHA-256 et validés manuellement avant tout recoupement public.
+                  Raphaël ne qualifie jamais quelqu'un d'escroc sans preuve. Votre signalement est enregistré avec la valeur signalée, visible seulement par l'équipe AfriSOS. Tant qu'il n'est pas vérifié par AfriSOS, il est affiché « non vérifié » et ne change pas le niveau d'alerte.
                 </p>
               </div>
             </div>

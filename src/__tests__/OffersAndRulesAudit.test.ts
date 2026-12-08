@@ -297,7 +297,7 @@ describe('Parcours Offres & statut clair dans Famille et Pro', () => {
     const byId = Object.fromEntries(defs.map((d) => [d.id, d]));
 
     expect(byId.pro.benefits?.length).toBeGreaterThanOrEqual(8);
-    expect(byId.pro.benefits?.join(' ')).toContain('10 membres');
+    expect(byId.pro.benefits?.join(' ')).toContain('35 membres');
     expect(byId.pro.benefits?.join(' ')).toContain('150 km');
     expect(byId.pro.benefits?.join(' ')).toContain('Pro Vérifié');
     expect(BUSINESS_PLANS.PRO.features.length).toBeGreaterThanOrEqual(8);

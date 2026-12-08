@@ -253,7 +253,8 @@ export async function createBusinessAccountFirestore(
   contactEmail: string,
   rccm?: string,
   isSandbox?: boolean,
-  sectorLabel?: string
+  sectorLabel?: string,
+  accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE'
 ): Promise<BusinessAccount> {
   if (ProSimulationService.isActive()) {
     return ProSimulationService.getMockData(ProSimulationService.getSimulationState()!).businessAccount!;
@@ -269,7 +270,7 @@ export async function createBusinessAccountFirestore(
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${token}`
     },
-    body: JSON.stringify({ name: companyName, sector, sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined, rccm, contactEmail })
+    body: JSON.stringify({ name: companyName, accountType, sector, sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined, rccm, contactEmail })
   });
 
   if (!response.ok) {
@@ -286,6 +287,7 @@ export async function createBusinessAccountFirestore(
   const newAccount: BusinessAccount = {
     id: businessId,
     companyName: companyName.trim(),
+    accountType,
     sector,
     sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined,
     rccm: rccm?.trim() || undefined,
@@ -776,7 +778,7 @@ export async function toggleMemberDutyStatusFirestore(
   businessId: string,
   onDuty: boolean,
   location?: { lat: number; lng: number; accuracy?: number; addressName?: string }
-): Promise<{ success: boolean; onDuty?: boolean; livePosition?: FleetLivePosition | null; errorMsg?: string }> {
+): Promise<{ success: boolean; onDuty?: boolean; livePosition?: FleetLivePosition | null; needsConsent?: boolean; errorMsg?: string }> {
   if (ProSimulationService.isActive()) {
     return { success: true, onDuty, livePosition: null };
   }
@@ -805,8 +807,31 @@ export async function toggleMemberDutyStatusFirestore(
     return {
       success: true,
       onDuty: data.onDuty,
-      livePosition: data.livePosition || null
+      livePosition: data.livePosition || null,
+      needsConsent: data.needsConsent === true
     };
+  } catch (err: any) {
+    return { success: false, errorMsg: err.message || 'Erreur réseau' };
+  }
+}
+
+export async function setGpsConsentFirestore(
+  businessId: string,
+  accept: boolean
+): Promise<{ success: boolean; errorMsg?: string }> {
+  if (ProSimulationService.isActive()) return { success: true };
+  try {
+    const token = await getBearerToken();
+    const res = await fetch('/api/pro/consent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ businessId, accept })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      return { success: false, errorMsg: data.error || "Impossible d'enregistrer votre choix." };
+    }
+    return { success: true };
   } catch (err: any) {
     return { success: false, errorMsg: err.message || 'Erreur réseau' };
   }

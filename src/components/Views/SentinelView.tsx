@@ -508,6 +508,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         const wA = SEVERITY_WEIGHT[a.severity] || 1;
         const wB = SEVERITY_WEIGHT[b.severity] || 1;
         if (wB !== wA) return wB - wA;
+        // Mise en avant du Pass Sentinelle : à gravité égale, ses signalements passent en premier
+        const pA = a.authorHasPass ? 1 : 0;
+        const pB = b.authorHasPass ? 1 : 0;
+        if (pB !== pA) return pB - pA;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
   }, [incidents]);

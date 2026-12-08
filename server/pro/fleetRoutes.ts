@@ -4,7 +4,10 @@ import { ALL_PRO_SECTORS, isNewProSector, cleanSectorLabel } from "../../src/sha
 
 export const LIVE_POSITION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours maximum
 const ALLOWED_PRO_SECTORS = ALL_PRO_SECTORS;
-const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
+const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"];
+// LECTEUR = lecture seule : ne peut ni se mettre en service, ni partager sa position, ni déclencher d'alerte
+const READ_ONLY_ROLE = "LECTEUR";
+const READ_ONLY_ERROR = "Votre rôle (Lecteur) est en lecture seule.";
 const ALLOWED_ALERT_TYPES = ["SOS", "ACCIDENT", "PANNE", "DANGER"];
 const FORBIDDEN_NAME_KEYWORDS = ["afrisos", "police", "gendarmerie", "samu", "pompiers", "ministere"];
 
@@ -84,7 +87,7 @@ export async function resolveBusinessMemberAccess(
 ): Promise<{
   bizRef: any;
   biz: any;
-  role: "OWNER" | "ADMIN" | "FIELD_ORGANIZER" | "MEMBER" | null;
+  role: "OWNER" | "ADMIN" | "FIELD_ORGANIZER" | "MEMBER" | "LECTEUR" | null;
   memberDocId: string | null;
   memberData: any | null;
 } | null> {
@@ -290,6 +293,9 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       const nowMs = Date.now();
       const canSeeAllPositions = role === "OWNER" || role === "ADMIN" || role === "FIELD_ORGANIZER";
       const livePositions: any[] = [];
+      const consentedIds = new Set<string>(
+        members.filter((m: any) => m.gpsConsent?.given === true).flatMap((m: any) => [m.id, m.userId].filter(Boolean))
+      );
       for (const pDoc of posSnap.docs) {
         const pData = pDoc.data() || {};
         const expMs = pData.expiresAt ? Date.parse(pData.expiresAt) : 0;
@@ -299,6 +305,8 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
           await pDoc.ref.delete().catch(() => {});
           continue;
         }
+        // Position visible seulement si l'employé a donné son accord GPS
+        if (!consentedIds.has(pDoc.id) && !consentedIds.has(pData.userId)) continue;
         if (canSeeAllPositions || pDoc.id === uid || pData.userId === uid) {
           livePositions.push({ userId: pDoc.id, ...pData });
         }
@@ -427,6 +435,10 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
           return { alreadyMember: true, businessId: bizSnap.id, role: "OWNER" };
         }
 
+        if (biz.accountType === "CHAUFFEUR") {
+          throw new Error("SOLO_ACCOUNT");
+        }
+
         const ownerPlan = await getOwnerEffectivePlan(db, biz.ownerUserId, tx);
         const limits = getPlanLimitsFor(ownerPlan);
         const maxMembers = limits.maxMembers;
@@ -492,6 +504,9 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
 
       return res.json({ success: true, ...result });
     } catch (err: any) {
+      if (err.message === "SOLO_ACCOUNT") {
+        return res.status(403).json({ success: false, error: "Ce compte est un chauffeur indépendant : il n'accepte pas de membres." });
+      }
       if (err.message === "BIZ_NOT_FOUND") {
         return res.status(404).json({ success: false, error: "Équipe introuvable." });
       }
@@ -514,7 +529,7 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       const { authUser, db } = gate;
       const { businessId, memberId, role } = req.body || {};
       if (!businessId || !memberId || !ALLOWED_MEMBER_ROLES.includes(role)) {
-        return res.status(400).json({ success: false, error: "Paramètres invalides (rôle ADMIN, FIELD_ORGANIZER ou MEMBER requis)." });
+        return res.status(400).json({ success: false, error: "Paramètres invalides (rôle ADMIN, FIELD_ORGANIZER, MEMBER ou LECTEUR requis)." });
       }
 
       const access = await resolveBusinessMemberAccess(db, businessId, authUser.uid, authUser.email);
@@ -808,12 +823,17 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       if (!access || !access.role) {
         return res.status(403).json({ success: false, error: "Vous ne faites pas partie de cette équipe." });
       }
+      if (access.role === READ_ONLY_ROLE) {
+        return res.status(403).json({ success: false, error: READ_ONLY_ERROR });
+      }
 
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       const memDocId = access.memberDocId || uid;
       const memRef = access.bizRef.collection("members").doc(memDocId);
       const posRef = access.bizRef.collection("livePositions").doc(uid);
+      // Consentement GPS : sans accord explicite de l'employé, aucune position n'est enregistrée.
+      const gpsConsentGiven = access.memberData?.gpsConsent?.given === true;
 
       await memRef.set(
         {
@@ -836,7 +856,11 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
 
       // En service : si une position GPS valide est fournie, on l'enregistre dans la sous-collection protégée livePositions/{uid}
       let livePosition: any = null;
-      if (location && typeof location === "object") {
+      let needsConsent = false;
+      if (location && typeof location === "object" && !gpsConsentGiven) {
+        needsConsent = true;
+        await posRef.delete().catch(() => {});
+      } else if (location && typeof location === "object") {
         const lat = Number(location.lat);
         const lng = Number(location.lng);
         if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
@@ -877,11 +901,51 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
         success: true,
         onDuty: true,
         livePosition,
-        message: "Vous êtes maintenant en service."
+        needsConsent,
+        message: needsConsent
+          ? "Vous êtes en service. Votre position n'est pas partagée tant que vous n'avez pas donné votre accord."
+          : "Vous êtes maintenant en service."
       });
     } catch (err) {
       console.error("[Pro Duty Toggle Error]:", err);
       return res.status(500).json({ success: false, error: "Erreur lors du changement de statut de service." });
+    }
+  });
+
+  // 10b. POST /api/pro/consent : l'employé donne ou retire son accord de partage GPS
+  app.post("/api/pro/consent", async (req, res) => {
+    try {
+      const gate = await proGate(req, res);
+      if (!gate) return;
+      const { authUser, db } = gate;
+      const uid = authUser.uid;
+      if (!(await proRateLimit(res, db, uid, "pro_gps_consent", 60, 60 * 60 * 1000))) return;
+      const { businessId, accept } = req.body || {};
+      if (!businessId || typeof accept !== "boolean") {
+        return res.status(400).json({ success: false, error: "Paramètres invalides (businessId et accept requis)." });
+      }
+      const access = await resolveBusinessMemberAccess(db, businessId, uid, authUser.email);
+      if (!access || !access.role) {
+        return res.status(403).json({ success: false, error: "Vous ne faites pas partie de cette équipe." });
+      }
+      if (access.role === READ_ONLY_ROLE) {
+        return res.status(403).json({ success: false, error: READ_ONLY_ERROR });
+      }
+      const nowIso = new Date().toISOString();
+      const memRef = access.bizRef.collection("members").doc(access.memberDocId || uid);
+      await memRef.set({ gpsConsent: { given: accept, at: nowIso } }, { merge: true });
+      if (!accept) {
+        // Retrait de l'accord : la position en direct est supprimée immédiatement
+        await access.bizRef.collection("livePositions").doc(uid).delete().catch(() => {});
+      }
+      return res.json({
+        success: true,
+        gpsConsent: { given: accept, at: nowIso },
+        message: accept ? "Merci, votre accord est enregistré." : "Accord retiré. Votre position n'est plus partagée."
+      });
+    } catch (err) {
+      console.error("[Pro GPS Consent Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'enregistrement de votre choix." });
     }
   });
 
@@ -906,6 +970,13 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
 
       const canSeeAll = access.role === "OWNER" || access.role === "ADMIN" || access.role === "FIELD_ORGANIZER";
       const posSnap = await access.bizRef.collection("livePositions").get();
+      const memSnapAll = await access.bizRef.collection("members").get();
+      const consentedIds = new Set<string>(
+        memSnapAll.docs
+          .map((d: any) => ({ id: d.id, ...(d.data() || {}) }))
+          .filter((m: any) => m.gpsConsent?.given === true)
+          .flatMap((m: any) => [m.id, m.userId].filter(Boolean))
+      );
       const nowMs = Date.now();
       const positions: any[] = [];
 
@@ -917,6 +988,7 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
           await pDoc.ref.delete().catch(() => {});
           continue;
         }
+        if (!consentedIds.has(pDoc.id) && !consentedIds.has(p.userId)) continue;
         if (canSeeAll || pDoc.id === authUser.uid || p.userId === authUser.uid) {
           positions.push({ userId: pDoc.id, ...p });
         }
@@ -945,6 +1017,9 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       const access = await resolveBusinessMemberAccess(db, businessId, uid, authUser.email);
       if (!access || !access.role) {
         return res.status(403).json({ success: false, error: "Vous ne faites pas partie de cette équipe." });
+      }
+      if (access.role === READ_ONLY_ROLE) {
+        return res.status(403).json({ success: false, error: READ_ONLY_ERROR });
       }
 
       const alertType = ALLOWED_ALERT_TYPES.includes(type) ? type : "SOS";

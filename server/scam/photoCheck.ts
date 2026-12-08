@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { analyzeScamInput, levelFromScore } from "../../src/shared/scamEngine";
+import { analyzeScamInput, levelFromScore, summaryFor } from "../../src/shared/scamEngine";
 
 /** Prix d'une vérification sur photo, en JETONS (vente de l'application : jamais en F CFA). */
 export const SCAM_PHOTO_COST_TOKENS = 10;
@@ -110,7 +110,7 @@ export function registerScamPhotoRoutes(app: Express, deps: Deps) {
         score = Math.max(score, 60);
       }
       if (community.validated > 0) { signals.push({ id: "community_validated", label: `Signalé ${community.validated} fois et validé par AfriSOS`, weight: 60 }); score = Math.max(score, 85); }
-      else if (community.pending >= 3) { signals.push({ id: "community_pending_many", label: `Signalé ${community.pending} fois par des citoyens`, weight: 35 }); score = Math.max(score, 45); }
+      else if (community.pending > 0) { signals.push({ id: "community_pending", label: `Signalé par ${community.pending} personne(s), pas encore vérifié par AfriSOS (n'augmente pas le niveau)`, weight: 0 }); }
       score = Math.min(100, score);
 
       // Débit atomique des jetons + enregistrement de la réponse (jamais l'image ni le texte lu)
@@ -118,7 +118,7 @@ export function registerScamPhotoRoutes(app: Express, deps: Deps) {
       const ledgerRef = db.collection("tokenLedger").doc();
       const payload = {
         success: true, level: levelFromScore(score), score, signals, phones: analysis.phones, urls: analysis.urls,
-        advice: analysis.advice, community, priceTokens: SCAM_PHOTO_COST_TOKENS, balance: 0,
+        advice: analysis.advice, summary: summaryFor(levelFromScore(score), signals), community, priceTokens: SCAM_PHOTO_COST_TOKENS, balance: 0,
         disclaimer: "Résultat indicatif. L'image et le texte lu ne sont pas conservés.",
       };
       try {

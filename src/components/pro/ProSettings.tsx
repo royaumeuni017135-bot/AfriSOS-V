@@ -23,6 +23,8 @@ import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { useAuth } from '../../context/AuthContext';
 import { ProSimulationService } from '../../utils/proSimulation';
 import { ProButton, ProTrashButton } from './ProButton';
+import { getStoredPreferences, savePreferences } from '../../utils/storage';
+import { PRO_TEXT_SCALE_OPTIONS, normalizeProTextScale } from '../../config/proTextScale';
 
 interface ProSettingsProps {
   business: BusinessAccount;
@@ -60,6 +62,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
   const [isEditingInfo, setIsEditingInfo] = useState(false);
   const [editName, setEditName] = useState(business.companyName);
   const { isModuleVisible } = useModuleRegistry();
+  const [textScale, setTextScale] = useState(() => normalizeProTextScale(getStoredPreferences().proTextScale));
   const sectorsOpen = isModuleVisible('business_sectors');
   const [editSector, setEditSector] = useState(business.sector);
   const [muteTeam, setMuteTeam] = useState<boolean>(() => !!(members.find(m => m.userId === firebaseUser?.uid || m.id === firebaseUser?.uid) as any)?.muteTeamMessages);
@@ -72,7 +75,8 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
     OWNER: 'Propriétaire',
     ADMIN: 'Administrateur',
     FIELD_ORGANIZER: 'Organisateur de terrain',
-    MEMBER: 'Membre'
+    MEMBER: 'Agent',
+    LECTEUR: 'Lecteur'
   };
 
   const effectiveUserId = isGuestView ? 'mem_1' : firebaseUser?.uid;
@@ -176,6 +180,28 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
         <h2 className="text-[14px] leading-[18px] font-bold text-[#171513] dark:text-white truncate">Paramètres de l'équipe</h2>
       </div>
 
+      {/* Taille du texte de l'Espace Pro : choix personnel, chacun voit à sa manière */}
+      <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-[#121620] border border-gray-100 dark:border-gray-800 space-y-2" data-testid="pro-text-scale">
+        <span className="text-xs font-bold text-[#171513] dark:text-white block">Taille du texte de l'Espace Pro</span>
+        <div className="grid grid-cols-3 gap-2">
+          {PRO_TEXT_SCALE_OPTIONS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              data-testid={`pro-text-scale-${o.id}`}
+              onClick={() => { savePreferences({ proTextScale: o.id }); setTextScale(o.id); }}
+              className={`min-h-[44px] rounded-xl border text-xs font-bold cursor-pointer ${
+                textScale === o.id
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white'
+                  : 'bg-white dark:bg-[#0A0D14] border-gray-200 dark:border-gray-700 text-[#57524D] dark:text-gray-300'
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {isModuleVisible('pro_team_notifications') && !isGuestView && currentUserMember && (
         <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-gray-50 dark:bg-[#121620] border border-gray-100 dark:border-gray-800 cursor-pointer">
           <span className="text-xs font-bold text-[#171513] dark:text-white">Recevoir les messages de l'équipe</span>
@@ -220,7 +246,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
         {isEditingInfo ? (
           <div className="space-y-4">
             <div className="space-y-1">
-              <label className="text-[10px] font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">Nom de l'équipe</label>
+              <label className="text-xs font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">Nom de l'équipe</label>
               <input 
                 value={editName} 
                 onChange={e => setEditName(e.target.value)}
@@ -228,7 +254,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">Secteur d'activité</label>
+              <label className="text-xs font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">Secteur d'activité</label>
               <select 
                 value={editSector} 
                 onChange={e => setEditSector(e.target.value as any)}
@@ -249,7 +275,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
               )}
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">Description (optionnelle)</label>
+              <label className="text-xs font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">Description (optionnelle)</label>
               <textarea 
                 value={editDescription} 
                 onChange={e => setEditDescription(e.target.value)}
@@ -258,7 +284,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">RCCM (optionnel)</label>
+              <label className="text-xs font-black uppercase text-[#57524D] dark:text-[#CBD5E1] px-1">RCCM (optionnel)</label>
               <input 
                 value={editRccm} 
                 onChange={e => setEditRccm(e.target.value)}
@@ -283,14 +309,14 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
               </div>
               <div className="min-w-0">
                 <h4 className="font-bold text-sm text-[#171513] dark:text-white truncate">{business.companyName}</h4>
-                <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37] font-bold uppercase">{displaySector(business.sector, business.sectorLabel)}</p>
+                <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37] font-bold uppercase">{displaySector(business.sector, business.sectorLabel)}</p>
               </div>
             </div>
             {business.description && (
               <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] leading-relaxed italic">"{business.description}"</p>
             )}
             <div className="flex justify-between items-center text-xs pt-2 border-t border-gray-100 dark:border-gray-800">
-              <span className="text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase text-[10px]">RCCM</span>
+              <span className="text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase text-xs">RCCM</span>
               <span className="font-mono text-[#171513] dark:text-white">{business.rccm || 'Non renseigné'}</span>
             </div>
           </div>
@@ -304,7 +330,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
             <Crown className="w-5 h-5" />
             <h3 className="text-sm font-bold uppercase">2. Abonnement</h3>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 uppercase">
+          <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 uppercase">
             {planId === 'FREE' ? 'Découverte' : planId}
           </span>
         </div>
@@ -316,10 +342,10 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
             { label: 'Flottes', val: fleetsCount, max: maxFleets }
           ].map(stat => (
             <div key={stat.label} className="p-2.5 rounded-2xl bg-gray-50 dark:bg-[#121620] border border-gray-100 dark:border-gray-800 text-center">
-              <span className="block text-[9px] font-bold text-[#57524D] dark:text-[#CBD5E1] uppercase">{stat.label}</span>
+              <span className="block text-xs font-bold text-[#57524D] dark:text-[#CBD5E1] uppercase">{stat.label}</span>
               <div className="flex items-baseline justify-center gap-1 mt-0.5">
                 <span className="text-sm font-black text-[#171513] dark:text-white">{stat.val}</span>
-                <span className="text-[10px] text-[#57524D] dark:text-[#CBD5E1]">/ {stat.max}</span>
+                <span className="text-xs text-[#57524D] dark:text-[#CBD5E1]">/ {stat.max}</span>
               </div>
               <div className="w-full h-1 bg-gray-200 dark:bg-gray-800 rounded-full mt-2 overflow-hidden">
                 <div className="h-full bg-[#D4AF37] rounded-full" style={{ width: `${Math.min(100, (stat.val / stat.max) * 100)}%` }} />
@@ -356,9 +382,9 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-[#171513] dark:text-white truncate">{m.name}</p>
-                  <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] truncate font-mono">{m.email}</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] truncate font-mono">{m.email}</p>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
+                <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
                   {ROLE_LABELS[m.role]}
                 </span>
               </div>
@@ -372,7 +398,8 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                   >
                     <option value="ADMIN">Administrateur</option>
                     <option value="FIELD_ORGANIZER">Organisateur de terrain</option>
-                    <option value="MEMBER">Membre</option>
+                    <option value="MEMBER">Agent</option>
+                    <option value="LECTEUR">Lecteur (lecture seule)</option>
                   </select>
                   <ProTrashButton onClick={async () => {
                     if (window.confirm(`Retirer ${m.name} ?`)) {
@@ -434,7 +461,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                 <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
                 <div>
                   <p className="text-xs font-bold text-[#171513] dark:text-white">Équipe Vérifiée</p>
-                  <p className="text-[10px] text-emerald-700 dark:text-emerald-300">Badge officiel actif</p>
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300">Badge officiel actif</p>
                 </div>
               </>
             ) : business.verificationStatus === 'pending' ? (
@@ -442,7 +469,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                 <Clock className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                 <div>
                   <p className="text-xs font-bold text-[#171513] dark:text-white">En cours d'examen</p>
-                  <p className="text-[10px] text-blue-700 dark:text-blue-300">Validation en cours...</p>
+                  <p className="text-xs text-blue-700 dark:text-blue-300">Validation en cours...</p>
                 </div>
               </>
             ) : (
@@ -450,7 +477,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                 <ShieldAlert className="w-6 h-6 text-amber-600 dark:text-amber-400" />
                 <div>
                   <p className="text-xs font-bold text-[#171513] dark:text-white">Équipe non vérifiée</p>
-                  <p className="text-[10px] text-[#57524D] dark:text-[#CBD5E1]">Demandez la certification</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">Demandez la certification</p>
                 </div>
               </>
             )}
@@ -495,7 +522,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
           <div className="space-y-3">
             <div>
               <h4 className="text-xs font-bold text-red-800 dark:text-red-300">Quitter l'équipe</h4>
-              <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] mt-1">
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] mt-1">
                 Vous perdrez l'accès au tableau de bord. Vos données personnelles ne sont pas supprimées.
               </p>
             </div>
@@ -507,16 +534,16 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
           <div className="space-y-4">
             <div className="p-3 rounded-2xl bg-white dark:bg-[#0A0D14] border border-red-500/20">
               <p className="text-xs text-red-700 dark:text-red-400 font-bold uppercase">Vous êtes le propriétaire</p>
-              <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] mt-1">Transférez la propriété ou supprimez l'équipe.</p>
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] mt-1">Transférez la propriété ou supprimez l'équipe.</p>
             </div>
 
             <div className="space-y-3 pt-2 border-t border-red-500/20">
               <div>
                 <h4 className="text-xs font-bold text-red-800 dark:text-red-300 uppercase">Supprimer l'équipe</h4>
-                <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] mt-1 leading-relaxed">
+                <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] mt-1 leading-relaxed">
                   Suppression irréversible de l'équipe et de toutes ses données :
                 </p>
-                <ul className="mt-2 space-y-1 text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+                <ul className="mt-2 space-y-1 text-xs text-[#57524D] dark:text-[#CBD5E1]">
                   <li className="flex items-center gap-2"><X className="w-3.5 h-3.5 text-red-500" /> {members.length} membre(s) révoqués</li>
                   <li className="flex items-center gap-2"><X className="w-3.5 h-3.5 text-red-500" /> {vehiclesCount} véhicule(s) supprimés</li>
                   <li className="flex items-center gap-2"><X className="w-3.5 h-3.5 text-red-500" /> {fleetsCount} flotte(s) dissoutes</li>

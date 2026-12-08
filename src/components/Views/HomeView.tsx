@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { QUICK_PAGE_OPTIONS } from '../../config/quickPages';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { OutageRadarCard } from '../shared/OutageRadarCard';
 import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
@@ -112,6 +114,8 @@ interface HomeViewProps {
   onOpenExplore: () => void;
   onOpenTripProtection: () => void;
   onOpenServices?: () => void;
+  /** Ouvre une page choisie par la personne dans les Actions rapides (cible : 'tab:xxx', 'offers' ou vue secondaire) */
+  onOpenPage?: (target: string) => void;
   onOpenSentinelHub?: () => void;
   onOpenIntelligence?: () => void;
   onOpenInbox?: () => void;
@@ -158,6 +162,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenExplore,
   onOpenTripProtection,
   onOpenServices,
+  onOpenPage,
   onOpenProDashboard,
   onOpenSentinelHub,
   onOpenIntelligence,
@@ -309,7 +314,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     };
   }, []);
 
-  const isFounderUser = PublicationService.isFounder(user?.email || firebaseUser?.email);
+  const founderModeActive = useFounderModeActive();
+  const isFounderUser = founderModeActive && PublicationService.isFounder(user?.email || firebaseUser?.email);
   // Index actif du carrousel de tendances
   const [activeTrendIndex, setActiveTrendIndex] = useState(0);
   const [isUserInteractingTrends, setIsUserInteractingTrends] = useState(false);
@@ -366,8 +372,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const pendingVotesRef = useRef<Set<string>>(new Set());
 
   const isSuperFounder = useMemo(() => {
-    return PublicationService.isFounder(user.email);
-  }, [user.email]);
+    return founderModeActive && PublicationService.isFounder(user.email);
+  }, [user.email, founderModeActive]);
 
   const handleDeletePublication = async (pubId: string) => {
     if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
@@ -1509,7 +1515,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const isCopilotComingSoon = copilotStatus === 'COMING_SOON';
 
     const quickActionPills: {
-      id: 'trip_protection' | 'family' | 'services' | 'raphael_ia';
+      id: string;
+      target?: string;
       label: string;
       subtitle: string;
       visible: boolean;
@@ -1545,16 +1552,34 @@ export const HomeView: React.FC<HomeViewProps> = ({
       }
     ];
 
+    // Pages ajoutées par la personne : chacune remplace l'un des 4 raccourcis de départ
+    const replaceMap = appPrefs.quickActionsReplace || {};
+    const pillsWithReplacements = quickActionPills.map((pill) => {
+      const pageId = replaceMap[pill.id];
+      const page = pageId ? QUICK_PAGE_OPTIONS.find((p) => p.id === pageId) : undefined;
+      if (!page || !onOpenPage) return pill;
+      return {
+        id: `page_${page.id}`,
+        target: page.target,
+        label: page.label,
+        subtitle: page.subtitle,
+        visible: isModuleVisible(page.moduleId),
+        isComingSoon: getModuleStatus(page.moduleId) === 'COMING_SOON',
+        orderKey: pill.id
+      } as (typeof quickActionPills)[number] & { orderKey?: string };
+    });
+
     const orderMap = new Map(
       (appPrefs.quickActionsOrder || []).map((id, idx) => [id, idx])
     );
 
-    const enabledItems = quickActionPills
+    const enabledItems = pillsWithReplacements
       .filter((item) => item.visible)
-      .sort((a, b) => (orderMap.get(a.id) ?? 99) - (orderMap.get(b.id) ?? 99));
+      .sort((a, b) => (orderMap.get(((a as any).orderKey ?? a.id) as any) ?? 99) - (orderMap.get(((b as any).orderKey ?? b.id) as any) ?? 99));
     if (enabledItems.length === 0) return null;
 
     const triggerAction = (item: (typeof quickActionPills)[number]) => {
+      if (item.target && onOpenPage) { onOpenPage(item.target); return; }
       switch (item.id) {
         case 'trip_protection':
           onOpenTripProtection();

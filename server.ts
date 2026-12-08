@@ -29,14 +29,15 @@ import {
   VERIFICATION_FEE_XOF,
   VERIFICATION_RENEWAL_XOF
 } from "./shared/pricing";
-import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "./src/shared/proLimits";
+import { PLAN_LIMITS as SERVER_PLAN_LIMITS, PLAN_DISPLAY_NAMES } from "./src/shared/proLimits";
 import { runExternalFallback, createExternalFallbackState } from "./src/shared/externalAiFallback";
 import { buildUssdServices } from "./server/ussd/ussdServices";
 import { registerScamPhotoRoutes } from "./server/scam/photoCheck";
 import { guardedSmsSend, smsBlockedReason, readSmsMode, userMessageFor, type SmsKind, type SmsGuardResult } from "./server/sms/smsGuard";
 import { getOrangeAuth } from "./server/sms/orangeAuth";
 import { parseFounderAlertPhones } from "./server/sms/founderPhones";
-import { analyzeScamInput, canonicalScamValue, levelFromScore } from "./src/shared/scamEngine";
+import { checkLinkIntel } from "./server/scam/linkIntel";
+import { analyzeScamInput, canonicalScamValue, levelFromScore, summaryFor } from "./src/shared/scamEngine";
 import { 
   ALL_BADGES as SERVER_ALL_BADGES, 
   REPORTED_BADGE_IDS, 
@@ -80,6 +81,7 @@ export const isBackgroundJobsDisabled = process.env.DISABLE_BACKGROUND_JOBS === 
 import { initializeApp, getApps, cert } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Firestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { LAUNCH_DOC, LAUNCH_OFFERS, soldField, planNetXof, launchRemaining } from "./src/config/launchPricing";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, FunctionDeclaration, Type, ThinkingLevel } from "@google/genai";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
@@ -530,9 +532,14 @@ const saspayDeps = {
     if (type === "PLAN_SUBSCRIPTION") {
       const plan = SERVER_BUSINESS_PLANS[itemId as keyof typeof SERVER_BUSINESS_PLANS];
       if (!plan) throw new Error("Forfait inconnu.");
-      const net = period === "yearly" ? plan.priceYearlyXof : plan.priceMonthlyXof;
+      // Prix de lancement : première souscription seulement (un renouvellement paie le prix normal)
+      const existingSub = await adminDb.collection("subscriptions").doc(authUser.uid).get();
+      const isRenewal = existingSub.exists && existingSub.data()?.planId === itemId;
+      const launchSold = isRenewal ? 1_000_000 : await readLaunchSold(String(itemId));
+      const net = planNetXof(String(itemId), period === "yearly" ? "yearly" : "monthly", plan.priceMonthlyXof, plan.priceYearlyXof, launchSold).netXof;
       if (!net || net <= 0) throw new Error("Tarif non configuré (offre sur mesure).");
-      return { netXof: net, label: `Abonnement ${itemId} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period } };
+      const planName = (PLAN_DISPLAY_NAMES as Record<string, string>)[String(itemId)] || String(itemId);
+      return { netXof: net, label: `Abonnement ${planName} (${period === "yearly" ? "annuel" : "mensuel"})`, intent: { type, itemId, period } };
     }
     if (type === "FAMILY_PLAN") {
       const requestedTargetId = String(body?.targetId || "").trim();
@@ -2410,6 +2417,15 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         moduleSnap = await transaction.get(moduleRef);
       }
 
+      let launchSoldInTx = 0;
+      let launchApplied = false;
+      const launchRef = db.collection(LAUNCH_DOC.collection).doc(LAUNCH_DOC.id);
+      if ((type === "PLAN_SUBSCRIPTION" || type === "SUBSCRIPTION") && LAUNCH_OFFERS[String(itemId)]) {
+        const launchSnap = await transaction.get(launchRef);
+        const v = launchSnap.exists ? Number(launchSnap.data()?.[soldField(String(itemId))]) : 0;
+        launchSoldInTx = Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+      }
+
       let skillDocSnap = null;
       if (type === "RAPHAEL_SKILL") {
         if (currentRaphaelSkillsMode !== "ACTIVE") {
@@ -2491,7 +2507,9 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
         const planKey = itemId as keyof typeof SERVER_BUSINESS_PLANS;
         const planInfo = SERVER_BUSINESS_PLANS[planKey];
         if (!planInfo) throw new Error("Plan d'abonnement inconnu.");
-        price = billingPeriod === "yearly" ? planInfo.priceYearlyXof : planInfo.priceMonthlyXof;
+        const launchPlan = planNetXof(String(planKey), billingPeriod === "yearly" ? "yearly" : "monthly", planInfo.priceMonthlyXof, planInfo.priceYearlyXof, subSnap?.exists && subSnap.data()?.planId === planKey ? 1_000_000 : launchSoldInTx);
+        price = launchPlan.netXof;
+        launchApplied = launchPlan.launch;
         description = `Abonnement ${planKey} (${billingPeriod})`;
       } else if (type === "RAPHAEL_SKILL") {
         let skillData: any = null;
@@ -2837,6 +2855,10 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           updatedAt: now.toISOString()
         };
         transaction.set(subRef, subscriptionData);
+        if (launchApplied) {
+          // Un achat de plus au prix de lancement (compteur tenu par le serveur)
+          transaction.set(launchRef, { [soldField(String(itemId))]: FieldValue.increment(1), updatedAt: now.toISOString() }, { merge: true });
+        }
       } else if (type === "RAPHAEL_SKILL") {
         if (progressSnap && progressSnap.exists) {
           transaction.update(progressRef, {
@@ -2926,6 +2948,19 @@ function cleanFamilyText(value: unknown, max: number): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, max);
+}
+
+/** Nombre d'achats déjà faits au prix de lancement d'un forfait (0 si aucun compteur). */
+async function readLaunchSold(planId: string): Promise<number> {
+  if (!adminDb || !LAUNCH_OFFERS[planId]) return 0;
+  try {
+    const snap = await adminDb.collection(LAUNCH_DOC.collection).doc(LAUNCH_DOC.id).get();
+    const v = snap.exists ? Number(snap.data()?.[soldField(planId)]) : 0;
+    return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+  } catch {
+    // Lecture impossible : on ne propose pas le prix de lancement par prudence
+    return 1_000_000;
+  }
 }
 
 /** Tarifs et plafonds : réglages du Fondateur (pricing_config/family_plans) avec repli sur les valeurs par défaut du serveur. */
@@ -4156,11 +4191,11 @@ app.post("/api/subscriptions/request", async (req, res) => {
   }
 
   // Périmètre : forfaits Business uniquement (PREMIUM_CHAUFFEUR, PRO, ENTERPRISE)
-  const ALLOWED_BUSINESS_PLANS = ["PREMIUM_CHAUFFEUR", "PRO", "ENTERPRISE"] as const;
+  const ALLOWED_BUSINESS_PLANS = ["PREMIUM_CHAUFFEUR", "COMMUNAUTE", "PRO", "ENTERPRISE"] as const;
   if (!ALLOWED_BUSINESS_PLANS.includes(planId)) {
     return res.status(400).json({
       success: false,
-      error: "Plan d'abonnement invalide. Seuls les forfaits Business (PREMIUM_CHAUFFEUR, PRO, ENTERPRISE) sont autorisés."
+      error: "Plan d'abonnement invalide. Seuls les forfaits Business (PREMIUM_CHAUFFEUR, COMMUNAUTE, PRO, ENTERPRISE) sont autorisés."
     });
   }
 
@@ -7518,14 +7553,17 @@ async function lookupScamCommunity(items: Array<{ type: string; value: string }>
   const snap = await adminDb.collection("scamReports").where("hash", "in", list).limit(100).get();
   const out = { ...empty, categories: [] as string[] };
   const dates: number[] = [];
+  // Signalements en attente : on compte des PERSONNES différentes (un même compte ne compte qu'une fois)
+  const pendingPeople = new Set<string>();
   snap.docs.forEach(d => {
     const data: any = d.data();
     if (data.status === "VALIDATED") out.validated += 1;
-    else if (data.status === "PENDING") out.pending += 1;
+    else if (data.status === "PENDING") pendingPeople.add(String(data.reporterId || d.id));
     else return;
     if (data.category && !out.categories.includes(data.category)) out.categories.push(data.category);
     if (data.createdAt) dates.push(new Date(data.createdAt).getTime());
   });
+  out.pending = pendingPeople.size;
   if (dates.length > 0) {
     dates.sort((a, b) => a - b);
     out.firstDate = new Date(dates[0]).toISOString();
@@ -7533,6 +7571,35 @@ async function lookupScamCommunity(items: Array<{ type: string; value: string }>
   }
   return out;
 }
+
+/** « Arnaque du moment » : catégories les plus signalées (validées par AfriSOS) ces 30 derniers jours. Chiffres réels uniquement. */
+let scamTrendingCache: { at: number; value: Array<{ category: string; count: number }> } | null = null;
+app.get("/api/scam/trending", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+  try {
+    if (scamTrendingCache && Date.now() - scamTrendingCache.at < 10 * 60 * 1000) {
+      return res.json({ success: true, trending: scamTrendingCache.value, days: 30 });
+    }
+    const counts = new Map<string, number>();
+    if (adminDb) {
+      const snap = await adminDb.collection("scamReports").where("status", "==", "VALIDATED").limit(500).get();
+      const since = Date.now() - 30 * 86400000;
+      snap.docs.forEach(d => {
+        const data: any = d.data();
+        const t = data.createdAt ? new Date(data.createdAt).getTime() : 0;
+        if (!data.category || !(t >= since)) return;
+        counts.set(String(data.category), (counts.get(String(data.category)) || 0) + 1);
+      });
+    }
+    const value = Array.from(counts.entries()).map(([category, count]) => ({ category, count })).sort((a, b) => b.count - a.count).slice(0, 3);
+    scamTrendingCache = { at: Date.now(), value };
+    return res.json({ success: true, trending: value, days: 30 });
+  } catch (err: any) {
+    console.error("[scam/trending]", err?.message || err);
+    return res.json({ success: true, trending: [], days: 30 });
+  }
+});
 
 /** Vérifie un message, un numéro ou un lien : moteur de règles + signalements de la communauté. */
 app.post("/api/scam/check", async (req, res) => {
@@ -7572,15 +7639,23 @@ app.post("/api/scam/check", async (req, res) => {
 
   let score = analysis.score;
   const signals = [...analysis.signals];
+  let intelSources: Array<{ name: string; status: string }> = [];
+  try {
+    const intel = await checkLinkIntel(analysis.urls);
+    intelSources = intel.sources;
+    for (const sg of intel.signals) {
+      signals.push(sg);
+      score = Math.min(100, score + sg.weight);
+    }
+  } catch (err: any) {
+    console.error("[scam/check] intel", err?.message || err);
+  }
   if (community.validated > 0) {
     signals.push({ id: "community_validated", label: `Signalé ${community.validated} fois par la communauté et validé par AfriSOS`, weight: 60 });
     score = Math.max(score, 85);
-  } else if (community.pending >= 3) {
-    signals.push({ id: "community_pending_many", label: `Signalé ${community.pending} fois par des citoyens (en attente de validation)`, weight: 35 });
-    score = Math.max(score, 45);
   } else if (community.pending > 0) {
-    signals.push({ id: "community_pending", label: `Signalé ${community.pending} fois par des citoyens (en attente de validation)`, weight: 15 });
-    score = Math.min(100, score + 15);
+    // Non vérifié : on l'affiche, mais cela ne change PAS le niveau (protège un numéro honnête contre de faux signalements)
+    signals.push({ id: "community_pending", label: `Signalé par ${community.pending} personne(s), pas encore vérifié par AfriSOS (cela n'augmente pas le niveau)`, weight: 0 });
   }
   const level = levelFromScore(score);
   return res.json({
@@ -7591,7 +7666,9 @@ app.post("/api/scam/check", async (req, res) => {
     phones: analysis.phones,
     urls: analysis.urls,
     advice: analysis.advice,
+    summary: summaryFor(level, signals),
     community,
+    sources: intelSources,
     disclaimer: "Résultat indicatif : il décrit des signaux observables et ne désigne personne comme coupable. Le texte analysé n'est pas conservé.",
   });
 });
@@ -19663,7 +19740,7 @@ async function startServer() {
 
   const ALLOWED_VEHICLE_TYPES = ALL_VEHICLE_TYPES;
 
-  const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER"];
+  const ALLOWED_MEMBER_ROLES = ["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"];
 
   const FORBIDDEN_NAME_KEYWORDS = [
     "afrisos",
@@ -19759,6 +19836,11 @@ async function startServer() {
       }
 
       const { name, sector, rccm, contactEmail } = req.body;
+      // Type de compte : chauffeur indépendant (1 personne) ou entreprise
+      const accountType = req.body?.accountType === "CHAUFFEUR" ? "CHAUFFEUR" : "ENTREPRISE";
+      if (accountType === "CHAUFFEUR" && !["Taxi", "VTC", "Livraison", "Transport"].includes(String(sector))) {
+        return res.status(400).json({ error: "Secteur non valide pour un chauffeur indépendant." });
+      }
       const sectorLabelCheck = cleanSectorLabel(sector === "Autre" ? req.body?.sectorLabel : null);
       if (!sectorLabelCheck.ok) {
         return res.status(400).json({ error: sectorLabelCheck.error });
@@ -19842,6 +19924,7 @@ async function startServer() {
           id: bizId,
           companyName: trimmedName,
           nameKey,
+          accountType,
           sector,
           sectorLabel: sectorLabelCheck.value,
           rccm: trimmedRccm,
@@ -19994,7 +20077,7 @@ async function startServer() {
       const trimmedEmail = email.trim();
 
       if (typeof role !== "string" || !ALLOWED_MEMBER_ROLES.includes(role)) {
-        return res.status(400).json({ error: "Rôle non autorisé (ADMIN, FIELD_ORGANIZER ou MEMBER)." });
+        return res.status(400).json({ error: "Rôle non autorisé (ADMIN, FIELD_ORGANIZER, MEMBER ou LECTEUR)." });
       }
 
       // Access verification
@@ -20005,6 +20088,10 @@ async function startServer() {
 
       if (access.role !== "OWNER" && access.role !== "ADMIN") {
         return res.status(403).json({ error: "Action réservée au propriétaire ou à l'administrateur." });
+      }
+
+      if (access.biz?.accountType === "CHAUFFEUR") {
+        return res.status(403).json({ error: "Un compte chauffeur indépendant n'a pas d'équipe. Créez un compte Entreprise pour inviter des membres." });
       }
 
       if (role === "ADMIN" && access.role !== "OWNER") {
@@ -21286,6 +21373,28 @@ async function startServer() {
   });
 
   // 1c. Lecture publique/authentifiée des packs de jetons cosmétiques (avec initialisation automatique si vide)
+  // Prix de lancement des forfaits Pro : prix, places restantes (public, sans données personnelles)
+  app.get("/api/pricing/launch", async (_req, res) => {
+    try {
+      const out: Record<string, any> = {};
+      for (const planId of Object.keys(LAUNCH_OFFERS)) {
+        const sold = await readLaunchSold(planId);
+        const remaining = launchRemaining(planId, sold);
+        out[planId] = {
+          active: remaining > 0,
+          remaining,
+          limit: LAUNCH_OFFERS[planId].limit,
+          monthlyXof: LAUNCH_OFFERS[planId].monthlyXof,
+          yearlyXof: LAUNCH_OFFERS[planId].yearlyXof
+        };
+      }
+      res.set("Cache-Control", "public, max-age=30");
+      return res.json({ success: true, offers: out });
+    } catch (e) {
+      return res.status(500).json({ success: false, error: "Prix de lancement indisponible." });
+    }
+  });
+
   app.get("/api/tokens/packs", async (req, res) => {
     try {
       const modCheck = await assertModuleOperationalForCitizen(req, "cosmetic_token_satchel", "Sacoche de Jetons", {
