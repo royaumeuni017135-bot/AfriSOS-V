@@ -845,3 +845,13 @@ describe('Bienvenue : les 3 étapes en page complète, avec Passer', () => {
     expect(c).toContain('z-[9500]');
   });
 });
+
+describe('Ordre : âge → politique → tutoriel', () => {
+  it('le tutoriel attend la fin du consentement', () => {
+    const w = fs.readFileSync('src/components/WelcomeSetupCard.tsx', 'utf8');
+    const b = fs.readFileSync('src/components/LegalConsentBanner.tsx', 'utf8');
+    expect(w).toContain('afrisos_consent_changed');
+    expect(w).toContain('wanted && consentOk');
+    expect(b).toContain('__afrisosConsent');
+  });
+});

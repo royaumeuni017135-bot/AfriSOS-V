@@ -35,6 +35,15 @@ export const WelcomeSetupCard: React.FC<Props> = ({ isGuest, firebaseUser, isFou
   const [pushOk, setPushOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const decided = useRef(false);
+  // Ordre voulu : âge → politique (J'accepte) → tutoriel. On attend donc la fin du consentement.
+  const [wanted, setWanted] = useState(false);
+  const [consentOk, setConsentOk] = useState<boolean>(() => { try { return (window as any).__afrisosConsent === 'ok'; } catch { return false; } });
+  useEffect(() => {
+    const on = () => { try { setConsentOk((window as any).__afrisosConsent === 'ok'); } catch { /* ignore */ } };
+    window.addEventListener('afrisos_consent_changed', on);
+    return () => window.removeEventListener('afrisos_consent_changed', on);
+  }, []);
+  useEffect(() => { if (wanted && consentOk) setShow(true); }, [wanted, consentOk]);
 
   useEffect(() => {
     if (preview) { setShow(true); return; }
@@ -52,7 +61,7 @@ export const WelcomeSetupCard: React.FC<Props> = ({ isGuest, firebaseUser, isFou
         if (d.refused) { decided.current = true; return; }
         if (!d.confirmed) return; // l'écran d'âge passe d'abord : on revérifie plus tard
         decided.current = true;
-        if (d.welcomePending && alive) setShow(true);
+        if (d.welcomePending && alive) setWanted(true);
       } catch { /* on réessaiera */ }
     };
     check();

@@ -37,6 +37,11 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
   const [compact, setCompact] = useState<boolean>(false);
   const [publishedVersions, setPublishedVersions] = useState<{ privacy: number; terms: number } | null>(null);
 
+  // Dit au tutoriel de bienvenue s'il doit attendre : 'pending' = politique à accepter, 'ok' = rien à accepter
+  const publishConsent = (state: 'pending' | 'ok') => {
+    try { (window as any).__afrisosConsent = state; window.dispatchEvent(new Event('afrisos_consent_changed')); } catch { /* ignore */ }
+  };
+
   useEffect(() => {
     let isMounted = true;
 
@@ -44,6 +49,7 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
       // 1. Garde : invité, non connecté, ou déjà fermé pour cette session
       if (isGuest || !user || !firebaseUser || sessionConsentDismissed) {
         if (isMounted) setVisible(false);
+        publishConsent('ok');
         return;
       }
 
@@ -86,10 +92,12 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
         const needsConsent = userPrivacyVer < privacyDoc.version || userTermsVer < termsDoc.version;
         if (isMounted) {
           setVisible(needsConsent);
+          publishConsent(needsConsent ? 'pending' : 'ok');
         }
       } catch (err) {
         console.warn('[LegalConsentBanner] Erreur vérification textes légaux:', err);
         if (isMounted) setVisible(false);
+        publishConsent('ok');
       }
     }
 
@@ -115,11 +123,13 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
       // Rechargement immédiat du profil utilisateur pour faire disparaître l'avis définitivement
       await refreshUserProfile();
       setVisible(false);
+      publishConsent('ok');
     } catch (err: any) {
       console.warn('[LegalConsentBanner] Erreur consentement (409 ou indisponibilité):', err);
       // Sur 409 ou erreur : message court et fermeture pour cette session en mémoire sans réessai
       sessionConsentDismissed = true;
       setVisible(false);
+      publishConsent('ok');
       showToast('Les textes légaux ne sont pas encore disponibles');
     } finally {
       setIsSubmitting(false);
