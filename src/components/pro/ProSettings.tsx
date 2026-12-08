@@ -23,6 +23,8 @@ import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { useAuth } from '../../context/AuthContext';
 import { ProSimulationService } from '../../utils/proSimulation';
 import { ProButton, ProTrashButton } from './ProButton';
+import { getStoredPreferences, savePreferences } from '../../utils/storage';
+import { PRO_TEXT_SCALE_OPTIONS, normalizeProTextScale } from '../../config/proTextScale';
 
 interface ProSettingsProps {
   business: BusinessAccount;
@@ -60,6 +62,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
   const [isEditingInfo, setIsEditingInfo] = useState(false);
   const [editName, setEditName] = useState(business.companyName);
   const { isModuleVisible } = useModuleRegistry();
+  const [textScale, setTextScale] = useState(() => normalizeProTextScale(getStoredPreferences().proTextScale));
   const sectorsOpen = isModuleVisible('business_sectors');
   const [editSector, setEditSector] = useState(business.sector);
   const [muteTeam, setMuteTeam] = useState<boolean>(() => !!(members.find(m => m.userId === firebaseUser?.uid || m.id === firebaseUser?.uid) as any)?.muteTeamMessages);
@@ -175,6 +178,28 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
       <div className="flex items-center justify-between gap-[8px] pb-[8px] border-b border-gray-100 dark:border-gray-800">
         <AndroidBackButton onClick={onBack} label="Retour au tableau de bord" />
         <h2 className="text-[14px] leading-[18px] font-bold text-[#171513] dark:text-white truncate">Paramètres de l'équipe</h2>
+      </div>
+
+      {/* Taille du texte de l'Espace Pro : choix personnel, chacun voit à sa manière */}
+      <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-[#121620] border border-gray-100 dark:border-gray-800 space-y-2" data-testid="pro-text-scale">
+        <span className="text-xs font-bold text-[#171513] dark:text-white block">Taille du texte de l'Espace Pro</span>
+        <div className="grid grid-cols-3 gap-2">
+          {PRO_TEXT_SCALE_OPTIONS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              data-testid={`pro-text-scale-${o.id}`}
+              onClick={() => { savePreferences({ proTextScale: o.id }); setTextScale(o.id); }}
+              className={`min-h-[44px] rounded-xl border text-xs font-bold cursor-pointer ${
+                textScale === o.id
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white'
+                  : 'bg-white dark:bg-[#0A0D14] border-gray-200 dark:border-gray-700 text-[#57524D] dark:text-gray-300'
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {isModuleVisible('pro_team_notifications') && !isGuestView && currentUserMember && (
