@@ -1682,7 +1682,12 @@ function MainAppContent() {
     return <SplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
   }
 
-  const slotEmbedded = slotViewOpen !== null && secondaryView === slotViewOpen;
+  // Page favorite = onglet (ex. Profil) : on garde l'en-tête de l'application ; sinon vue secondaire
+  const slotEmbedded = slotViewOpen !== null && (
+    slotViewOpen.startsWith('tab:')
+      ? secondaryView === 'none' && activeTab === slotViewOpen.slice(4)
+      : secondaryView === slotViewOpen
+  );
   // Ouvre une page choisie par la personne (Actions rapides) : onglet, fenêtre des offres ou vue secondaire
   const openChosenPage = (target: string) => {
     if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
@@ -2073,7 +2078,15 @@ function MainAppContent() {
               }}
               unreadAlertsCount={unreadNotifsCount}
               onOpenNavSlot={(target) => {
-                if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
+                if (target.startsWith('tab:')) {
+                  const t = target.slice(4) as MainTab;
+                  changeTab(t);
+                  if (t !== 'sentinel') {
+                    setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
+                    setSlotViewOpen(target);
+                  }
+                  return;
+                }
                 if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
                 changeView(target as typeof secondaryView);
                 // On retient sur l'entrée de navigation que cette page vient de la barre du bas (utile au bouton Retour)

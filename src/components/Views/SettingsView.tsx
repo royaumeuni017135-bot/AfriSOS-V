@@ -49,6 +49,7 @@ import {
   ThemeMode, 
   getStoredPreferences, 
   savePreferences, 
+  flushCloudSettingsSync,
   AppPreferences, 
   TextSize, 
   FontFamily,
@@ -1708,7 +1709,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 data-testid="quick-action-reset-pages"
-                onClick={() => setPrefs(savePreferences({ quickActionsReplace: {} }))}
+                onClick={() => { setPrefs(savePreferences({ quickActionsReplace: {} })); flushCloudSettingsSync().catch(() => {}); }}
                 className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-gray-700 light:border-[#D5CFC2] text-xs font-bold text-gray-300 light:text-[#57524D] cursor-pointer"
               >
                 Rétablir les 4 raccourcis de départ
@@ -1767,6 +1768,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         data-testid={`quick-action-replace-${origId}`}
                         onClick={() => {
                           setPrefs(savePreferences({ quickActionsReplace: { ...(prefs.quickActionsReplace || {}), [origId]: addPagePicked } }));
+                          flushCloudSettingsSync().catch(() => {});
                           setAddPageOpen(false);
                           setAddPagePicked(null);
                         }}
@@ -1898,7 +1900,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={o.id}
                 type="button"
                 data-testid={`settings-nav-slot-${o.id}`}
-                onClick={() => setPrefs(savePreferences({ navSlot: o.id }))}
+                onClick={() => { setPrefs(savePreferences({ navSlot: o.id })); flushCloudSettingsSync().catch(() => {}); }}
                 className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
                   normalizeNavSlot(prefs.navSlot) === o.id
                     ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white'

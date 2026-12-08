@@ -855,3 +855,44 @@ describe('Ordre : âge → politique → tutoriel', () => {
     expect(b).toContain('__afrisosConsent');
   });
 });
+
+describe('Page favorite sauvegardée + Sentinelles dans le menu', () => {
+  it('menu : Sentinelles seulement si perdu sa place ; sauvegarde immédiate sur le compte', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(d).toContain('sentinelLostNavPlace');
+    expect(d).toContain('drawer-sentinel-item');
+    expect(s).toContain('savePreferences({ navSlot: o.id })); flushCloudSettingsSync()');
+  });
+});
+
+describe('Page favorite = Profil : en-tête de l\'application conservé', () => {
+  it('slotEmbedded gère aussi les onglets (tab:...)', () => {
+    const a = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(a).toContain("slotViewOpen.startsWith('tab:')");
+    expect(a).toContain('setSlotViewOpen(target);');
+  });
+});
+
+describe('Page favorite : « Offres » retirée (fenêtre, pas d\'en-tête de l\'app)', () => {
+  it('Offres n\'est plus un choix', () => {
+    const c = fs.readFileSync('src/config/navSlot.ts', 'utf8');
+    expect(c).not.toContain("id: 'monetization'");
+  });
+});
+
+describe('Page favorite : « Espace Pro » retiré', () => {
+  it('Espace Pro n\'est plus un choix', () => {
+    const c = fs.readFileSync('src/config/navSlot.ts', 'utf8');
+    expect(c).not.toContain("id: 'pro_dashboard'");
+  });
+});
+
+describe('Remerciement pour signalement d\'arnaque validé', () => {
+  it('notification envoyée au signaleur, une seule fois, seulement si VALIDATED', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('scam_validated_${reportId}');
+    expect(s).toContain("kind: \"scam_report_validated\"");
+    expect(s).toContain("if (status === 'VALIDATED') {");
+  });
+});
