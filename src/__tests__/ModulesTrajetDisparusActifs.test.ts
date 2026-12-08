@@ -14,15 +14,15 @@ describe('Trajet en famille et Personnes disparues : actifs pour tous', () => {
     }
   });
 
-  it('les offres payantes restent « Bientôt » (pas activées ici)', () => {
+  it('les offres pass trajet et pack communauté sont actives', () => {
     for (const id of ['offer_pass_trajet', 'offer_pack_communaute']) {
-      expect(CANONICAL_DEFAULT_MODULES.find((x) => x.id === id)!.status, id).toBe('COMING_SOON');
+      expect(CANONICAL_DEFAULT_MODULES.find((x) => x.id === id)!.status, id).toBe('ACTIVE');
     }
   });
 
   it('migration unique avec drapeau activatedV1 (le Fondateur peut les remasquer ensuite)', () => {
     const r = fs.readFileSync('src/repositories/ModuleRegistryRepository.ts', 'utf8');
-    expect(r).toContain("['family', 'family_trip_alerts', 'missing_persons']");
+    expect(r).toContain("['family', 'family_trip_alerts', 'missing_persons', 'offer_pass_trajet', 'offer_pack_communaute']");
     expect(r).toContain('if (cur && cur.activatedV1) return;');
   });
 });
