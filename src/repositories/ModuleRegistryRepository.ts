@@ -220,7 +220,7 @@ export class ModuleRegistryRepository {
 
           // Migration ponctuelle (7 déc.) : Trajet en famille et Personnes disparues deviennent actifs pour tous.
           // Appliquée une seule fois par module (drapeau activatedV1) ; le Fondateur peut ensuite les repasser en masqué sans qu'elle revienne.
-          ['family', 'family_trip_alerts', 'missing_persons'].forEach((modId) => {
+          ['family', 'family_trip_alerts', 'missing_persons', 'offer_pass_trajet', 'offer_pack_communaute'].forEach((modId) => {
             const cur = remoteConfigs[modId] as (Partial<SystemModuleConfig> & { activatedV1?: boolean }) | undefined;
             if (cur && cur.activatedV1) return;
             remoteConfigs[modId] = {
