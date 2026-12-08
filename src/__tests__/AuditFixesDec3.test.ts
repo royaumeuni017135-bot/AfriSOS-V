@@ -793,3 +793,27 @@ describe('Mode utilisateur du fondateur = citoyen normal', () => {
     expect(f).toContain('data-testid="founder-mode-switch"');
   });
 });
+
+describe('Paramètres : bouton de mode en bas, ajouter une page aux Actions rapides', () => {
+  it('le bouton du Mode Fondateur est dans la zone qui défile, tout à la fin', () => {
+    const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(s.split('<FounderModeSwitch />').length - 1).toBe(1);
+    const iSwitch = s.indexOf('<FounderModeSwitch />');
+    const iPicker = s.indexOf('SÉLECTEUR DE POLICE');
+    expect(iSwitch).toBeGreaterThan(0);
+    expect(iSwitch).toBeLessThan(iPicker);
+  });
+  it('Ajouter une page : popup au centre, une page remplace un des 4 raccourcis', () => {
+    const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(s).toContain('quick-action-add-page');
+    expect(s).toContain('quick-action-add-overlay');
+    expect(s).toContain('quickActionsReplace');
+    const h = fs.readFileSync('src/components/Views/HomeView.tsx', 'utf8');
+    expect(h).toContain('onOpenPage');
+    expect(h).toContain('pillsWithReplacements');
+    expect(fs.readFileSync('src/config/quickPages.ts', 'utf8')).toContain("QUICK_ORIGINAL_IDS = ['raphael_ia', 'family', 'trip_protection', 'services']");
+  });
+  it('page ouverte depuis la barre du bas : moins d\'espace vide en haut', () => {
+    expect(fs.readFileSync('src/components/Navigation/PageHeader.tsx', 'utf8')).toContain("calc(-1 * var(--page-pad, 0px))");
+  });
+});

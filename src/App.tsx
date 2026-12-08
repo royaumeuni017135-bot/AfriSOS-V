@@ -1680,6 +1680,12 @@ function MainAppContent() {
   }
 
   const slotEmbedded = slotViewOpen !== null && secondaryView === slotViewOpen;
+  // Ouvre une page choisie par la personne (Actions rapides) : onglet, fenêtre des offres ou vue secondaire
+  const openChosenPage = (target: string) => {
+    if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
+    if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
+    changeView(target as typeof secondaryView);
+  };
   const isHomeDisplayedAndReady = splashDone && isAppBootReady && activeTab === 'home' && secondaryView === 'none';
 
   // Maintenance (immédiate ou programmée) : verrouille tous les utilisateurs sauf le Fondateur
@@ -2524,6 +2530,7 @@ function MainAppContent() {
             onOpenExpiredView={() => changeView('expired')}
             onOpenTripProtection={() => changeView('trip-protection')}
             onOpenServices={() => changeView('services')}
+              onOpenPage={openChosenPage}
             onOpenProDashboard={() => changeView('pro')}
             onOpenSentinelHub={() => changeView('sentinel')}
             onOpenIntelligence={() => changeView('intelligence')}
@@ -2572,6 +2579,7 @@ function MainAppContent() {
               onOpenExpiredView={() => changeView('expired')}
               onOpenTripProtection={() => changeView('trip-protection')}
               onOpenServices={() => changeView('services')}
+              onOpenPage={openChosenPage}
               onOpenProDashboard={() => changeView('pro')}
               onOpenSentinelHub={() => changeView('sentinel')}
               onOpenIntelligence={() => changeView('intelligence')}

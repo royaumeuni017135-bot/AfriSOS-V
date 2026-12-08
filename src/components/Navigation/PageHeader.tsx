@@ -25,7 +25,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   // Page ouverte depuis la barre du bas : l'en-tête de l'accueil est déjà là, on ne garde que les boutons utiles
   if (embedded) {
     return rightAction ? (
-      <div className="flex items-center justify-end gap-[8px] px-[12px] pt-[8px]" data-testid="page-header-embedded">
+      <div
+        className="flex items-center justify-end gap-[8px] px-[12px] pt-[2px]"
+        style={{ marginTop: 'calc(-1 * var(--page-pad, 0px))' }}
+        data-testid="page-header-embedded"
+      >
         {rightAction}
       </div>
     ) : null;

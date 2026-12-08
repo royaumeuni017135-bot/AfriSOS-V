@@ -1,3 +1,4 @@
+import { normalizeQuickReplace } from '../config/quickPages';
 import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlot';
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
 import { getSosSendMode, setSosSendMode } from '../services/SosSendModeService';
@@ -267,7 +268,8 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
           quickActionsOrder: normalizeQuickActionsOrder(
             effectivePrefs.appPrefs.quickActionsOrder ?? currentApp.quickActionsOrder
           ),
-          navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot ?? currentApp.navSlot)
+          navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot ?? currentApp.navSlot),
+          quickActionsReplace: normalizeQuickReplace(effectivePrefs.appPrefs.quickActionsReplace ?? currentApp.quickActionsReplace)
         };
         inMemoryPrefsFallback = mergedApp;
         localStorage.setItem('afrisos_preferences_v1', JSON.stringify(mergedApp));
@@ -378,6 +380,7 @@ export interface AppPreferences {
   quickActionsEnabled: boolean;
   quickActionsOrder: HomeQuickActionId[];
   navSlot: NavSlotId;
+  quickActionsReplace: Record<string, string>;
 }
 
 let inMemoryPrefsFallback: AppPreferences | null = null;
@@ -396,7 +399,8 @@ export function getStoredPreferences(): AppPreferences {
           raphaelSummary: parsed.raphaelSummary ?? true,
           quickActionsEnabled: typeof parsed.quickActionsEnabled === 'boolean' ? parsed.quickActionsEnabled : false,
           quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder),
-          navSlot: normalizeNavSlot(parsed.navSlot)
+          navSlot: normalizeNavSlot(parsed.navSlot),
+          quickActionsReplace: normalizeQuickReplace(parsed.quickActionsReplace)
         };
       }
       inMemoryPrefsFallback = null;
@@ -408,7 +412,8 @@ export function getStoredPreferences(): AppPreferences {
         raphaelSummary: true,
         quickActionsEnabled: false,
         quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
-        navSlot: DEFAULT_NAV_SLOT
+        navSlot: DEFAULT_NAV_SLOT,
+        quickActionsReplace: {}
       };
     }
   } catch {
@@ -416,7 +421,8 @@ export function getStoredPreferences(): AppPreferences {
       return {
         ...inMemoryPrefsFallback,
         quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
-        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot)
+        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot),
+        quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
       };
     }
   }
@@ -424,7 +430,8 @@ export function getStoredPreferences(): AppPreferences {
     return {
       ...inMemoryPrefsFallback,
       quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
-        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot)
+        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot),
+        quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
     };
   }
   return {
@@ -435,7 +442,8 @@ export function getStoredPreferences(): AppPreferences {
     raphaelSummary: true,
     quickActionsEnabled: false,
     quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
-        navSlot: DEFAULT_NAV_SLOT
+        navSlot: DEFAULT_NAV_SLOT,
+        quickActionsReplace: {}
   };
 }
 
@@ -447,7 +455,8 @@ export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences 
     quickActionsOrder: normalizeQuickActionsOrder(
       prefs.quickActionsOrder !== undefined ? prefs.quickActionsOrder : current.quickActionsOrder
     ),
-    navSlot: normalizeNavSlot(prefs.navSlot !== undefined ? prefs.navSlot : current.navSlot)
+    navSlot: normalizeNavSlot(prefs.navSlot !== undefined ? prefs.navSlot : current.navSlot),
+    quickActionsReplace: normalizeQuickReplace(prefs.quickActionsReplace !== undefined ? prefs.quickActionsReplace : current.quickActionsReplace)
   };
   inMemoryPrefsFallback = updated;
   try {

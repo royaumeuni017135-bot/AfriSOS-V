@@ -69,6 +69,8 @@ import { STYLE_CATALOG } from '../../shared/styleShop';
 import { StyleService } from '../../services/communityService';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
+import { createPortal } from 'react-dom';
+import { QUICK_PAGE_OPTIONS, QUICK_ORIGINAL_IDS } from '../../config/quickPages';
 import { NAV_SLOT_OPTIONS, normalizeNavSlot } from '../../config/navSlot';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
@@ -364,6 +366,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Préférences d'alertes & notifications synchronisées
   const [prefs, setPrefs] = useState<AppPreferences>(() => getStoredPreferences());
+  // « Ajouter une page » aux Actions rapides : 1) on choisit la page, 2) on choisit quel raccourci elle remplace
+  const [addPageOpen, setAddPageOpen] = useState(false);
+  const [addPagePicked, setAddPagePicked] = useState<string | null>(null);
 
   useEffect(() => {
     const handlePrefsUpdated = (e: any) => {
@@ -1688,8 +1693,103 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               );
             })}
           </div>
+
+          {/* Ajouter une page : elle remplace l'un des 4 raccourcis */}
+          <div className="pt-1 space-y-2">
+            <button
+              type="button"
+              data-testid="quick-action-add-page"
+              onClick={() => { setAddPagePicked(null); setAddPageOpen(true); }}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D4AF37]/50 text-[#8a6d12] dark:text-[#D4AF37] text-xs font-bold cursor-pointer"
+            >
+              + Ajouter une page
+            </button>
+            {Object.keys(prefs.quickActionsReplace || {}).length > 0 && (
+              <button
+                type="button"
+                data-testid="quick-action-reset-pages"
+                onClick={() => setPrefs(savePreferences({ quickActionsReplace: {} }))}
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-gray-700 light:border-[#D5CFC2] text-xs font-bold text-gray-300 light:text-[#57524D] cursor-pointer"
+              >
+                Rétablir les 4 raccourcis de départ
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {addPageOpen && createPortal(
+        <div
+          data-testid="quick-action-add-overlay"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setAddPageOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0D0D0D] border-2 border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+          >
+            {addPagePicked === null ? (
+              <>
+                <p className="text-sm font-black text-[#171513] dark:text-white">Quelle page ajouter ?</p>
+                <div className="space-y-2">
+                  {QUICK_PAGE_OPTIONS
+                    .filter((o) => isModuleVisible(o.moduleId) && !Object.values(prefs.quickActionsReplace || {}).includes(o.id))
+                    .map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        data-testid={`quick-action-page-${o.id}`}
+                        onClick={() => setAddPagePicked(o.id)}
+                        className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-[#D4AF37]/40 text-left cursor-pointer"
+                      >
+                        <span className="block text-sm font-bold text-[#171513] dark:text-white">{o.label}</span>
+                        <span className="block text-xs text-[#57524D] dark:text-gray-400">{o.subtitle}</span>
+                      </button>
+                    ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-black text-[#171513] dark:text-white">
+                  Remplacer quel raccourci par « {QUICK_PAGE_OPTIONS.find((o) => o.id === addPagePicked)?.label} » ?
+                </p>
+                <p className="text-xs text-[#57524D] dark:text-gray-400">Il y a 4 raccourcis au maximum : choisis celui à remplacer.</p>
+                <div className="space-y-2">
+                  {QUICK_ORIGINAL_IDS.map((origId) => {
+                    const currentPageId = (prefs.quickActionsReplace || {})[origId];
+                    const label = currentPageId
+                      ? (QUICK_PAGE_OPTIONS.find((o) => o.id === currentPageId)?.label || origId)
+                      : (quickActionCatalog.find((c) => c.id === origId)?.label || origId);
+                    return (
+                      <button
+                        key={origId}
+                        type="button"
+                        data-testid={`quick-action-replace-${origId}`}
+                        onClick={() => {
+                          setPrefs(savePreferences({ quickActionsReplace: { ...(prefs.quickActionsReplace || {}), [origId]: addPagePicked } }));
+                          setAddPageOpen(false);
+                          setAddPagePicked(null);
+                        }}
+                        className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 text-left text-sm font-bold text-[#171513] dark:text-white cursor-pointer"
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setAddPageOpen(false)}
+              className="w-full min-h-[44px] rounded-xl text-xs font-bold text-[#57524D] dark:text-gray-400 cursor-pointer"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* ==========================================
           POSITION ET STYLE DE LA BARRE DE NAVIGATION
@@ -2268,6 +2368,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           })()}
         </p>
       </div>
+
+      {/* Interrupteur du Mode Fondateur : tout en bas de la page, dans la zone qui défile (discret) */}
+      <FounderModeSwitch />
       </div>
 
       {/* ==========================================
@@ -2356,8 +2459,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       )}
-
-      <FounderModeSwitch />
 
     </div>
   );
