@@ -26147,6 +26147,111 @@ async function startServer() {
     }
   });
 
+  // ---------------------------------------------------------------------
+  // INVITATION SENTINELLE : envoyée une seule fois, quand la moitié des conditions est remplie
+  // (au moins 2 sur 4, dont l'activité : signalements OU confirmations). Notification rare et ciblée.
+  // Seuils : config/sentinelEligibility (réglés par le Fondateur), sinon valeurs strictes par défaut.
+  // ---------------------------------------------------------------------
+  const SENTINEL_INVITE_DEFAULTS = { minReports: 30, minConfirmed: 25, minTrustScore: 85, minAccountAgeDays: 90 };
+  const sentinelInviteRef = (uid: string) => adminDb!.collection("users").doc(uid).collection("communicationState").doc("sentinelInvite");
+
+  app.get("/api/sentinel/invitation", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const snap = await sentinelInviteRef(authUser.uid).get();
+      const status = snap.exists ? String(snap.data()?.status || "none") : "none";
+      return res.json({ success: true, status });
+    } catch {
+      return res.status(500).json({ success: false, error: "Erreur de lecture." });
+    }
+  });
+
+  app.post("/api/sentinel/invitation/check", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const uid = authUser.uid;
+      const stateSnap = await sentinelInviteRef(uid).get();
+      if (stateSnap.exists) return res.json({ success: true, created: false, status: String(stateSnap.data()?.status || "invited") });
+      // On n'invite que si le module Sentinelles est réellement ouvert : jamais d'invitation à une page « bientôt »
+      if (!(await isModuleStatusActive("sentinel"))) return res.json({ success: true, created: false, status: "none", reason: "module_closed" });
+      const userSnap = await adminDb.collection("users").doc(uid).get();
+      const u: any = userSnap.exists ? userSnap.data() : {};
+      if (u.role === "SENTINEL" || u.role === "SENIOR_SENTINEL" || u.isOfficialNeighborhoodSentinelle || ["APPROVED", "ACTIVE", "PENDING"].includes(String(u.sentinelStatus || ""))) {
+        return res.json({ success: true, created: false, status: "none", reason: "already_sentinel" });
+      }
+      let cfg = { ...SENTINEL_INVITE_DEFAULTS };
+      try {
+        const c = await adminDb.collection("config").doc("sentinelEligibility").get();
+        const d: any = c.exists ? c.data() : {};
+        for (const k of Object.keys(cfg) as Array<keyof typeof cfg>) if (typeof d[k] === "number" && d[k] > 0) cfg[k] = d[k];
+      } catch { /* valeurs par défaut */ }
+      // Données de confiance : uniquement côté serveur
+      let trust = 0;
+      try { const t = await adminDb.collection("userTrust").doc(uid).get(); if (t.exists && typeof t.data()?.score === "number") trust = t.data()!.score; } catch { /* 0 */ }
+      let reports = 0, confirmed = 0;
+      try {
+        const inc = await adminDb.collection("incidents").where("authorId", "==", uid).select("confidenceStatus", "confirmerIds").limit(500).get();
+        inc.docs.forEach((d: any) => {
+          const st = d.get("confidenceStatus");
+          if (st === "rejete" || st === "peu_fiable") return;
+          reports++;
+          const ids = d.get("confirmerIds");
+          if (Array.isArray(ids)) confirmed += ids.filter((x: any) => x !== uid).length;
+        });
+      } catch { /* 0 */ }
+      let ageDays = 0;
+      try {
+        const rec = adminAuth ? await adminAuth.getUser(uid) : null;
+        const t = rec?.metadata?.creationTime ? Date.parse(rec.metadata.creationTime) : NaN;
+        if (Number.isFinite(t)) ageDays = Math.floor((Date.now() - t) / 86400000);
+      } catch { /* 0 */ }
+      const reportsMet = reports >= cfg.minReports, confirmedMet = confirmed >= cfg.minConfirmed;
+      const metCount = [reportsMet, confirmedMet, trust >= cfg.minTrustScore, ageDays >= cfg.minAccountAgeDays].filter(Boolean).length;
+      if (metCount < 2 || !(reportsMet || confirmedMet)) return res.json({ success: true, created: false, status: "none", reason: "not_yet" });
+      const nowIso = new Date().toISOString();
+      await adminDb.collection("users").doc(uid).collection("communications").doc("sentinel_invite").set({
+        category: "service",
+        kind: "sentinel_invite",
+        title: "Invitation : devenir Sentinelle AfriSOS",
+        message: "Tes signalements et ta fiabilité ont été remarqués. Une Sentinelle est un membre de confiance qui aide à vérifier les signalements de son quartier et à relayer l'information utile. Cela demande de la régularité et de la rigueur. Tu es libre d'accepter ou de refuser.",
+        publishAt: nowIso,
+        createdAt: nowIso
+      }, { merge: true });
+      await adminDb.collection("users").doc(uid).collection("notifications").doc("sentinel_invite").set({
+        id: "sentinel_invite", title: "Une invitation t'attend", message: "Ouvre « Communication & Alertes » pour la lire.",
+        type: "activity", severity: "faible", iconName: "ShieldCheck", read: false, createdAt: nowIso,
+        metadata: { view: "communications", kind: "sentinel_invite" }
+      }, { merge: true });
+      await sentinelInviteRef(uid).set({ status: "invited", invitedAt: nowIso }, { merge: true });
+      commCache.at = 0;
+      return res.json({ success: true, created: true, status: "invited" });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur d'évaluation." });
+    }
+  });
+
+  app.post("/api/sentinel/invitation/respond", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const answer = String(req.body?.answer || "");
+      if (answer !== "accept" && answer !== "decline") return res.status(400).json({ success: false, error: "Réponse invalide." });
+      const ref = sentinelInviteRef(authUser.uid);
+      const snap = await ref.get();
+      if (!snap.exists || String(snap.data()?.status) !== "invited") return res.status(409).json({ success: false, error: "Aucune invitation en attente." });
+      const status = answer === "accept" ? "accepted" : "declined";
+      await ref.set({ status, respondedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true, status });
+    } catch {
+      return res.status(500).json({ success: false, error: "Erreur d'enregistrement." });
+    }
+  });
+
   app.get("/api/founder/communications", async (req, res) => {
     const f = await verifyFounderAuth(req);
     if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });

@@ -43,7 +43,7 @@ export const PresenceService = {
   founderConnections: () => api<LiveConnectionsData>('GET', '/api/founder/connections')
 };
 
-export interface CommunicationItem { id: string; category: 'alert' | 'news' | 'service' | 'safety'; title: string; message: string; publishAt: string; personal?: boolean; }
+export interface CommunicationItem { id: string; category: 'alert' | 'news' | 'service' | 'safety'; title: string; message: string; publishAt: string; personal?: boolean; kind?: string; }
 export interface CampaignTier { target: number; tokens: number; }
 export interface CampaignInput { name: string; description: string; startsAt: string; endsAt: string; tiers: CampaignTier[]; tokenBudget: number; preAnnounceDays: number; }
 export interface CampaignRow extends CampaignInput { id: string; status: 'DRAFT' | 'LAUNCHED' | 'PAUSED' | 'ENDED'; tokensGranted: number; endedReason?: string; }
@@ -55,6 +55,12 @@ export const CommunicationsService = {
   founderList: () => api<{ items: CommunicationItem[] }>('GET', '/api/founder/communications'),
   founderPublish: (title: string, message: string, category: string, publishAt?: string) => api<{ id: string }>('POST', '/api/founder/communications', { title, message, category, publishAt }),
   founderDelete: (id: string) => api<{ success: boolean }>('DELETE', `/api/founder/communications/${id}`)
+};
+
+export const SentinelInviteService = {
+  status: () => api<{ status: 'none' | 'invited' | 'accepted' | 'declined' }>('GET', '/api/sentinel/invitation'),
+  check: () => api<{ created: boolean; status: string }>('POST', '/api/sentinel/invitation/check', {}),
+  respond: (answer: 'accept' | 'decline') => api<{ status: string }>('POST', '/api/sentinel/invitation/respond', { answer })
 };
 
 export const CampaignService = {

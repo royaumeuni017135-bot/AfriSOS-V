@@ -119,10 +119,10 @@ export const SentinelCenter: React.FC<SentinelCenterProps> = ({
 
   // Configuration State for editable thresholds and rules
   const [config, setConfig] = useState<SentinelEligibilityConfig>({
-    minReports: 20,
-    minConfirmed: 15,
-    minTrustScore: 70,
-    minAccountAgeDays: 15,
+    minReports: 30,
+    minConfirmed: 25,
+    minTrustScore: 85,
+    minAccountAgeDays: 90,
     betaSentinelsThreshold: 5,
     forceStrictRule: false,
     disableStrictRule: false,

@@ -23,6 +23,7 @@ import { SharedPositionView } from './components/Views/SharedPositionView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
 import { AgeGate } from './components/AgeGate';
 import { WelcomeSetupCard } from './components/WelcomeSetupCard';
+import { SentinelInviteService } from './services/communityService';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PrefillReportDraftParams } from './services/copilotActions';
 import { SettingsModal } from './components/SettingsModal';
@@ -896,6 +897,16 @@ function MainAppContent() {
     window.history.pushState({ view }, '');
     pushNavigation(activeTab, view, false);
   };
+
+  // Invitation Sentinelle : le serveur vérifie au plus une fois par jour (et n'invite qu'une seule fois)
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || isGuest) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const k = `afrisos_sentinel_invite_check_${uid}`;
+    try { if (localStorage.getItem(k) === day) return; localStorage.setItem(k, day); } catch { /* on vérifie quand même */ }
+    SentinelInviteService.check().catch(() => {});
+  }, [firebaseUser?.uid, isGuest]);
 
   // Liens « Conditions / Confidentialité » du pop-up de connexion
   useEffect(() => {
@@ -2717,6 +2728,8 @@ function MainAppContent() {
                   changeView('trip-protection');
                 } else if (target === 'family') {
                   changeView('family');
+                } else if (target === 'communications') {
+                  changeView('communications');
                 }
               }}
             />
