@@ -1065,6 +1065,9 @@ function MainAppContent() {
         } else if (targetRoute === 'founder_partners') {
           setFounderInitialTab('services');
           setSecondaryView('founder');
+        } else if (targetRoute === 'founder_missing') {
+          setFounderInitialTab('missing-persons');
+          setSecondaryView('founder');
         } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
           const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
           routeToFounderFeedback(fbId);
@@ -1147,6 +1150,9 @@ function MainAppContent() {
             setSecondaryView('founder');
           } else if (route === 'founder_partners') {
             setFounderInitialTab('services');
+            setSecondaryView('founder');
+          } else if (route === 'founder_missing') {
+            setFounderInitialTab('missing-persons');
             setSecondaryView('founder');
           } else if (route === 'founder_feedback' || route === 'founder-feedback') {
             const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));

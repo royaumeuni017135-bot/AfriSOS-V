@@ -8456,6 +8456,37 @@ export async function handleCreateMissingPerson(req: express.Request, res: expre
       .doc("data")
       .set(privateDocData);
 
+    // Alerte en temps réel au Fondateur (téléphone + cloche) : une fiche attend sa vérification.
+    // Aucune donnée sensible dans la notification (pas de nom, pas de photo). Un échec n'empêche jamais l'enregistrement.
+    void (async () => {
+      try {
+        const founderUids = await getFounderUids();
+        const notifId = `missing_pending_${docRef.id}`;
+        const nowIso2 = new Date().toISOString();
+        await db.collection("founder_notifications").doc(notifId).set({
+          id: notifId,
+          title: "🔎 Nouvelle fiche à vérifier",
+          message: "Une fiche « Personnes disparues » attend ta vérification avant publication.",
+          type: "MISSING_PERSON_PENDING",
+          read: false,
+          createdAt: nowIso2,
+          targetRole: "FOUNDER",
+          route: "founder_missing",
+          metadata: { missingId: docRef.id }
+        }, { merge: true });
+        for (const fUid of founderUids) {
+          await proTeamSendPush(fUid, {
+            title: "🔎 Nouvelle fiche à vérifier",
+            body: "Une fiche « Personnes disparues » attend ta vérification.",
+            tag: `afrisos_missing_pending_${docRef.id}`,
+            url: `/?route=founder_missing&missingId=${encodeURIComponent(docRef.id)}`
+          }).catch(() => {});
+        }
+      } catch (notifyErr) {
+        console.warn("[MISSING_PERSONS] alerte fondateur non envoyée:", notifyErr);
+      }
+    })();
+
     return res.json({
       success: true,
       id: docRef.id,
