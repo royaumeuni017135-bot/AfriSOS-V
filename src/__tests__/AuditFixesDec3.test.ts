@@ -943,3 +943,20 @@ describe('Chemins d\'import de navSlot intacts', () => {
     }
   });
 });
+
+describe('Textes des jetons : vrais, clairs, publiables', () => {
+  it('le texte des jetons suit les règles de l\'application et ne cite aucun taux ni pourcentage', async () => {
+    const { DEFAULT_COINS_CONTENT } = await import('../services/legalDocumentsService');
+    const c = DEFAULT_COINS_CONTENT.content;
+    expect(c).toContain('code cadeau');
+    expect(c).toContain('sauf erreur de notre part');
+    expect(c).not.toMatch(/1 jeton\s*=|\d+\s*%|Wave|Orange Money|MTN|Moov/);
+    expect(c).not.toContain('non transférables entre utilisateurs');
+  });
+  it('la page des textes légaux affiche l\'onglet Jetons seulement s\'il est publié', () => {
+    const v = fs.readFileSync('src/components/Views/LegalTextView.tsx', 'utf8');
+    expect(v).toContain("legalDocuments', 'coins'");
+    expect(v).toContain('legal-tab-coins');
+    expect(v).toContain('{coinsDoc && (');
+  });
+});
