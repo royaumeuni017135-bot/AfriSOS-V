@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getStoredPreferences } from '../utils/storage';
-import { NavSlotId, normalizeNavSlot } from '../config/navSlotV2';
+import { NavSlotId, normalizeNavSlot } from '../config/navSlot';
 
 /** Page favorite choisie pour l'emplacement libre de la barre du bas (suit le compte). */
 export function useNavSlot(): NavSlotId {

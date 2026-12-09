@@ -1,6 +1,6 @@
 import { normalizeQuickReplace } from '../config/quickPages';
 import { ProTextScale, DEFAULT_PRO_TEXT_SCALE, normalizeProTextScale } from '../config/proTextScale';
-import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlotV2';
+import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlot';
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
 import { getSosSendMode, setSosSendMode } from '../services/SosSendModeService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
