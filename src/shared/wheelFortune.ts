@@ -1,7 +1,7 @@
 /**
  * Roue à jetons : configuration partagée (serveur + écran) et texte des CGU.
  * Les lots restent DANS l'application (jetons, cosmétiques). Aucun retrait en argent.
- * Les chances de gagner sont volontairement faibles : le retour moyen reste bien en dessous de la mise.
+ * La plupart des tours donnent un petit bonus ; les gros lots restent rares. Le retour moyen reste bien en dessous de la mise (plafond WHEEL_MAX_RETURN_RATIO).
  */
 export type WheelPrizeType = 'none' | 'tokens' | 'style';
 
@@ -17,13 +17,13 @@ export interface WheelPrize {
 }
 
 export const WHEEL_PRIZES: WheelPrize[] = [
-  { id: 'rien', label: 'Perdu', type: 'none', amount: 0, weight: 6800, emoji: '💨' },
-  { id: 't10', label: '10 jetons', type: 'tokens', amount: 10, weight: 2000, emoji: '🪙' },
-  { id: 't25', label: '25 jetons', type: 'tokens', amount: 25, weight: 800, emoji: '🪙' },
-  { id: 't50', label: '50 jetons', type: 'tokens', amount: 50, weight: 300, emoji: '💰' },
-  { id: 't100', label: '100 jetons', type: 'tokens', amount: 100, weight: 80, emoji: '💎' },
-  { id: 'style', label: 'Article de style', type: 'style', amount: 60, weight: 15, emoji: '🎨' },
-  { id: 't500', label: '500 jetons', type: 'tokens', amount: 500, weight: 5, emoji: '👑' }
+  { id: 'rien', label: 'Perdu', type: 'none', amount: 0, weight: 2800, emoji: '💨' },
+  { id: 't10', label: '10 jetons', type: 'tokens', amount: 10, weight: 4000, emoji: '🪙' },
+  { id: 't25', label: '25 jetons', type: 'tokens', amount: 25, weight: 2000, emoji: '🪙' },
+  { id: 't50', label: '50 jetons', type: 'tokens', amount: 50, weight: 800, emoji: '💰' },
+  { id: 't100', label: '100 jetons', type: 'tokens', amount: 100, weight: 300, emoji: '💎' },
+  { id: 'style', label: 'Article de style', type: 'style', amount: 60, weight: 70, emoji: '🎨' },
+  { id: 't500', label: '500 jetons', type: 'tokens', amount: 500, weight: 30, emoji: '👑' }
 ];
 
 export const WHEEL_DEFAULTS = { cost: 50, dailyLimit: 10, freeDaily: 1 };
@@ -48,3 +48,6 @@ export const WHEEL_TOS: Array<{ title: string; text: string }> = [
   { title: '5. Équité et fraude', text: 'Toute tentative de tricherie (script, faille, comptes multiples) entraîne l\'annulation des gains et peut entraîner la suspension du compte.' },
   { title: '6. Modification', text: 'AfriSOS peut modifier les lots, le prix d\'un tour ou suspendre la Roue à tout moment. Les tours déjà joués restent acquis.' }
 ];
+
+/** Secteurs affichés sur la roue (purement visuel : le lot est tiré par le serveur). */
+export const WHEEL_SECTORS: string[] = ['t10', 't25', 'rien', 't10', 't50', 't10', 'style', 't25', 'rien', 't100', 't10', 't500'];
