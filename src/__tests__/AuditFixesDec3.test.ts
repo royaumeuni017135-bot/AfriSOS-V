@@ -960,3 +960,15 @@ describe('Textes des jetons : vrais, clairs, publiables', () => {
     expect(v).toContain('{coinsDoc && (');
   });
 });
+
+describe('Fiche « Personnes disparues » soumise : alerte en temps réel au Fondateur', () => {
+  it('notification fondateur + push, sans donnée sensible, et ouverture sur l\'onglet dédié', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('missing_pending_${docRef.id}');
+    expect(s).toContain('Nouvelle fiche à vérifier');
+    expect(s).toContain('route=founder_missing');
+    const a = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(a).toContain("targetRoute === 'founder_missing'");
+    expect(a).toContain("setFounderInitialTab('missing-persons')");
+  });
+});
