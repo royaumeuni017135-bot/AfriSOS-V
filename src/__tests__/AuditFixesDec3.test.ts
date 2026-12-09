@@ -933,3 +933,13 @@ describe('Défaut pour tout le monde : Personnes disparues', () => {
     expect(s).not.toMatch(/\bnavSlot:/);
   });
 });
+
+describe('Chemins d\'import de navSlot intacts', () => {
+  it('les imports pointent vers config/navSlot', () => {
+    for (const f of ['src/utils/storage.ts', 'src/hooks/useNavSlot.ts']) {
+      const c = fs.readFileSync(f, 'utf8');
+      expect(c).toContain("config/navSlot'");
+      expect(c).not.toContain("config/navSlotV2");
+    }
+  });
+});
