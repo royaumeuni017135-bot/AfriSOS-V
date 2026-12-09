@@ -770,7 +770,7 @@ describe('Page favorite de la barre du bas', () => {
   it('un seul emplacement libre, suivi par le compte, Profil quitte l\'en-tête', () => {
     const cfg = fs.readFileSync('src/config/navSlot.ts', 'utf8');
     expect(cfg).toContain("DEFAULT_NAV_SLOT: NavSlotId = 'missing_persons'");
-    expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot');
+    expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('navSlotV2: normalizeNavSlot(effectivePrefs.appPrefs.navSlot');
     const nav = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
     expect(nav).toContain('onOpenNavSlot');
     expect(nav).toContain("onTabChange('home')");
@@ -862,7 +862,7 @@ describe('Page favorite sauvegardée + Sentinelles dans le menu', () => {
     const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
     expect(d).toContain('sentinelLostNavPlace');
     expect(d).toContain('drawer-sentinel-item');
-    expect(s).toContain('savePreferences({ navSlot: o.id })); flushCloudSettingsSync()');
+    expect(s).toContain('savePreferences({ navSlotV2: o.id })); flushCloudSettingsSync()');
   });
 });
 
@@ -923,5 +923,13 @@ describe('Sentinelles rare : invitation à mi-parcours, page réservée', () => 
     expect(d).toContain('minAccountAgeDays: 90');
     expect(fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8')).toContain('useSentinelAccess');
     expect(fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8')).toContain('sentinelAccess && sentinelLostNavPlace');
+  });
+});
+
+describe('Défaut pour tout le monde : Personnes disparues', () => {
+  it('ancien champ navSlot ignoré, nouveau champ navSlotV2', () => {
+    const s = fs.readFileSync('src/utils/storage.ts', 'utf8');
+    expect(s).toContain('navSlotV2: NavSlotId');
+    expect(s).not.toMatch(/\bnavSlot:/);
   });
 });

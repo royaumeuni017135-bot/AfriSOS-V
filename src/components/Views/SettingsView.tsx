@@ -1902,9 +1902,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={o.id}
                 type="button"
                 data-testid={`settings-nav-slot-${o.id}`}
-                onClick={() => { setPrefs(savePreferences({ navSlot: o.id })); flushCloudSettingsSync().catch(() => {}); }}
+                onClick={() => { setPrefs(savePreferences({ navSlotV2: o.id })); flushCloudSettingsSync().catch(() => {}); }}
                 className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
-                  normalizeNavSlot(prefs.navSlot) === o.id
+                  normalizeNavSlot(prefs.navSlotV2) === o.id
                     ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white'
                     : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#57524D]'
                 }`}
