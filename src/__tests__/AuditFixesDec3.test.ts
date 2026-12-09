@@ -972,3 +972,13 @@ describe('Fiche « Personnes disparues » soumise : alerte en temps réel au Fon
     expect(a).toContain("setFounderInitialTab('missing-persons')");
   });
 });
+
+describe('Clic sur l\'alerte fiche : ouvre la fiche en attente', () => {
+  it('filtre « en attente », fiche surlignée et visible', () => {
+    const m = fs.readFileSync('src/components/founder/MissingPersonsManager.tsx', 'utf8');
+    expect(m).toContain('afrisos_founder_missing_focus');
+    expect(m).toContain("focusIdRef.current ? 'PENDING' : 'ALL'");
+    expect(m).toContain('id={`missing-item-${item.id}`}');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("urlParams.get('missingId')");
+  });
+});

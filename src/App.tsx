@@ -1066,6 +1066,7 @@ function MainAppContent() {
           setFounderInitialTab('services');
           setSecondaryView('founder');
         } else if (targetRoute === 'founder_missing') {
+          try { const mid = urlParams.get('missingId'); if (mid) sessionStorage.setItem('afrisos_founder_missing_focus', mid); } catch { /* ignore */ }
           setFounderInitialTab('missing-persons');
           setSecondaryView('founder');
         } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
@@ -1152,6 +1153,7 @@ function MainAppContent() {
             setFounderInitialTab('services');
             setSecondaryView('founder');
           } else if (route === 'founder_missing') {
+            try { const mid = event.data?.missingId || event.data?.data?.missingId || new URL(String(event.data?.url || ''), window.location.origin).searchParams.get('missingId'); if (mid) sessionStorage.setItem('afrisos_founder_missing_focus', String(mid)); } catch { /* ignore */ }
             setFounderInitialTab('missing-persons');
             setSecondaryView('founder');
           } else if (route === 'founder_feedback' || route === 'founder-feedback') {
