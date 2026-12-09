@@ -1,6 +1,6 @@
 import { normalizeQuickReplace } from '../config/quickPages';
 import { ProTextScale, DEFAULT_PRO_TEXT_SCALE, normalizeProTextScale } from '../config/proTextScale';
-import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlot';
+import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlotV2';
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
 import { getSosSendMode, setSosSendMode } from '../services/SosSendModeService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
@@ -269,7 +269,7 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
           quickActionsOrder: normalizeQuickActionsOrder(
             effectivePrefs.appPrefs.quickActionsOrder ?? currentApp.quickActionsOrder
           ),
-          navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot ?? currentApp.navSlot),
+          navSlotV2: normalizeNavSlot(effectivePrefs.appPrefs.navSlotV2 ?? currentApp.navSlotV2),
           proTextScale: normalizeProTextScale(effectivePrefs.appPrefs.proTextScale ?? currentApp.proTextScale),
           quickActionsReplace: normalizeQuickReplace(effectivePrefs.appPrefs.quickActionsReplace ?? currentApp.quickActionsReplace)
         };
@@ -381,7 +381,7 @@ export interface AppPreferences {
   raphaelSummary: boolean;
   quickActionsEnabled: boolean;
   quickActionsOrder: HomeQuickActionId[];
-  navSlot: NavSlotId;
+  navSlotV2: NavSlotId;
   proTextScale: ProTextScale;
   quickActionsReplace: Record<string, string>;
 }
@@ -402,7 +402,7 @@ export function getStoredPreferences(): AppPreferences {
           raphaelSummary: parsed.raphaelSummary ?? true,
           quickActionsEnabled: typeof parsed.quickActionsEnabled === 'boolean' ? parsed.quickActionsEnabled : false,
           quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder),
-          navSlot: normalizeNavSlot(parsed.navSlot),
+          navSlotV2: normalizeNavSlot(parsed.navSlotV2),
           proTextScale: normalizeProTextScale(parsed.proTextScale),
           quickActionsReplace: normalizeQuickReplace(parsed.quickActionsReplace)
         };
@@ -416,7 +416,7 @@ export function getStoredPreferences(): AppPreferences {
         raphaelSummary: true,
         quickActionsEnabled: false,
         quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
-        navSlot: DEFAULT_NAV_SLOT,
+        navSlotV2: DEFAULT_NAV_SLOT,
         proTextScale: DEFAULT_PRO_TEXT_SCALE,
         quickActionsReplace: {}
       };
@@ -426,7 +426,7 @@ export function getStoredPreferences(): AppPreferences {
       return {
         ...inMemoryPrefsFallback,
         quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
-        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot),
+        navSlotV2: normalizeNavSlot(inMemoryPrefsFallback.navSlotV2),
         proTextScale: normalizeProTextScale(inMemoryPrefsFallback.proTextScale),
         quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
       };
@@ -436,7 +436,7 @@ export function getStoredPreferences(): AppPreferences {
     return {
       ...inMemoryPrefsFallback,
       quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
-        navSlot: normalizeNavSlot(inMemoryPrefsFallback.navSlot),
+        navSlotV2: normalizeNavSlot(inMemoryPrefsFallback.navSlotV2),
         proTextScale: normalizeProTextScale(inMemoryPrefsFallback.proTextScale),
         quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
     };
@@ -449,7 +449,7 @@ export function getStoredPreferences(): AppPreferences {
     raphaelSummary: true,
     quickActionsEnabled: false,
     quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
-        navSlot: DEFAULT_NAV_SLOT,
+        navSlotV2: DEFAULT_NAV_SLOT,
         proTextScale: DEFAULT_PRO_TEXT_SCALE,
         quickActionsReplace: {}
   };
@@ -463,7 +463,7 @@ export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences 
     quickActionsOrder: normalizeQuickActionsOrder(
       prefs.quickActionsOrder !== undefined ? prefs.quickActionsOrder : current.quickActionsOrder
     ),
-    navSlot: normalizeNavSlot(prefs.navSlot !== undefined ? prefs.navSlot : current.navSlot),
+    navSlotV2: normalizeNavSlot(prefs.navSlotV2 !== undefined ? prefs.navSlotV2 : current.navSlotV2),
     proTextScale: normalizeProTextScale(prefs.proTextScale !== undefined ? prefs.proTextScale : current.proTextScale),
     quickActionsReplace: normalizeQuickReplace(prefs.quickActionsReplace !== undefined ? prefs.quickActionsReplace : current.quickActionsReplace)
   };
