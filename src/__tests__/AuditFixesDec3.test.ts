@@ -739,7 +739,7 @@ describe('Menu latéral - sections repliables', () => {
     for (const k of ['security', 'discovery', 'myspace', 'support']) {
       expect(d).toContain(`drawer-section-toggle-${k}`);
     }
-    expect(d).toContain('security: true, discovery: false, myspace: false, support: false');
+    expect(d).toContain('security: true, discovery: false, myspace: false, support: true');
   });
 });
 

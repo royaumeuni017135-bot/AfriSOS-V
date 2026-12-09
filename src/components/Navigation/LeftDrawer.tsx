@@ -185,7 +185,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const [isOpenLinkOpen, setIsOpenLinkOpen] = useState(false);
   const [isQuickOpen, setIsQuickOpen] = useState(false);
   // Menu plus court : seule la section Sécurité est ouverte au départ, les autres se déplient d'un toucher
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ security: true, discovery: false, myspace: false, support: false });
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ security: true, discovery: false, myspace: false, support: true });
   const toggleSection = (k: string) => setOpenSections(prev => ({ ...prev, [k]: !prev[k] }));
   const [openLinkValue, setOpenLinkValue] = useState('');
   const [openLinkError, setOpenLinkError] = useState('');
