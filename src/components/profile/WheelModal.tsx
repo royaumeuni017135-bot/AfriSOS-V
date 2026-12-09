@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X, ScrollText } from 'lucide-react';
 import { WheelService } from '../../services/communityService';
-import { WHEEL_TOS, WHEEL_TOS_TITLE } from '../../shared/wheelFortune';
+import { WHEEL_TOS, WHEEL_TOS_TITLE, WHEEL_PRIZES, WHEEL_SECTORS } from '../../shared/wheelFortune';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface Props { isOpen: boolean; onClose: () => void; }
@@ -19,6 +19,51 @@ const TosText: React.FC = () => (
   </div>
 );
 
+const SECTOR_COLORS = ['#D4AF37', '#1F2937', '#F59E0B', '#111827', '#10B981', '#1F2937', '#8B5CF6', '#F59E0B', '#111827', '#EF4444', '#1F2937', '#D4AF37'];
+const SECTOR_N = WHEEL_SECTORS.length;
+const SECTOR_ANGLE = 360 / SECTOR_N;
+
+const polar = (r: number, deg: number) => {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [100 + r * Math.cos(a), 100 + r * Math.sin(a)];
+};
+
+const WheelGraphic: React.FC<{ rotation: number; spinning: boolean }> = ({ rotation, spinning }) => (
+  <div className="relative mx-auto w-64 h-64 max-w-full" aria-hidden="true">
+    <div className="absolute left-1/2 -top-1 -translate-x-1/2 z-10 text-2xl drop-shadow">▼</div>
+    <svg viewBox="0 0 200 200" className="w-full h-full" style={{ transform: `rotate(${rotation}deg)`, transition: spinning ? 'transform 4.6s cubic-bezier(0.12, 0.7, 0.1, 1)' : 'none' }}>
+      <circle cx="100" cy="100" r="98" fill="#D4AF37" />
+      {WHEEL_SECTORS.map((id, i) => {
+        const prize = WHEEL_PRIZES.find((p) => p.id === id);
+        const [x1, y1] = polar(92, i * SECTOR_ANGLE);
+        const [x2, y2] = polar(92, (i + 1) * SECTOR_ANGLE);
+        const [tx, ty] = polar(68, i * SECTOR_ANGLE + SECTOR_ANGLE / 2);
+        return (
+          <g key={i}>
+            <path d={`M100 100 L${x1} ${y1} A92 92 0 0 1 ${x2} ${y2} Z`} fill={SECTOR_COLORS[i % SECTOR_COLORS.length]} stroke="#fff" strokeWidth="1" />
+            <text x={tx} y={ty} fontSize="15" textAnchor="middle" dominantBaseline="central" transform={`rotate(${i * SECTOR_ANGLE + SECTOR_ANGLE / 2} ${tx} ${ty})`}>{prize?.emoji}</text>
+          </g>
+        );
+      })}
+      <circle cx="100" cy="100" r="14" fill="#fff" stroke="#D4AF37" strokeWidth="3" />
+      <text x="100" y="100" fontSize="12" textAnchor="middle" dominantBaseline="central">🎡</text>
+    </svg>
+  </div>
+);
+
+const celebrate = () => {
+  try { navigator.vibrate?.([80, 40, 120]); } catch { /* ignore */ }
+  try {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx = new Ctx();
+    [660, 880, 1100].forEach((f, i) => {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.frequency.value = f; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + i * 0.12); o.stop(ctx.currentTime + i * 0.12 + 0.1);
+    });
+  } catch { /* ignore */ }
+};
+
 export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [st, setSt] = useState<State | null>(null);
   const [msg, setMsg] = useState('');
@@ -27,11 +72,15 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [busy, setBusy] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<{ emoji: string; label: string; won: number; styleName: string | null } | null>(null);
-  const [shown, setShown] = useState('🎡');
+  const [rotation, setRotation] = useState(0);
+  const [showPrizes, setShowPrizes] = useState(false);
+  const [burst, setBurst] = useState(false);
+  const timers = useRef<number[]>([]);
 
   const load = useCallback(() => {
     WheelService.state().then((r) => { setSt(r); setMsg(''); }).catch((e) => setMsg(e.message));
   }, []);
+  useEffect(() => () => { timers.current.forEach((t) => window.clearTimeout(t)); }, []);
   useEffect(() => { if (isOpen) { setResult(null); setShowTos(false); setAgree(false); load(); } }, [isOpen, load]);
 
   if (!isOpen) return null;
@@ -43,15 +92,23 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   const spin = async () => {
     if (!st || spinning) return;
-    setSpinning(true); setResult(null); setMsg('');
-    const emojis = st.prizes.map((p) => p.emoji);
-    const timer = window.setInterval(() => setShown(emojis[Math.floor(Math.random() * emojis.length)] || '🎡'), 90);
+    setSpinning(true); setResult(null); setMsg(''); setBurst(false);
     try {
-      const [r] = await Promise.all([WheelService.spin(st.cost), new Promise((ok) => setTimeout(ok, 1500))]);
-      setResult({ emoji: r.prize.emoji, label: r.prize.label, won: r.won, styleName: r.styleName });
-      setShown(r.prize.emoji);
-      setSt({ ...st, balance: r.balance, usedToday: r.usedToday, dailyLimit: r.dailyLimit });
-    } catch (e: any) { setMsg(e.message); load(); } finally { window.clearInterval(timer); setSpinning(false); }
+      const r = await WheelService.spin(st.cost);
+      const idxs = WHEEL_SECTORS.map((id, i) => (id === r.prize.id ? i : -1)).filter((i) => i >= 0);
+      const idx = idxs.length ? idxs[Math.floor(Math.random() * idxs.length)] : 0;
+      const center = idx * SECTOR_ANGLE + SECTOR_ANGLE / 2 + (Math.random() - 0.5) * (SECTOR_ANGLE * 0.6);
+      const cur = rotation;
+      const delta = ((((-center - cur) % 360) + 360) % 360);
+      setRotation(cur + 360 * 5 + delta);
+      const t = window.setTimeout(() => {
+        setResult({ emoji: r.prize.emoji, label: r.prize.label, won: r.won, styleName: r.styleName });
+        setSt((old) => (old ? { ...old, balance: r.balance, usedToday: r.usedToday, dailyLimit: r.dailyLimit } : old));
+        if (r.won > 0 || r.styleName) { setBurst(true); celebrate(); }
+        setSpinning(false);
+      }, 4700);
+      timers.current.push(t);
+    } catch (e: any) { setMsg(e.message); load(); setSpinning(false); }
   };
 
   const needTos = st && !st.tosAccepted;
@@ -96,16 +153,23 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
           {st && st.tosAccepted && !showTos && !st.blocked && (
             <div className="space-y-3 text-center">
-              <div className={`mx-auto w-28 h-28 rounded-full border-4 border-[#D4AF37] bg-[#D4AF37]/10 flex items-center justify-center text-5xl ${spinning ? 'animate-pulse' : ''}`}>{shown}</div>
+              <WheelGraphic rotation={rotation} spinning={spinning} />
+              {burst && <div className="text-3xl animate-bounce" aria-hidden="true">🎉✨🎊✨🎉</div>}
               {result && (
                 <p className="text-sm font-black text-gray-900 dark:text-white">
-                  {result.styleName ? `🎉 Article de style : ${result.styleName}` : result.won >= st.cost ? `🎉 ${result.label}` : result.won > 0 ? `Petit bonus : +${result.won} jetons` : 'Perdu, retente ta chance.'}
+                  {result.styleName ? `🎉 Article de style : ${result.styleName}` : result.won >= st.cost ? `🎉 ${result.label}` : result.won > 0 ? `Petit bonus : +${result.won} jetons` : 'Pas de chance cette fois. Retente demain 🍀'}
                 </p>
               )}
               <button type="button" disabled={spinning || left <= 0 || (st.usedToday >= st.freeDaily && st.balance < st.cost)} onClick={spin} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black text-sm font-black cursor-pointer disabled:opacity-40">
                 {spinning ? 'La roue tourne…' : (st.usedToday < st.freeDaily ? '🎁 Tourner (gratuit)' : `Tourner (${st.cost} jetons)`)}
               </button>
               <p className="text-[10px] text-gray-500 dark:text-gray-400">Tours restants aujourd'hui : {left}/{st.dailyLimit}. {st.usedToday >= st.freeDaily && st.balance < st.cost ? 'Jetons insuffisants.' : ''}</p>
+              <button type="button" onClick={() => setShowPrizes((v) => !v)} className="text-[11px] font-bold text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">{showPrizes ? 'Masquer les lots' : 'Voir les lots possibles'}</button>
+              {showPrizes && (
+                <ul className="grid grid-cols-2 gap-1 text-left text-[11px] text-gray-700 dark:text-gray-200">
+                  {st.prizes.map((p) => <li key={p.id} className="rounded-lg bg-[#D4AF37]/10 px-2 py-1">{p.emoji} {p.label}</li>)}
+                </ul>
+              )}
               <TokenTermsNotice />
               <p className="text-[10px] text-gray-500 dark:text-gray-400">Un cadeau du jour : les gros lots sont rares. Les jetons ne sont pas retirables en argent.</p>
             </div>
