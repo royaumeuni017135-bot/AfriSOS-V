@@ -1,4 +1,6 @@
 import { useNavSlot } from '../../hooks/useNavSlot';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
+import { DEFAULT_NAV_SLOT } from '../../config/navSlot';
 import { NAV_SLOT_OPTIONS } from '../../config/navSlot';
 import { NAV_SLOT_ICONS } from './navSharedIcons';
 import React, { useState, useEffect } from 'react';
@@ -70,7 +72,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     user?.role === 'FOUNDER' ||
     user?.role === 'SUPER_ADMIN')
   );
-  const chosenSlot = useNavSlot();
+  const sentinelAccess = useSentinelAccess();
+  const rawChosenSlot = useNavSlot();
+  // Sentinelles est réservé : sans accès, la barre affiche la page par défaut à la place
+  const chosenSlot = rawChosenSlot === 'sentinel' && !sentinelAccess ? DEFAULT_NAV_SLOT : rawChosenSlot;
   const slotOption = NAV_SLOT_OPTIONS.find(o => o.id === chosenSlot) || NAV_SLOT_OPTIONS[0];
   // Si la page choisie n'est plus ouverte à la personne, on revient à Sentinelles
   const slotUsable = chosenSlot !== 'sentinel' && !!onOpenNavSlot && (typeof isModuleVisible !== 'function' || isModuleVisible(slotOption.moduleId, 'nav') !== false);

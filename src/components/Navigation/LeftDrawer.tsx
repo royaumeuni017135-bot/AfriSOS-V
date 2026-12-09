@@ -43,6 +43,7 @@ import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { SentinelleUser, CityPreset } from '../../types';
 import { useNavSlot } from '../../hooks/useNavSlot';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { NAV_SLOT_OPTIONS } from '../../config/navSlot';
 import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locations';
 import { ThemeMode } from '../../utils/storage';
@@ -268,6 +269,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
   const showSentinel = checkDrawerVisible('sentinel');
   // Sentinelles n'apparaît dans le menu que s'il a perdu sa place dans la barre du bas (page favorite choisie et utilisable)
+  const sentinelAccess = useSentinelAccess();
   const chosenNavSlot = useNavSlot();
   const chosenSlotOpt = NAV_SLOT_OPTIONS.find(o => o.id === chosenNavSlot);
   const sentinelLostNavPlace = chosenNavSlot !== 'sentinel' && !!chosenSlotOpt && checkDrawerVisible(chosenSlotOpt.moduleId) !== false;
@@ -632,7 +634,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
               <div className={`space-y-1.5 pt-1 ml-4 pl-2 border-l border-[#D4AF37]/30 ${openSections.security ? '' : 'hidden'}`}>
                 {/* Sentinelles : visible ici seulement s'il a perdu sa place dans la barre du bas */}
-                {showSentinel && sentinelLostNavPlace && onOpenSentinelHub && (
+                {showSentinel && sentinelAccess && sentinelLostNavPlace && onOpenSentinelHub && (
                   <button
                     data-testid="drawer-sentinel-item"
                     onClick={() => {

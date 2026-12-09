@@ -73,6 +73,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { createPortal } from 'react-dom';
 import { QUICK_PAGE_OPTIONS, QUICK_ORIGINAL_IDS } from '../../config/quickPages';
 import { NAV_SLOT_OPTIONS, normalizeNavSlot } from '../../config/navSlot';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { FounderModeSwitch } from '../founder/FounderModeSwitch';
@@ -254,6 +255,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
   const { getModule, getModuleStatus, isModuleVisible } = useModuleRegistry();
+  const sentinelAccess = useSentinelAccess();
   const themeOff = useFeatureBlocked('settings_theme');
   const notifOff = useFeatureBlocked('settings_notifications');
   const offlineOff = useFeatureBlocked('settings_offline');
@@ -1895,7 +1897,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Accueil, Carte, Signaler et Notifications ne changent jamais. Seul l'emplacement de Sentinelles est à toi.
           </p>
           <div className="grid grid-cols-2 gap-2">
-            {NAV_SLOT_OPTIONS.filter(o => o.id === 'sentinel' || o.id === 'profile' || isModuleVisible(o.moduleId)).map(o => (
+            {NAV_SLOT_OPTIONS.filter(o => (o.id === 'sentinel' ? sentinelAccess : o.id === 'profile') || isModuleVisible(o.moduleId)).map(o => (
               <button
                 key={o.id}
                 type="button"

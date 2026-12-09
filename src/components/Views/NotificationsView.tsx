@@ -5,7 +5,7 @@ import { InboxView } from './InboxView';
 interface NotificationsViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication', params?: any) => void;
+  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications', params?: any) => void;
 }
 
 export const NotificationsView: React.FC<NotificationsViewProps> = (props) => {

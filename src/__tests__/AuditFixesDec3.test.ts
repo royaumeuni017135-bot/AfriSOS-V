@@ -903,3 +903,25 @@ describe('En-tête qui tremble au toucher', () => {
     expect(c).toContain('overscroll-y-contain');
   });
 });
+
+describe('Sentinelles rare : invitation à mi-parcours, page réservée', () => {
+  it('serveur : invitation unique, notification vers Communications, module ouvert requis', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('/api/sentinel/invitation/check');
+    expect(s).toContain('isModuleStatusActive("sentinel")');
+    expect(s).toContain('metCount < 2');
+    expect(s).toContain('view: "communications"');
+    expect(s).toContain('/api/sentinel/invitation/respond');
+  });
+  it('client : accès réservé, carte avec 2 boutons, seuils stricts', () => {
+    const h = fs.readFileSync('src/hooks/useSentinelAccess.ts', 'utf8');
+    const c = fs.readFileSync('src/components/Views/CommunicationsView.tsx', 'utf8');
+    const d = fs.readFileSync('src/services/SentinelService.ts', 'utf8');
+    expect(h).toContain("status === 'accepted'");
+    expect(c).toContain('sentinel-invite-actions');
+    expect(d).toContain('minReports: 30');
+    expect(d).toContain('minAccountAgeDays: 90');
+    expect(fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8')).toContain('useSentinelAccess');
+    expect(fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8')).toContain('sentinelAccess && sentinelLostNavPlace');
+  });
+});

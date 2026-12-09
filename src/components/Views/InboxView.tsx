@@ -39,7 +39,7 @@ import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification, isFam
 interface InboxViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication', params?: any) => void;
+  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications', params?: any) => void;
 }
 
 export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
@@ -269,7 +269,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       'author_reaction'
     ];
 
-    if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
+    if (notif.metadata?.view === 'communications') {
+      onNavigate('communications');
+    } else if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
       onNavigate('sos');
     } else if (
       targetPubOrIncidentId ||
