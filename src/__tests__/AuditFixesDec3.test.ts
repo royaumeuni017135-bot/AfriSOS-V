@@ -769,7 +769,7 @@ describe('Pack Sécurité - fenêtre d\'achat et carrousel', () => {
 describe('Page favorite de la barre du bas', () => {
   it('un seul emplacement libre, suivi par le compte, Profil quitte l\'en-tête', () => {
     const cfg = fs.readFileSync('src/config/navSlot.ts', 'utf8');
-    expect(cfg).toContain("DEFAULT_NAV_SLOT: NavSlotId = 'sentinel'");
+    expect(cfg).toContain("DEFAULT_NAV_SLOT: NavSlotId = 'missing_persons'");
     expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot');
     const nav = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
     expect(nav).toContain('onOpenNavSlot');

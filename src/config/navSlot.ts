@@ -14,7 +14,7 @@ export interface NavSlotOption {
   target: string;
 }
 
-export const DEFAULT_NAV_SLOT: NavSlotId = 'sentinel';
+export const DEFAULT_NAV_SLOT: NavSlotId = 'missing_persons';
 
 export const NAV_SLOT_OPTIONS: NavSlotOption[] = [
   { id: 'sentinel', label: 'Sentinelles', moduleId: 'sentinel', target: 'tab:sentinel' },
