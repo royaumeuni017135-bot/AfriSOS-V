@@ -331,12 +331,15 @@ describe('Packs de la Boutique : catalogue du Fondateur, masqués par défaut, a
     expect(s).toContain('intent.type === "SHOP_PACK"');
     expect(s).toContain('PACK_COMPONENTS as any');
   });
-  it('la Boutique offre le menu ⋯ de statut et la gestion des packs au Fondateur seulement', () => {
+  it('la Boutique offre le menu ⋯ de statut ; les packs et leur gestion (Fondateur) sont dans Offres & abonnements', () => {
     const b = read('src/components/Views/BoutiqueView.tsx');
     expect(b).toContain('setModuleStatus(moduleId');
     expect(b).toMatch(/\{isFounder && moduleId && \(/);
-    expect(b).toContain('{isFounder && <PacksManager');
-    expect(b).toContain('<PacksSection');
+    expect(b).not.toContain('<PacksSection');
+    expect(b).not.toContain('PacksManager');
+    const o = read('src/components/OffersPage.tsx');
+    expect(o).toContain('{isSuperFounder && <PacksManager');
+    expect(o).toContain("action: 'shop_pack'");
   });
   it('les packs de départ sont masqués et les avantages viennent des composants réels', () => {
     const c = read('src/config/shopPacks.ts');
