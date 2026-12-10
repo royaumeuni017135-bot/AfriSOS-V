@@ -26729,15 +26729,17 @@ async function startServer() {
   // =====================================================================
   const WHEEL_SETTINGS_REF = () => adminDb!.collection("systemSettings").doc("wheelFortune");
   const readWheelSettings = async () => {
-    const { WHEEL_PRIZES, WHEEL_DEFAULTS } = await import("./src/shared/wheelFortune");
-    const d: any = (await WHEEL_SETTINGS_REF().get()).data() || {};
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS, WHEEL_SCHEMA_VERSION } = await import("./src/shared/wheelFortune");
+    const raw: any = (await WHEEL_SETTINGS_REF().get()).data() || {};
+    // Réglage enregistré avec un ancien format de lots : ignoré (valeurs de départ).
+    const d: any = Number(raw.schemaVersion) === WHEEL_SCHEMA_VERSION ? raw : {};
     const cost = Math.floor(Number(d.cost));
     const dl = Math.floor(Number(d.dailyLimit));
     const fd = Math.floor(Number(d.freeDaily));
     const weights: Record<string, number> = {};
     for (const p of WHEEL_PRIZES) {
       const w = Math.floor(Number(d.weights?.[p.id]));
-      weights[p.id] = Number.isFinite(w) && w >= 0 && w <= 100000 ? w : p.weight;
+      weights[p.id] = p.oneIn ? 0 : (Number.isFinite(w) && w >= 0 && w <= 10_000_000 ? w : p.weight);
     }
     return {
       cost: Number.isFinite(cost) && cost >= 1 && cost <= 10000 ? cost : WHEEL_DEFAULTS.cost,
@@ -26781,7 +26783,7 @@ async function startServer() {
         balance,
         tosAccepted: Number(s.tosVersion || 0) >= WHEEL_TOS_VERSION,
         blocked: s.blocked === true,
-        prizes: WHEEL_PRIZES.filter(p => settings.weights[p.id] > 0).map(p => ({ id: p.id, label: p.label, emoji: p.emoji, type: p.type }))
+        prizes: WHEEL_PRIZES.filter(p => p.oneIn || settings.weights[p.id] > 0).map(p => ({ id: p.id, label: p.label, emoji: p.emoji, type: p.type }))
       });
     } catch (e: any) {
       console.error("[Wheel state]", e);
@@ -26813,7 +26815,7 @@ async function startServer() {
       if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateWheel(req, res))) return;
-      const { WHEEL_PRIZES, WHEEL_TOS_VERSION, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO, WHEEL_FREE_WIN_DAYS, WHEEL_FREE_WIN_PRIZES } = await import("./src/shared/wheelFortune");
+      const { WHEEL_PRIZES, WHEEL_TOS_VERSION, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO, WHEEL_FREE_WIN_DAYS, WHEEL_FREE_WIN_PRIZES, WHEEL_PITY_STREAK, WHEEL_PITY_PRIZES, WHEEL_DAILY_WIN_CAP } = await import("./src/shared/wheelFortune");
       const { STYLE_CATALOG } = await import("./src/shared/styleShop");
       const settings = await readWheelSettings();
       if (wheelExpectedReturn(settings) > settings.cost * WHEEL_MAX_RETURN_RATIO) return res.status(503).json({ success: false, error: "La roue est momentanément indisponible." });
@@ -26825,12 +26827,15 @@ async function startServer() {
       let r = crypto.randomInt(0, total);
       let prizeDrawn = WHEEL_PRIZES[0];
       for (const p of WHEEL_PRIZES) { const w = settings.weights[p.id]; if (r < w) { prizeDrawn = p; break; } r -= w; }
+      // Jackpot : tirage à part, aléa cryptographique, très rare (non réglable)
+      const jackpot = WHEEL_PRIZES.find(p => p.oneIn);
+      if (jackpot?.oneIn && crypto.randomInt(0, jackpot.oneIn) === 0) prizeDrawn = jackpot;
       // Article de style : on choisit un article non possédé (sinon repli en jetons)
       let styleItemId: string | null = null;
       if (prizeDrawn.type === "style") {
         const [inv, sset] = await Promise.all([adminDb.collection("users").doc(uid).collection("styleInventory").get(), readStyleSettings()]);
         const owned = new Set(inv.docs.map(d => d.id));
-        const pool = STYLE_CATALOG.filter(i => (i.kind !== 'voice') && !owned.has(i.id) && !sset.disabled.includes(i.id) && !sset.editions[i.id]);
+        const pool = STYLE_CATALOG.filter(i => (prizeDrawn.itemIds || []).includes(i.id) && !owned.has(i.id) && !sset.disabled.includes(i.id) && !sset.editions[i.id]);
         if (pool.length) styleItemId = pool[crypto.randomInt(0, pool.length)].id;
       }
       const stateRef = adminDb.collection("wheelState").doc(uid);
@@ -26873,6 +26878,18 @@ async function startServer() {
           }
           freePatch = { freePlayed: played + 1, freePlan: plan };
         }
+        // Filet : après WHEEL_PITY_STREAK tours payants perdus d'affilée, le tour suivant donne un petit lot
+        const streak = Math.max(0, Math.floor(Number(s.lossStreak) || 0));
+        if (charge > 0 && streak >= WHEEL_PITY_STREAK) {
+          const pt = WHEEL_PITY_PRIZES.reduce((a, x) => a + x[1], 0);
+          let pr = crypto.randomInt(0, pt);
+          let pid = WHEEL_PITY_PRIZES[0][0];
+          for (const [id, w] of WHEEL_PITY_PRIZES) { if (pr < w) { pid = id; break; } pr -= w; }
+          prize = WHEEL_PRIZES.find(x => x.id === pid) || WHEEL_PRIZES[1];
+        }
+        // Plafond de gains par personne et par jour
+        const wonSoFar = s.wonDay === today ? Math.max(0, Math.floor(Number(s.wonToday) || 0)) : 0;
+        if (prize.type === "tokens" && wonSoFar + prize.amount > WHEEL_DAILY_WIN_CAP) prize = WHEEL_PRIZES[0];
         let won = prize.type === "tokens" ? prize.amount : 0;
         let gotStyle: string | null = null;
         if (prize.type === "style") {
@@ -26885,7 +26902,7 @@ async function startServer() {
               tx.set(invRef, { itemId: it.id, kind: it.kind, pricePaid: 0, purchasedAt: nowIso, source: "wheel" });
             }
           }
-          if (!gotStyle) won = 25;
+          if (!gotStyle) won = 20;
         }
         const nb = bal - charge + won;
         tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
@@ -26898,7 +26915,7 @@ async function startServer() {
           const l2 = adminDb!.collection("tokenLedger").doc();
           tx.set(l2, { id: l2.id, uid, type: "wheel_win", amount: won, balanceAfter: nb, note: `Roue à jetons : ${prize.label}`, createdAt: nowIso });
         }
-        tx.set(stateRef, { day: today, count: used + 1, lastSpinAt: nowIso, totalSpins: (Number(s.totalSpins) || 0) + 1, ...freePatch }, { merge: true });
+        tx.set(stateRef, { day: today, count: used + 1, lastSpinAt: nowIso, totalSpins: (Number(s.totalSpins) || 0) + 1, lossStreak: charge > 0 ? ((won > 0 || gotStyle) ? 0 : streak + 1) : streak, wonDay: today, wonToday: wonSoFar + won, ...freePatch }, { merge: true });
         const g: any = gs.data() || {};
         const byPrize: Record<string, number> = { ...(g.byPrize || {}) };
         byPrize[prize.id] = (Number(byPrize[prize.id]) || 0) + 1;
@@ -26913,7 +26930,7 @@ async function startServer() {
       if (out.code === "BLOCKED") return res.status(403).json({ success: false, error: "Ton accès à la roue est suspendu." });
       if (out.code === "LIMIT") return res.status(429).json({ success: false, error: "Limite de tours atteinte pour aujourd'hui. Reviens demain.", code: "DAILY_LIMIT" });
       if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
-      const shownPrize = out.gotStyle ? { id: "style", label: "Article de style", emoji: "🎨" } : (out.prize.type === "style" ? { id: "t25", label: "25 jetons", emoji: "🪙" } : { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji });
+      const shownPrize = out.gotStyle ? { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji } : (out.prize.type === "style" ? { id: "t20", label: "20 jetons", emoji: "🪙" } : { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji });
       const styleName = out.gotStyle ? (STYLE_CATALOG.find(i => i.id === out.gotStyle)?.name || null) : null;
       return res.json({ success: true, prize: shownPrize, won: out.won, styleName, balance: out.nb, freeDaily: settings.freeDaily, usedToday: out.usedAfter, dailyLimit: settings.dailyLimit });
     } catch (e: any) {
@@ -26933,7 +26950,7 @@ async function startServer() {
     const f = await verifyFounderAuth(req);
     if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
     if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
-    const { WHEEL_PRIZES, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO } = await import("./src/shared/wheelFortune");
+    const { WHEEL_PRIZES, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO, WHEEL_SCHEMA_VERSION } = await import("./src/shared/wheelFortune");
     const cost = Math.floor(Number(req.body?.cost));
     const dailyLimit = Math.floor(Number(req.body?.dailyLimit));
     const freeDaily = Math.floor(Number(req.body?.freeDaily));
@@ -26943,11 +26960,11 @@ async function startServer() {
     const weights: Record<string, number> = {};
     for (const p of WHEEL_PRIZES) {
       const w = Math.floor(Number(req.body?.weights?.[p.id]));
-      weights[p.id] = Number.isFinite(w) && w >= 0 && w <= 100000 ? w : p.weight;
+      weights[p.id] = p.oneIn ? 0 : (Number.isFinite(w) && w >= 0 && w <= 10_000_000 ? w : p.weight);
     }
     const ev = wheelExpectedReturn({ cost, dailyLimit, freeDaily, weights });
     if (ev > cost * WHEEL_MAX_RETURN_RATIO) return res.status(400).json({ success: false, error: `Réglage refusé : la roue rendrait en moyenne ${ev.toFixed(1)} jetons pour ${cost} misés (max ${Math.floor(cost * WHEEL_MAX_RETURN_RATIO)}). Baisse les chances des gros lots.` });
-    await WHEEL_SETTINGS_REF().set({ cost, dailyLimit, freeDaily, weights, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
+    await WHEEL_SETTINGS_REF().set({ cost, dailyLimit, freeDaily, weights, schemaVersion: WHEEL_SCHEMA_VERSION, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
     return res.json({ success: true, cost, dailyLimit, freeDaily, weights, expectedReturn: ev });
   });
 
