@@ -2265,8 +2265,8 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
   // ============================================================================
   {
     id: 'wallet_balance',
-    name: 'Wallet — Solde Souverain XOF',
-    shortDescription: 'Affichage du solde disponible et devise souveraine.',
+    name: 'Boutique — Solde de jetons',
+    shortDescription: 'Affichage du solde de jetons.',
     description: 'Visualisation du compte prépayé sécurisé pour les interventions d\'urgence.',
     category: 'finance',
     status: 'ACTIVE',
@@ -2288,8 +2288,8 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'wallet_recharge',
-    name: 'Wallet — Recharges & Mobile Money',
-    shortDescription: 'Crédit de compte via Orange Money, Wave, MTN et Moov.',
+    name: 'Boutique — Achat de jetons (Mobile Money)',
+    shortDescription: 'Achat de jetons via Mobile Money.',
     description: 'Passerelle de rechargement instantané via les moyens de paiement locaux.',
     category: 'finance',
     status: 'ACTIVE',
@@ -2311,8 +2311,8 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'wallet_history',
-    name: 'Wallet — Historique des Paiements',
-    shortDescription: 'Relevé des règlements de dépannage et abonnements.',
+    name: 'Boutique — Historique des jetons',
+    shortDescription: 'Historique des achats et dépenses de jetons, et des tours de Roue.',
     description: 'Journal horodaté et téléchargeable des transactions financières.',
     category: 'finance',
     status: 'ACTIVE',

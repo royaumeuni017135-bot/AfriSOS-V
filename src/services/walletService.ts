@@ -822,3 +822,28 @@ export function settleHeldCredits() { return { success: false, error: 'Indisponi
 export function payServiceWithCredit() { return { success: false, error: 'Indisponible' }; }
 export function refundCredits() { return { success: false, error: 'Indisponible' }; }
 
+
+
+export interface TokenHistoryEntry {
+  id: string;
+  type: string;
+  amount: number;
+  balanceAfter?: number;
+  note?: string;
+  createdAt: string;
+}
+
+/** Historique des jetons de la personne (achats, dépenses, Roue, récompenses). Lecture seule, ses propres lignes uniquement. */
+export function subscribeToTokenHistory(userId: string, callback: (entries: TokenHistoryEntry[]) => void): () => void {
+  if (!userId || userId === 'guest_user_id') { callback([]); return () => {}; }
+  const q = query(collection(db, 'tokenLedger'), where('uid', '==', userId), limit(400));
+  return onSnapshot(q, (snap) => {
+    const entries: TokenHistoryEntry[] = [];
+    snap.forEach((d) => {
+      const x: any = d.data() || {};
+      entries.push({ id: d.id, type: String(x.type || ''), amount: Number(x.amount) || 0, balanceAfter: x.balanceAfter, note: x.note ? String(x.note) : undefined, createdAt: String(x.createdAt || '') });
+    });
+    entries.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+    callback(entries);
+  }, () => callback([]));
+}

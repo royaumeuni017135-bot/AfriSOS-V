@@ -1133,7 +1133,7 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(app.indexOf("activeTab === 'sentinel' && !sentinelAccessApp")).toBeLessThan(app.indexOf('if (!splashDone) {'));
   });
 
-  it('Noms cohérents : le parent « wallet » s\'appelle Boutique, les sous-modules gardent « Wallet — »', () => {
+  it('Noms cohérents : le parent « wallet » et ses sous-modules s\'appellent Boutique (plus de Wallet — XOF)', () => {
     const fs = require('fs');
     const r = fs.readFileSync('src/repositories/ModuleRegistryRepository.ts', 'utf8');
     expect(r).toContain("wallet: 'Boutique'");
@@ -1141,7 +1141,21 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect((r.match(/applyForcedNames\(merged\)/g) || []).length).toBe(2);
     const d = fs.readFileSync('src/config/defaultModules.ts', 'utf8');
     expect(d).toContain("name: 'Offres et boutique'");
-    expect(d).toContain("name: 'Wallet — Solde Souverain XOF'");
+    expect(d).toContain("name: 'Boutique — Historique des jetons'");
+    expect(d).not.toContain("name: 'Wallet — ");
     expect(fs.readFileSync('src/components/founder/FounderDeploymentCenter.tsx', 'utf8')).toContain("label: 'Finances & Boutique'");
+  });
+
+  it('Historique des jetons dans la Boutique (achats, Roue), lecture de ses propres lignes', () => {
+    const fs = require('fs');
+    const w = fs.readFileSync('src/services/walletService.ts', 'utf8');
+    expect(w).toContain("where('uid', '==', userId)");
+    expect(w).toContain("collection(db, 'tokenLedger')");
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).toContain('data-testid="boutique-token-history-btn"');
+    expect(b).toContain("visible('wallet_history')");
+    const m = fs.readFileSync('src/components/TokenHistoryModal.tsx', 'utf8');
+    expect(m).toContain("'wheel_spin', 'wheel_win'");
+    expect(m).toContain('data-testid="token-history-filter-wheel"');
   });
 });
