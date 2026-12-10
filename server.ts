@@ -26968,6 +26968,92 @@ async function startServer() {
     return res.json({ success: true, cost, dailyLimit, freeDaily, weights, expectedReturn: ev });
   });
 
+  // =====================================================================
+  // JETONS DE TEST (Fondateur Suprême uniquement) — se donner des jetons pour tester l'application.
+  // Verrous : (1) interrupteur d'environnement FOUNDER_TEST_TOKENS_ENABLED=true (absent = route inexistante, donc rien en Production),
+  // (2) claim supremeFounder du jeton Firebase, (3) code serveur haché (scrypt) + blocage 15 min après 5 erreurs,
+  // (4) crédit uniquement sur SON propre compte, (5) trace dans tokenLedger + adminAuditLogs.
+  // =====================================================================
+  const TEST_TOKENS_MAX = 1_000_000_000;
+  const TEST_TOKENS_REF = () => adminDb!.collection("founderSecrets").doc("testTokens");
+  const testTokensGate = async (req: express.Request, res: express.Response): Promise<string | null> => {
+    if (process.env.FOUNDER_TEST_TOKENS_ENABLED !== "true") { res.status(404).json({ success: false, error: "Non disponible." }); return null; }
+    const f = await verifySupremeFounder(req);
+    if (!f.authorized || !f.uid) { res.status(403).json({ success: false, error: "Réservé au Fondateur Suprême." }); return null; }
+    if (!adminDb) { res.status(503).json({ success: false, error: "Base de données indisponible." }); return null; }
+    return f.uid;
+  };
+  const hashTestCode = (code: string, saltHex: string) => crypto.scryptSync(code, Buffer.from(saltHex, "hex"), 64).toString("hex");
+  /** Vérifie le code serveur avec blocage anti-devinette. Retourne null si OK, sinon le message d'erreur. */
+  const checkTestCode = async (code: string): Promise<string | null> => {
+    const ref = TEST_TOKENS_REF();
+    const snap = await ref.get();
+    const d: any = snap.data() || {};
+    if (!d.hash || !d.salt) return "Aucun code serveur défini : crée-le d'abord.";
+    const now = Date.now();
+    if (Number(d.lockedUntil || 0) > now) return `Trop d'essais. Réessaie dans ${Math.ceil((Number(d.lockedUntil) - now) / 60000)} min.`;
+    const given = Buffer.from(hashTestCode(String(code || ""), d.salt), "hex");
+    const real = Buffer.from(String(d.hash), "hex");
+    const ok = given.length === real.length && crypto.timingSafeEqual(given, real);
+    if (ok) { if (Number(d.fails || 0) > 0) await ref.set({ fails: 0 }, { merge: true }); return null; }
+    const fails = Number(d.fails || 0) + 1;
+    await ref.set(fails >= 5 ? { fails: 0, lockedUntil: now + 15 * 60000 } : { fails }, { merge: true });
+    return fails >= 5 ? "Code incorrect. Trop d'essais : blocage de 15 minutes." : "Code serveur incorrect.";
+  };
+
+  app.get("/api/founder/test-tokens/status", async (req, res) => {
+    const uid = await testTokensGate(req, res); if (!uid) return;
+    const d: any = (await TEST_TOKENS_REF().get()).data() || {};
+    return res.json({ success: true, codeSet: Boolean(d.hash && d.salt), max: TEST_TOKENS_MAX });
+  });
+
+  app.post("/api/founder/test-tokens/set-code", async (req, res) => {
+    const uid = await testTokensGate(req, res); if (!uid) return;
+    const code = String(req.body?.code || "");
+    if (code.length < 10 || code.length > 100 || !/[A-Za-z]/.test(code) || !/[0-9]/.test(code)) {
+      return res.status(400).json({ success: false, error: "Le code doit faire au moins 10 caractères avec des lettres et des chiffres." });
+    }
+    const d: any = (await TEST_TOKENS_REF().get()).data() || {};
+    if (d.hash) {
+      const bad = await checkTestCode(String(req.body?.oldCode || ""));
+      if (bad) return res.status(403).json({ success: false, error: bad });
+    }
+    const salt = crypto.randomBytes(16).toString("hex");
+    await TEST_TOKENS_REF().set({ salt, hash: hashTestCode(code, salt), fails: 0, lockedUntil: 0, updatedAt: new Date().toISOString(), updatedBy: uid });
+    await adminDb!.collection("adminAuditLogs").add({ action: "TEST_TOKENS_CODE_SET", performedByUid: uid, timestamp: new Date().toISOString() });
+    return res.json({ success: true });
+  });
+
+  app.post("/api/founder/test-tokens/credit", async (req, res) => {
+    try {
+      const uid = await testTokensGate(req, res); if (!uid) return;
+      const amount = Math.floor(Number(req.body?.amount));
+      if (!(amount >= 1 && amount <= TEST_TOKENS_MAX)) return res.status(400).json({ success: false, error: `Montant invalide (1 à ${TEST_TOKENS_MAX.toLocaleString("fr-FR")}).` });
+      const bad = await checkTestCode(String(req.body?.code || ""));
+      if (bad) return res.status(403).json({ success: false, error: bad });
+      const nowIso = new Date().toISOString();
+      const mainRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const curRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const ledgerRef = adminDb!.collection("tokenLedger").doc();
+      const auditRef = adminDb!.collection("adminAuditLogs").doc();
+      let newBalance = 0;
+      await adminDb!.runTransaction(async (tx) => {
+        const m = await tx.get(mainRef);
+        const c = m.exists ? null : await tx.get(curRef);
+        const before = Math.floor(Number(m.exists ? m.data()?.balance : (c?.exists ? c.data()?.balance : 0)) || 0);
+        newBalance = before + amount;
+        tx.set(mainRef, { balance: newBalance, updatedAt: nowIso, updatedBy: uid }, { merge: true });
+        tx.set(curRef, { balance: newBalance, updatedAt: nowIso, updatedBy: uid }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "founder_test_credit", amount, reason: "Jetons de test (Fondateur)", balanceAfter: newBalance, testOnly: true, performedBy: uid, createdAt: nowIso });
+        tx.set(auditRef, { id: auditRef.id, action: "FOUNDER_TEST_TOKENS", targetUid: uid, amount, performedByUid: uid, timestamp: nowIso });
+      });
+      return res.json({ success: true, amount, newBalance });
+    } catch (e: any) {
+      console.error("[Founder test tokens]", e);
+      return res.status(500).json({ success: false, error: "Erreur lors du crédit de jetons de test." });
+    }
+  });
+
   app.get("/api/founder/wheel/stats", async (req, res) => {
     const f = await verifyFounderAuth(req);
     if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });

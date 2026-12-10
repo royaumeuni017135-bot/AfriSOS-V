@@ -14,6 +14,7 @@ import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryCo
 import { subscribeToTokenWallet } from '../../services/walletService';
 import { PublicationService } from '../../services/PublicationService';
 import { isSupremeFounder } from '../../config/founder';
+import { FounderTestTokens } from '../founder/FounderTestTokens';
 import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
 import { GrandeBoutiqueModal, type ShopTab } from '../profile/GrandeBoutiqueModal';
 import { prefetchStyleCatalog } from '../profile/StyleShopModal';
@@ -230,6 +231,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
       <PageHeader title="Boutique" subtitle="Tout ce qui s'achète dans AfriSOS" icon={Store} onBack={onBack} />
 
       <div className="space-y-5">
+        {isFounder && isSupremeFounder(authUser) && <FounderTestTokens />}
         {isGuest && (
           <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm text-[var(--text-primary)]" data-testid="boutique-guest">
             Connecte-toi pour acheter dans la boutique.

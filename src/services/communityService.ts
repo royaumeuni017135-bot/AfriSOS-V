@@ -90,3 +90,9 @@ export const WheelService = {
   founderSaveSettings: (cost: number, dailyLimit: number, freeDaily: number, weights: Record<string, number>) => api<{ expectedReturn: number }>('POST', '/api/founder/wheel/settings', { cost, dailyLimit, freeDaily, weights }),
   founderStats: () => api<{ spins: number; freeSpins: number; tokensIn: number; tokensOut: number; styleWins: number; byPrize: Record<string, number>; recentWins: Array<{ label: string; tokens: number; createdAt: string }> }>('GET', '/api/founder/wheel/stats')
 };
+
+export const FounderTestTokensService = {
+  status: () => api<{ codeSet: boolean; max: number }>('GET', '/api/founder/test-tokens/status'),
+  setCode: (code: string, oldCode?: string) => api<{ success: boolean }>('POST', '/api/founder/test-tokens/set-code', { code, oldCode }),
+  credit: (amount: number, code: string) => api<{ amount: number; newBalance: number }>('POST', '/api/founder/test-tokens/credit', { amount, code })
+};
