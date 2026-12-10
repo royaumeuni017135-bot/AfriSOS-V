@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import type express from "express";
+import { capBalance } from "../wallet/balanceCap";
 import {
   MISSION_CATALOG,
   MISSION_METRIC_LABELS,
@@ -502,7 +503,7 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
             tokens = 0; // budget épuisé : l'XP est versée, pas les jetons
           } else {
             const bal = Math.floor(Number(mSnap.exists ? mSnap.data()?.balance : cuSnap.exists ? cuSnap.data()?.balance : 0)) || 0;
-            const nb = bal + tokens;
+            const nb = capBalance(bal + tokens);
             tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
             tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
             const lref = c.db.collection("tokenLedger").doc();
