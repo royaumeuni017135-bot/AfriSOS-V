@@ -111,6 +111,16 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
     } catch (e: any) { setMsg(e.message); load(); setSpinning(false); }
   };
 
+  const share = async () => {
+    if (!result) return;
+    const gain = result.styleName ? `un article de style (${result.styleName})` : `${result.won} jetons`;
+    const text = `🎡 J'ai gagné ${gain} à la Roue AfriSOS ! Tente ta chance : https://afrisos.online`;
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch { /* annulé ou indisponible : on copie */ }
+    try { await navigator.clipboard.writeText(text); setMsg('Texte copié. Colle-le sur WhatsApp, Facebook ou TikTok.'); } catch { setMsg(text); }
+  };
+
   const needTos = st && !st.tosAccepted;
   const left = st ? Math.max(0, st.dailyLimit - st.usedToday) : 0;
 
@@ -159,6 +169,9 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <p className="text-sm font-black text-gray-900 dark:text-white">
                   {result.styleName ? `🎉 Article de style : ${result.styleName}` : result.won >= st.cost ? `🎉 ${result.label}` : result.won > 0 ? `Petit bonus : +${result.won} jetons` : 'Pas de chance cette fois. Retente demain 🍀'}
                 </p>
+              )}
+              {result && (result.won > 0 || result.styleName) && !spinning && (
+                <button type="button" onClick={share} className="w-full py-2 rounded-xl border border-[#D4AF37] text-[#8A6A12] dark:text-[#D4AF37] text-xs font-black cursor-pointer">📤 Partager mon gain</button>
               )}
               <button type="button" disabled={spinning || left <= 0 || (st.usedToday >= st.freeDaily && st.balance < st.cost)} onClick={spin} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black text-sm font-black cursor-pointer disabled:opacity-40">
                 {spinning ? 'La roue tourne…' : (st.usedToday < st.freeDaily ? '🎁 Tourner (gratuit)' : `Tourner (${st.cost} jetons)`)}
