@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
 import { SentinelInviteService } from '../services/communityService';
+import { useFounderModeActive, useIsRealFounder } from './useFounderMode';
 
 export const SENTINEL_INVITE_EVENT = 'afrisos_sentinel_invite_changed';
 const key = (uid: string) => `afrisos_sentinel_invite_v1_${uid}`;
@@ -24,6 +25,8 @@ export function useSentinelAccess(): boolean {
   const { user, firebaseUser, isGuest } = useAuth() as any;
   const { isSuperFounder } = useModuleRegistry() as any;
   const uid: string | undefined = firebaseUser?.uid;
+  const founderModeActive = useFounderModeActive();
+  const realFounder = useIsRealFounder();
   const [status, setStatus] = useState<string>(() => readSentinelInviteStatus(uid));
 
   useEffect(() => {
@@ -44,6 +47,8 @@ export function useSentinelAccess(): boolean {
   }, [uid, isGuest]);
 
   if (isSuperFounder) return true;
+  // Fondateur en « mode utilisateur » : traité comme un citoyen ordinaire, jamais Sentinelles
+  if (realFounder && !founderModeActive) return false;
   if (!user) return false;
   const role = String(user.role || '');
   const st = String(user.sentinelStatus || '');
