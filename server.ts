@@ -9486,6 +9486,8 @@ app.post("/api/outage/report", async (req, res) => {
 });
 
 // Radar des coupures : coupures signalées dans les dernières 24 h, regroupées par quartier et par type.
+const OUTAGE_CANCEL_WINDOW_MS = 60 * 60 * 1000;
+
 app.get("/api/outage/status", async (req, res) => {
   const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
@@ -9511,13 +9513,54 @@ app.get("/api/outage/status", async (req, res) => {
       .map(g => ({ type: g.type, district: g.district, communeId: g.communeId, count: g.count, confirmed: g.reporters.size >= 2, lastAt: g.lastAt }))
       .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || b.count - a.count || b.lastAt.localeCompare(a.lastAt))
       .slice(0, 30);
-    return res.json({ success: true, items });
+    // Mes propres signalements encore annulables (moins d'1 h)
+    const cancelAfter = new Date(Date.now() - OUTAGE_CANCEL_WINDOW_MS).toISOString();
+    const mine = snap.docs
+      .map((d: any) => ({ id: d.id, ...d.data() }))
+      .filter((r: any) => r.reporterId === authUser.uid && String(r.createdAt || "") >= cancelAfter)
+      .map((r: any) => ({ id: r.id, type: r.type, communeId: r.communeId, district: r.district, createdAt: r.createdAt }))
+      .slice(0, 5);
+    return res.json({ success: true, items, mine });
   } catch (err: any) {
     console.error("[outage/status]", err?.message || err);
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
   }
 });
 
+
+// Radar des coupures : la personne peut retirer SON signalement dans l'heure qui suit (erreur de clic, mauvais quartier).
+app.post("/api/outage/cancel", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser?.uid) return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  const reportId = String(req.body?.reportId || "");
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(reportId)) return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Signalement inconnu." });
+  try {
+    if (!adminDb) return res.status(503).json({ success: false, error: "DATABASE_UNAVAILABLE", message: "Base de données indisponible." });
+    const ref = adminDb.collection("outageReports").doc(reportId);
+    const snap = await ref.get();
+    const r: any = snap.data();
+    if (!snap.exists || r?.reporterId !== authUser.uid) return res.status(404).json({ success: false, error: "NOT_FOUND", message: "Signalement introuvable." });
+    if (Date.now() - Date.parse(String(r.createdAt || "")) > OUTAGE_CANCEL_WINDOW_MS) {
+      return res.status(403).json({ success: false, error: "TOO_LATE", message: "Tu peux annuler un signalement seulement dans l'heure qui suit." });
+    }
+    await ref.delete();
+    // Si la coupure n'a plus 2 personnes différentes, l'alerte automatique du fil est retirée.
+    try {
+      const nowIso = new Date().toISOString();
+      const same = await adminDb.collection("outageReports").where("type", "==", r.type).where("communeId", "==", r.communeId).where("district", "==", r.district).limit(100).get();
+      const reporters = new Set<string>();
+      same.docs.forEach((d: any) => { const x = d.data(); if (x?.reporterId && String(x.expiresAt || "") > nowIso) reporters.add(String(x.reporterId)); });
+      if (reporters.size < 2) {
+        const days = [0, 1].map(n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10));
+        for (const day of days) await adminDb.collection("publications").doc(outagePostId(String(r.type), String(r.communeId), String(r.district), day)).delete().catch(() => {});
+      }
+    } catch { /* l'annulation est faite ; le fil se met à jour à l'expiration */ }
+    await adminDb.collection("adminAuditLogs").add({ action: "OUTAGE_REPORT_CANCELLED_BY_AUTHOR", performedByUid: authUser.uid, reportId, type: r.type, commune: r.communeId, district: r.district, timestamp: new Date().toISOString() }).catch(() => {});
+    return res.json({ success: true, message: "Signalement annulé." });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
 
 // Radar des coupures — panneau Fondateur : voir et supprimer les signalements.
 app.get("/api/admin/outage", async (req, res) => {
@@ -9527,7 +9570,17 @@ app.get("/api/admin/outage", async (req, res) => {
     if (!adminDb) return res.json({ success: true, reports: [], total: 0 });
     const snap = await adminDb.collection("outageReports").orderBy("createdAt", "desc").limit(200).get();
     const nowIso = new Date().toISOString();
-    const reports = snap.docs.map((d: any) => { const r = d.data(); return { id: d.id, type: r.type, communeId: r.communeId, district: r.district, reporterId: r.reporterId, createdAt: r.createdAt, expiresAt: r.expiresAt, active: String(r.expiresAt || "") > nowIso }; });
+    // Noms des personnes qui ont signalé (traçabilité, visible du Fondateur seulement)
+    const uids = Array.from(new Set<string>(snap.docs.map((d: any) => String(d.data()?.reporterId || "")).filter(Boolean))).slice(0, 60);
+    const names = new Map<string, string>();
+    await Promise.all(uids.map(async (u) => {
+      try {
+        const us = await adminDb!.collection("users").doc(u).get();
+        const ud: any = us.data() || {};
+        names.set(u, String(ud.pseudo || ud.name || ud.displayName || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 30));
+      } catch { /* nom indisponible */ }
+    }));
+    const reports = snap.docs.map((d: any) => { const r = d.data(); return { id: d.id, type: r.type, communeId: r.communeId, district: r.district, reporterId: r.reporterId, reporterName: names.get(String(r.reporterId)) || "", createdAt: r.createdAt, expiresAt: r.expiresAt, active: String(r.expiresAt || "") > nowIso }; });
     return res.json({ success: true, reports, total: reports.length, active: reports.filter((r: any) => r.active).length });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
@@ -9569,6 +9622,12 @@ app.post("/api/admin/outage/delete", async (req, res) => {
       for (const day of days) batch.delete(adminDb!.collection("publications").doc(outagePostId(String(z.type), String(z.commune), String(z.district), day)));
     }
     await batch.commit();
+    // Traçabilité : qui a supprimé quoi, et quand.
+    await adminDb.collection("adminAuditLogs").add({
+      action: "OUTAGE_REPORTS_DELETED", performedByUid: f.uid || "", performedByEmail: f.email || "",
+      reportIds: ids, zones: zonesToClean.map((z) => ({ type: String(z.type), commune: String(z.commune), district: String(z.district) })),
+      timestamp: new Date().toISOString()
+    }).catch((e: any) => console.warn("[outage/delete] journal non écrit:", e?.message || e));
     return res.json({ success: true, deleted: ids.length });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });

@@ -1079,4 +1079,20 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(b).not.toContain('bg-black/70 text-white text-xs font-bold');
     expect(b).toContain("c.id === 'sentinel_number' ? 'sentinel'");
   });
+
+  it('Radar des coupures : annulation par l\'auteur, journal d\'audit, noms visibles du Fondateur', () => {
+    const fs = require('fs');
+    const sv = fs.readFileSync('server.ts', 'utf8');
+    expect(sv).toContain('app.post("/api/outage/cancel"');
+    expect(sv).toContain('r?.reporterId !== authUser.uid');
+    expect(sv).toContain('OUTAGE_REPORTS_DELETED');
+    expect(sv).toContain('OUTAGE_REPORT_CANCELLED_BY_AUTHOR');
+    expect(sv).toContain('reporterName: names.get');
+    const card = fs.readFileSync('src/components/shared/OutageRadarCard.tsx', 'utf8');
+    expect(card).toContain('Annuler mon signalement');
+    expect(card).not.toMatch(/text-\[1[01]px\]/);
+    const panel = fs.readFileSync('src/components/founder/OutageAdminPanel.tsx', 'utf8');
+    expect(panel).toContain('data-testid="outage-where"');
+    expect(panel).toContain('data-testid="outage-reporters"');
+  });
 });
