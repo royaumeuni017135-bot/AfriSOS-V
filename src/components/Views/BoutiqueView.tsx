@@ -128,9 +128,10 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   if (showMainShop && showRaphael) cosmetics.push({ id: 'raphael', title: 'Raphaël', text: 'Les compétences de ton assistant.', Icon: Bot, tone: 'from-emerald-500 to-teal-600', onClick: () => setShopTab('raphael') });
   if (showWatcher) cosmetics.push({ id: 'watcher', title: 'Numéro de Veilleur', text: 'Un numéro d\'exception pour ton pseudo.', Icon: Hash, tone: 'from-amber-500 to-orange-600', onClick: () => setWatcherOpen(true) });
 
-  const games: ShopCard[] = [];
-  if (showWheel) games.push({ id: 'wheel', title: 'Roue à jetons', text: 'Tente ta chance : jetons et articles à gagner.', Icon: Gift, tone: 'from-rose-500 to-orange-500', onClick: () => setWheelOpen(true) });
-  if (showSentinelNumber) games.push({ id: 'sentinel_number', title: 'Numéro Sentinelle', text: 'Choisis un numéro favori pour ton nom de Sentinelle.', Icon: ShieldCheck, tone: 'from-emerald-500 to-green-700', onClick: () => setSentinelNumOpen(true) });
+  if (showSentinelNumber) cosmetics.push({ id: 'sentinel_number', title: 'Numéro Sentinelle', text: 'Choisis un numéro favori pour ton nom de Sentinelle.', Icon: ShieldCheck, tone: 'from-emerald-500 to-green-700', onClick: () => setSentinelNumOpen(true) });
+  // La Roue : une seule ligne tout en bas de la Boutique
+  const wheelCard: ShopCard | null = showWheel ? { id: 'wheel', title: 'Roue à jetons', text: 'Un tour de roue : jetons et articles à gagner.', Icon: Gift, tone: 'from-rose-500 to-orange-500', onClick: () => setWheelOpen(true) } : null;
+  const games: ShopCard[] = wheelCard ? [wheelCard] : [];
 
   const protection: ShopCard[] = [];
   // Les packs (Pack Sécurité, Pack Étudiant…) se trouvent dans Offres & abonnements, pas dans la Boutique.
@@ -155,7 +156,6 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const featured = new Set<string>(custom.map((it) => it.target));
   const shownCosmetics = cosmetics;
   const shownProtection = protection;
-  const shownGames = games;
 
   const sectionTitle = 'text-xs font-extrabold uppercase tracking-wider text-[var(--gold)] px-1';
   // Module du registre qui pilote chaque tuile (le Fondateur change son statut avec le « ⋯ »).
@@ -312,14 +312,44 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
           </section>
         )}
 
-        {shownGames.length > 0 && (
-          <section className="space-y-2" aria-label="Jeux et espace Sentinelle" data-testid="boutique-games">
-            <h2 className={sectionTitle}>Jeux et espace Sentinelle</h2>
-            <div className="grid grid-cols-2 gap-3">{shownGames.map(renderTile)}</div>
-          </section>
-        )}
-
         {showTokens && !isGuest && <div className="px-1"><TokenTermsNotice /></div>}
+
+        {wheelCard && (
+          <div className="pt-8" data-testid="boutique-games">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={wheelCard.onClick}
+                data-testid="boutique-wheel"
+                className="w-full p-4 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/40 hover:border-[var(--gold)] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-[0.99] min-h-[56px] cursor-pointer text-left"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${wheelCard.tone} flex items-center justify-center text-white shrink-0`}><wheelCard.Icon className="w-5 h-5" /></span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-black text-[var(--text-primary)] leading-tight">{wheelCard.title}</span>
+                    <span className="block text-xs leading-snug text-[var(--text-secondary)]">{wheelCard.text}</span>
+                  </span>
+                </span>
+                <span className="text-[var(--text-secondary)] text-lg shrink-0" aria-hidden="true">›</span>
+              </button>
+              {isFounder && (
+                <div className="absolute right-8 top-0">
+                  <StatusDotsMenu
+                    current={getModuleStatus('wheel_fortune') || 'ACTIVE'}
+                    choices={STATUS_CHOICES}
+                    extras={[{ label: featured.has('wheel') ? '🔥 Retirer des tendances' : '🔥 Mettre en tendance', onClick: () => persist(toggleTrending(showcase.items.length === 0 ? { ...showcase, items: DEFAULT_POSTERS } : showcase, 'wheel', wheelCard.title, wheelCard.text), 'Tendances mises à jour.') }]}
+                    label={wheelCard.title}
+                    testId="tile-menu-wheel"
+                    onPick={async (v) => {
+                      const r = await setModuleStatus('wheel_fortune', v as any);
+                      setStatusNote(r.success ? `« ${wheelCard.title} » : ${STATUS_FR[v] || v}.` : `Changement impossible : ${r.error || 'erreur'}`);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {!showTokens && cosmetics.length === 0 && protection.length === 0 && games.length === 0 && (
           <p className="text-sm text-[var(--text-secondary)] p-3" data-testid="boutique-empty">La boutique ouvrira bientôt.</p>
