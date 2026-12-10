@@ -1,7 +1,7 @@
 /** Vitrine de la Boutique : bandeau et articles « tendance » que le Fondateur pilote depuis la Boutique elle-même. */
 export const SHOWCASE_DOC = { collection: 'appSettings', id: 'boutiqueShowcase' } as const;
 
-export type ShowcaseTarget = 'tokens' | 'avatars' | 'style' | 'raphael' | 'watcher' | 'pack' | 'offers' | 'manage';
+export type ShowcaseTarget = 'tokens' | 'avatars' | 'style' | 'raphael' | 'watcher' | 'wheel' | 'sentinel_number' | 'pack' | 'offers' | 'manage';
 
 export const SHOWCASE_TARGETS: Array<{ id: ShowcaseTarget; label: string }> = [
   { id: 'tokens', label: 'Acheter des jetons' },
@@ -9,6 +9,8 @@ export const SHOWCASE_TARGETS: Array<{ id: ShowcaseTarget; label: string }> = [
   { id: 'style', label: 'Boutique Style' },
   { id: 'raphael', label: 'Boutique Raphaël' },
   { id: 'watcher', label: 'Numéro de Veilleur' },
+  { id: 'wheel', label: 'Roue à jetons' },
+  { id: 'sentinel_number', label: 'Numéro Sentinelle' },
   { id: 'pack', label: 'Pack Sécurité' },
   { id: 'offers', label: 'Offres & abonnements' },
   { id: 'manage', label: 'Gérer mes abonnements' }

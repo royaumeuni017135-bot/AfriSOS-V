@@ -1042,4 +1042,18 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     const st = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
     expect(st).toContain("o.id === DEFAULT_NAV_SLOT ? ' (par défaut)'");
   });
+
+  it('Boutique : cartes Roue à jetons et Numéro Sentinelle (réservé aux Sentinelles, module Sentinelles ouvert)', () => {
+    const fs = require('fs');
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).toContain("visible('wheel_fortune')");
+    expect(b).toContain("id: 'wheel'");
+    expect(b).toContain("id: 'sentinel_number'");
+    expect(b).toContain("isSentinelMember && visible('sentinel')");
+    expect(b).toContain('data-testid="boutique-games"');
+    // le menu « ⋯ » de la carte Sentinelle ne doit jamais changer le statut du module Sentinelles
+    expect(b).not.toContain("sentinel_number: 'sentinel'");
+    const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
+    expect(c).toContain("'wheel' | 'sentinel_number'");
+  });
 });
