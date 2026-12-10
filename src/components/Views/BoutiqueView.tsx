@@ -185,9 +185,23 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
     await persist(setTileImage(showcase, target, r.url), 'Image enregistrée.');
   };
 
+  // Pastille de statut du Fondateur : couleurs fixes (le thème clair ne doit pas la rendre noir sur noir).
+  const BADGE_BG: Record<string, string> = { HIDDEN: '#7C2D12', COMING_SOON: '#1E3A8A', MAINTENANCE: '#78350F', INACTIVE: '#374151' };
+  const statusBadge = (st: string) => (
+    <span
+      data-testid="tile-status-badge"
+      className="absolute left-2 top-2 z-10 px-2.5 py-1 rounded-full text-xs font-extrabold border border-white/70 shadow-md"
+      style={{ backgroundColor: BADGE_BG[st] || '#111827', color: '#FFFFFF' }}
+    >
+      {STATUS_FR[st] || st}
+    </span>
+  );
+
   const renderTile = (c: ShopCard) => {
     const moduleId = TILE_MODULE[c.id];
-    const current = moduleId ? (getModuleStatus(moduleId) || 'ACTIVE') : 'ACTIVE';
+    // Le Numéro Sentinelle suit le module Sentinelles : on affiche son statut, sans jamais le rendre modifiable d'ici.
+    const statusId = moduleId || (c.id === 'sentinel_number' ? 'sentinel' : undefined);
+    const current = statusId ? (getModuleStatus(statusId) || 'ACTIVE') : 'ACTIVE';
     return (
       <div key={c.id} className="relative">
         <button type="button" onClick={() => { setBusyTile(c.id); c.onClick(); setTimeout(() => setBusyTile((b) => (b === c.id ? null : b)), 800); }} data-testid={`boutique-${c.id}`} className={TILE} aria-busy={busyTile === c.id}>
@@ -214,9 +228,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
           {isFounder && featured.has(c.id) && (
             <span className="absolute left-2 bottom-2 px-2 py-0.5 rounded-full bg-[var(--gold)] text-black text-xs font-bold">🔥 En tendance</span>
           )}
-          {isFounder && moduleId && current !== 'ACTIVE' && (
-            <span className="absolute left-2 top-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{STATUS_FR[current] || current}</span>
-          )}
+          {isFounder && statusId && current !== 'ACTIVE' && statusBadge(current)}
         </button>
         {isFounder && (
           <div className="absolute right-0 top-0">
@@ -332,6 +344,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
                 </span>
                 <span className="text-[var(--text-secondary)] text-lg shrink-0" aria-hidden="true">›</span>
               </button>
+              {isFounder && (getModuleStatus('wheel_fortune') || 'ACTIVE') !== 'ACTIVE' && statusBadge(getModuleStatus('wheel_fortune') || 'ACTIVE')}
               {isFounder && (
                 <div className="absolute right-8 top-0">
                   <StatusDotsMenu

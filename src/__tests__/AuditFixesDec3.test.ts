@@ -1070,4 +1070,13 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(b).toContain('onOpen: () => openTarget(t.target)');
     expect(b).toContain('byTarget.get(t)?.onClick()');
   });
+
+  it('Boutique : pastille de statut lisible (couleurs fixes) et visible aussi sur Numéro Sentinelle et la Roue', () => {
+    const fs = require('fs');
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).toContain('data-testid="tile-status-badge"');
+    expect(b).toContain("backgroundColor: BADGE_BG[st] || '#111827', color: '#FFFFFF'");
+    expect(b).not.toContain('bg-black/70 text-white text-xs font-bold');
+    expect(b).toContain("c.id === 'sentinel_number' ? 'sentinel'");
+  });
 });
