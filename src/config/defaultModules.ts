@@ -81,9 +81,9 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
   },
   {
     id: 'drawer_my_space_offers',
-    name: 'Offres et wallet',
-    shortDescription: 'Module parent de la section Offres et wallet du menu latéral.',
-    description: 'Contrôle parent de la section Offres et wallet (Wallet, Abonnement & Offres, Espace Pro). Sa désactivation fait disparaître intégralement cette section et son contenu chez les utilisateurs tout en restant visible pour le Fondateur.',
+    name: 'Offres et boutique',
+    shortDescription: 'Module parent de la section Offres et boutique du menu latéral.',
+    description: 'Contrôle parent de la section Offres et boutique (Boutique, Abonnement & Offres, Espace Pro). Sa désactivation fait disparaître intégralement cette section et son contenu chez les utilisateurs tout en restant visible pour le Fondateur.',
     category: 'finance',
     status: 'INACTIVE',
     isCitizenVisible: false,

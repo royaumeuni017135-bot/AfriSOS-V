@@ -80,7 +80,7 @@ const CATEGORIES: { id: ModuleCategory | 'all'; label: string; icon: any }[] = [
   { id: 'community', label: 'Communauté & Sentinelles', icon: Users },
   { id: 'services', label: 'Services & Dépannage', icon: Wrench },
   { id: 'business', label: 'Espace Pro & Flottes', icon: Briefcase },
-  { id: 'finance', label: 'Finances & Wallet', icon: Wallet },
+  { id: 'finance', label: 'Finances & Boutique', icon: Wallet },
   { id: 'account', label: 'Profil & Citoyen', icon: UserCheck },
   { id: 'support', label: 'Assistance & Support', icon: HelpCircle },
   { id: 'system', label: 'Système & Diagnostic', icon: Server },

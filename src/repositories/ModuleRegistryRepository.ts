@@ -30,6 +30,17 @@ CANONICAL_DEFAULT_MODULES.forEach(mod => {
   inMemoryModules[mod.id] = { ...mod };
 });
 
+/** Noms imposés à l'affichage (même si un ancien nom est enregistré dans la base) : le parent « wallet » s'appelle Boutique. Les sous-modules « Wallet — … » gardent leur nom. */
+const FORCED_MODULE_NAMES: Record<string, string> = {
+  wallet: 'Boutique',
+  drawer_my_space_offers: 'Offres et boutique'
+};
+function applyForcedNames(mods: Record<string, SystemModuleConfig>): void {
+  Object.keys(FORCED_MODULE_NAMES).forEach((id) => {
+    if (mods[id]) mods[id] = { ...mods[id], name: FORCED_MODULE_NAMES[id] };
+  });
+}
+
 export class ModuleRegistryRepository {
   /**
    * Save modules record to localStorage under versioned key
@@ -62,7 +73,7 @@ export class ModuleRegistryRepository {
             if (cachedMySpace && !cachedMySpace.offresWalletDisabledV1) {
               parsed.modules['drawer_my_space_offers'] = {
                 ...cachedMySpace,
-                name: 'Offres et wallet',
+                name: 'Offres et boutique',
                 status: 'INACTIVE',
                 isCitizenVisible: false,
                 ...({ offresWalletDisabledV1: true } as any)
@@ -96,6 +107,7 @@ export class ModuleRegistryRepository {
                 merged[id] = parsed.modules[id];
               }
             });
+            applyForcedNames(merged);
             inMemoryModules = merged;
             return { modules: merged, hasCache: true };
           }
@@ -173,7 +185,7 @@ export class ModuleRegistryRepository {
             remoteConfigs['drawer_my_space_offers'] = {
               ...(remoteMySpace || {}),
               id: 'drawer_my_space_offers',
-              name: 'Offres et wallet',
+              name: 'Offres et boutique',
               status: 'INACTIVE',
               isCitizenVisible: false,
               ...({ offresWalletDisabledV1: true } as any)
@@ -268,6 +280,7 @@ export class ModuleRegistryRepository {
             }
           });
 
+          applyForcedNames(merged);
           inMemoryModules = merged;
           ModuleRegistryRepository.saveModulesToCache(merged);
           onUpdate(merged);

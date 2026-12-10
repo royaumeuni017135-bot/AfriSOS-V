@@ -1132,4 +1132,16 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     // le garde est un hook : il doit être placé AVANT les retours anticipés du composant
     expect(app.indexOf("activeTab === 'sentinel' && !sentinelAccessApp")).toBeLessThan(app.indexOf('if (!splashDone) {'));
   });
+
+  it('Noms cohérents : le parent « wallet » s\'appelle Boutique, les sous-modules gardent « Wallet — »', () => {
+    const fs = require('fs');
+    const r = fs.readFileSync('src/repositories/ModuleRegistryRepository.ts', 'utf8');
+    expect(r).toContain("wallet: 'Boutique'");
+    expect(r).toContain("drawer_my_space_offers: 'Offres et boutique'");
+    expect((r.match(/applyForcedNames\(merged\)/g) || []).length).toBe(2);
+    const d = fs.readFileSync('src/config/defaultModules.ts', 'utf8');
+    expect(d).toContain("name: 'Offres et boutique'");
+    expect(d).toContain("name: 'Wallet — Solde Souverain XOF'");
+    expect(fs.readFileSync('src/components/founder/FounderDeploymentCenter.tsx', 'utf8')).toContain("label: 'Finances & Boutique'");
+  });
 });
