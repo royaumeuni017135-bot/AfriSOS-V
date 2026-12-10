@@ -26813,7 +26813,7 @@ async function startServer() {
       if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateWheel(req, res))) return;
-      const { WHEEL_PRIZES, WHEEL_TOS_VERSION, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO } = await import("./src/shared/wheelFortune");
+      const { WHEEL_PRIZES, WHEEL_TOS_VERSION, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO, WHEEL_FREE_WIN_DAYS, WHEEL_FREE_WIN_PRIZES } = await import("./src/shared/wheelFortune");
       const { STYLE_CATALOG } = await import("./src/shared/styleShop");
       const settings = await readWheelSettings();
       if (wheelExpectedReturn(settings) > settings.cost * WHEEL_MAX_RETURN_RATIO) return res.status(503).json({ success: false, error: "La roue est momentanément indisponible." });
@@ -26823,11 +26823,11 @@ async function startServer() {
       const total = WHEEL_PRIZES.reduce((a, p) => a + settings.weights[p.id], 0);
       if (total <= 0) return res.status(503).json({ success: false, error: "La roue est momentanément indisponible." });
       let r = crypto.randomInt(0, total);
-      let prize = WHEEL_PRIZES[0];
-      for (const p of WHEEL_PRIZES) { const w = settings.weights[p.id]; if (r < w) { prize = p; break; } r -= w; }
+      let prizeDrawn = WHEEL_PRIZES[0];
+      for (const p of WHEEL_PRIZES) { const w = settings.weights[p.id]; if (r < w) { prizeDrawn = p; break; } r -= w; }
       // Article de style : on choisit un article non possédé (sinon repli en jetons)
       let styleItemId: string | null = null;
-      if (prize.type === "style") {
+      if (prizeDrawn.type === "style") {
         const [inv, sset] = await Promise.all([adminDb.collection("users").doc(uid).collection("styleInventory").get(), readStyleSettings()]);
         const owned = new Set(inv.docs.map(d => d.id));
         const pool = STYLE_CATALOG.filter(i => (i.kind !== 'voice') && !owned.has(i.id) && !sset.disabled.includes(i.id) && !sset.editions[i.id]);
@@ -26850,6 +26850,29 @@ async function startServer() {
         // Cadeau du jour : les premiers tours du jour sont gratuits (réglable par le Fondateur)
         const charge = used < settings.freeDaily ? 0 : settings.cost;
         if (bal < charge) return { code: "FUNDS" as const };
+        // Tour gratuit : sur chaque série de 7 tours gratuits, WHEEL_FREE_WIN_DAYS jours (choisis au hasard) donnent un petit bonus
+        let prize = prizeDrawn;
+        let freePatch: Record<string, unknown> = {};
+        if (charge === 0) {
+          const played = Math.max(0, Math.floor(Number(s.freePlayed) || 0));
+          const pos = played % 7;
+          let plan: boolean[] = Array.isArray(s.freePlan) && s.freePlan.length === 7 && pos !== 0 ? s.freePlan.map(Boolean) : [];
+          if (plan.length !== 7) {
+            plan = [false, false, false, false, false, false, false];
+            let placed = 0;
+            while (placed < WHEEL_FREE_WIN_DAYS) { const k = crypto.randomInt(0, 7); if (!plan[k]) { plan[k] = true; placed++; } }
+          }
+          if (plan[pos]) {
+            const tot = WHEEL_FREE_WIN_PRIZES.reduce((a, x) => a + x[1], 0);
+            let rr = crypto.randomInt(0, tot);
+            let pid = WHEEL_FREE_WIN_PRIZES[0][0];
+            for (const [id, w] of WHEEL_FREE_WIN_PRIZES) { if (rr < w) { pid = id; break; } rr -= w; }
+            prize = WHEEL_PRIZES.find(x => x.id === pid) || WHEEL_PRIZES[1];
+          } else {
+            prize = WHEEL_PRIZES[0];
+          }
+          freePatch = { freePlayed: played + 1, freePlan: plan };
+        }
         let won = prize.type === "tokens" ? prize.amount : 0;
         let gotStyle: string | null = null;
         if (prize.type === "style") {
@@ -26875,7 +26898,7 @@ async function startServer() {
           const l2 = adminDb!.collection("tokenLedger").doc();
           tx.set(l2, { id: l2.id, uid, type: "wheel_win", amount: won, balanceAfter: nb, note: `Roue à jetons : ${prize.label}`, createdAt: nowIso });
         }
-        tx.set(stateRef, { day: today, count: used + 1, lastSpinAt: nowIso, totalSpins: (Number(s.totalSpins) || 0) + 1 }, { merge: true });
+        tx.set(stateRef, { day: today, count: used + 1, lastSpinAt: nowIso, totalSpins: (Number(s.totalSpins) || 0) + 1, ...freePatch }, { merge: true });
         const g: any = gs.data() || {};
         const byPrize: Record<string, number> = { ...(g.byPrize || {}) };
         byPrize[prize.id] = (Number(byPrize[prize.id]) || 0) + 1;
@@ -26884,13 +26907,13 @@ async function startServer() {
           const w = adminDb!.collection("wheelWins").doc();
           tx.set(w, { uid, prizeId: prize.id, label: prize.label, tokens: won, styleItemId: gotStyle, createdAt: nowIso });
         }
-        return { code: "OK" as const, nb, won, gotStyle, usedAfter: used + 1 };
+        return { code: "OK" as const, nb, won, gotStyle, usedAfter: used + 1, prize };
       });
       if (out.code === "TOS") return res.status(403).json({ success: false, error: "Tu dois d'abord accepter les CGU de la roue.", code: "TOS_REQUIRED" });
       if (out.code === "BLOCKED") return res.status(403).json({ success: false, error: "Ton accès à la roue est suspendu." });
       if (out.code === "LIMIT") return res.status(429).json({ success: false, error: "Limite de tours atteinte pour aujourd'hui. Reviens demain.", code: "DAILY_LIMIT" });
       if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
-      const shownPrize = out.gotStyle ? { id: "style", label: "Article de style", emoji: "🎨" } : (prize.type === "style" ? { id: "t25", label: "25 jetons", emoji: "🪙" } : { id: prize.id, label: prize.label, emoji: prize.emoji });
+      const shownPrize = out.gotStyle ? { id: "style", label: "Article de style", emoji: "🎨" } : (out.prize.type === "style" ? { id: "t25", label: "25 jetons", emoji: "🪙" } : { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji });
       const styleName = out.gotStyle ? (STYLE_CATALOG.find(i => i.id === out.gotStyle)?.name || null) : null;
       return res.json({ success: true, prize: shownPrize, won: out.won, styleName, balance: out.nb, freeDaily: settings.freeDaily, usedToday: out.usedAfter, dailyLimit: settings.dailyLimit });
     } catch (e: any) {
