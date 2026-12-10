@@ -1051,6 +1051,10 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(b).toContain("id: 'sentinel_number'");
     expect(b).toContain("isSentinelMember && visible('sentinel')");
     expect(b).toContain('data-testid="boutique-games"');
+    // Numéro Sentinelle dans « Apparence et profil » (comme le Veilleur) ; la Roue seule, en une ligne tout en bas
+    expect(b).toContain("cosmetics.push({ id: 'sentinel_number'");
+    expect(b).toContain('data-testid="boutique-wheel"');
+    expect(b.indexOf('data-testid="boutique-wheel"')).toBeGreaterThan(b.indexOf('<TokenTermsNotice />'));
     // le menu « ⋯ » de la carte Sentinelle ne doit jamais changer le statut du module Sentinelles
     expect(b).not.toContain("sentinel_number: 'sentinel'");
     const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
