@@ -41,12 +41,14 @@ export const DEFAULT_SHOWCASE: Showcase = {
   tileImages: {}
 };
 
-/** Affiches proposées tant que le Fondateur n'a pas créé les siennes (4 éléments importants). */
+/** Affiches proposées tant que le Fondateur n'a pas créé les siennes (les éléments importants ; l'affiche Sentinelle ne s'affiche qu'aux Sentinelles). */
 export const DEFAULT_POSTERS: ShowcaseItem[] = [
   { id: 'poster_avatars', title: 'Ton look, ton identité', subtitle: 'Avatars 3D, cadres et auras pour te démarquer.', tag: '🔥 Tendance', imageUrl: '', target: 'avatars' },
   { id: 'poster_raphael', title: 'Raphaël devient plus fort', subtitle: 'Débloque de nouvelles compétences pour ton assistant.', tag: '✨ Nouveau', imageUrl: '', target: 'raphael' },
   { id: 'poster_watcher', title: 'Un numéro d\'exception', subtitle: 'Choisis un numéro de Veilleur rare pour ton pseudo.', tag: '💎 Rare', imageUrl: '', target: 'watcher' },
-  { id: 'poster_tokens', title: 'Recharge tes jetons', subtitle: 'Des packs pour tout débloquer.', tag: '🎁 À ne pas manquer', imageUrl: '', target: 'tokens' }
+  { id: 'poster_tokens', title: 'Recharge tes jetons', subtitle: 'Des packs pour tout débloquer.', tag: '🎁 À ne pas manquer', imageUrl: '', target: 'tokens' },
+  { id: 'poster_wheel', title: 'Tente ta chance', subtitle: 'Un tour de roue par jour : jetons et articles à gagner.', tag: '🎡 À tenter', imageUrl: '', target: 'wheel' },
+  { id: 'poster_sentinel_number', title: 'Ton numéro de Sentinelle', subtitle: 'Choisis un numéro favori pour ton nom public.', tag: '🛡️ Sentinelles', imageUrl: '', target: 'sentinel_number' }
 ];
 
 const TARGET_IDS = new Set<string>(SHOWCASE_TARGETS.map((t) => t.id));
