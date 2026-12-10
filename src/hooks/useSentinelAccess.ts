@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useModuleRegistry } from '../context/ModuleRegistryContext';
 import { SentinelInviteService } from '../services/communityService';
-import { useFounderModeActive, useIsRealFounder } from './useFounderMode';
 
 export const SENTINEL_INVITE_EVENT = 'afrisos_sentinel_invite_changed';
 const key = (uid: string) => `afrisos_sentinel_invite_v1_${uid}`;
@@ -18,15 +16,12 @@ export function writeSentinelInviteStatus(uid: string, status: string): void {
 }
 
 /**
- * La page Sentinelles n'est visible (barre du bas, menu, choix des Paramètres) que pour :
- * le Fondateur, les Sentinelles (ou candidatures en cours), et les personnes ayant accepté l'invitation.
+ * La page Sentinelles n'existe (barre du bas, menu, choix des Paramètres, accueil) que pour :
+ * les Sentinelles (ou candidatures en cours) et les personnes ayant accepté l'invitation. Pour tous les autres, elle est invisible.
  */
 export function useSentinelAccess(): boolean {
   const { user, firebaseUser, isGuest } = useAuth() as any;
-  const { isSuperFounder } = useModuleRegistry() as any;
   const uid: string | undefined = firebaseUser?.uid;
-  const founderModeActive = useFounderModeActive();
-  const realFounder = useIsRealFounder();
   const [status, setStatus] = useState<string>(() => readSentinelInviteStatus(uid));
 
   useEffect(() => {
@@ -46,9 +41,7 @@ export function useSentinelAccess(): boolean {
     return () => { alive = false; };
   }, [uid, isGuest]);
 
-  if (isSuperFounder) return true;
-  // Fondateur en « mode utilisateur » : traité comme un citoyen ordinaire, jamais Sentinelles
-  if (realFounder && !founderModeActive) return false;
+  // Personne d'autre : la page n'existe pas (le Fondateur non plus ; il gère les Sentinelles depuis son espace Fondateur)
   if (!user) return false;
   const role = String(user.role || '');
   const st = String(user.sentinelStatus || '');
