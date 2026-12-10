@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
-import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, UserRound, Flame, Pencil, Sparkles, Gift } from 'lucide-react';
+import { Store, Coins, ShoppingBag, Palette, Bot, Hash, UserRound, Flame, Pencil, Sparkles } from 'lucide-react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { saveShowcase, uploadShopImage, toggleTrending, setTileImage } from './showcaseActions';
@@ -8,8 +8,6 @@ import { TrendingPosters } from './TrendingPosters';
 import { DEFAULT_POSTERS, DEFAULT_SHOWCASE, SHOWCASE_DOC, Showcase, ShowcaseItem, ShowcaseTarget, sanitizeShowcase, visibleItems } from '../../config/boutiqueShowcase';
 import { ShopShowcaseEditor } from './ShopShowcaseEditor';
 import { StatusDotsMenu } from './StatusDotsMenu';
-import { PackModal, PacksManager, PacksSection, useShopPacks } from './ShopPacks';
-import type { ShopPack } from '../../config/shopPacks';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
@@ -19,7 +17,6 @@ import { isSupremeFounder } from '../../config/founder';
 import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
 import { GrandeBoutiqueModal, type ShopTab } from '../profile/GrandeBoutiqueModal';
 import { prefetchStyleCatalog } from '../profile/StyleShopModal';
-import { SecurityPackModal } from '../SecurityPackModal';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
@@ -64,13 +61,9 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const [tokenBalance, setTokenBalance] = useState(0);
   const [satchelOpen, setSatchelOpen] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab | null>(null);
-  const [packsOpen, setPacksOpen] = useState(false);
   const [watcherOpen, setWatcherOpen] = useState(false);
   const [showcase, setShowcase] = useState<Showcase>(showcaseCache || DEFAULT_SHOWCASE);
   const [editorOpen, setEditorOpen] = useState(false);
-  const { packs, save: savePacks } = useShopPacks();
-  const [openPack, setOpenPack] = useState<ShopPack | null>(null);
-  const [packsMgrOpen, setPacksMgrOpen] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -115,12 +108,6 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const showRaphael = isFounder || (raphaelShopSub.visible && raphaelShopSub.active && (!realFounder || getModuleStatus('raphael_shop') === 'ACTIVE'));
   const showWatcher = !isGuest && visible('custom_watcher_numbers');
 
-  const rawPack = getModuleStatus('security_pack') || 'COMING_SOON';
-  const rawMonet = getModuleStatus('monetization') || 'ACTIVE';
-  const packStatus = rawPack !== 'ACTIVE' ? rawPack : rawMonet;
-  const showPack = packStatus !== 'INACTIVE' && rawMonet !== 'INACTIVE' &&
-    ((packStatus !== 'HIDDEN' && rawMonet !== 'HIDDEN' && cv('security_pack') && cv('monetization')) || isFounder);
-
   // Le catalogue Style se charge pendant que la personne regarde la Boutique : il s'ouvre ensuite sans attente.
   useEffect(() => { if (!isGuest && showMainShop && showStyle) prefetchStyleCatalog(); }, [isGuest, showMainShop, showStyle]);
 
@@ -131,7 +118,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   if (showWatcher) cosmetics.push({ id: 'watcher', title: 'Numéro de Veilleur', text: 'Un numéro d\'exception pour ton pseudo.', Icon: Hash, tone: 'from-amber-500 to-orange-600', onClick: () => setWatcherOpen(true) });
 
   const protection: ShopCard[] = [];
-  if (showPack) protection.push({ id: 'pack', title: 'Pack Sécurité', text: 'Plus de SOS et de SMS vers tes proches.', Icon: ShieldCheck, tone: 'from-red-500 to-rose-600', onClick: () => setPacksOpen(true) });
+  // Les packs (Pack Sécurité, Pack Étudiant…) se trouvent dans Offres & abonnements, pas dans la Boutique.
   // Offres, abonnements et « Gérer mes abonnements » ont leur propre page (menu Offres) : pas de doublon ici.
 
   const tokensCard: ShopCard | null = showTokens && !isGuest
@@ -277,12 +264,9 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
 
         {isFounder && (
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2">
               <button type="button" onClick={() => setEditorOpen(true)} data-testid="showcase-edit-btn" className="min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
                 <Pencil className="w-4 h-4" /> Vitrine
-              </button>
-              <button type="button" onClick={() => setPacksMgrOpen(true)} data-testid="packs-manage-btn" className="min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
-                <Gift className="w-4 h-4" /> Packs ({packs.length})
               </button>
             </div>
             {statusNote && <p className="text-xs font-semibold text-[var(--gold)] px-1" role="status" data-testid="tile-status-note">{statusNote}</p>}
@@ -296,8 +280,6 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
             <TrendingPosters posters={trending.map((t) => ({ key: t.key, title: t.title, subtitle: t.subtitle, tag: t.tag, imageUrl: t.imageUrl, Icon: t.Icon, tone: t.tone, onOpen: () => openTarget(t.target) }))} />
           </section>
         )}
-
-        <PacksSection packs={packs} onOpen={setOpenPack} />
 
         {shownCosmetics.length > 0 && (
           <section className="space-y-2" aria-label="Apparence et profil">
@@ -342,9 +324,6 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
         avatarProps={{ userAvatarUrl: (authUser as any)?.avatar, currentFrameId: (authUser as any)?.avatarFrameId, currentAuraId: (authUser as any)?.avatarAuraId, currentAccessoryId: (authUser as any)?.avatarAccessoryId }}
       />
       {isFounder && <ShopShowcaseEditor key={editorOpen ? 'open' : 'closed'} isOpen={editorOpen} initial={showcase} onClose={() => setEditorOpen(false)} />}
-      {isFounder && <PacksManager isOpen={packsMgrOpen} packs={packs} save={savePacks} onClose={() => setPacksMgrOpen(false)} />}
-      <PackModal pack={openPack} isFounder={isFounder} onClose={() => setOpenPack(null)} />
-      <SecurityPackModal isOpen={packsOpen} onClose={() => setPacksOpen(false)} />
       {showWatcher && (
         <CustomWatcherNumberModal isOpen={watcherOpen} onClose={() => setWatcherOpen(false)} currentUser={authUser} />
       )}
