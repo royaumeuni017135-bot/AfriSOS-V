@@ -1056,4 +1056,14 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
     expect(c).toContain("'wheel' | 'sentinel_number'");
   });
+
+  it('Tendances : affiches Roue et Numéro Sentinelle, et un clic ouvre directement le module', () => {
+    const fs = require('fs');
+    const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
+    expect(c).toContain("target: 'wheel'");
+    expect(c).toContain("target: 'sentinel_number'");
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).toContain('onOpen: () => openTarget(t.target)');
+    expect(b).toContain('byTarget.get(t)?.onClick()');
+  });
 });
