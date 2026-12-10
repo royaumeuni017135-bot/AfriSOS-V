@@ -559,7 +559,7 @@ export const AppPreviewControl: React.FC = () => {
             { id: 'intelligence', label: 'Intelligence IA' },
             { id: 'mobility', label: 'Mobilité' },
             { id: 'community', label: 'Communauté' },
-            { id: 'finance', label: 'Wallet & Finances' },
+            { id: 'finance', label: 'Boutique & Finances' },
             { id: 'services', label: 'Services' },
             { id: 'support', label: 'Assistance' },
             { id: 'system', label: 'Système' }
