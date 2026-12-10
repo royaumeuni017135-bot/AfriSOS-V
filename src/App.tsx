@@ -2880,6 +2880,7 @@ function MainAppContent() {
         onOpenSettings={() => openViewFromDrawer('settings')}
         onOpenHelp={() => openViewFromDrawer('help')}
         onOpenSupportChat={() => openViewFromDrawer('support-chat')}
+        onOpenAbout={() => openViewFromDrawer('about')}
         onOpenPwaDiagnostic={() => {
           window.location.href = '/pwa-diagnostic';
         }}

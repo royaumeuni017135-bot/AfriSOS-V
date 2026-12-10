@@ -10,6 +10,7 @@ import {
   Crown, 
   Briefcase, 
   ShieldCheck, 
+  Info,
   Compass, 
   Inbox, 
   Settings, 
@@ -115,6 +116,7 @@ interface LeftDrawerProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSupportChat?: () => void;
+  onOpenAbout?: () => void;
   onOpenPwaDiagnostic?: () => void;
   onOpenFounderDashboard?: () => void;
   isSuperFounder?: boolean;
@@ -149,6 +151,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenSettings,
   onOpenHelp,
   onOpenSupportChat,
+  onOpenAbout,
   onOpenPwaDiagnostic,
   onOpenFounderDashboard,
   isSuperFounder,
@@ -312,6 +315,8 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSettings = showSectionAppSupport && checkDrawerVisible('settings');
   const showHelp = showSectionAppSupport && checkDrawerVisible('support');
   const showSupportChat = showSectionAppSupport && checkDrawerVisible('support_chat');
+  // « Qui est derrière AfriSOS » : dernier bouton du menu (visibilité suivie par le module « about »)
+  const showAboutPage = showSectionAppSupport && isModuleVisible('about');
   const showPwa = showSectionAppSupport && effectiveIsSuperFounder && checkDrawerVisible('pwa_diagnostic');
   const showFounder = effectiveIsSuperFounder && checkDrawerVisible('founder_throne');
   // Pages publiques (SEO) : raccourcis réservés au Fondateur, sous « Diagnostic PWA »
@@ -1268,6 +1273,29 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
+                {/* Qui est derrière AfriSOS : juste après la Messagerie */}
+                {showAboutPage && onOpenAbout && (
+                  <button
+                    data-testid="drawer-about-item"
+                    onClick={() => {
+                      onClose();
+                      onOpenAbout();
+                    }}
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                        <Info className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Qui est derrière AfriSOS</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">Le fondateur, nos engagements, contact</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 

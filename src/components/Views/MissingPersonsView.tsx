@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { PageHeader } from '../Navigation/PageHeader';
 import {
   UserSearch,
@@ -156,6 +157,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal, user } = useAuth();
   const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'declare'>('public');
+  // « Nouvelle fiche » s'ouvre en fenêtre au centre de l'écran, par-dessus la page
+  const [declareOpen, setDeclareOpen] = useState(false);
   const [serverCfg, setCfg] = useState<MissingPersonsConfig>({
     guideEnabled: false, posterEnabled: false, alertsEnabled: false, wallEnabled: false, remindersEnabled: false,
     guideSteps: [], guideNumbers: []
@@ -286,7 +289,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     if (!assertEmailVerifiedForAction()) return;
     setErrorMsg(null);
     setFeedbackMsg(null);
-    setActiveTab('declare');
+    setDeclareOpen(true);
   };
 
   const handleUploadPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -375,6 +378,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         setPhotoKeys([]);
         setFeedbackMsg(data.message || 'Déclaration enregistrée (en attente de vérification).');
         onNotify?.('Déclaration enregistrée (en attente de validation).');
+        setDeclareOpen(false);
         setActiveTab('mine');
         await fetchFiches();
       }
@@ -608,7 +612,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               <button
                 onClick={handleOpenDeclareTab}
                 className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                  activeTab === 'declare'
+                  declareOpen
                     ? 'bg-amber-500 text-black border-amber-500'
                     : 'bg-white/5 light:bg-white border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513]'
                 }`}
@@ -882,14 +886,31 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             )}
 
             {/* ONGLET 3 : FORMULAIRE DE DÉCLARATION */}
-            {activeTab === 'declare' && (
+            {declareOpen && typeof document !== 'undefined' && createPortal(
+              <div
+                className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/70 backdrop-blur-sm p-3"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Déclarer une personne disparue"
+                data-testid="missing-declare-popup"
+                onClick={(e) => { if (e.target === e.currentTarget) setDeclareOpen(false); }}
+              >
               <form
                 onSubmit={handleSubmitDeclaration}
-                className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3"
+                className="w-full max-w-lg max-h-[88vh] overflow-y-auto overscroll-contain p-4 rounded-3xl bg-[#111318] light:bg-white text-white light:text-[#171513] border border-[#D4AF37]/40 shadow-2xl space-y-3"
               >
-                <h2 className="text-sm font-black uppercase tracking-wider">
-                  Déclarer une personne disparue
-                </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-black uppercase tracking-wider">
+                    Déclarer une personne disparue
+                  </h2>
+                  <button type="button" onClick={() => setDeclareOpen(false)} aria-label="Fermer" className="min-w-[44px] min-h-[44px] rounded-xl border border-white/15 light:border-[#E5E0D5] text-lg font-black">✕</button>
+                </div>
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 light:text-red-700 text-xs flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1124,6 +1145,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   {submitting ? 'Envoi en cours...' : 'Envoyer pour vérification'}
                 </button>
               </form>
+              </div>,
+              document.body
             )}
           </>
         )}
