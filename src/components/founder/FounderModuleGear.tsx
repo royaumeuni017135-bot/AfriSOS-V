@@ -13,7 +13,7 @@ import { FounderTab } from './founderTypes';
 export const FOUNDER_TAB_MODULES: Partial<Record<FounderTab, { ids: string[]; note: string }>> = {
   'about-page': {
     ids: ['about'],
-    note: "Page « Qui est derrière AfriSOS ? », ouverte depuis Paramètres. En Maintenance ou Bientôt, le citoyen voit un écran d'attente ; en Masqué ou Désactivé, le bouton disparaît des Paramètres."
+    note: "Page « Qui est derrière AfriSOS ? », ouverte depuis le menu latéral (dernier bouton). En Maintenance ou Bientôt, le citoyen voit un écran d'attente ; en Masqué ou Désactivé, le bouton disparaît du menu latéral."
   },
   'community-trust': {
     ids: ['referral_share', 'community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report', 'campaigns', 'style_shop', 'wheel_fortune'],

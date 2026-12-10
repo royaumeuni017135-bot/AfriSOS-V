@@ -982,3 +982,19 @@ describe('Clic sur l\'alerte fiche : ouvre la fiche en attente', () => {
     expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("urlParams.get('missingId')");
   });
 });
+
+describe('Menu : « Qui est derrière AfriSOS » en dernier bouton ; Nouvelle fiche en fenêtre centrée', () => {
+  it('le bouton quitte les Paramètres et rejoint le menu latéral', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(d).toContain('drawer-about-item');
+    expect(s).not.toContain('Qui est derrière AfriSOS ?');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("onOpenAbout={() => openViewFromDrawer('about')}");
+  });
+  it('la déclaration de disparition s\'ouvre en fenêtre au centre', () => {
+    const v = fs.readFileSync('src/components/Views/MissingPersonsView.tsx', 'utf8');
+    expect(v).toContain('missing-declare-popup');
+    expect(v).toContain('createPortal(');
+    expect(v).toContain('setDeclareOpen(true)');
+  });
+});
