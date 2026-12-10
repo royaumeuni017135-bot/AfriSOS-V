@@ -1110,7 +1110,8 @@ describe('Espace Pro : consentement GPS renforcé', () => {
   it('Fondateur en mode utilisateur : jamais Sentinelles, page Personnes disparues à la place', () => {
     const fs = require('fs');
     const a = fs.readFileSync('src/hooks/useSentinelAccess.ts', 'utf8');
-    expect(a).not.toContain('isSuperFounder');
+    expect(a).toContain('if (isSuperFounder) return true;');
+    expect(a).toContain('if (realFounder && !founderModeActive) return false;');
     const h = fs.readFileSync('src/hooks/useBarSlot.ts', 'utf8');
     expect(h).toContain('return sentinelAccess ? \'sentinel\' : DEFAULT_NAV_SLOT;');
     const n = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
@@ -1118,7 +1119,7 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(n).not.toContain("? DEFAULT_NAV_SLOT : rawChosenSlot");
   });
 
-  it('Sentinelles n\'existe pour personne tant que les conditions ne sont pas remplies (barre du haut, accueil, réglages, liens)', () => {
+  it('Sentinelles n\'existe pour personne (sauf le Fondateur en mode Fondateur) tant que les conditions ne sont pas remplies (barre du haut, accueil, réglages, liens)', () => {
     const fs = require('fs');
     const top = fs.readFileSync('src/components/Navigation/TopTabBar.tsx', 'utf8');
     expect(top).toContain('const showSentinel = useSentinelAccess();');
