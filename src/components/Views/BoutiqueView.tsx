@@ -258,7 +258,6 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
       <PageHeader title="Boutique" subtitle="Tout ce qui s'achète dans AfriSOS" icon={Store} onBack={onBack} />
 
       <div className="space-y-5">
-        {isFounder && isSupremeFounder(authUser) && <FounderTestTokens />}
         {isGuest && (
           <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-sm text-[var(--text-primary)]" data-testid="boutique-guest">
             Connecte-toi pour acheter dans la boutique.
@@ -293,10 +292,11 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
 
         {isFounder && (
           <div className="space-y-2">
-            <div className="grid grid-cols-1 gap-2">
-              <button type="button" onClick={() => setEditorOpen(true)} data-testid="showcase-edit-btn" className="min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setEditorOpen(true)} data-testid="showcase-edit-btn" className="flex-1 min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
                 <Pencil className="w-4 h-4" /> Vitrine
               </button>
+              {isSupremeFounder(authUser) && <FounderTestTokens />}
             </div>
             {statusNote && <p className="text-xs font-semibold text-[var(--gold)] px-1" role="status" data-testid="tile-status-note">{statusNote}</p>}
           </div>
