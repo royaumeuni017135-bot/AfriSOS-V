@@ -998,3 +998,27 @@ describe('Menu : « Qui est derrière AfriSOS » en dernier bouton ; Nouvelle fi
     expect(v).toContain('setDeclareOpen(true)');
   });
 });
+
+describe('Espace Pro : consentement GPS renforcé', () => {
+  it('texte unique avec qui voit / durée / retrait / SOS, version enregistrée', async () => {
+    const m = await import('../shared/proGpsConsent');
+    const all = m.GPS_CONSENT_POINTS.join(' ');
+    expect(all).toContain('chefs de terrain');
+    expect(all).toContain('30 jours');
+    expect(all).toContain('retirer votre accord');
+    expect(all).toContain('SOS');
+    expect(m.GPS_CONSENT_VERSION).toBeGreaterThanOrEqual(2);
+    expect(m.GPS_ALERT_TYPES_WITHOUT_CONSENT).toEqual(['SOS', 'ACCIDENT']);
+  });
+  it('serveur : version dans l\'accord ; position des alertes PANNE/DANGER retirée sans accord ; l\'alerte part toujours', () => {
+    const s = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
+    expect(s).toContain('version: GPS_CONSENT_VERSION');
+    expect(s).toContain('GPS_ALERT_TYPES_WITHOUT_CONSENT.includes(alertType)');
+    expect(s).toContain('L\'alerte elle-même part toujours');
+  });
+  it('client : fenêtre d\'accord détaillée et information à l\'invitation', () => {
+    const v = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+    expect(v).toContain('gps-consent-points');
+    expect(v).toContain('pro-join-gps-info');
+  });
+});

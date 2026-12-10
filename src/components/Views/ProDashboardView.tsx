@@ -1,3 +1,4 @@
+import { GPS_CONSENT_TITLE, GPS_CONSENT_POINTS, GPS_CONSENT_JOIN_INFO } from '../../shared/proGpsConsent';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useProTextScale } from '../../hooks/useProTextScale';
 import { proTextZoom } from '../../config/proTextScale';
@@ -727,6 +728,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
               Votre patron ou chef de terrain vous a remis un code d'équipe (ex: <span className="font-mono font-bold">AFS-PRO-XXXX</span>) ? Entrez-le ci-dessous.
             </p>
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] border-l-2 border-[#D4AF37]/50 pl-2" data-testid="pro-join-gps-info">
+              {GPS_CONSENT_JOIN_INFO}
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
@@ -835,10 +839,10 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               {showGpsConsent && (
                 <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60" data-testid="gps-consent-modal">
                   <div className="w-full max-w-sm rounded-3xl bg-[#0F141F] text-white border border-[#D4AF37]/40 p-5 space-y-3">
-                    <p className="text-base font-bold">Partager ma position ?</p>
-                    <p className="text-sm text-gray-200">
-                      Quand vous êtes en service, votre responsable voit votre position sur la carte. Hors service, elle n'est plus partagée. Vous pouvez retirer votre accord à tout moment.
-                    </p>
+                    <p className="text-base font-bold">{GPS_CONSENT_TITLE}</p>
+                    <ul className="text-sm text-gray-200 space-y-1.5 list-disc pl-5 max-h-[50vh] overflow-y-auto" data-testid="gps-consent-points">
+                      {GPS_CONSENT_POINTS.map((t) => <li key={t}>{t}</li>)}
+                    </ul>
                     <div className="flex flex-col gap-2">
                       <button type="button" onClick={() => handleGpsConsent(true, true)} data-testid="gps-consent-accept" className="min-h-[44px] rounded-2xl bg-[#D4AF37] text-black text-sm font-bold">
                         J'accepte
