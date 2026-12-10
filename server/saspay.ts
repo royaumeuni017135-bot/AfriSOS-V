@@ -10,6 +10,7 @@
  */
 import crypto from "crypto";
 import type { Express, RequestHandler } from "express";
+import { capBalance } from "./wallet/balanceCap";
 
 export const SASPAY_MODULE_ID = "saspay_payments";
 export const WALLET_TOPUP_MIN_XOF = 200;
@@ -145,7 +146,7 @@ export async function creditSaspayOrder(db: any, orderId: string, nowIso: string
       const current = canonSnap.exists
         ? Number(canonSnap.data()?.availableCredits ?? 0)
         : (legacySnap.exists ? Number(legacySnap.data()?.availableCredits ?? 0) : 0);
-      const newBalance = Math.floor(Number.isFinite(current) ? current : 0) + amount;
+      const newBalance = capBalance(Math.floor(Number.isFinite(current) ? current : 0) + amount);
       tx.set(canonicalRef, { userId: uid, availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
       tx.set(legacyRef, { availableCredits: newBalance, updatedAt: nowIso }, { merge: true });
       tx.set(ledgerRef, {
@@ -171,7 +172,7 @@ export async function creditSaspayOrder(db: any, orderId: string, nowIso: string
     const currentTokens = mainSnap.exists
       ? Number(mainSnap.data()?.balance ?? 0)
       : (currentSnap.exists ? Number(currentSnap.data()?.balance ?? 0) : 0);
-    const newBalance = Math.floor(Number.isFinite(currentTokens) ? currentTokens : 0) + tokens;
+    const newBalance = capBalance(Math.floor(Number.isFinite(currentTokens) ? currentTokens : 0) + tokens);
 
     tx.set(mainRef, { balance: newBalance, updatedAt: nowIso }, { merge: true });
     tx.set(currentRef, { balance: newBalance, updatedAt: nowIso }, { merge: true });
