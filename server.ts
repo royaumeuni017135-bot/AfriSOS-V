@@ -66,6 +66,7 @@ import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerUserDossierRoutes } from "./server/admin/userDossier";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
+import { capBalance, exceedsBalanceCap } from "./server/wallet/balanceCap";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -24242,7 +24243,7 @@ async function startServer() {
           }
         }
 
-        newBalance = currentBalance + creditAmount;
+        newBalance = capBalance(currentBalance + creditAmount);
 
         const actorTag = auth.email || `inconnu_${auth.uid || "anon"}`;
 
@@ -25184,7 +25185,7 @@ async function startServer() {
           : (tokenCurrentSnap.exists ? Number(tokenCurrentSnap.data()?.balance ?? 0) : 0);
 
         const newXofBalance = Math.floor(currentXof) - serverPriceXof;
-        const newTokenBalance = Math.floor(currentTokens) + serverTokens;
+        const newTokenBalance = capBalance(Math.floor(currentTokens) + serverTokens);
 
         // PHASE 2 : TOUTES LES ÉCRITURES DANS LA MÊME TRANSACTION
         transaction.set(canonicalCreditRef, {
@@ -25896,7 +25897,7 @@ async function startServer() {
       return { g, m, c, bal: Math.floor(Number.isFinite(bal) ? bal : 0) };
     }));
     for (const x of reads) {
-      const nb = x.bal + x.g.tokens;
+      const nb = capBalance(x.bal + x.g.tokens);
       tx.set(x.m, { balance: nb, updatedAt: nowIso }, { merge: true });
       tx.set(x.c, { balance: nb, updatedAt: nowIso }, { merge: true });
       const lref = adminDb!.collection("tokenLedger").doc();
@@ -26082,7 +26083,7 @@ async function startServer() {
           return { g, m, c, bal: Math.floor(Number.isFinite(bal) ? bal : 0) };
         }));
         for (const x of reads) {
-          const nb = x.bal + x.g.tokens;
+          const nb = capBalance(x.bal + x.g.tokens);
           tx.set(x.m, { balance: nb, updatedAt: nowIso }, { merge: true });
           tx.set(x.c, { balance: nb, updatedAt: nowIso }, { merge: true });
           const lref = adminDb!.collection("tokenLedger").doc();
@@ -26396,7 +26397,7 @@ async function startServer() {
       const budget = Number(cs.data()?.tokenBudget || 0);
       if (granted + tokens > budget) return "BUDGET";
       const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cus.exists ? cus.data()?.balance : 0)) || 0);
-      const nb = bal + tokens;
+      const nb = capBalance(bal + tokens);
       tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
       tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
       const lref = adminDb!.collection("tokenLedger").doc();
@@ -26904,7 +26905,7 @@ async function startServer() {
           }
           if (!gotStyle) won = 20;
         }
-        const nb = bal - charge + won;
+        const nb = capBalance(bal - charge + won);
         tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         if (charge > 0) {
@@ -27041,6 +27042,7 @@ async function startServer() {
         const m = await tx.get(mainRef);
         const c = m.exists ? null : await tx.get(curRef);
         const before = Math.floor(Number(m.exists ? m.data()?.balance : (c?.exists ? c.data()?.balance : 0)) || 0);
+        if (exceedsBalanceCap(before + amount)) throw new Error("TEST_TOKENS_REFUSED");
         newBalance = before + amount;
         tx.set(mainRef, { balance: newBalance, updatedAt: nowIso, updatedBy: uid }, { merge: true });
         tx.set(curRef, { balance: newBalance, updatedAt: nowIso, updatedBy: uid }, { merge: true });
@@ -27049,6 +27051,7 @@ async function startServer() {
       });
       return res.json({ success: true, amount, newBalance });
     } catch (e: any) {
+      if (e?.message === "TEST_TOKENS_REFUSED") return res.status(400).json({ success: false, error: "Opération refusée par le serveur." });
       console.error("[Founder test tokens]", e);
       return res.status(500).json({ success: false, error: "Erreur lors du crédit de jetons de test." });
     }
