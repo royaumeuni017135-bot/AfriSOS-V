@@ -6,6 +6,8 @@ import { purgeLocalTestItems } from './utils/storageCleanup.ts';
 import './index.css';
 import { initReduceMotion } from './utils/reduceMotion.ts';
 import { loadDeferredStyles } from './utils/deferredStyles.ts';
+import { installFriendlyFetchErrors } from './utils/networkErrors.ts';
+installFriendlyFetchErrors();
 initReduceMotion();
 loadDeferredStyles();
 
