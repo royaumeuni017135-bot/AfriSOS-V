@@ -43,9 +43,8 @@ import {
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { SentinelleUser, CityPreset } from '../../types';
-import { useNavSlot } from '../../hooks/useNavSlot';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
-import { NAV_SLOT_OPTIONS } from '../../config/navSlot';
+import { useBarSlot } from '../../hooks/useBarSlot';
 import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locations';
 import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
@@ -265,17 +264,18 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSectionMySpace = checkDrawerVisible('drawer_my_space_offers');
   const showSectionAppSupport = checkDrawerVisible('drawer_app_support');
 
-  const showMap = showSectionSecurity && checkDrawerVisible('map');
-  const showFamily = showSectionSecurity && checkDrawerVisible('family');
-  const showTripProtection = showSectionSecurity && checkDrawerVisible('trip_protection');
+  // La page choisie pour la barre du bas n'est plus répétée dans le menu (elle y revient si on en choisit une autre).
+  // La Carte est déjà dans la barre du bas : jamais dans le menu.
+  const barSlot = useBarSlot();
+  const showMap = false;
+  const showFamily = showSectionSecurity && checkDrawerVisible('family') && barSlot !== 'family';
+  const showTripProtection = showSectionSecurity && checkDrawerVisible('trip_protection') && barSlot !== 'trip_protection';
   const showCopilot = showSectionSecurity && checkDrawerVisible('copilot');
 
   const showSentinel = checkDrawerVisible('sentinel');
   // Sentinelles n'apparaît dans le menu que s'il a perdu sa place dans la barre du bas (page favorite choisie et utilisable)
   const sentinelAccess = useSentinelAccess();
-  const chosenNavSlot = useNavSlot();
-  const chosenSlotOpt = NAV_SLOT_OPTIONS.find(o => o.id === chosenNavSlot);
-  const sentinelLostNavPlace = chosenNavSlot !== 'sentinel' && !!chosenSlotOpt && checkDrawerVisible(chosenSlotOpt.moduleId) !== false;
+  const sentinelLostNavPlace = barSlot !== 'sentinel';
   const showIntelligence = showSectionDiscovery && checkDrawerVisible('intelligence');
   const showInbox = showSectionDiscovery && checkDrawerVisible('inbox');
 
@@ -302,10 +302,10 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       window.removeEventListener(COMMUNICATIONS_SEEN_EVENT, onSeen);
     };
   }, [firebaseUser?.uid, showInbox]);
-  const showExplore = showSectionDiscovery && checkDrawerVisible('explore');
-  const showPublications = showSectionDiscovery && checkDrawerVisible('publications');
-  const showServices = showSectionDiscovery && checkDrawerVisible('services');
-  const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons');
+  const showExplore = showSectionDiscovery && checkDrawerVisible('explore') && barSlot !== 'explore';
+  const showPublications = showSectionDiscovery && checkDrawerVisible('publications') && barSlot !== 'publications';
+  const showServices = showSectionDiscovery && checkDrawerVisible('services') && barSlot !== 'services';
+  const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons') && barSlot !== 'missing_persons';
   const showCommunityTrust = showSectionDiscovery && checkDrawerVisible('community_trust');
 
   const showPro = showSectionMySpace && checkDrawerVisible('pro_dashboard');

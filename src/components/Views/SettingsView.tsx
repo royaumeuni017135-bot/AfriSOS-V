@@ -72,7 +72,7 @@ import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { createPortal } from 'react-dom';
 import { QUICK_PAGE_OPTIONS, QUICK_ORIGINAL_IDS } from '../../config/quickPages';
-import { NAV_SLOT_OPTIONS, normalizeNavSlot } from '../../config/navSlot';
+import { NAV_SLOT_OPTIONS, normalizeNavSlot, DEFAULT_NAV_SLOT } from '../../config/navSlot';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
@@ -1894,7 +1894,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Ma page favorite dans la barre du bas
           </label>
           <p className="text-xs text-gray-300 light:text-[#57524D] leading-snug">
-            Accueil, Carte, Signaler et Notifications ne changent jamais. Seul l'emplacement de Sentinelles est à toi.
+            Accueil, Carte, Signaler et Notifications ne changent jamais. Un seul emplacement est à toi : la page choisie quitte alors le menu latéral.
           </p>
           <div className="grid grid-cols-2 gap-2">
             {NAV_SLOT_OPTIONS.filter(o => (o.id === 'sentinel' ? sentinelAccess : o.id === 'profile') || isModuleVisible(o.moduleId)).map(o => (
@@ -1909,7 +1909,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#57524D]'
                 }`}
               >
-                {o.label}{o.id === 'sentinel' ? ' (par défaut)' : ''}
+                {o.label}{o.id === DEFAULT_NAV_SLOT ? ' (par défaut)' : ''}
               </button>
             ))}
           </div>
