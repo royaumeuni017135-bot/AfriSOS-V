@@ -21,6 +21,7 @@ import { GrandeBoutiqueModal, type ShopTab } from '../profile/GrandeBoutiqueModa
 import { prefetchStyleCatalog } from '../profile/StyleShopModal';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
 import { WheelModal } from '../profile/WheelModal';
+import { TokenHistoryModal } from '../TokenHistoryModal';
 import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
@@ -67,6 +68,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const [shopTab, setShopTab] = useState<ShopTab | null>(null);
   const [watcherOpen, setWatcherOpen] = useState(false);
   const [wheelOpen, setWheelOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [sentinelNumOpen, setSentinelNumOpen] = useState(false);
   const [showcase, setShowcase] = useState<Showcase>(showcaseCache || DEFAULT_SHOWCASE);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -287,6 +289,17 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
               </button>
             </div>
           )}
+          {showTokens && !isGuest && visible('wallet_history') && (
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              data-testid="boutique-token-history-btn"
+              className="relative mt-3 min-h-[44px] px-3 rounded-xl border border-[#F3D77A]/60 text-xs font-bold cursor-pointer"
+              style={{ color: '#F3D77A' }}
+            >
+              🧾 Historique de mes jetons (achats, Roue)
+            </button>
+          )}
         </section>
 
 
@@ -370,6 +383,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
       </div>
 
       {isFounder && <input ref={tileFileRef} type="file" accept="image/*" className="hidden" onChange={onTileFile} data-testid="tile-image-input" />}
+      <TokenHistoryModal isOpen={historyOpen} onClose={() => setHistoryOpen(false)} userId={userId || undefined} />
       <WheelModal isOpen={wheelOpen && showWheel} onClose={() => setWheelOpen(false)} />
       {sentinelNumOpen && showSentinelNumber && createPortal(
         <div className="fixed inset-0 z-[9000] flex items-end sm:items-center justify-center bg-black/60 p-3" data-testid="sentinel-number-popup" role="dialog" aria-modal="true" aria-label="Numéro Sentinelle" onClick={() => setSentinelNumOpen(false)}>

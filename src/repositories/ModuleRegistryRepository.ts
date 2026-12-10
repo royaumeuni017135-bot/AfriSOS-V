@@ -30,9 +30,12 @@ CANONICAL_DEFAULT_MODULES.forEach(mod => {
   inMemoryModules[mod.id] = { ...mod };
 });
 
-/** Noms imposés à l'affichage (même si un ancien nom est enregistré dans la base) : le parent « wallet » s'appelle Boutique. Les sous-modules « Wallet — … » gardent leur nom. */
+/** Noms imposés à l'affichage (même si un ancien nom est enregistré dans la base) : le parent « wallet » s'appelle Boutique. Ses 3 sous-modules ne parlent plus de « Wallet » (ni de XOF). */
 const FORCED_MODULE_NAMES: Record<string, string> = {
   wallet: 'Boutique',
+  wallet_balance: 'Boutique — Solde de jetons',
+  wallet_recharge: 'Boutique — Achat de jetons (Mobile Money)',
+  wallet_history: 'Boutique — Historique des jetons',
   drawer_my_space_offers: 'Offres et boutique'
 };
 function applyForcedNames(mods: Record<string, SystemModuleConfig>): void {
