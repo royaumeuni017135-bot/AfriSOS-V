@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { FounderSecurityService } from '../../services/founderSecurityService';
 import { FounderTestTokensService } from '../../services/communityService';
 
@@ -11,6 +12,7 @@ import { FounderTestTokensService } from '../../services/communityService';
 export const FounderTestTokens: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
+  const [whyNot, setWhyNot] = useState('');
   const [codeSet, setCodeSet] = useState(false);
   const [amount, setAmount] = useState('10000');
   const [localCode, setLocalCode] = useState('');
@@ -22,7 +24,15 @@ export const FounderTestTokens: React.FC = () => {
   const openPanel = async () => {
     setOpen(true); setMsg('');
     try { const s = await FounderTestTokensService.status(); setAvailable(true); setCodeSet(s.codeSet); }
-    catch { setAvailable(false); }
+    catch (e: any) {
+      setAvailable(false);
+      const m = String(e?.message || '');
+      setWhyNot(
+        m === 'Non disponible.' ? "Pas activé sur ce site : dans Render (ce site), ajoute FOUNDER_TEST_TOKENS_ENABLED = true puis redéploie."
+        : m.startsWith('Réservé') ? "Ton compte n'est pas reconnu comme Fondateur Suprême sur ce site."
+        : m || 'Indisponible pour le moment.'
+      );
+    }
   };
   const create = async () => {
     setBusy(true); setMsg('');
@@ -40,12 +50,19 @@ export const FounderTestTokens: React.FC = () => {
   };
 
   return (
-    <section className="rounded-2xl border border-dashed border-[#D4AF37]/60 p-3 space-y-2" data-testid="founder-test-tokens">
-      <button type="button" onClick={openPanel} className="w-full min-h-[44px] flex items-center justify-center gap-2 text-sm font-bold text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">
-        <FlaskConical className="w-4 h-4" aria-hidden="true" /> Me donner des jetons (test Fondateur)
+    <>
+      <button type="button" onClick={openPanel} data-testid="founder-test-tokens" aria-label="Me donner des jetons (test Fondateur)" className="shrink-0 min-h-[48px] px-4 rounded-2xl border border-dashed border-[#D4AF37]/60 flex items-center justify-center gap-2 text-sm font-bold text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">
+        <FlaskConical className="w-4 h-4" aria-hidden="true" /> Jetons test
       </button>
-      {open && available === false && <p className="text-xs text-gray-600 dark:text-gray-300">Non disponible ici : réservé au Fondateur Suprême, et désactivé sur ce site.</p>}
-      {open && available && (
+      {open && createPortal(
+        <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Jetons de test" data-testid="founder-test-tokens-popup" onClick={() => setOpen(false)}>
+          <div className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#12182B] border border-[#D4AF37]/50 p-4 space-y-2" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black text-gray-900 dark:text-white">Me donner des jetons (test)</h2>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Fermer" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-gray-900 dark:text-white cursor-pointer"><X className="w-5 h-5" /></button>
+            </div>
+      {available === false && <p className="text-xs text-gray-700 dark:text-gray-200" data-testid="founder-test-tokens-why">{whyNot || 'Indisponible pour le moment.'}</p>}
+      {available && (
         <div className="space-y-2">
           {!codeSet ? (
             <>
@@ -64,6 +81,10 @@ export const FounderTestTokens: React.FC = () => {
         </div>
       )}
       {msg && <p role="status" className="text-xs font-bold text-gray-800 dark:text-gray-100">{msg}</p>}
-    </section>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
   );
 };

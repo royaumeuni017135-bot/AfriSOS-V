@@ -1095,4 +1095,15 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(panel).toContain('data-testid="outage-where"');
     expect(panel).toContain('data-testid="outage-reporters"');
   });
+
+  it('Jetons de test : petit bouton à côté de Vitrine, fenêtre centrée, raison claire si indisponible', () => {
+    const fs = require('fs');
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b.indexOf('<FounderTestTokens />')).toBeGreaterThan(b.indexOf('showcase-edit-btn'));
+    expect(b.match(/<FounderTestTokens \/>/g)?.length).toBe(1);
+    const t = fs.readFileSync('src/components/founder/FounderTestTokens.tsx', 'utf8');
+    expect(t).toContain('data-testid="founder-test-tokens-popup"');
+    expect(t).toContain('FOUNDER_TEST_TOKENS_ENABLED = true');
+    expect(t).toContain('Fondateur Suprême sur ce site');
+  });
 });
