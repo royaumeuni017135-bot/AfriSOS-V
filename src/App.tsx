@@ -101,6 +101,7 @@ import {
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useBarSlot } from './hooks/useBarSlot';
+import { useSentinelAccess } from './hooks/useSentinelAccess';
 import { PageHeader } from './components/Navigation/PageHeader';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { AppWallpaper } from './components/shared/AppWallpaper';
@@ -164,6 +165,7 @@ function MainAppContent() {
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, systemConfigLoaded, updateSystemConfig, refreshUserProfile } = useAuth();
   const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
   const barSlot = useBarSlot();
+  const sentinelAccessApp = useSentinelAccess();
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
   useEffect(() => {
@@ -338,6 +340,10 @@ function MainAppContent() {
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
   const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
+  // Sentinelles n'existe pas pour qui n'y a pas droit : aucun lien, notification ni adresse ne peut l'ouvrir
+  useEffect(() => {
+    if (!loading && activeTab === 'sentinel' && !sentinelAccessApp) { setActiveTab('home'); setSecondaryView('none'); }
+  }, [loading, activeTab, sentinelAccessApp]);
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'

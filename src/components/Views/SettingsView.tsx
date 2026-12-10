@@ -1736,7 +1736,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <p className="text-sm font-black text-[#171513] dark:text-white">Quelle page ajouter ?</p>
                 <div className="space-y-2">
                   {QUICK_PAGE_OPTIONS
-                    .filter((o) => isModuleVisible(o.moduleId) && !Object.values(prefs.quickActionsReplace || {}).includes(o.id))
+                    .filter((o) => isModuleVisible(o.moduleId) && (o.id !== 'sentinel' || sentinelAccess) && !Object.values(prefs.quickActionsReplace || {}).includes(o.id))
                     .map((o) => (
                       <button
                         key={o.id}

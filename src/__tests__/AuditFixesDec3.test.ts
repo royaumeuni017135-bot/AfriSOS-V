@@ -1110,11 +1110,25 @@ describe('Espace Pro : consentement GPS renforcé', () => {
   it('Fondateur en mode utilisateur : jamais Sentinelles, page Personnes disparues à la place', () => {
     const fs = require('fs');
     const a = fs.readFileSync('src/hooks/useSentinelAccess.ts', 'utf8');
-    expect(a).toContain('if (realFounder && !founderModeActive) return false;');
+    expect(a).not.toContain('isSuperFounder');
     const h = fs.readFileSync('src/hooks/useBarSlot.ts', 'utf8');
     expect(h).toContain('return sentinelAccess ? \'sentinel\' : DEFAULT_NAV_SLOT;');
     const n = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
     expect(n).toContain('const chosenSlot = useBarSlot();');
     expect(n).not.toContain("? DEFAULT_NAV_SLOT : rawChosenSlot");
+  });
+
+  it('Sentinelles n\'existe pour personne tant que les conditions ne sont pas remplies (barre du haut, accueil, réglages, liens)', () => {
+    const fs = require('fs');
+    const top = fs.readFileSync('src/components/Navigation/TopTabBar.tsx', 'utf8');
+    expect(top).toContain('const showSentinel = useSentinelAccess();');
+    const home = fs.readFileSync('src/components/Views/HomeView.tsx', 'utf8');
+    expect(home).toContain("(page.id !== 'sentinel' || sentinelAccessHome)");
+    const st = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(st).toContain("(o.id !== 'sentinel' || sentinelAccess)");
+    const app = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(app).toContain("activeTab === 'sentinel' && !sentinelAccessApp");
+    // le garde est un hook : il doit être placé AVANT les retours anticipés du composant
+    expect(app.indexOf("activeTab === 'sentinel' && !sentinelAccessApp")).toBeLessThan(app.indexOf('if (!splashDone) {'));
   });
 });
