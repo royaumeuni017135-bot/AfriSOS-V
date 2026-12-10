@@ -19,7 +19,7 @@ const TosText: React.FC = () => (
   </div>
 );
 
-const SECTOR_COLORS = ['#D4AF37', '#1F2937', '#F59E0B', '#111827', '#10B981', '#1F2937', '#8B5CF6', '#F59E0B', '#111827', '#EF4444', '#1F2937', '#D4AF37'];
+const SECTOR_COLORS = ['#B8860B', '#0F766E', '#374151', '#9A3412', '#7C3AED', '#1D4ED8', '#BE123C', '#166534', '#A16207', '#0E7490', '#6D28D9', '#CA8A04'];
 const SECTOR_N = WHEEL_SECTORS.length;
 const SECTOR_ANGLE = 360 / SECTOR_N;
 
@@ -41,7 +41,10 @@ const WheelGraphic: React.FC<{ rotation: number; spinning: boolean }> = ({ rotat
         return (
           <g key={i}>
             <path d={`M100 100 L${x1} ${y1} A92 92 0 0 1 ${x2} ${y2} Z`} fill={SECTOR_COLORS[i % SECTOR_COLORS.length]} stroke="#fff" strokeWidth="1" />
-            <text x={tx} y={ty} fontSize="15" textAnchor="middle" dominantBaseline="central" transform={`rotate(${i * SECTOR_ANGLE + SECTOR_ANGLE / 2} ${tx} ${ty})`}>{prize?.emoji}</text>
+            <g transform={`rotate(${i * SECTOR_ANGLE + SECTOR_ANGLE / 2} ${tx} ${ty})`}>
+              <text x={tx} y={ty - 6} fontSize="11" textAnchor="middle" dominantBaseline="central">{prize?.emoji}</text>
+              <text x={tx} y={ty + 8} fontSize="7" fontWeight="800" fill="#fff" textAnchor="middle" dominantBaseline="central">{prize?.short}</text>
+            </g>
           </g>
         );
       })}
@@ -167,7 +170,7 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
               {burst && <div className="text-3xl animate-bounce" aria-hidden="true">🎉✨🎊✨🎉</div>}
               {result && (
                 <p className="text-sm font-black text-gray-900 dark:text-white">
-                  {result.styleName ? `🎉 Article de style : ${result.styleName}` : result.won >= st.cost ? `🎉 ${result.label}` : result.won > 0 ? `Petit bonus : +${result.won} jetons` : 'Pas de chance cette fois. Retente demain 🍀'}
+                  {result.styleName ? `🎉 ${result.label} : ${result.styleName}` : result.won >= 1000 ? `🏆 ${result.label} !!!` : result.won >= st.cost ? `🎉 ${result.label}` : result.won > 0 ? `Petit bonus : +${result.won} jetons` : 'Pas de chance cette fois. Retente demain 🍀'}
                 </p>
               )}
               {result && (result.won > 0 || result.styleName) && !spinning && (
