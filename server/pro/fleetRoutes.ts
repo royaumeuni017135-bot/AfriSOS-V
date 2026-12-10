@@ -1,3 +1,4 @@
+import { GPS_CONSENT_VERSION, GPS_ALERT_TYPES_WITHOUT_CONSENT } from "../../src/shared/proGpsConsent";
 import express from "express";
 import { PLAN_LIMITS } from "../../src/shared/proLimits";
 import { ALL_PRO_SECTORS, isNewProSector, cleanSectorLabel } from "../../src/shared/businessSectors";
@@ -933,14 +934,14 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       }
       const nowIso = new Date().toISOString();
       const memRef = access.bizRef.collection("members").doc(access.memberDocId || uid);
-      await memRef.set({ gpsConsent: { given: accept, at: nowIso } }, { merge: true });
+      await memRef.set({ gpsConsent: { given: accept, at: nowIso, version: GPS_CONSENT_VERSION } }, { merge: true });
       if (!accept) {
         // Retrait de l'accord : la position en direct est supprimée immédiatement
         await access.bizRef.collection("livePositions").doc(uid).delete().catch(() => {});
       }
       return res.json({
         success: true,
-        gpsConsent: { given: accept, at: nowIso },
+        gpsConsent: { given: accept, at: nowIso, version: GPS_CONSENT_VERSION },
         message: accept ? "Merci, votre accord est enregistré." : "Accord retiré. Votre position n'est plus partagée."
       });
     } catch (err) {
@@ -1036,6 +1037,13 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
           lng = ln;
         }
         addressName = cleanText(location.addressName, 120);
+      }
+      // Position jointe seulement avec l'accord de l'agent, sauf SOS et accident déclenchés par lui-même (secours).
+      // L'alerte elle-même part toujours : seul le positionnement est retiré.
+      if ((lat !== null || lng !== null) && access.memberData?.gpsConsent?.given !== true && !GPS_ALERT_TYPES_WITHOUT_CONSENT.includes(alertType)) {
+        lat = null;
+        lng = null;
+        addressName = "";
       }
 
       const memDocId = access.memberDocId || uid;
