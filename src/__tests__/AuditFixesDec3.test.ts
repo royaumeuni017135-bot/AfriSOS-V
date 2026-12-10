@@ -1106,4 +1106,15 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(t).toContain('FOUNDER_TEST_TOKENS_ENABLED = true');
     expect(t).toContain('Fondateur Suprême sur ce site');
   });
+
+  it('Fondateur en mode utilisateur : jamais Sentinelles, page Personnes disparues à la place', () => {
+    const fs = require('fs');
+    const a = fs.readFileSync('src/hooks/useSentinelAccess.ts', 'utf8');
+    expect(a).toContain('if (realFounder && !founderModeActive) return false;');
+    const h = fs.readFileSync('src/hooks/useBarSlot.ts', 'utf8');
+    expect(h).toContain('return sentinelAccess ? \'sentinel\' : DEFAULT_NAV_SLOT;');
+    const n = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
+    expect(n).toContain('const chosenSlot = useBarSlot();');
+    expect(n).not.toContain("? DEFAULT_NAV_SLOT : rawChosenSlot");
+  });
 });

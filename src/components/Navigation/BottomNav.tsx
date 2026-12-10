@@ -1,6 +1,4 @@
-import { useNavSlot } from '../../hooks/useNavSlot';
-import { useSentinelAccess } from '../../hooks/useSentinelAccess';
-import { DEFAULT_NAV_SLOT } from '../../config/navSlot';
+import { useBarSlot } from '../../hooks/useBarSlot';
 import { NAV_SLOT_OPTIONS } from '../../config/navSlot';
 import { NAV_SLOT_ICONS } from './navSharedIcons';
 import React, { useState, useEffect } from 'react';
@@ -72,13 +70,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     user?.role === 'FOUNDER' ||
     user?.role === 'SUPER_ADMIN')
   );
-  const sentinelAccess = useSentinelAccess();
-  const rawChosenSlot = useNavSlot();
-  // Sentinelles est réservé : sans accès, la barre affiche la page par défaut à la place
-  const chosenSlot = rawChosenSlot === 'sentinel' && !sentinelAccess ? DEFAULT_NAV_SLOT : rawChosenSlot;
+  // Même règle que le menu latéral (useBarSlot) : jamais Sentinelles pour qui n'y a pas droit
+  const chosenSlot = useBarSlot();
   const slotOption = NAV_SLOT_OPTIONS.find(o => o.id === chosenSlot) || NAV_SLOT_OPTIONS[0];
-  // Si la page choisie n'est plus ouverte à la personne, on revient à Sentinelles
-  const slotUsable = chosenSlot !== 'sentinel' && !!onOpenNavSlot && (typeof isModuleVisible !== 'function' || isModuleVisible(slotOption.moduleId, 'nav') !== false);
+  const slotUsable = chosenSlot !== 'sentinel' && !!onOpenNavSlot;
   const sentinelStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'ACTIVE';
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const [showFounderMenu, setShowFounderMenu] = useState(false);
