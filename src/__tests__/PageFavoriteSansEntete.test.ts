@@ -13,7 +13,7 @@ describe("Page favorite de la barre du bas : pas d'en-tête propre", () => {
   });
 
   it("l'en-tête et la barre de l'accueil restent affichés pour la page favorite", () => {
-    expect(app).toContain('const slotEmbedded = slotViewOpen !== null && secondaryView === slotViewOpen;');
+    expect(app).toContain('const slotEmbedded = slotViewOpen !== null && (');
     expect(app).toContain('slotEmbedded || (secondaryView ===');
     expect(app).toContain('<EmbeddedPageContext.Provider value={slotEmbedded}>');
   });

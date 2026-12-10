@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
 import { loadSavedCity, saveCityLocally, syncHomeZone } from './utils/homeZone';
-import { X } from 'lucide-react';
+import { X, ShieldCheck } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
 import { Header } from './components/Navigation/Header';
@@ -100,6 +100,8 @@ import {
 } from './utils/pwa';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { useBarSlot } from './hooks/useBarSlot';
+import { PageHeader } from './components/Navigation/PageHeader';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { AppWallpaper } from './components/shared/AppWallpaper';
 import { ReferralWelcomePrompt } from './components/profile/ReferralWelcomePrompt';
@@ -161,6 +163,7 @@ function MainAppContent() {
   useKeyboardInset();
   const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, systemConfigLoaded, updateSystemConfig, refreshUserProfile } = useAuth();
   const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
+  const barSlot = useBarSlot();
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
   useEffect(() => {
@@ -1702,6 +1705,8 @@ function MainAppContent() {
   }
 
   // Page favorite = onglet (ex. Profil) : on garde l'en-tête de l'application ; sinon vue secondaire
+  // Sentinelles n'est plus dans la barre du bas : ouverte depuis le menu, elle est une page comme les autres (en-tête + retour)
+  const sentinelAsPage = activeTab === 'sentinel' && secondaryView === 'none' && barSlot !== 'sentinel';
   const slotEmbedded = slotViewOpen !== null && (
     slotViewOpen.startsWith('tab:')
       ? secondaryView === 'none' && activeTab === slotViewOpen.slice(4)
@@ -2020,7 +2025,7 @@ function MainAppContent() {
           )
         }
         header={
-          !isFounderActiveInPc &&
+          !isFounderActiveInPc && !sentinelAsPage &&
           (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
@@ -2080,7 +2085,7 @@ function MainAppContent() {
           </>
         ) : undefined}
         bottomNav={
-          navBarPosition === 'bottom' &&
+          navBarPosition === 'bottom' && !sentinelAsPage &&
           (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
@@ -2689,6 +2694,14 @@ function MainAppContent() {
           padding={true}
         >
           <ModuleStatusGuard moduleId="sentinel" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
+            {sentinelAsPage && (
+              <PageHeader
+                title="Sentinelles"
+                subtitle="Veille citoyenne & missions"
+                icon={ShieldCheck}
+                onBack={navigateBack}
+              />
+            )}
             <SentinelView 
               onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
               onBack={() => changeTab('home')}

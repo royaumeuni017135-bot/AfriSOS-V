@@ -1024,4 +1024,22 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(v).toContain('gps-consent-points');
     expect(v).toContain('pro-join-gps-info');
   });
+
+  it('Menu latéral : la page de la barre du bas n\'est pas répétée, la Carte n\'y est plus, Sentinelles a son en-tête', () => {
+    const fs = require('fs');
+    const hook = fs.readFileSync('src/hooks/useBarSlot.ts', 'utf8');
+    expect(hook).toContain('export function useBarSlot');
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    for (const id of ['family', 'trip_protection', 'explore', 'publications', 'services', 'missing_persons']) {
+      expect(d).toContain(`barSlot !== '${id}'`);
+    }
+    expect(d).toContain('const showMap = false;');
+    expect(d).toContain("const sentinelLostNavPlace = barSlot !== 'sentinel';");
+    const app = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(app).toContain('const sentinelAsPage');
+    expect(app).toContain('title="Sentinelles"');
+    expect(app).toContain('!sentinelAsPage');
+    const st = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(st).toContain("o.id === DEFAULT_NAV_SLOT ? ' (par défaut)'");
+  });
 });
