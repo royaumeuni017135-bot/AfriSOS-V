@@ -26839,6 +26839,16 @@ async function startServer() {
         const pool = STYLE_CATALOG.filter(i => (prizeDrawn.itemIds || []).includes(i.id) && !owned.has(i.id) && !sset.disabled.includes(i.id) && !sset.editions[i.id]);
         if (pool.length) styleItemId = pool[crypto.randomInt(0, pool.length)].id;
       }
+      // Avatar rare : on choisit un avatar ACTIF du catalogue, non possédé, hors édition limitée et hors Sentinelles (sinon repli en jetons)
+      let avatarPick: { id: string; name: string; previewUrl: string; rarity: string; type: string } | null = null;
+      if (prizeDrawn.type === "avatar") {
+        const [inv, cat] = await Promise.all([adminDb.collection("users").doc(uid).collection("avatarInventory").get(), adminDb.collection("avatarCatalog").where("status", "==", "ACTIVE").limit(300).get()]);
+        const ownedAv = new Set(inv.docs.map(d => d.id));
+        const all = cat.docs.map(d => ({ id: d.id, ...(d.data() as any) })).filter((a: any) => !ownedAv.has(a.id) && a.sentinelOnly !== true && !(a.edition && a.edition.maxQuantity));
+        const rare = all.filter((a: any) => ["RARE", "EPIQUE", "LEGENDAIRE"].includes(String(a.rarity)));
+        const poolAv = rare.length ? rare : all;
+        if (poolAv.length) { const a: any = poolAv[crypto.randomInt(0, poolAv.length)]; avatarPick = { id: a.id, name: String(a.name || "Avatar"), previewUrl: String(a.previewUrl || ""), rarity: String(a.rarity || "COMMUN"), type: String(a.type || "AVATAR") }; }
+      }
       const stateRef = adminDb.collection("wheelState").doc(uid);
       const mainRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
       const curRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
@@ -26893,6 +26903,18 @@ async function startServer() {
         if (prize.type === "tokens" && wonSoFar + prize.amount > WHEEL_DAILY_WIN_CAP) prize = WHEEL_PRIZES[0];
         let won = prize.type === "tokens" ? prize.amount : 0;
         let gotStyle: string | null = null;
+        let gotAvatar: string | null = null;
+        if (prize.type === "avatar") {
+          if (avatarPick) {
+            const avRef = adminDb!.collection("users").doc(uid).collection("avatarInventory").doc(avatarPick.id);
+            const avSnap = await tx.get(avRef);
+            if (!avSnap.exists) {
+              gotAvatar = avatarPick.id;
+              tx.set(avRef, { avatarId: avatarPick.id, pricePaid: 0, purchasedAt: nowIso, name: avatarPick.name, previewUrl: avatarPick.previewUrl, rarity: avatarPick.rarity, type: avatarPick.type, source: "wheel" });
+            }
+          }
+          if (!gotAvatar) won = 20;
+        }
         if (prize.type === "style") {
           if (styleItemId) {
             const invRef = adminDb!.collection("users").doc(uid).collection("styleInventory").doc(styleItemId);
@@ -26916,23 +26938,23 @@ async function startServer() {
           const l2 = adminDb!.collection("tokenLedger").doc();
           tx.set(l2, { id: l2.id, uid, type: "wheel_win", amount: won, balanceAfter: nb, note: `Roue à jetons : ${prize.label}`, createdAt: nowIso });
         }
-        tx.set(stateRef, { day: today, count: used + 1, lastSpinAt: nowIso, totalSpins: (Number(s.totalSpins) || 0) + 1, lossStreak: charge > 0 ? ((won > 0 || gotStyle) ? 0 : streak + 1) : streak, wonDay: today, wonToday: wonSoFar + won, ...freePatch }, { merge: true });
+        tx.set(stateRef, { day: today, count: used + 1, lastSpinAt: nowIso, totalSpins: (Number(s.totalSpins) || 0) + 1, lossStreak: charge > 0 ? ((won > 0 || gotStyle || gotAvatar) ? 0 : streak + 1) : streak, wonDay: today, wonToday: wonSoFar + won, ...freePatch }, { merge: true });
         const g: any = gs.data() || {};
         const byPrize: Record<string, number> = { ...(g.byPrize || {}) };
         byPrize[prize.id] = (Number(byPrize[prize.id]) || 0) + 1;
         tx.set(statsRef, { spins: (Number(g.spins) || 0) + 1, tokensIn: (Number(g.tokensIn) || 0) + charge, freeSpins: (Number(g.freeSpins) || 0) + (charge === 0 ? 1 : 0), tokensOut: (Number(g.tokensOut) || 0) + won, styleWins: (Number(g.styleWins) || 0) + (gotStyle ? 1 : 0), byPrize, lastSpinAt: nowIso }, { merge: true });
-        if (won >= 100 || gotStyle) {
+        if (won >= 100 || gotStyle || gotAvatar) {
           const w = adminDb!.collection("wheelWins").doc();
-          tx.set(w, { uid, prizeId: prize.id, label: prize.label, tokens: won, styleItemId: gotStyle, createdAt: nowIso });
+          tx.set(w, { uid, prizeId: prize.id, label: prize.label, tokens: won, styleItemId: gotStyle, avatarId: gotAvatar, createdAt: nowIso });
         }
-        return { code: "OK" as const, nb, won, gotStyle, usedAfter: used + 1, prize };
+        return { code: "OK" as const, nb, won, gotStyle, gotAvatar, usedAfter: used + 1, prize };
       });
       if (out.code === "TOS") return res.status(403).json({ success: false, error: "Tu dois d'abord accepter les CGU de la roue.", code: "TOS_REQUIRED" });
       if (out.code === "BLOCKED") return res.status(403).json({ success: false, error: "Ton accès à la roue est suspendu." });
       if (out.code === "LIMIT") return res.status(429).json({ success: false, error: "Limite de tours atteinte pour aujourd'hui. Reviens demain.", code: "DAILY_LIMIT" });
       if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
-      const shownPrize = out.gotStyle ? { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji } : (out.prize.type === "style" ? { id: "t20", label: "20 jetons", emoji: "🪙" } : { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji });
-      const styleName = out.gotStyle ? (STYLE_CATALOG.find(i => i.id === out.gotStyle)?.name || null) : null;
+      const shownPrize = (out.gotStyle || out.gotAvatar) ? { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji } : ((out.prize.type === "style" || out.prize.type === "avatar") ? { id: "t20", label: "20 jetons", emoji: "🪙" } : { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji });
+      const styleName = out.gotStyle ? (STYLE_CATALOG.find(i => i.id === out.gotStyle)?.name || null) : (out.gotAvatar ? (avatarPick?.name || "Avatar") : null);
       return res.json({ success: true, prize: shownPrize, won: out.won, styleName, balance: out.nb, freeDaily: settings.freeDaily, usedToday: out.usedAfter, dailyLimit: settings.dailyLimit });
     } catch (e: any) {
       console.error("[Wheel spin]", e);

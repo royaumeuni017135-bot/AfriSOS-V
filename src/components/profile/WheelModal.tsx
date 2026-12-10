@@ -19,7 +19,7 @@ const TosText: React.FC = () => (
   </div>
 );
 
-const SECTOR_COLORS = ['#B8860B', '#0F766E', '#374151', '#9A3412', '#7C3AED', '#1D4ED8', '#BE123C', '#166534', '#A16207', '#0E7490', '#6D28D9', '#CA8A04'];
+const SECTOR_COLORS = ['#B8860B', '#0F766E', '#374151', '#9A3412', '#7C3AED', '#1D4ED8', '#BE123C', '#166534', '#A16207', '#0E7490', '#6D28D9', '#CA8A04', '#0369A1'];
 const SECTOR_N = WHEEL_SECTORS.length;
 const SECTOR_ANGLE = 360 / SECTOR_N;
 

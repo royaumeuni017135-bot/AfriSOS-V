@@ -3,7 +3,7 @@
  * Les lots restent DANS l'application (jetons, cosmétiques). Aucun retrait en argent.
  * Environ 4 tours payants sur 5 ne donnent rien ; les gros lots sont très rares et le jackpot quasi impossible. Le tour gratuit du jour est généreux (voir WHEEL_FREE_WIN_DAYS). Le retour moyen reste en dessous de la mise (plafond WHEEL_MAX_RETURN_RATIO).
  */
-export type WheelPrizeType = 'none' | 'tokens' | 'style';
+export type WheelPrizeType = 'none' | 'tokens' | 'style' | 'avatar';
 
 export interface WheelPrize {
   id: string;
@@ -24,7 +24,7 @@ export interface WheelPrize {
 
 export const WHEEL_PRIZES: WheelPrize[] = [
   { id: 'rien', label: 'Perdu', type: 'none', amount: 0, weight: 800000, emoji: '💨', short: '—' },
-  { id: 't20', label: '20 jetons', type: 'tokens', amount: 20, weight: 112320, emoji: '🪙', short: '20' },
+  { id: 't20', label: '20 jetons', type: 'tokens', amount: 20, weight: 111820, emoji: '🪙', short: '20' },
   { id: 't50', label: '50 jetons', type: 'tokens', amount: 50, weight: 45000, emoji: '🪙', short: '50' },
   { id: 't100', label: '100 jetons', type: 'tokens', amount: 100, weight: 25000, emoji: '🪙', short: '100' },
   { id: 't200', label: '200 jetons', type: 'tokens', amount: 200, weight: 12000, emoji: '🪙', short: '200' },
@@ -35,6 +35,7 @@ export const WHEEL_PRIZES: WheelPrize[] = [
   /** Jackpot : tirage à part, 1 chance sur 10 milliards. Le Fondateur ne peut pas le changer. */
   { id: 't1m', label: '1 000 000 de jetons', type: 'tokens', amount: 1000000, weight: 0, emoji: '🪙', short: '1 M', oneIn: 10_000_000_000 },
   { id: 'style', label: 'Article de style', type: 'style', amount: 60, weight: 1500, emoji: '🎨', short: 'Style', itemIds: ['bn_nuit', 'bn_or', 'ti_bouclier', 'ti_lanterne', 'ti_sage'] },
+  { id: 'avatar', label: 'Avatar rare', type: 'avatar', amount: 120, weight: 500, emoji: '🎭', short: 'Avatar' },
   { id: 'style_rare', label: 'Ambiance rare', type: 'style', amount: 150, weight: 760, emoji: '✨', short: 'Rare', itemIds: ['am_savane', 'am_pluie', 'am_fete'] }
 ];
 
@@ -75,4 +76,4 @@ export const WHEEL_TOS: Array<{ title: string; text: string }> = [
 ];
 
 /** Les 12 secteurs affichés sur la roue : un secteur par lot, tous différents (purement visuel : le lot est tiré par le serveur). */
-export const WHEEL_SECTORS: string[] = ['t20', 't100', 'rien', 't500', 'style', 't50', 't1000', 't200', 'style_rare', 't5000', 't10000', 't1m'];
+export const WHEEL_SECTORS: string[] = ['t20', 't100', 'rien', 't500', 'style', 't50', 't1000', 't200', 'style_rare', 't5000', 't10000', 't1m', 'avatar'];
