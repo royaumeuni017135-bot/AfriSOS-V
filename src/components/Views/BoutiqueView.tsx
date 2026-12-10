@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
-import { Store, Coins, ShoppingBag, Palette, Bot, Hash, UserRound, Flame, Pencil, Sparkles } from 'lucide-react';
+import { Store, Coins, ShoppingBag, Palette, Bot, Hash, UserRound, Flame, Pencil, Sparkles, Gift, ShieldCheck, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { saveShowcase, uploadShopImage, toggleTrending, setTileImage } from './showcaseActions';
@@ -19,6 +20,8 @@ import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
 import { GrandeBoutiqueModal, type ShopTab } from '../profile/GrandeBoutiqueModal';
 import { prefetchStyleCatalog } from '../profile/StyleShopModal';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
+import { WheelModal } from '../profile/WheelModal';
+import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface BoutiqueViewProps {
@@ -63,6 +66,8 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const [satchelOpen, setSatchelOpen] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab | null>(null);
   const [watcherOpen, setWatcherOpen] = useState(false);
+  const [wheelOpen, setWheelOpen] = useState(false);
+  const [sentinelNumOpen, setSentinelNumOpen] = useState(false);
   const [showcase, setShowcase] = useState<Showcase>(showcaseCache || DEFAULT_SHOWCASE);
   const [editorOpen, setEditorOpen] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -108,6 +113,11 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const showStyle = visible('style_shop');
   const showRaphael = isFounder || (raphaelShopSub.visible && raphaelShopSub.active && (!realFounder || getModuleStatus('raphael_shop') === 'ACTIVE'));
   const showWatcher = !isGuest && visible('custom_watcher_numbers');
+  const showWheel = !isGuest && visible('wheel_fortune');
+  // Numéro Sentinelle : seulement pour une personne devenue Sentinelle (acceptée, numéro attribué), et quand le module Sentinelles est ouvert.
+  const role = String((authUser as any)?.role || '');
+  const isSentinelMember = ['SENTINEL', 'SENIOR_SENTINEL', 'LEAD_SENTINEL', 'FOUNDER', 'SUPER_FOUNDER'].includes(role) || (authUser as any)?.isSentinel === true || (authUser as any)?.isFounder === true;
+  const showSentinelNumber = !isGuest && isSentinelMember && visible('sentinel');
 
   // Le catalogue Style se charge pendant que la personne regarde la Boutique : il s'ouvre ensuite sans attente.
   useEffect(() => { if (!isGuest && showMainShop && showStyle) prefetchStyleCatalog(); }, [isGuest, showMainShop, showStyle]);
@@ -118,6 +128,10 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   if (showMainShop && showRaphael) cosmetics.push({ id: 'raphael', title: 'Raphaël', text: 'Les compétences de ton assistant.', Icon: Bot, tone: 'from-emerald-500 to-teal-600', onClick: () => setShopTab('raphael') });
   if (showWatcher) cosmetics.push({ id: 'watcher', title: 'Numéro de Veilleur', text: 'Un numéro d\'exception pour ton pseudo.', Icon: Hash, tone: 'from-amber-500 to-orange-600', onClick: () => setWatcherOpen(true) });
 
+  const games: ShopCard[] = [];
+  if (showWheel) games.push({ id: 'wheel', title: 'Roue à jetons', text: 'Tente ta chance : jetons et articles à gagner.', Icon: Gift, tone: 'from-rose-500 to-orange-500', onClick: () => setWheelOpen(true) });
+  if (showSentinelNumber) games.push({ id: 'sentinel_number', title: 'Numéro Sentinelle', text: 'Choisis un numéro favori pour ton nom de Sentinelle.', Icon: ShieldCheck, tone: 'from-emerald-500 to-green-700', onClick: () => setSentinelNumOpen(true) });
+
   const protection: ShopCard[] = [];
   // Les packs (Pack Sécurité, Pack Étudiant…) se trouvent dans Offres & abonnements, pas dans la Boutique.
   // Offres, abonnements et « Gérer mes abonnements » ont leur propre page (menu Offres) : pas de doublon ici.
@@ -125,7 +139,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const tokensCard: ShopCard | null = showTokens && !isGuest
     ? { id: 'tokens', title: 'Jetons', text: 'Achète des jetons par Mobile Money.', Icon: Coins, tone: 'from-amber-400 to-yellow-600', onClick: () => setSatchelOpen(true) }
     : null;
-  const allCards: ShopCard[] = [...(tokensCard ? [tokensCard] : []), ...cosmetics, ...protection];
+  const allCards: ShopCard[] = [...(tokensCard ? [tokensCard] : []), ...cosmetics, ...protection, ...games];
   const byTarget = new Map<string, ShopCard>(allCards.map((c) => [c.id, c]));
   const available = new Set<string>(allCards.map((c) => c.id));
 
@@ -141,12 +155,13 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const featured = new Set<string>(custom.map((it) => it.target));
   const shownCosmetics = cosmetics;
   const shownProtection = protection;
+  const shownGames = games;
 
   const sectionTitle = 'text-xs font-extrabold uppercase tracking-wider text-[var(--gold)] px-1';
   // Module du registre qui pilote chaque tuile (le Fondateur change son statut avec le « ⋯ »).
   const TILE_MODULE: Partial<Record<ShowcaseTarget, string>> = {
     tokens: 'cosmetic_token_satchel', avatars: 'avatar_shop', style: 'style_shop', raphael: 'raphael_shop',
-    watcher: 'custom_watcher_numbers', pack: 'security_pack', offers: 'monetization'
+    watcher: 'custom_watcher_numbers', wheel: 'wheel_fortune', pack: 'security_pack', offers: 'monetization'
   };
   const STATUS_CHOICES = [
     { value: 'ACTIVE', label: 'Actif', hint: 'Visible et utilisable par tous' },
@@ -297,14 +312,34 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
           </section>
         )}
 
+        {shownGames.length > 0 && (
+          <section className="space-y-2" aria-label="Jeux et espace Sentinelle" data-testid="boutique-games">
+            <h2 className={sectionTitle}>Jeux et espace Sentinelle</h2>
+            <div className="grid grid-cols-2 gap-3">{shownGames.map(renderTile)}</div>
+          </section>
+        )}
+
         {showTokens && !isGuest && <div className="px-1"><TokenTermsNotice /></div>}
 
-        {!showTokens && cosmetics.length === 0 && protection.length === 0 && (
+        {!showTokens && cosmetics.length === 0 && protection.length === 0 && games.length === 0 && (
           <p className="text-sm text-[var(--text-secondary)] p-3" data-testid="boutique-empty">La boutique ouvrira bientôt.</p>
         )}
       </div>
 
       {isFounder && <input ref={tileFileRef} type="file" accept="image/*" className="hidden" onChange={onTileFile} data-testid="tile-image-input" />}
+      <WheelModal isOpen={wheelOpen && showWheel} onClose={() => setWheelOpen(false)} />
+      {sentinelNumOpen && showSentinelNumber && createPortal(
+        <div className="fixed inset-0 z-[9000] flex items-end sm:items-center justify-center bg-black/60 p-3" data-testid="sentinel-number-popup" role="dialog" aria-modal="true" aria-label="Numéro Sentinelle" onClick={() => setSentinelNumOpen(false)}>
+          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl bg-[var(--card)] border border-[var(--card-border)] p-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-sm font-black text-[var(--text-primary)]">Numéro Sentinelle</h2>
+              <button type="button" onClick={() => setSentinelNumOpen(false)} aria-label="Fermer" className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer"><X className="w-5 h-5" /></button>
+            </div>
+            <SentinelSpaceCard />
+          </div>
+        </div>,
+        document.body
+      )}
       <CosmeticTokenSatchelModal
         isOpen={satchelOpen}
         onClose={() => setSatchelOpen(false)}
