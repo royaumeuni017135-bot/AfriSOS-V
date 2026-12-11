@@ -1246,3 +1246,12 @@ describe('Sentinelles invisibles tant que les conditions ne sont pas remplies', 
     expect(rd('src/components/Views/HelpSupportView.tsx')).toContain("isModuleVisible('sentinel') && sentinelAccessHelp");
   });
 });
+
+describe('Solde de test : réservé au Fondateur', () => {
+  it('le dossier ne montre le solde de test que pour un compte Fondateur', () => {
+    const ui = fs.readFileSync('src/components/founder/UserDossierModal.tsx', 'utf8');
+    const srv = fs.readFileSync('server/admin/userDossier.ts', 'utf8');
+    expect(ui).toContain('protectedAcc && (data.tokenRegister?.testBalance ?? 0) > 0');
+    expect(srv).toContain('const testBalance = !protectedAcc ? 0');
+  });
+});

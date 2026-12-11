@@ -282,7 +282,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       const ledger = await safe(async () => (await db.collection("tokenLedger").where("uid", "==", uid).limit(300).get()).docs.map((d: any) => d.data()), [] as any[]);
       ledger.sort((a: any, b: any) => iso(b.createdAt).localeCompare(iso(a.createdAt)));
       const testReceived = ledger.filter((l: any) => l.type === "founder_test_credit").reduce((n: number, l: any) => n + Number(l.amount || 0), 0);
-      const testBalance = await safe(async () => { const t = await db.collection("users").doc(uid).collection("tokenWallet").doc("test").get(); return t.exists ? Number(t.data()?.balance || 0) : 0; }, 0);
+      const testBalance = !protectedAcc ? 0 : await safe(async () => { const t = await db.collection("users").doc(uid).collection("tokenWallet").doc("test").get(); return t.exists ? Number(t.data()?.balance || 0) : 0; }, 0);
       const inventoryCount = await safe(async () => (await db.collection("users").doc(uid).collection("avatarInventory").get()).size, 0);
       const referralCode = await safe(async () => { const s = await db.collection("referralOwners").doc(uid).get(); return s.exists ? clip(s.data()?.code, 30) : ""; }, "");
 
