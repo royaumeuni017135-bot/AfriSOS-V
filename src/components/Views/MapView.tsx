@@ -65,6 +65,7 @@ import { formatTimeAgo } from '../../utils/storage';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
+import { FamilyTripAlertService } from '../../services/FamilyTripAlertService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
 import { isPublicationExpired, isIncidentExpired } from '../../services/IncidentExpirationService';
@@ -1177,7 +1178,7 @@ export const MapView: React.FC<MapViewProps> = ({
       circle.on('click', handleTerritoryClick);
     });
 
-  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords, closedLocalIds, sosRefreshTick]);
+  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords, closedLocalIds, sosRefreshTick, activeTrip]);
 
   // Fondateur : clôturer directement depuis la carte (SOS, publication, incident), sans passer par le tableau Fondateur
   const handleFounderClose = async (kind: 'sos' | 'publication' | 'incident', id: string) => {
@@ -2616,7 +2617,18 @@ export const MapView: React.FC<MapViewProps> = ({
           <span className="text-gray-200 light:text-[#171513] font-semibold truncate max-w-[200px]" title={`${activeTrip.origin?.name} → ${activeTrip.destination?.name}`}>
             {activeTrip.destination.name}
           </span>
-          <span className="text-[10px] text-gray-400 font-mono">({activeTrip.destination.lat.toFixed(4)}, {activeTrip.destination.lng.toFixed(4)})</span>
+          <button
+            type="button"
+            data-testid="map-stop-trip"
+            onClick={() => {
+              ProtectedTripRepository.finishActiveTrip('CANCELLED');
+              void FamilyTripAlertService.end('CANCELLED');
+              setActiveTrip(null);
+            }}
+            className="ml-1 px-2.5 py-1 rounded-full bg-red-600 hover:bg-red-500 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer"
+          >
+            Arrêter
+          </button>
         </div>
       )}
 

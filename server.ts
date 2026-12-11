@@ -26890,6 +26890,16 @@ async function startServer() {
       // Jackpot : tirage à part, aléa cryptographique, très rare (non réglable)
       const jackpot = WHEEL_PRIZES.find(p => p.oneIn);
       if (jackpot?.oneIn && crypto.randomInt(0, jackpot.oneIn) === 0) prizeDrawn = jackpot;
+      // MODE FONDATEUR (test) : choisir le lot. Verrous : variable d'environnement + claim supremeFounder + code serveur. Sans effet pour les autres.
+      let forcedPrize: typeof prizeDrawn | null = null;
+      if (req.body?.founderForce && typeof req.body.founderForce === "object") {
+        const uidF = await testTokensGate(req, res); if (!uidF) return;
+        const badF = await checkTestCode(String(req.body.founderForce.code || ""));
+        if (badF) return res.status(403).json({ success: false, error: badF });
+        const fp = WHEEL_PRIZES.find(x => x.id === String(req.body.founderForce.prizeId || ""));
+        if (!fp) return res.status(400).json({ success: false, error: "Lot inconnu." });
+        forcedPrize = fp; prizeDrawn = fp;
+      }
       // Article de style : on choisit un article non possédé (sinon repli en jetons)
       let styleItemId: string | null = null;
       if (prizeDrawn.type === "style") {
@@ -26960,6 +26970,7 @@ async function startServer() {
         // Plafond de gains par personne et par jour
         const wonSoFar = s.wonDay === today ? Math.max(0, Math.floor(Number(s.wonToday) || 0)) : 0;
         if (prize.type === "tokens" && wonSoFar + prize.amount > WHEEL_DAILY_WIN_CAP) prize = WHEEL_PRIZES[0];
+        if (forcedPrize) prize = forcedPrize;
         let won = prize.type === "tokens" ? prize.amount : 0;
         let gotStyle: string | null = null;
         let gotAvatar: string | null = null;
@@ -27001,8 +27012,8 @@ async function startServer() {
         const g: any = gs.data() || {};
         const byPrize: Record<string, number> = { ...(g.byPrize || {}) };
         byPrize[prize.id] = (Number(byPrize[prize.id]) || 0) + 1;
-        tx.set(statsRef, { spins: (Number(g.spins) || 0) + 1, tokensIn: (Number(g.tokensIn) || 0) + charge, freeSpins: (Number(g.freeSpins) || 0) + (charge === 0 ? 1 : 0), tokensOut: (Number(g.tokensOut) || 0) + won, styleWins: (Number(g.styleWins) || 0) + (gotStyle ? 1 : 0), byPrize, lastSpinAt: nowIso }, { merge: true });
-        if (won >= 100 || gotStyle || gotAvatar) {
+        if (!forcedPrize) tx.set(statsRef, { spins: (Number(g.spins) || 0) + 1, tokensIn: (Number(g.tokensIn) || 0) + charge, freeSpins: (Number(g.freeSpins) || 0) + (charge === 0 ? 1 : 0), tokensOut: (Number(g.tokensOut) || 0) + won, styleWins: (Number(g.styleWins) || 0) + (gotStyle ? 1 : 0), byPrize, lastSpinAt: nowIso }, { merge: true });
+        if (!forcedPrize && (won >= 100 || gotStyle || gotAvatar)) {
           const w = adminDb!.collection("wheelWins").doc();
           tx.set(w, { uid, prizeId: prize.id, label: prize.label, tokens: won, styleItemId: gotStyle, avatarId: gotAvatar, createdAt: nowIso });
         }
