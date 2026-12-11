@@ -25178,11 +25178,14 @@ async function startServer() {
       const tokenLedgerRef = adminDb.collection("tokenLedger").doc();
 
       // 3. UNE SEULE transaction Firestore atomique (lecture pack, idempotence, débit creditAccounts/{uid}, crédit tokenWallet/main et current, écriture tokenLedger)
+      const promoUsedRef = adminDb.collection("users").doc(uid).collection("promoPurchases").doc(cleanPackId);
+      const { isPromoPack: isPromoPackShared } = await import("./src/config/avatarShop");
       const txResult = await adminDb.runTransaction(async (transaction) => {
         // PHASE 1 : TOUTES LES LECTURES
         const [
           idempSnap,
           packSnap,
+          promoUsedSnap,
           canonicalCreditSnap,
           legacyCreditSnap,
           tokenMainSnap,
@@ -25190,6 +25193,7 @@ async function startServer() {
         ] = await Promise.all([
           transaction.get(idempotencyRef),
           transaction.get(packRef),
+          transaction.get(promoUsedRef),
           transaction.get(canonicalCreditRef),
           transaction.get(legacyCreditRef),
           transaction.get(tokenWalletRefMain),
@@ -25220,6 +25224,12 @@ async function startServer() {
         const serverPriceXof = getEffectivePrice(packData, Date.now());
         const serverTokens = Number(packData.tokens);
         const packLabel = String(packData.label || cleanPackId);
+
+        // Offre promotionnelle : une seule fois par utilisateur (refus côté serveur, jamais seulement caché à l'écran)
+        const isPromoPackOnce = isPromoPackShared(packData as any);
+        if (isPromoPackOnce && promoUsedSnap.exists) {
+          throw new Error("PROMO_ALREADY_USED");
+        }
 
         // (e) Montants entiers positifs uniquement
         if (
@@ -25287,6 +25297,10 @@ async function startServer() {
           createdAt: nowIso
         });
 
+        if (isPromoPackOnce) {
+          transaction.set(promoUsedRef, { packId: cleanPackId, uid, usedAt: nowIso });
+        }
+
         transaction.set(tokenLedgerRef, {
           id: tokenLedgerRef.id,
           uid,
@@ -25343,6 +25357,9 @@ async function startServer() {
           currentPriceXof: err.serverPriceXof,
           currentTokens: err.serverTokens
         });
+      }
+      if (err.message === "PROMO_ALREADY_USED") {
+        return res.status(409).json({ success: false, code: "PROMO_ALREADY_USED", error: "Cette offre promotionnelle a déjà été utilisée : elle n'est valable qu'une fois par personne." });
       }
       if (err.message === "PACK_NOT_FOUND" || err.message === "PACK_INACTIVE") {
         return res.status(404).json({

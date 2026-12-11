@@ -1326,3 +1326,17 @@ describe('Tendances : étiquette lisible sur toute image', () => {
     expect(t).toContain("background: 'rgba(0,0,0,0.55)'");
   });
 });
+
+describe('Offres promotionnelles : une seule fois par personne', () => {
+  it('le serveur refuse un 2e achat et marque la promo utilisée', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('PROMO_ALREADY_USED');
+    expect(s).toContain('collection("promoPurchases").doc(cleanPackId)');
+    expect(s).toContain('if (isPromoPackOnce && promoUsedSnap.exists)');
+  });
+  it("l'écran cache les promos déjà achetées", () => {
+    const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+    expect(m).toContain('isPromoPack(p) && usedPackIds.has(p.id)');
+    expect(m).toContain("where('type', '==', 'wallet_buy')");
+  });
+});
