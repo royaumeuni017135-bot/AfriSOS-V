@@ -28,6 +28,7 @@ describe('Jetons de test Fondateur : verrous de sécurité', () => {
     expect(block).toContain('adminAuditLogs');
   });
   it('le bouton n\'apparaît que pour le Fondateur Suprême dans la Boutique', () => {
-    expect(read('src/components/Views/BoutiqueView.tsx')).toContain('isFounder && isSupremeFounder(authUser) && <FounderTestTokens />');
+    expect(read('src/components/Views/BoutiqueView.tsx')).toContain('{isSupremeFounder(authUser) && <FounderTestTokens />}');
+    expect(read('src/components/Views/BoutiqueView.tsx')).toContain('{isSupremeFounder(authUser) && <FounderCopyModules />}');
   });
 });
