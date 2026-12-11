@@ -1182,3 +1182,15 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(t).toContain("Lorsque cette fonction est proposée dans l'application");
   });
 });
+
+describe('Trajet : choix du lieu et boutons', () => {
+  const src = fs.readFileSync('src/components/Views/TripProtectionView.tsx', 'utf8');
+  it('les résultats async ne servent que pour le texte actuel', () => {
+    expect(src).toContain('asyncOriginRaw.q === originQuery.trim()');
+    expect(src).toContain('asyncDestRaw.q === destQuery.trim()');
+  });
+  it('Suivre mon trajet ouvre la carte', () => {
+    const i = src.indexOf('const handleStartLiveTracking');
+    expect(src.slice(i, i + 3500)).toContain('onOpenMap();');
+  });
+});

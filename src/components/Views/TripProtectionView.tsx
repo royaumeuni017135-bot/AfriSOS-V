@@ -263,7 +263,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     return GeographicSearchService.searchPlaces(originQuery, effectiveCity);
   }, [originQuery, effectiveCity]);
 
-  const [asyncOriginResults, setAsyncOriginResults] = useState<GeographicPoint[] | null>(null);
+  const [asyncOriginRaw, setAsyncOriginResults] = useState<{ q: string; res: GeographicPoint[] } | null>(null);
   const [isSearchingOrigin, setIsSearchingOrigin] = useState(false);
 
   useEffect(() => {
@@ -278,7 +278,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     const timer = setTimeout(() => {
       GeographicSearchService.searchPlacesAsync(q, effectiveCity, currentGpsPoint)
         .then((res) => {
-          if (!cancelled) setAsyncOriginResults(res);
+          if (!cancelled) setAsyncOriginResults({ q, res });
         })
         .catch(() => {})
         .finally(() => {
@@ -291,13 +291,15 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     };
   }, [originQuery, effectiveCity, currentGpsPoint, selectedOrigin]);
 
+  // Résultats async seulement s'ils correspondent au texte actuel (sinon une ancienne liste s'affiche et on choisit un autre lieu)
+  const asyncOriginResults = asyncOriginRaw && asyncOriginRaw.q === originQuery.trim() ? asyncOriginRaw.res : null;
   const originResults = asyncOriginResults ?? localOriginResults;
 
   const localDestResults = useMemo(() => {
     return GeographicSearchService.searchPlaces(destQuery, effectiveCity);
   }, [destQuery, effectiveCity]);
 
-  const [asyncDestResults, setAsyncDestResults] = useState<GeographicPoint[] | null>(null);
+  const [asyncDestRaw, setAsyncDestResults] = useState<{ q: string; res: GeographicPoint[] } | null>(null);
   const [isSearchingDest, setIsSearchingDest] = useState(false);
 
   useEffect(() => {
@@ -312,7 +314,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     const timer = setTimeout(() => {
       GeographicSearchService.searchPlacesAsync(q, effectiveCity, currentGpsPoint)
         .then((res) => {
-          if (!cancelled) setAsyncDestResults(res);
+          if (!cancelled) setAsyncDestResults({ q, res });
         })
         .catch(() => {})
         .finally(() => {
@@ -325,6 +327,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     };
   }, [destQuery, effectiveCity, currentGpsPoint, selectedDest]);
 
+  // Résultats async seulement s'ils correspondent au texte actuel (sinon une ancienne liste s'affiche et on choisit un autre lieu)
+  const asyncDestResults = asyncDestRaw && asyncDestRaw.q === destQuery.trim() ? asyncDestRaw.res : null;
   const destResults = asyncDestResults ?? localDestResults;
 
   const localFavResults = useMemo(() => {
@@ -609,6 +613,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
         });
       });
     }
+
+    // Le suivi démarre → on ouvre la carte pour voir le trajet en direct (action visible)
+    onOpenMap();
   };
 
   // Stop Live Tracking
@@ -977,7 +984,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
                   {originResults.map((pt, idx) => (
                     <div
-                      key={idx}
+                      key={`${pt.name}-${pt.lat}-${pt.lng}-${idx}`}
                       onClick={() => {
                         setSelectedOrigin(pt);
                         setOriginQuery(pt.name);
@@ -1063,7 +1070,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
                   {destResults.map((pt, idx) => (
                     <div
-                      key={idx}
+                      key={`${pt.name}-${pt.lat}-${pt.lng}-${idx}`}
                       onClick={() => {
                         setSelectedDest(pt);
                         setDestQuery(pt.name);
