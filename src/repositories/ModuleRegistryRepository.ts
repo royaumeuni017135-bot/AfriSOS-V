@@ -331,8 +331,8 @@ export class ModuleRegistryRepository {
     ModuleRegistryRepository.saveModulesToCache(inMemoryModules);
 
     // Log to Audit trail
-    try {
-      await AuditLogRepository.logDeploymentAction({
+    // Le journal part en parallèle : il ne retarde plus l'enregistrement du module (avant : 2 s d'attente)
+    Promise.resolve().then(() => AuditLogRepository.logDeploymentAction({
         targetType: 'MODULE',
         targetId: moduleId,
         targetName: updatedConfig.name || moduleId,
@@ -340,10 +340,7 @@ export class ModuleRegistryRepository {
         previousValue: { status: prevStatus, showInNav: existing.showInNav, showInDrawer: existing.showInDrawer },
         newValue: { status: newStatus, showInNav: updatedConfig.showInNav, showInDrawer: updatedConfig.showInDrawer },
         founderEmail
-      });
-    } catch (auditErr) {
-      console.warn('[ModuleRegistry] Audit logging error:', auditErr);
-    }
+      })).catch((auditErr) => console.warn('[ModuleRegistry] Audit logging error:', auditErr));
 
     if (!db) {
       const err = 'Base de données non initialisée côté client.';
@@ -355,16 +352,8 @@ export class ModuleRegistryRepository {
       const docRef = doc(db, COLLECTION_NAME, moduleId);
       await setDoc(docRef, updatedConfig, { merge: true });
 
-      // Relecture de confirmation immédiate
-      const verifySnap = await getDoc(docRef);
-      if (!verifySnap.exists()) {
-        const err = `Document ${moduleId} absent après setDoc.`;
-        console.error(`[ModuleRegistry] ${err}`);
-        return { success: false, error: err };
-      }
-
-      const savedData = verifySnap.data() as SystemModuleConfig;
-      inMemoryModules[moduleId] = { ...updatedConfig, ...savedData, id: moduleId };
+      // setDoc réussi = enregistré (la relecture supplémentaire ralentissait le bouton)
+      inMemoryModules[moduleId] = { ...updatedConfig, id: moduleId };
       return { success: true, data: inMemoryModules[moduleId] };
     } catch (err: any) {
       let reason = err?.message || 'Erreur réseau ou inconnue';

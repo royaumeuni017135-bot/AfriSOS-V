@@ -1263,3 +1263,13 @@ describe('Code d\'entrée Fondateur : la notification n\'est « livrée » que s
     expect(s.slice(i, i + 1800)).toContain('Number(r.sentCount || 0) > 0');
   });
 });
+
+describe('Centre de déploiement : boutons rapides et honnêtes', () => {
+  it("l'échec d'enregistrement n'affiche plus « succès » et le journal ne bloque plus", () => {
+    const c = fs.readFileSync('src/components/founder/FounderDeploymentCenter.tsx', 'utf8');
+    const r = fs.readFileSync('src/repositories/ModuleRegistryRepository.ts', 'utf8');
+    expect(c).toContain('if ((success as any)?.success) {');
+    expect(r).toContain('Le journal part en parallèle');
+    expect(r).not.toContain('absent après setDoc');
+  });
+});

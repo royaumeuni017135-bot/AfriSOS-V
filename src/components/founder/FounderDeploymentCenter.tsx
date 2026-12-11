@@ -597,14 +597,14 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
             status: targetStatus,
             isCitizenVisible: targetVisibility
           });
-          if (success) {
+          if ((success as any)?.success) {
             setModuleDrafts(prev => ({
               ...prev,
               [mod.id]: { ...(prev[mod.id] || mod), status: targetStatus, isCitizenVisible: targetVisibility }
             }));
             showToast(`Module "${mod.name}" passé à : ${statusObj?.label || targetStatus}`, 'success');
           } else {
-            showToast(`Erreur lors de la mise à jour`, 'error');
+            showToast((success as any)?.error || `Erreur lors de la mise à jour`, 'error');
           }
         } catch (err) {
           console.error(err);
@@ -634,10 +634,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
         try {
           setSavingId(mod.id);
           const success = await updateModule(mod.id, draft);
-          if (success) {
+          if ((success as any)?.success) {
             showToast(`Configuration du module "${draft.name}" enregistrée !`, 'success');
           } else {
-            showToast(`Erreur lors de l'enregistrement`, 'error');
+            showToast((success as any)?.error || `Erreur lors de l'enregistrement`, 'error');
           }
         } catch (err) {
           console.error(err);
@@ -704,7 +704,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
         try {
           setSavingId(mod.id);
           const success = await updateModule(mod.id, { isCitizenVisible: targetVisibility });
-          if (success) {
+          if ((success as any)?.success) {
             setModuleDrafts(prev => ({
               ...prev,
               [mod.id]: {
