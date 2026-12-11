@@ -762,7 +762,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <span className="text-sm font-black text-[var(--text-primary)] font-mono">XOF</span>
           </div>
           <p data-testid="wallet-xof-notice" className="text-[10px] leading-snug text-[var(--text-secondary)] pt-1">
-            Ce crédit en FCFA sert à payer tes abonnements et, si besoin, à acheter des jetons. Il n'est jamais retirable en argent.
+            AfriSOS ne conserve aucun solde en argent : tu paies chaque achat au moment de l'achat.
           </p>
         </div>
 
