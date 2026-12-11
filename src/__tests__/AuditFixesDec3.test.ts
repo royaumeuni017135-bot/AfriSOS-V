@@ -1194,3 +1194,11 @@ describe('Trajet : choix du lieu et boutons', () => {
     expect(src.slice(i, i + 3500)).toContain('onOpenMap();');
   });
 });
+
+describe('Forfaits : le pack choisi est affiché seul', () => {
+  const src = fs.readFileSync('src/components/SubscriptionPlansModal.tsx', 'utf8');
+  it('filtre sur initialPlanId et permet de tout voir', () => {
+    expect(src).toContain('plans-focused-note');
+    expect(src).toContain('k === initialPlanId');
+  });
+});
