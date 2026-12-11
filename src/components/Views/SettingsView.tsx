@@ -1857,7 +1857,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
               </div>
               <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
-                Accueil, Carte, Signaler au centre, Sentinelle, Notifications
+                {sentinelAccess ? 'Accueil, Carte, Signaler au centre, Sentinelle, Notifications' : 'Accueil, Carte, Signaler au centre, Notifications'}
               </p>
             </button>
 

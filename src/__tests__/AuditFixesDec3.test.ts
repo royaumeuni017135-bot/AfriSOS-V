@@ -1232,3 +1232,17 @@ describe('Registre de jetons de test séparé', () => {
     expect(blk).toContain('founder_test_credit');
   });
 });
+
+describe('Sentinelles invisibles tant que les conditions ne sont pas remplies', () => {
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('boutique : numéro Sentinelle suit useSentinelAccess (plus de « fondateur = membre »)', () => {
+    const b = rd('src/components/Views/BoutiqueView.tsx');
+    expect(b).toContain('useSentinelAccess()');
+    expect(b).toContain('const isSentinelMember = sentinelAccessShop;');
+    expect(b).not.toContain("'LEAD_SENTINEL', 'FOUNDER'");
+  });
+  it('paramètres et aide : aucune mention sans accès', () => {
+    expect(rd('src/components/Views/SettingsView.tsx')).toContain("sentinelAccess ? 'Accueil, Carte, Signaler au centre, Sentinelle, Notifications'");
+    expect(rd('src/components/Views/HelpSupportView.tsx')).toContain("isModuleVisible('sentinel') && sentinelAccessHelp");
+  });
+});

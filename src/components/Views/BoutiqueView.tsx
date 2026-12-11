@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { Store, Coins, ShoppingBag, Palette, Bot, Hash, UserRound, Flame, Pencil, Sparkles, Gift, ShieldCheck, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -56,6 +57,7 @@ let showcaseCache: Showcase | null = null;
  */
 export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) => {
   const { user: authUser, isGuest } = useAuth();
+  const sentinelAccessShop = useSentinelAccess();
   const { isModuleVisible, isModuleCitizenVisible, getModuleStatus, isSuperFounder, setModuleStatus } = useModuleRegistry();
   const raphaelShopSub = useSubFeature('raphael_shop');
 
@@ -119,7 +121,8 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const showWheel = !isGuest && visible('wheel_fortune');
   // Numéro Sentinelle : seulement pour une personne devenue Sentinelle (acceptée, numéro attribué), et quand le module Sentinelles est ouvert.
   const role = String((authUser as any)?.role || '');
-  const isSentinelMember = ['SENTINEL', 'SENIOR_SENTINEL', 'LEAD_SENTINEL', 'FOUNDER', 'SUPER_FOUNDER'].includes(role) || (authUser as any)?.isSentinel === true || (authUser as any)?.isFounder === true;
+  // Numéro Sentinelle : visible seulement si la personne a réellement accès à l'espace Sentinelles (mode Fondateur compris)
+  const isSentinelMember = sentinelAccessShop;
   const showSentinelNumber = !isGuest && isSentinelMember && visible('sentinel');
 
   // Le catalogue Style se charge pendant que la personne regarde la Boutique : il s'ouvre ensuite sans attente.
