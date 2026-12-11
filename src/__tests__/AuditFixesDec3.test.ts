@@ -1202,3 +1202,22 @@ describe('Forfaits : le pack choisi est affiché seul', () => {
     expect(src).toContain('k === initialPlanId');
   });
 });
+
+describe('Dossier utilisateur : compartiments et retrait de jetons', () => {
+  const ui = fs.readFileSync('src/components/founder/UserDossierModal.tsx', 'utf8');
+  const srv = fs.readFileSync('server/admin/userDossier.ts', 'utf8');
+  it('compartiments à défilement horizontal', () => {
+    expect(ui).toContain('dossier-tabs');
+    expect(ui).toContain('overflow-x-auto');
+    for (const t of ['profil', 'boutique', 'activite', 'raphael', 'actions']) expect(ui).toContain(`dossier-tab-${t}`);
+  });
+  it('retrait de jetons : motif obligatoire, ledger et journal', () => {
+    const i = srv.indexOf('/tokens/debit');
+    const b = srv.slice(i, i + 3500);
+    expect(b).toContain('guard(req, res)');
+    expect(b).toContain('reason.length < 8');
+    expect(b).toContain('founder_debit');
+    expect(b).toContain('FOUNDER_TOKENS_DEBIT');
+    expect(b).toContain('runTransaction');
+  });
+});

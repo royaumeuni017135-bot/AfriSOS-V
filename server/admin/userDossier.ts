@@ -279,6 +279,11 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       const trust = await safe(async () => { const s = await db.collection("userTrust").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
       const pushDevices = await safe(async () => (await db.collection("users").doc(uid).collection("push_tokens").get()).size, 0);
       const trash = await safe(async () => { const s = await db.collection("accountTrash").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
+      const ledger = await safe(async () => (await db.collection("tokenLedger").where("uid", "==", uid).limit(300).get()).docs.map((d: any) => d.data()), [] as any[]);
+      ledger.sort((a: any, b: any) => iso(b.createdAt).localeCompare(iso(a.createdAt)));
+      const testReceived = ledger.filter((l: any) => l.type === "founder_test_credit").reduce((n: number, l: any) => n + Number(l.amount || 0), 0);
+      const inventoryCount = await safe(async () => (await db.collection("users").doc(uid).collection("avatarInventory").get()).size, 0);
+      const referralCode = await safe(async () => { const s = await db.collection("referralOwners").doc(uid).get(); return s.exists ? clip(s.data()?.code, 30) : ""; }, "");
 
       return res.json({
         success: true,
@@ -318,12 +323,55 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
           tokens: wallet, credits,
           subscription: sub ? { plan: sub.plan || sub.planId || "", status: sub.status || "", expiresAt: iso(sub.expiresAt || sub.expiryDate || sub.endDate) } : null,
         },
+        tokenRegister: {
+          testReceived,
+          ledger: ledger.slice(0, 40).map((l: any) => ({ type: clip(l.type, 40), amount: Number(l.amount || 0), balanceAfter: Number(l.balanceAfter ?? 0), note: clip(l.note || l.reason, 120), testOnly: !!l.testOnly || l.type === "founder_test_credit", createdAt: iso(l.createdAt) })),
+          inventoryCount, referralCode,
+        },
         trust: trust ? { score: trust.score ?? null } : null,
         trash: trash ? { requestedAt: iso(trash.requestedAt), scheduledFor: iso(trash.scheduledFor) } : null,
       });
     } catch (e: any) {
       console.error("[user-dossier]", e?.message || e);
       return res.status(500).json({ success: false, error: "Impossible de charger la fiche." });
+    }
+  });
+
+  // ---------- Retirer des jetons (révocation) : motif obligatoire, ledger + journal ----------
+  app.post("/api/admin/users/:uid/tokens/debit", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const uid = String(req.params.uid || "");
+    if (!UID_RE.test(uid)) return res.status(400).json({ success: false, error: "Identifiant invalide." });
+    const amount = Math.floor(Number(req.body?.amount));
+    const reason = clip(req.body?.reason, 200);
+    if (!(amount >= 1 && amount <= 1_000_000)) return res.status(400).json({ success: false, error: "Montant invalide." });
+    if (reason.length < 8) return res.status(400).json({ success: false, error: "Indique un motif (8 caractères minimum)." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base indisponible." });
+    try {
+      const userSnap = await db.collection("users").doc(uid).get();
+      if (!userSnap.exists) return res.status(404).json({ success: false, error: "Compte introuvable." });
+      const nowIso = new Date().toISOString();
+      const mainRef = db.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const curRef = db.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const ledgerRef = db.collection("tokenLedger").doc();
+      let newBalance = 0;
+      await db.runTransaction(async (tx: any) => {
+        const m = await tx.get(mainRef);
+        const c = m.exists ? null : await tx.get(curRef);
+        const before = Math.floor(Number(m.exists ? m.data()?.balance : (c?.exists ? c.data()?.balance : 0)) || 0);
+        if (amount > before) throw new Error("INSUFFICIENT");
+        newBalance = before - amount;
+        tx.set(mainRef, { balance: newBalance, updatedAt: nowIso, updatedBy: actor.uid || "" }, { merge: true });
+        tx.set(curRef, { balance: newBalance, updatedAt: nowIso, updatedBy: actor.uid || "" }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "founder_debit", amount: -amount, balanceAfter: newBalance, note: reason, performedBy: actor.uid || "", createdAt: nowIso });
+      });
+      await audit(db, actor, uid, "FOUNDER_TOKENS_DEBIT", { amount, reason, newBalance });
+      return res.json({ success: true, amount, newBalance });
+    } catch (e: any) {
+      if (e?.message === "INSUFFICIENT") return res.status(400).json({ success: false, error: "Le solde de cet utilisateur est inférieur à ce montant." });
+      console.error("[user-tokens-debit]", e?.message || e);
+      return res.status(500).json({ success: false, error: "Retrait impossible pour le moment." });
     }
   });
 

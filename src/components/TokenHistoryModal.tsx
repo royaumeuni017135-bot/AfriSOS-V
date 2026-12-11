@@ -15,7 +15,8 @@ const LABELS: Record<string, string> = {
   wheel_win: 'Roue : gain',
   referral_reward: 'Parrainage',
   campaign_reward: 'Récompense de campagne',
-  founder_test_credit: 'Jetons de test'
+  founder_test_credit: 'Jetons de test',
+  founder_debit: 'Retrait de jetons par AfriSOS'
 };
 const labelOf = (e: TokenHistoryEntry) => e.note || LABELS[e.type] || 'Mouvement de jetons';
 const dateFr = (iso: string) => { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }); };
