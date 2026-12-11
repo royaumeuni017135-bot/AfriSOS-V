@@ -44,7 +44,7 @@ export const FounderTestTokens: React.FC = () => {
     try {
       if (!(await FounderSecurityService.verifyFounderPasscode(localCode))) { setMsg('Code Fondateur du navigateur incorrect.'); return; }
       const r = await FounderTestTokensService.credit(Math.floor(Number(amount)), serverCode);
-      setMsg(`✅ ${Number(r.amount).toLocaleString('fr-FR')} jetons ajoutés. Nouveau solde : ${Number(r.newBalance).toLocaleString('fr-FR')}.`);
+      setMsg(`✅ ${Number(r.amount).toLocaleString('fr-FR')} jetons ajoutés à ton registre de test (séparé du solde réel). Solde de test : ${Number(r.newBalance).toLocaleString('fr-FR')}.`);
       setLocalCode(''); setServerCode('');
     } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };

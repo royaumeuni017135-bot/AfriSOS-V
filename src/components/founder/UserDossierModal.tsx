@@ -207,9 +207,9 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
                 <Section title="Jetons">
                   <div className="grid grid-cols-2 gap-2">
                     <Stat n={data.money.tokens} l="Solde actuel" />
-                    <Stat n={data.tokenRegister?.testReceived ?? 0} l="Jetons test reçus" />
+                    <Stat n={data.tokenRegister?.testBalance ?? 0} l="Jetons de test (à part)" />
                   </div>
-                  <p className="text-[11px] text-[#57524D] dark:text-gray-300">Les jetons « test » du Fondateur sont marqués à part dans l'historique ci-dessous.</p>
+                  <p className="text-[11px] text-[#57524D] dark:text-gray-300">Le solde actuel est le solde réel. Les jetons de test du Fondateur sont dans un registre séparé : ils ne se mélangent jamais au solde réel.</p>
                 </Section>
                 <Section title="Abonnement et achats">
                   <div className="text-xs font-mono bg-[#FAF7F0] dark:bg-black/50 px-3 py-1 rounded-2xl border border-[#E5E0D5] dark:border-gray-800">

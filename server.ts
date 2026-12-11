@@ -27125,20 +27125,18 @@ async function startServer() {
       const bad = await checkTestCode(String(req.body?.code || ""));
       if (bad) return res.status(403).json({ success: false, error: bad });
       const nowIso = new Date().toISOString();
-      const mainRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("main");
-      const curRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      // REGISTRE SÉPARÉ : les jetons de test vont dans tokenWallet/test, jamais dans le solde réel (main/current).
+      const testRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("test");
       const ledgerRef = adminDb!.collection("tokenLedger").doc();
       const auditRef = adminDb!.collection("adminAuditLogs").doc();
       let newBalance = 0;
       await adminDb!.runTransaction(async (tx) => {
-        const m = await tx.get(mainRef);
-        const c = m.exists ? null : await tx.get(curRef);
-        const before = Math.floor(Number(m.exists ? m.data()?.balance : (c?.exists ? c.data()?.balance : 0)) || 0);
+        const t = await tx.get(testRef);
+        const before = Math.floor(Number(t.exists ? t.data()?.balance : 0) || 0);
         if (exceedsBalanceCap(before + amount)) throw new Error("TEST_TOKENS_REFUSED");
         newBalance = before + amount;
-        tx.set(mainRef, { balance: newBalance, updatedAt: nowIso, updatedBy: uid }, { merge: true });
-        tx.set(curRef, { balance: newBalance, updatedAt: nowIso, updatedBy: uid }, { merge: true });
-        tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "founder_test_credit", amount, reason: "Jetons de test (Fondateur)", balanceAfter: newBalance, testOnly: true, performedBy: uid, createdAt: nowIso });
+        tx.set(testRef, { balance: newBalance, testOnly: true, updatedAt: nowIso, updatedBy: uid }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "founder_test_credit", amount, reason: "Jetons de test (Fondateur)", balanceAfter: newBalance, register: "test", testOnly: true, performedBy: uid, createdAt: nowIso });
         tx.set(auditRef, { id: auditRef.id, action: "FOUNDER_TEST_TOKENS", targetUid: uid, amount, performedByUid: uid, timestamp: nowIso });
       });
       return res.json({ success: true, amount, newBalance });
