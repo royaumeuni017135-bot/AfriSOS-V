@@ -1319,3 +1319,10 @@ describe('Catalogue avatars : grille de prix + motifs africains', () => {
     expect(fs.readFileSync('src/components/founder/FinanceCenter.tsx', 'utf8')).toContain('avatar-apply-price-grid');
   });
 });
+
+describe('Tendances : étiquette lisible sur toute image', () => {
+  it('fond sombre en style inline (le thème clair ne le blanchit plus)', () => {
+    const t = fs.readFileSync('src/components/Views/TrendingPosters.tsx', 'utf8');
+    expect(t).toContain("background: 'rgba(0,0,0,0.55)'");
+  });
+});
