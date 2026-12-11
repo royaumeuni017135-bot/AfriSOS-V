@@ -1173,4 +1173,12 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(c).toContain("activeTab === 'coins' && !currentDoc?.published");
     expect(c).toContain('data-testid="coins-published-banner"');
   });
+
+  it('Texte des jetons : plus de solde FCFA (cohérent avec la Boutique)', () => {
+    const fs = require('fs');
+    const t = fs.readFileSync('src/services/legalDocumentsService.ts', 'utf8');
+    expect(t).not.toContain('Le crédit en FCFA de ton portefeuille');
+    expect(t).toContain("AfriSOS ne conserve aucun solde en argent");
+    expect(t).toContain("Lorsque cette fonction est proposée dans l'application");
+  });
 });
