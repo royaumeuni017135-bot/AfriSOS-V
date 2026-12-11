@@ -1165,4 +1165,12 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(c).toContain('const rootOf = ');
     expect(c).toContain('family.some((x) => textMatch(x) && statusMatch(x))');
   });
+
+  it('Textes légaux : le bandeau « non visible » disparaît une fois les jetons publiés', () => {
+    const fs = require('fs');
+    const c = fs.readFileSync('src/components/founder/LegalTextsManager.tsx', 'utf8');
+    expect(c).toContain("activeTab === 'coins' && currentDoc?.published");
+    expect(c).toContain("activeTab === 'coins' && !currentDoc?.published");
+    expect(c).toContain('data-testid="coins-published-banner"');
+  });
 });
