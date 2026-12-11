@@ -580,7 +580,7 @@ export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = Object.fromEntr
   Object.entries(RAW_PREMIUM_PREVIEWS).map(([k, v]) => [k, sanitizeAvatarSvgUri(v)])
 );
 
-export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
+const RAW_INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
   // --- COLLECTION TOTEMS & PRESTIGE D'AFRIQUE (9 AVATARS PREMIUM - DRAFT) ---
   {
     id: 'avatar-emblem-lion',
@@ -857,6 +857,63 @@ export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
   { id: '3d-lorelei-salimata', name: 'Salimata 3D', category: '3d', type: 'AVATAR', rarity: 'COMMUN', style: '3D', theme: 'Citoyen', tier: 'FREE', previewUrl: 'https://api.dicebear.com/7.x/lorelei/svg?seed=Salimata&backgroundColor=ffd5dc', priceTokens: 0, status: 'ACTIVE', license: 'CC_BY_4', credit: 'DiceBear Lorelei', sortOrder: 1013 },
   { id: '3d-persona-mamadou', name: 'Mamadou 3D', category: '3d', type: 'AVATAR', rarity: 'COMMUN', style: '3D', theme: 'Citoyen', tier: 'FREE', previewUrl: 'https://api.dicebear.com/7.x/personas/svg?seed=Mamadou&backgroundColor=ffd5dc', priceTokens: 0, status: 'ACTIVE', license: 'CC_BY_4', credit: 'DiceBear Personas', sortOrder: 1014 },
 ];
+
+
+/**
+ * Grille de prix (en jetons) par type et par rareté : une seule règle pour tout le catalogue payant.
+ * Les articles gratuits restent à 0. Aucun prix en F CFA n'est affiché ici : seuls les jetons comptent.
+ */
+export const AVATAR_PRICE_GRID: Record<AvatarType, Record<AvatarRarity, number>> = {
+  AVATAR:    { COMMUN: 60, RARE: 120, EPIQUE: 200, LEGENDAIRE: 350 },
+  FRAME:     { COMMUN: 30, RARE: 60,  EPIQUE: 120, LEGENDAIRE: 250 },
+  AURA:      { COMMUN: 40, RARE: 80,  EPIQUE: 150, LEGENDAIRE: 300 },
+  ACCESSORY: { COMMUN: 30, RARE: 60,  EPIQUE: 120, LEGENDAIRE: 220 }
+};
+export const gridPriceFor = (type: AvatarType, rarity: AvatarRarity): number => AVATAR_PRICE_GRID[type]?.[rarity] ?? 0;
+
+// --- COLLECTION « MOTIFS & PAGNES D'AFRIQUE » (créations originales, motifs géométriques, sans dasharray) ---
+const PAGNE_DIAMONDS = (color: string, r = 44) => [0, 45, 90, 135, 180, 225, 270, 315]
+  .map((a) => `<g transform="rotate(${a} 50 50)"><path d="M50 ${50 - r - 4} L54 ${50 - r} L50 ${50 - r + 4} L46 ${50 - r} Z" fill="${color}"/></g>`).join('');
+const PAGNE_ITEMS: AvatarShopItem[] = [
+  { id: 'frame-wax-soleil', name: 'Cadre Wax Soleil', category: 'frames', type: 'FRAME', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="45" stroke="%23E67E22" stroke-width="8"/><circle cx="50" cy="50" r="40" stroke="%23F1C40F" stroke-width="2"/>' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((a) => `<path transform="rotate(${a} 50 50)" d="M50 2 L50 9" stroke="%23C0392B" stroke-width="3" stroke-linecap="round"/>`).join('')),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 110, description: 'Un soleil wax orange et rouge autour de ton avatar.' },
+  { id: 'frame-bogolan', name: 'Cadre Bogolan', category: 'frames', type: 'FRAME', rarity: 'RARE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="45" stroke="%236B4A2B" stroke-width="9"/>' + [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340].map((a) => `<path transform="rotate(${a} 50 50)" d="M48 3 L52 7 M52 3 L48 7" stroke="%23F3E5C8" stroke-width="1.6" stroke-linecap="round"/>`).join('')),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 111, description: 'Terre brune et croix crème, inspirés des tissus de boue du Mali.' },
+  { id: 'frame-kente', name: 'Cadre Kenté Royal', category: 'frames', type: 'FRAME', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<path d="M50 5 A45 45 0 0 1 95 50" stroke="%23D4AF37" stroke-width="9"/><path d="M95 50 A45 45 0 0 1 50 95" stroke="%23C0392B" stroke-width="9"/><path d="M50 95 A45 45 0 0 1 5 50" stroke="%23239B56" stroke-width="9"/><path d="M5 50 A45 45 0 0 1 50 5" stroke="%23111111" stroke-width="9"/><circle cx="50" cy="50" r="39.5" stroke="%23D4AF37" stroke-width="1.5"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 112, description: 'Or, rouge, vert et noir : les couleurs des grands tissages.' },
+  { id: 'frame-wax-losanges', name: 'Cadre Wax Losanges', category: 'frames', type: 'FRAME', rarity: 'RARE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="44" stroke="%231F618D" stroke-width="6"/>' + PAGNE_DIAMONDS('%23F4D03F')),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 113, description: 'Anneau bleu indigo orné de losanges dorés.' },
+  { id: 'frame-pagne-royal', name: 'Cadre Pagne Impérial', category: 'frames', type: 'FRAME', rarity: 'LEGENDAIRE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="47" stroke="%23D4AF37" stroke-width="5"/><circle cx="50" cy="50" r="40" stroke="%23C0392B" stroke-width="5"/>' + PAGNE_DIAMONDS('%23FFF3B0', 43.5)),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 114, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Double anneau or et grenat, losanges impériaux. Édition limitée.' },
+  { id: 'aura-pagne-vibrant', name: 'Pagne Vibrant', category: 'auras', type: 'AURA', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<defs><radialGradient id="gpv"><stop offset="55%" stop-color="%23E67E22" stop-opacity="0"/><stop offset="100%" stop-color="%23E67E22"/></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(%23gpv)"><animate attributeName="opacity" values="0.35;0.9;0.35" dur="2.4s" repeatCount="indefinite"/></circle><circle cx="50" cy="50" r="48" stroke="%23C0392B" stroke-width="2" opacity="0.8"><animate attributeName="r" values="44;49;44" dur="2.4s" repeatCount="indefinite"/></circle>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 210, description: 'Une aura chaude orange et rouge qui bat comme un tambour.' },
+  { id: 'aura-savane', name: 'Lueur de Savane', category: 'auras', type: 'AURA', rarity: 'RARE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<defs><radialGradient id="gsv"><stop offset="60%" stop-color="%23F4D03F" stop-opacity="0"/><stop offset="100%" stop-color="%23F5B041"/></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(%23gsv)"><animate attributeName="opacity" values="0.4;0.8;0.4" dur="3.5s" repeatCount="indefinite"/></circle>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 211, description: 'La lumière dorée de la savane au coucher du soleil.' },
+  { id: 'aura-royale-pourpre', name: 'Aura Royale Pourpre', category: 'auras', type: 'AURA', rarity: 'LEGENDAIRE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<defs><radialGradient id="grp"><stop offset="55%" stop-color="%238E44AD" stop-opacity="0"/><stop offset="100%" stop-color="%23D4AF37"/></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(%23grp)"><animate attributeName="opacity" values="0.3;1;0.3" dur="3s" repeatCount="indefinite"/></circle><circle cx="50" cy="50" r="47" stroke="%23D4AF37" stroke-width="1.5"><animate attributeName="r" values="42;49;42" dur="3s" repeatCount="indefinite"/></circle>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 212, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Pourpre et or, pour les rois et les reines. Édition limitée.' },
+  { id: 'acc-bandeau-pagne', name: 'Bandeau Pagne', category: 'acc', type: 'ACCESSORY', rarity: 'RARE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<path d="M18 34 Q50 14 82 34" stroke="%23E67E22" stroke-width="9" stroke-linecap="round"/><path d="M24 31 L28 27 M36 25 L40 21 M48 22 L52 18 M60 24 L64 20 M72 28 L76 24" stroke="%23F4D03F" stroke-width="2.5" stroke-linecap="round"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 310, description: 'Un bandeau en tissu wax, orange et or.' },
+  { id: 'acc-bandeau-kente', name: 'Bandeau Kenté', category: 'acc', type: 'ACCESSORY', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<path d="M18 34 Q50 14 82 34" stroke="%23C0392B" stroke-width="9" stroke-linecap="round"/><path d="M18 34 Q34 22 50 20" stroke="%23D4AF37" stroke-width="3" stroke-linecap="round"/><path d="M50 20 Q66 22 82 34" stroke="%23239B56" stroke-width="3" stroke-linecap="round"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 311, description: 'Rouge profond rayé d\'or et de vert.' },
+  { id: 'acc-couronne-royale', name: 'Couronne Royale', category: 'acc', type: 'ACCESSORY', rarity: 'LEGENDAIRE', style: 'MINIMAL', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<path d="M26 36 L30 18 L40 28 L50 12 L60 28 L70 18 L74 36 Z" fill="%23D4AF37" stroke="%23FFF3B0" stroke-width="2"/><circle cx="50" cy="12" r="2.5" fill="%23C0392B"/><circle cx="30" cy="18" r="2" fill="%23C0392B"/><circle cx="70" cy="18" r="2" fill="%23C0392B"/><path d="M26 36 L74 36" stroke="%23996515" stroke-width="3"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 312, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Couronne d\'or sertie de rubis. Édition limitée.' }
+];
+
+/** Catalogue de départ : les prix payants suivent la grille ci-dessus (les gratuits restent à 0). */
+export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [...RAW_INITIAL_AVATAR_CATALOG, ...PAGNE_ITEMS].map((item) =>
+  item.tier === 'PREMIUM' ? { ...item, priceTokens: gridPriceFor(item.type, item.rarity), basePrice: gridPriceFor(item.type, item.rarity) } : item
+);
 
 export const DEFAULT_AVATAR_CATALOG: AvatarShopItem[] = INITIAL_AVATAR_CATALOG.map((item) => ({
   ...item,
