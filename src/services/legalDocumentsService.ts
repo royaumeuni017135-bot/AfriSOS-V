@@ -166,7 +166,7 @@ Ces conditions expliquent ce que sont les jetons AfriSOS, comment en obtenir et 
 Les jetons sont des unités virtuelles, utilisables uniquement dans AfriSOS. Ce ne sont pas de l'argent, ni de la monnaie électronique, ni un placement.
 
 # Article 3 — Aucun retrait en argent
-Les jetons ne peuvent jamais être retirés, vendus ni échangés contre de l'argent. Ils ne sont pas transférables d'une personne à une autre, sauf par un code cadeau (article 7). Le crédit en FCFA de ton portefeuille n'est jamais retirable en argent non plus : il sert à payer des abonnements et, si besoin, à acheter des jetons.
+Les jetons ne peuvent jamais être retirés, vendus ni échangés contre de l'argent. Ils ne sont pas transférables d'une personne à une autre, sauf par un code cadeau (article 7). AfriSOS ne conserve aucun solde en argent : tu paies chaque achat au moment de l'achat, et seuls les jetons restent sur ton compte.
 
 # Article 4 — Comment obtenir des jetons
 Tu peux obtenir des jetons de deux façons :
@@ -180,7 +180,7 @@ Les jetons servent uniquement aux services, aux cosmétiques et aux avantages d'
 Les jetons achetés ou dépensés ne sont pas remboursables, sauf erreur de notre part (par exemple un double paiement avéré). Dans ce cas, contacte le support.
 
 # Article 7 — Code cadeau
-Tu peux offrir des jetons à un proche avec un code cadeau. Les jetons sont alors retirés de ton compte. Le code a une durée de validité limitée et peut être annulé tant qu'il n'a pas été utilisé.
+Lorsque cette fonction est proposée dans l'application, tu peux offrir des jetons à un proche avec un code cadeau. Les jetons sont alors retirés de ton compte. Le code a une durée de validité limitée et peut être annulé tant qu'il n'a pas été utilisé.
 
 # Article 8 — Jetons offerts
 Les jetons offerts (parrainage, campagnes, Roue, cadeaux) sont un bonus. AfriSOS peut les annuler en cas de fraude ou de comptes multiples.
