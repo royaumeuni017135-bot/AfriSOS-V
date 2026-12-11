@@ -61,6 +61,8 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeType, setActiveType] = useState<AvatarType | 'all'>('AVATAR');
   const [rarityFilter, setRarityFilter] = useState<AvatarRarity | 'all'>('all');
+  // Classement : ce qui se vend (par défaut), les gratuits, et ce que la personne possède déjà
+  const [shopView, setShopView] = useState<'sale' | 'free' | 'mine'>('sale');
   const [sortBy, setSortOrder] = useState<'newest' | 'price_asc'>('newest');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [showCredits, setShowCredits] = useState(false);
@@ -140,6 +142,13 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
       if ((item as any).sentinelOnly && !isFounder && !isSentinel) return false;
       if (activeType !== 'all' && item.type !== activeType) return false;
       if (rarityFilter !== 'all' && item.rarity !== rarityFilter) return false;
+      {
+        const isFreeItem = item.tier === 'FREE' || getEffectivePrice(item) === 0;
+        const isMine = !isFreeItem && ownedAvatarIds.includes(item.id);
+        if (shopView === 'sale' && (isFreeItem || isMine)) return false;
+        if (shopView === 'free' && !isFreeItem) return false;
+        if (shopView === 'mine' && !isMine) return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         if (!item.name.toLowerCase().includes(q) && !item.theme?.toLowerCase().includes(q)) return false;
@@ -153,7 +162,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
     });
 
     return list;
-  }, [catalog, activeType, rarityFilter, searchQuery, sortBy, isFounder, isSentinel]);
+  }, [catalog, activeType, rarityFilter, shopView, ownedAvatarIds, searchQuery, sortBy, isFounder, isSentinel]);
 
   const pagedCatalog = useMemo(() => processedCatalog.slice(0, visibleCount), [processedCatalog, visibleCount]);
 
@@ -359,6 +368,14 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                 {t === 'AVATAR' ? <UserAvatar src="" size={14} /> : t === 'FRAME' ? <Eye className="w-3.5 h-3.5" /> : t === 'AURA' ? <Zap className="w-3.5 h-3.5" /> : <Shield className="w-3.5 h-3.5" />}
                 <span>{t === 'AVATAR' ? 'Profils' : t === 'FRAME' ? 'Cadres' : t === 'AURA' ? 'Auras' : 'Accessoires'}</span>
               </button>
+            ))}
+          </div>
+
+          {/* Classement : à acheter / gratuits / mes achats */}
+          <div className="flex gap-2 overflow-x-auto no-scrollbar" data-testid="avatar-shop-views">
+            {([['sale', '🛍️ À acheter'], ['free', '🎁 Gratuits'], ['mine', '✅ Mes achats']] as const).map(([id, label]) => (
+              <button key={id} type="button" onClick={() => { setShopView(id); setVisibleCount(PAGE_SIZE); }}
+                className={`shrink-0 min-h-[44px] px-4 rounded-full text-xs font-black cursor-pointer border ${shopView === id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-black/50 text-gray-300 border-[#2A2A2A]'}`}>{label}</button>
             ))}
           </div>
 
