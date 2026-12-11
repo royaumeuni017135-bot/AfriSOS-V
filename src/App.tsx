@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { ProtectedTripRepository } from './repositories/ProtectedTripRepository';
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
 import { loadSavedCity, saveCityLocally, syncHomeZone } from './utils/homeZone';
 import { X, ShieldCheck } from 'lucide-react';
@@ -892,6 +893,13 @@ function MainAppContent() {
 
     refreshAppData();
     setSupportChatPrefix(undefined);
+  };
+
+  // « Mon trajet » : si un trajet est déjà en cours, on va directement sur la carte (itinéraire + bouton Arrêter)
+  const openMyTrip = () => {
+    let active = false;
+    try { active = Boolean(ProtectedTripRepository.getActiveTrip()); } catch { /* pas de trajet */ }
+    if (active) changeTab('map'); else changeView('trip-protection');
   };
 
   const changeView = (view: typeof secondaryView) => {
@@ -1988,7 +1996,7 @@ function MainAppContent() {
               onOpenCommunications={() => changeView('communications')}
               onOpenExplore={() => changeView('explore')}
               onOpenPublications={() => changeView('publications')}
-              onOpenTripProtection={() => changeView('trip-protection')}
+              onOpenTripProtection={openMyTrip}
               onOpenFamily={() => changeView('family')}
               onOpenServices={() => changeView('services')}
               onOpenMissingPersons={() => changeView('missing-persons')}
@@ -2282,7 +2290,7 @@ function MainAppContent() {
             <ModuleStatusGuard moduleId="pro_dashboard" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ProDashboardView
                 incidents={incidents}
-                onOpenTripProtection={() => changeView('trip-protection')}
+                onOpenTripProtection={openMyTrip}
                 onOpenPlans={() => {
                   window.history.pushState({ modal: 'monetization' }, '');
                   setIsMonetizationOpen(true);
@@ -2576,7 +2584,7 @@ function MainAppContent() {
               changeView('publications');
             }}
             onOpenExpiredView={() => changeView('expired')}
-            onOpenTripProtection={() => changeView('trip-protection')}
+            onOpenTripProtection={openMyTrip}
             onOpenServices={() => changeView('services')}
               onOpenPage={openChosenPage}
             onOpenProDashboard={() => changeView('pro')}
@@ -2625,7 +2633,7 @@ function MainAppContent() {
                 changeView('publications');
               }}
               onOpenExpiredView={() => changeView('expired')}
-              onOpenTripProtection={() => changeView('trip-protection')}
+              onOpenTripProtection={openMyTrip}
               onOpenServices={() => changeView('services')}
               onOpenPage={openChosenPage}
               onOpenProDashboard={() => changeView('pro')}

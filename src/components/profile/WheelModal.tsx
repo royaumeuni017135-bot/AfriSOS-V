@@ -3,6 +3,8 @@ import { X, ScrollText } from 'lucide-react';
 import { WheelService } from '../../services/communityService';
 import { WHEEL_TOS, WHEEL_TOS_TITLE, WHEEL_PRIZES, WHEEL_SECTORS } from '../../shared/wheelFortune';
 import { TokenTermsNotice } from '../TokenTermsNotice';
+import { useAuth } from '../../context/AuthContext';
+import { isSupremeFounder } from '../../config/founder';
 
 interface Props { isOpen: boolean; onClose: () => void; }
 
@@ -79,6 +81,11 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [showPrizes, setShowPrizes] = useState(false);
   const [burst, setBurst] = useState(false);
   const timers = useRef<number[]>([]);
+  const { user: authUser } = useAuth();
+  const canTest = isSupremeFounder(authUser);
+  const [founderOn, setFounderOn] = useState(false);
+  const [forcePrize, setForcePrize] = useState('t20');
+  const [forceCode, setForceCode] = useState('');
 
   const load = useCallback(() => {
     WheelService.state().then((r) => { setSt(r); setMsg(''); }).catch((e) => setMsg(e.message));
@@ -97,7 +104,7 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
     if (!st || spinning) return;
     setSpinning(true); setResult(null); setMsg(''); setBurst(false);
     try {
-      const r = await WheelService.spin(st.cost);
+      const r = await WheelService.spin(st.cost, canTest && founderOn ? { prizeId: forcePrize, code: forceCode } : undefined);
       const idxs = WHEEL_SECTORS.map((id, i) => (id === r.prize.id ? i : -1)).filter((i) => i >= 0);
       const idx = idxs.length ? idxs[Math.floor(Math.random() * idxs.length)] : 0;
       const center = idx * SECTOR_ANGLE + SECTOR_ANGLE / 2 + (Math.random() - 0.5) * (SECTOR_ANGLE * 0.6);
@@ -175,6 +182,20 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
               )}
               {result && (result.won > 0 || result.styleName) && !spinning && (
                 <button type="button" onClick={share} className="w-full py-2 rounded-xl border border-[#D4AF37] text-[#8A6A12] dark:text-[#D4AF37] text-xs font-black cursor-pointer">📤 Partager mon gain</button>
+              )}
+              {canTest && (
+                <div className="rounded-xl border border-dashed border-[#D4AF37]/60 p-2 text-left space-y-1">
+                  <button type="button" onClick={() => setFounderOn((v) => !v)} data-testid="wheel-founder-toggle" className="text-[11px] font-black text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">🧪 Mode fondateur (test) : {founderOn ? 'ACTIVÉ' : 'désactivé'}</button>
+                  {founderOn && (
+                    <div className="space-y-1">
+                      <select value={forcePrize} onChange={(e) => setForcePrize(e.target.value)} className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1a1a1a] text-xs p-1.5 text-gray-900 dark:text-white">
+                        {st.prizes.map((p) => <option key={p.id} value={p.id}>{p.emoji} {p.label}</option>)}
+                      </select>
+                      <input type="password" value={forceCode} onChange={(e) => setForceCode(e.target.value)} placeholder="Code serveur" autoComplete="off" className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1a1a1a] text-xs p-1.5 text-gray-900 dark:text-white" />
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400">Le prochain tour donnera ce lot (le tour est quand même facturé). Test seulement.</p>
+                    </div>
+                  )}
+                </div>
               )}
               <button type="button" disabled={spinning || left <= 0 || (st.usedToday >= st.freeDaily && st.balance < st.cost)} onClick={spin} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black text-sm font-black cursor-pointer disabled:opacity-40">
                 {spinning ? 'La roue tourne…' : (st.usedToday < st.freeDaily ? '🎁 Tourner (gratuit)' : `Tourner (${st.cost} jetons)`)}
