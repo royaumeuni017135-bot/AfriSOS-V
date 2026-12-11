@@ -1340,3 +1340,11 @@ describe('Offres promotionnelles : une seule fois par personne', () => {
     expect(m).toContain("where('type', '==', 'wallet_buy')");
   });
 });
+
+describe('Promotions : la rubrique disparaît quand il n\'y en a plus', () => {
+  it("pas d'onglet Promotions sans promo, retour aux packs normaux", () => {
+    const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+    expect(m).toContain('if (promoCount === 0) return null;');
+    expect(m).toContain("setPackTab('NORMAL')");
+  });
+});
