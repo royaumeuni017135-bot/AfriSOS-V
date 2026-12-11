@@ -1288,3 +1288,16 @@ describe('Tendances : couleur du titre choisie par le Fondateur + statut/visibil
     expect(r).toContain('{ status, isCitizenVisible: visible }');
   });
 });
+
+describe('Avatars classés + panneau Veilleur sans bouton de visibilité', () => {
+  it('trois vues : à acheter, gratuits, mes achats', () => {
+    const a = fs.readFileSync('src/components/Avatars/AvatarShopModal.tsx', 'utf8');
+    expect(a).toContain('avatar-shop-views');
+    expect(a).toContain("useState<'sale' | 'free' | 'mine'>('sale')");
+  });
+  it('plus de bouton « Visibilité Citoyenne » dans le panneau Veilleur', () => {
+    const w = fs.readFileSync('src/components/founder/WatcherNumbersManagerPanel.tsx', 'utf8');
+    expect(w).not.toContain('Visibilité Citoyenne :');
+    expect(w).toContain('Statut du Module');
+  });
+});
