@@ -23,6 +23,8 @@ export interface ShowcaseItem {
   tag: string;
   imageUrl: string;
   target: ShowcaseTarget;
+  /** Couleur du titre (#RRGGBB), facultative. */
+  textColor?: string;
 }
 
 export interface Showcase {
@@ -54,6 +56,12 @@ export const DEFAULT_POSTERS: ShowcaseItem[] = [
 const TARGET_IDS = new Set<string>(SHOWCASE_TARGETS.map((t) => t.id));
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
 
+/** Couleur acceptée seulement au format #RRGGBB. */
+export function safeColor(v: unknown): string {
+  const s = String(v ?? '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : '';
+}
+
 /** Image acceptée seulement en https (jamais de data:, javascript: ou http). */
 export function safeImageUrl(v: unknown): string {
   const s = String(v ?? '').trim();
@@ -78,7 +86,7 @@ export function sanitizeShowcase(raw: unknown): Showcase {
     .map((it: any, i: number): ShowcaseItem | null => {
       const title = clip(it?.title, 40);
       if (!title || !TARGET_IDS.has(String(it?.target))) return null;
-      return { id: clip(it?.id, 40) || `it${i}`, title, subtitle: clip(it?.subtitle, 90), tag: clip(it?.tag, 16), imageUrl: safeImageUrl(it?.imageUrl), target: it.target as ShowcaseTarget };
+      return { id: clip(it?.id, 40) || `it${i}`, title, subtitle: clip(it?.subtitle, 90), tag: clip(it?.tag, 16), imageUrl: safeImageUrl(it?.imageUrl), target: it.target as ShowcaseTarget, ...(safeColor(it?.textColor) ? { textColor: safeColor(it?.textColor) } : {}) };
     })
     .filter(Boolean)
     .slice(0, MAX_SHOWCASE_ITEMS) as ShowcaseItem[];

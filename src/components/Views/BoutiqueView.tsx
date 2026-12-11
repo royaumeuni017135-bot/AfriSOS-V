@@ -154,10 +154,10 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
 
   // Tendances = uniquement ce que le Fondateur met en avant (rien d'automatique : pas de répétition).
   const custom = visibleItems(showcase.items.length > 0 ? showcase.items : DEFAULT_POSTERS, available);
-  const trending: Array<{ key: string; title: string; subtitle: string; tag: string; imageUrl: string; target: ShowcaseTarget; Icon: React.ComponentType<{ className?: string }>; tone: string }> =
+  const trending: Array<{ key: string; title: string; subtitle: string; tag: string; imageUrl: string; textColor?: string; target: ShowcaseTarget; Icon: React.ComponentType<{ className?: string }>; tone: string }> =
     custom.map((it: ShowcaseItem) => {
       const c = byTarget.get(it.target)!;
-      return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl || showcase.tileImages?.[it.target] || '', target: it.target, Icon: c.Icon, tone: c.tone };
+      return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl || showcase.tileImages?.[it.target] || '', target: it.target, Icon: c.Icon, tone: c.tone, textColor: it.textColor };
     });
   const featured = new Set<string>(custom.map((it) => it.target));
   const shownCosmetics = cosmetics;
@@ -324,7 +324,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
         {trending.length > 0 && (
           <section className="space-y-2" aria-label="Tendances" data-testid="boutique-trending">
             <h2 className={`${sectionTitle} flex items-center gap-1.5`}><Flame className="w-4 h-4" /> Tendances</h2>
-            <TrendingPosters posters={trending.map((t) => ({ key: t.key, title: t.title, subtitle: t.subtitle, tag: t.tag, imageUrl: t.imageUrl, Icon: t.Icon, tone: t.tone, onOpen: () => openTarget(t.target) }))} />
+            <TrendingPosters posters={trending.map((t) => ({ key: t.key, title: t.title, subtitle: t.subtitle, tag: t.tag, imageUrl: t.imageUrl, textColor: t.textColor, Icon: t.Icon, tone: t.tone, onOpen: () => openTarget(t.target) }))} />
           </section>
         )}
 

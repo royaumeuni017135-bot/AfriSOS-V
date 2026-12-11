@@ -1273,3 +1273,18 @@ describe('Centre de déploiement : boutons rapides et honnêtes', () => {
     expect(r).not.toContain('absent après setDoc');
   });
 });
+
+describe('Tendances : couleur du titre choisie par le Fondateur + statut/visibilité alignés', () => {
+  it('titre en couleur inline (lisible en thème clair), choix dans la Vitrine', () => {
+    const t = fs.readFileSync('src/components/Views/TrendingPosters.tsx', 'utf8');
+    const e = fs.readFileSync('src/components/Views/ShopShowcaseEditor.tsx', 'utf8');
+    const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
+    expect(t).toContain("color: p.textColor || '#FFFFFF'");
+    expect(e).toContain('showcase-color');
+    expect(c).toContain('safeColor');
+  });
+  it('activer un module le rend aussi visible aux citoyens', () => {
+    const r = fs.readFileSync('src/repositories/ModuleRegistryRepository.ts', 'utf8');
+    expect(r).toContain('{ status, isCitizenVisible: visible }');
+  });
+});
