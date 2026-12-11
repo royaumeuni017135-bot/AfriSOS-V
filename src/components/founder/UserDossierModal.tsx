@@ -205,11 +205,11 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
             {tab === 'boutique' && (
               <>
                 <Section title="Jetons">
-                  <div className="grid grid-cols-2 gap-2">
-                    <Stat n={data.money.tokens} l="Solde actuel" />
-                    <Stat n={data.tokenRegister?.testBalance ?? 0} l="Jetons de test (à part)" />
+                  <div className={protectedAcc && (data.tokenRegister?.testBalance ?? 0) > 0 ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 gap-2'}>
+                    <Stat n={data.money.tokens} l="Solde de jetons" />
+                    {protectedAcc && (data.tokenRegister?.testBalance ?? 0) > 0 && <Stat n={data.tokenRegister.testBalance} l="Solde de test (Fondateur)" />}
                   </div>
-                  <p className="text-[11px] text-[#57524D] dark:text-gray-300">Le solde actuel est le solde réel. Les jetons de test du Fondateur sont dans un registre séparé : ils ne se mélangent jamais au solde réel.</p>
+                  {protectedAcc && (data.tokenRegister?.testBalance ?? 0) > 0 && <p className="text-[11px] text-[#57524D] dark:text-gray-300">Le solde de test existe uniquement pour le compte Fondateur. Il ne se mélange pas au solde réel.</p>}
                 </Section>
                 <Section title="Abonnement et achats">
                   <div className="text-xs font-mono bg-[#FAF7F0] dark:bg-black/50 px-3 py-1 rounded-2xl border border-[#E5E0D5] dark:border-gray-800">
