@@ -1221,3 +1221,14 @@ describe('Dossier utilisateur : compartiments et retrait de jetons', () => {
     expect(b).toContain('runTransaction');
   });
 });
+
+describe('Registre de jetons de test séparé', () => {
+  const server = fs.readFileSync('server.ts', 'utf8');
+  const blk = server.slice(server.indexOf('app.post("/api/founder/test-tokens/credit"'), server.indexOf('app.get("/api/founder/wheel/stats"'));
+  it('le crédit de test ne touche jamais le solde réel', () => {
+    expect(blk).toContain('doc("test")');
+    expect(blk).not.toContain('doc("main")');
+    expect(blk).not.toContain('doc("current")');
+    expect(blk).toContain('founder_test_credit');
+  });
+});
