@@ -1255,3 +1255,11 @@ describe('Solde de test : réservé au Fondateur', () => {
     expect(srv).toContain('const testBalance = !protectedAcc ? 0');
   });
 });
+
+describe('Code d\'entrée Fondateur : la notification n\'est « livrée » que si un appareil l\'a reçue', () => {
+  it('compte réellement les envois', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    const i = s.indexOf('async function sendFounderLoginCode');
+    expect(s.slice(i, i + 1800)).toContain('Number(r.sentCount || 0) > 0');
+  });
+});

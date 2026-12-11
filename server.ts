@@ -15486,8 +15486,11 @@ async function sendFounderLoginCode(code: string): Promise<boolean> {
   // Notification et e-mail partent EN MÊME TEMPS (avant : l'e-mail attendait la fin de la notification, parfois lente)
   const pushTask = (async () => {
     try {
-      await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }), 8000);
-      return true;
+      const r: any = await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }), 8000);
+      // Avant : toujours « livré » même si aucun téléphone n'était enregistré. Maintenant on dit la vérité dans les logs.
+      const ok = !!r && Number(r.sentCount || 0) > 0;
+      if (!ok) console.warn(`[login-code] notification NON livrée : ${r?.error || (r?.totalSubscriptions === 0 ? "aucun appareil enregistré pour les notifications (réactive-les dans Paramètres)" : "envoi refusé par le navigateur")}`);
+      return ok;
     } catch (e: any) { console.error("[login-code] push", e?.message || e); return false; }
   })();
 
