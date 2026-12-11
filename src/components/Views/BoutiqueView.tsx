@@ -16,6 +16,7 @@ import { subscribeToTokenWallet } from '../../services/walletService';
 import { PublicationService } from '../../services/PublicationService';
 import { isSupremeFounder } from '../../config/founder';
 import { FounderTestTokens } from '../founder/FounderTestTokens';
+import { FounderCopyModules } from '../founder/FounderCopyModules';
 import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
 import { GrandeBoutiqueModal, type ShopTab } from '../profile/GrandeBoutiqueModal';
 import { prefetchStyleCatalog } from '../profile/StyleShopModal';
@@ -310,6 +311,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
                 <Pencil className="w-4 h-4" /> Vitrine
               </button>
               {isSupremeFounder(authUser) && <FounderTestTokens />}
+              {isSupremeFounder(authUser) && <FounderCopyModules />}
             </div>
             {statusNote && <p className="text-xs font-semibold text-[var(--gold)] px-1" role="status" data-testid="tile-status-note">{statusNote}</p>}
           </div>
