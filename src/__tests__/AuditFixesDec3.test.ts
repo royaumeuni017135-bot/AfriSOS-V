@@ -1158,4 +1158,11 @@ describe('Espace Pro : consentement GPS renforcé', () => {
     expect(m).toContain("'wheel_spin', 'wheel_win'");
     expect(m).toContain('data-testid="token-history-filter-wheel"');
   });
+
+  it('Centre de déploiement : la recherche et les filtres regardent aussi les modules rangés dans un parent', () => {
+    const fs = require('fs');
+    const c = fs.readFileSync('src/components/founder/FounderDeploymentCenter.tsx', 'utf8');
+    expect(c).toContain('const rootOf = ');
+    expect(c).toContain('family.some((x) => textMatch(x) && statusMatch(x))');
+  });
 });
