@@ -375,7 +375,9 @@ export class ModuleRegistryRepository {
     status: ModuleStatus, 
     founderEmail: string = 'SUPREME_FOUNDER'
   ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> {
-    return this.saveModuleConfig(moduleId, { status }, founderEmail);
+    // Le statut et la visibilité citoyenne restent alignés (sinon « Actif » mais encore masqué pour les citoyens)
+    const visible = status === 'ACTIVE' || status === 'COMING_SOON' || status === 'MAINTENANCE';
+    return this.saveModuleConfig(moduleId, { status, isCitizenVisible: visible }, founderEmail);
   }
 
   /**

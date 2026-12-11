@@ -8,6 +8,8 @@ export interface Poster {
   imageUrl: string;
   Icon: React.ComponentType<{ className?: string }>;
   tone: string;
+  /** Couleur du titre choisie par le Fondateur (#RRGGBB) ; blanc par défaut. */
+  textColor?: string;
   onOpen: () => void;
 }
 
@@ -66,10 +68,10 @@ export const TrendingPosters: React.FC<{ posters: Poster[] }> = ({ posters }) =>
               ? <img src={p.imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="absolute inset-0 w-full h-full object-cover" />
               : <p.Icon className="absolute -right-4 -bottom-4 w-40 h-40 text-white/25" />}
             <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-            {p.tag && <span className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-white text-xs font-bold">{p.tag}</span>}
+            {p.tag && <span className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-bold" style={{ color: '#FFFFFF' }}>{p.tag}</span>}
             <span className="absolute inset-x-0 bottom-0 p-4 space-y-1">
-              <span className="block text-lg font-black text-white leading-tight drop-shadow">{p.title}</span>
-              {p.subtitle && <span className="block text-xs text-white/90 leading-snug line-clamp-2">{p.subtitle}</span>}
+              <span className="block text-lg font-black leading-tight" style={{ color: p.textColor || '#FFFFFF', textShadow: '0 1px 3px rgba(0,0,0,.75)' }}>{p.title}</span>
+              {p.subtitle && <span className="block text-xs leading-snug line-clamp-2" style={{ color: p.textColor || '#FFFFFF', textShadow: '0 1px 2px rgba(0,0,0,.75)' }}>{p.subtitle}</span>}
               <span className="inline-block mt-1 px-3 py-1 rounded-full bg-[#D4AF37] text-black text-xs font-extrabold">Découvrir →</span>
             </span>
           </button>
