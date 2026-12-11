@@ -157,6 +157,11 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
     );
   }, [isOpen, requiredMissingTokens]);
 
+  // Si la rubrique Promotions a disparu, on revient aux packs normaux
+  useEffect(() => {
+    if (packTab === 'PROMO' && !tokenPacks.some((p) => isPromoPack(p))) setPackTab('NORMAL');
+  }, [tokenPacks, packTab]);
+
   // Le pack choisi doit toujours être l'un de ceux affichés dans la catégorie ouverte (jamais un pack caché).
   useEffect(() => {
     if (tokenPacks.length === 0) return;
@@ -523,10 +528,12 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                 className={`min-h-[44px] rounded-xl text-xs font-black border cursor-pointer ${packTab === id ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-200'}`}
               >{label}</button>
             );
+            // Plus aucune promotion (toutes achetées ou aucune en cours) : la rubrique disparaît complètement
+            if (promoCount === 0) return null;
             return (
               <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Catégories de packs">
                 {tabBtn('NORMAL', 'Packs normaux')}
-                {tabBtn('PROMO', `🔥 Promotions${promoCount ? ` (${promoCount})` : ''}`)}
+                {tabBtn('PROMO', `🔥 Promotions (${promoCount})`)}
               </div>
             );
           })()}
