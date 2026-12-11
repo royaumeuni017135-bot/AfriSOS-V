@@ -1301,3 +1301,21 @@ describe('Avatars classés + panneau Veilleur sans bouton de visibilité', () =>
     expect(w).toContain('Statut du Module');
   });
 });
+
+describe('Catalogue avatars : grille de prix + motifs africains', () => {
+  const src = fs.readFileSync('src/config/avatarShop.ts', 'utf8');
+  it('grille par type et rareté, prix gratuits inchangés', () => {
+    expect(src).toContain('export const AVATAR_PRICE_GRID');
+    expect(src).toContain("item.tier === 'PREMIUM' ? { ...item, priceTokens: gridPriceFor");
+  });
+  it('nouveaux motifs pagne / kenté / bogolan, sans dasharray (retiré par le nettoyeur)', () => {
+    for (const id of ['frame-wax-soleil', 'frame-bogolan', 'frame-kente', 'frame-pagne-royal', 'aura-pagne-vibrant', 'acc-bandeau-pagne', 'acc-couronne-royale']) expect(src).toContain(`id: '${id}'`);
+    const i = src.indexOf('const PAGNE_ITEMS');
+    expect(src.slice(i, i + 9000)).not.toContain('dasharray');
+  });
+  it("le serveur n'écrase les prix que sur demande explicite", () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('req.body?.applyPriceGrid === true');
+    expect(fs.readFileSync('src/components/founder/FinanceCenter.tsx', 'utf8')).toContain('avatar-apply-price-grid');
+  });
+});

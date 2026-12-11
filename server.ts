@@ -21323,6 +21323,7 @@ async function startServer() {
       }
 
       const { INITIAL_AVATAR_CATALOG, INITIAL_AVATAR_CATEGORIES, DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
+      const applyPriceGrid = req.body?.applyPriceGrid === true;
       const { ALL_PREMIUM_AVATAR_ASSETS } = await import("./server/premiumAvatarAssets");
       const nowIso = new Date().toISOString();
       let avatarsCount = 0;
@@ -21416,10 +21417,15 @@ async function startServer() {
         } else {
           const existingData = snapshot.data() || {};
           const { priceTokens, status, ...rest } = item;
+          // Grille de prix demandée par le Fondateur : remplace aussi les prix et offres des articles payants
+          const gridPrices = applyPriceGrid && item.tier === "PREMIUM"
+            ? { priceTokens: item.priceTokens, basePrice: item.priceTokens, offerPrice: null, originalPriceTokens: null, offerEndsAt: null }
+            : null;
           await docRef.set({
             ...rest,
             previewUrl: effectivePreviewUrl,
-            priceTokens: existingData.priceTokens !== undefined ? existingData.priceTokens : item.priceTokens,
+            ...(gridPrices || {}),
+            priceTokens: gridPrices ? gridPrices.priceTokens : (existingData.priceTokens !== undefined ? existingData.priceTokens : item.priceTokens),
             status: existingData.status || item.status,
             updatedAt: nowIso
           }, { merge: true });
