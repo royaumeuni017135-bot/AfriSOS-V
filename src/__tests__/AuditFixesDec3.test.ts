@@ -1494,3 +1494,22 @@ describe('Code de connexion du Fondateur : part même si les tâches automatique
     expect((s.match(/ignoreJobsFlag: true/g) || []).length).toBe(1);
   });
 });
+
+describe('Mode PC : Sentinelles seulement pour ceux qui y ont droit, carte agrandie sans couvrir la page', () => {
+  it('le menu latéral PC utilise la même règle d\'accès Sentinelle que le reste (plus de « || true »)', () => {
+    const s = read('src/components/Navigation/DesktopSidebar.tsx');
+    expect(s).toContain("import { useSentinelAccess }");
+    expect(s).toContain("if (item.id === 'sentinel') return sentinelAccess;");
+    expect(s).not.toContain("|| true;");
+  });
+  it('la carte de droite s\'agrandit sur la moitié de l\'écran au plus et ne remplace pas la page', () => {
+    const l = read('src/components/Navigation/AndroidPageLayout.tsx');
+    expect(l).toContain('w-[50vw] max-w-[50vw]');
+    expect(l).toContain("e.key === 'Escape'");
+    expect(l).toContain('isExpanded: isMapExpanded');
+    const r = read('src/components/Navigation/DesktopRightPanel.tsx');
+    expect(r).toContain('desktop-map-toggle');
+    expect(r).toContain('desktop-map-open-page');
+    expect(r).toContain('const handleMap = onToggleExpand ? onToggleExpand : onOpenMap;');
+  });
+});
