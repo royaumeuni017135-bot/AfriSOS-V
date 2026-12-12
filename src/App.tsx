@@ -1960,6 +1960,12 @@ function MainAppContent() {
           Masqué sur Signaler ('report'), Profil ('profile'), et toutes les vues secondaires. */}
       <AndroidPageLayout
         wideContent={isFounderActiveInPc}
+        // PC : un clic dans le menu latéral ferme l'Abonnement / les Paramètres ouverts par-dessus, pour aller directement à la page cliquée.
+        onSidebarInteract={() => {
+          setIsMonetizationOpen(false);
+          setIsSettingsOpen(false);
+          monetizationFromDrawerRef.current = false;
+        }}
         backdrop={wallpaperBackdrop}
         sidebar={
           isFounderActiveInPc || isFounderRoute || secondaryView === 'founder' ? undefined : (

@@ -12,6 +12,8 @@ interface AndroidPageLayoutProps {
   wideContent?: boolean;
   /** Fond d'écran équipé (boutique de style) : affiché derrière la vue, jamais devant. */
   backdrop?: React.ReactNode;
+  /** Appelé dès qu'on clique dans le menu latéral (PC) : permet de fermer les pages ouvertes par-dessus (abonnement, paramètres…). */
+  onSidebarInteract?: () => void;
 }
 
 function setCssVarIfChanged(name: string, val: string): void {
@@ -32,6 +34,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
   children,
   className = '',
   wideContent = false,
+  onSidebarInteract,
 }) => {
   const sidebarContainerRef = useRef<HTMLDivElement>(null);
   const rightPanelContainerRef = useRef<HTMLDivElement>(null);
@@ -179,7 +182,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     >
       {/* 1. Colonne Gauche Desktop (Menu latéral fixe) - Même plan et même hauteur exacte que le fil central */}
       {sidebar && (
-        <div ref={sidebarContainerRef} className="hidden desktop:flex shrink-0 w-64 lg:w-72 xl:w-80 h-full">
+        <div ref={sidebarContainerRef} onClickCapture={onSidebarInteract} className="hidden desktop:flex shrink-0 w-64 lg:w-72 xl:w-80 h-full">
           {sidebar}
         </div>
       )}

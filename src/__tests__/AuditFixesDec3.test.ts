@@ -1548,3 +1548,12 @@ describe('Mode PC : la vraie carte de l\'application dans le tiroir de droite', 
     expect(l).toContain('props?.mapSlot) setIsMapExpanded(true)');
   });
 });
+
+describe('Mode PC : un clic dans le menu latéral ferme l\'Abonnement et va directement à la page cliquée', () => {
+  it('le menu latéral prévient l\'application dès qu\'on clique dedans', () => {
+    expect(read('src/components/Navigation/AndroidPageLayout.tsx')).toContain('onClickCapture={onSidebarInteract}');
+    const a = read('src/App.tsx');
+    expect(a).toContain('onSidebarInteract={() => {');
+    expect(a).toContain('setIsMonetizationOpen(false);\n          setIsSettingsOpen(false);');
+  });
+});
