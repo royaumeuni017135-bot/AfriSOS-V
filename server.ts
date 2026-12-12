@@ -27089,6 +27089,67 @@ async function startServer() {
     }
   });
 
+  // Fondateur : rétablir le solde et les articles après des tours de Roue de test.
+  // Retire les jetons gagnés à la Roue, rend les mises, supprime les articles/avatars gagnés à la Roue. Seulement sur SON compte.
+  // preview=true : montre seulement ce qui serait retiré (rien n'est modifié).
+  app.post("/api/founder/wheel/restore", async (req, res) => {
+    try {
+      const uid = await testTokensGate(req, res); if (!uid) return;
+      const bad = await checkTestCode(String(req.body?.code || ""));
+      if (bad) return res.status(403).json({ success: false, error: bad });
+      const preview = req.body?.preview === true;
+      const db = adminDb!;
+      const [wins, stakes, styleInv, avInv] = await Promise.all([
+        db.collection("tokenLedger").where("uid", "==", uid).where("type", "==", "wheel_win").limit(5000).get(),
+        db.collection("tokenLedger").where("uid", "==", uid).where("type", "==", "wheel_spin").limit(5000).get(),
+        db.collection("users").doc(uid).collection("styleInventory").where("source", "==", "wheel").get(),
+        db.collection("users").doc(uid).collection("avatarInventory").where("source", "==", "wheel").get(),
+      ]);
+      const winDocs = wins.docs.filter(d => d.data()?.restored !== true);
+      const stakeDocs = stakes.docs.filter(d => d.data()?.restored !== true);
+      const winTotal = winDocs.reduce((a, d) => a + Math.max(0, Math.floor(Number(d.data()?.amount) || 0)), 0);
+      const stakeTotal = stakeDocs.reduce((a, d) => a + Math.max(0, -Math.floor(Number(d.data()?.amount) || 0)), 0);
+      const summary = { winTotal, stakeTotal, styleItems: styleInv.size, avatars: avInv.size, spins: winDocs.length + stakeDocs.length };
+      if (preview) return res.json({ success: true, preview: true, ...summary });
+      const mainRef = db.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const curRef = db.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const nowIso = new Date().toISOString();
+      const { styleFieldForKind } = await import("./src/shared/styleShop");
+      // 1) Solde : on retire les gains et on rend les mises, en une seule opération (jamais sous zéro)
+      const newBalance = await db.runTransaction(async (tx) => {
+        const [ms, cs] = await Promise.all([tx.get(mainRef), tx.get(curRef)]);
+        const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cs.exists ? cs.data()?.balance : 0)) || 0);
+        const nb = Math.max(0, capBalance(bal - winTotal + stakeTotal));
+        tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+        tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+        const l = db.collection("tokenLedger").doc();
+        tx.set(l, { id: l.id, uid, type: "founder_wheel_restore", amount: nb - bal, balanceAfter: nb, note: `Rétablissement des lots de test de la Roue (−${winTotal} gagnés, +${stakeTotal} mises rendues)`, createdAt: nowIso });
+        return nb;
+      });
+      // 2) Les anciennes lignes sont marquées « rétablies » (impossible de les retirer deux fois)
+      const toMark = [...winDocs, ...stakeDocs];
+      for (let i = 0; i < toMark.length; i += 400) {
+        const batch = db.batch();
+        toMark.slice(i, i + 400).forEach(d => batch.set(d.ref, { restored: true, restoredAt: nowIso }, { merge: true }));
+        await batch.commit();
+      }
+      // 3) Articles de style et avatars gagnés à la Roue : retirés (et déséquipés s'ils étaient portés)
+      const userUpdate: Record<string, any> = {};
+      for (const d of styleInv.docs) {
+        const kind = String(d.data()?.kind || "");
+        const field = styleFieldForKind(kind);
+        if (field) userUpdate[field] = null;
+      }
+      if (Object.keys(userUpdate).length) { userUpdate.updatedAt = nowIso; await db.collection("users").doc(uid).set(userUpdate, { merge: true }); }
+      for (const d of [...styleInv.docs, ...avInv.docs]) await d.ref.delete();
+      try { await db.collection("adminAuditLogs").add({ action: "FOUNDER_WHEEL_RESTORE", actorUid: uid, ...summary, newBalance, createdAt: nowIso }); } catch { /* sans gravité */ }
+      return res.json({ success: true, preview: false, ...summary, newBalance });
+    } catch (e: any) {
+      console.error("[Wheel restore]", e);
+      return res.status(500).json({ success: false, error: "Erreur pendant le rétablissement." });
+    }
+  });
+
   app.get("/api/founder/wheel/settings", async (req, res) => {
     const f = await verifyFounderAuth(req);
     if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
