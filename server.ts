@@ -4806,6 +4806,9 @@ async function getFounderUids(currentAuthUser?: any): Promise<Set<string>> {
   if (currentAuthUser?.uid && currentAuthUser.supremeFounder === true) {
     uids.add(currentAuthUser.uid);
   }
+  // Le Fondateur Suprême est toujours inclus, même si son profil n'a pas le rôle « FOUNDER » dans Firestore
+  // (sinon les alertes de sécurité partaient vers personne, sans aucune erreur).
+  if (FOUNDER_UID) uids.add(FOUNDER_UID);
   if (!adminDb) return uids;
 
   try {
@@ -15054,14 +15057,22 @@ app.post("/api/auth/password-prefs", async (req, res) => {
 
 // Alertes d'intrusion Fondateur : notification toujours, e-mail (max 1 / 10 min) et SMS (max 1 / 30 min) pour ne pas être inondé.
 async function sendFounderIntrusionAlerts(alert: { title: string; body: string; email: boolean; sms: boolean }): Promise<void> {
-  try { await sendFounderPushNotification(alert.title, alert.body, { route: "founder_security", tag: "afrisos_intrusion", type: "SECURITY" }); } catch (e: any) { console.error("[intrusion] push", e?.message || e); }
+  let pushDelivered = false;
+  try {
+    const pr: any = await sendFounderPushNotification(alert.title, alert.body, { route: "founder_security", tag: "afrisos_intrusion", type: "SECURITY" }, false, { uid: FOUNDER_UID, supremeFounder: true });
+    pushDelivered = Number(pr?.sentCount || 0) > 0;
+    if (!pushDelivered) console.error(`[intrusion] notification NON livrée (fondateurs: ${pr?.foundersFound ?? 0}, appareils: ${pr?.totalSubscriptions ?? 0}, erreur: ${pr?.error || "aucun appareil accepté"}). L'e-mail est envoyé à la place.`);
+  } catch (e: any) { console.error("[intrusion] push", e?.message || e); }
   if (!adminDb) return;
   const ref = adminDb.collection("founderGate").doc("alerts");
   let state: any = {};
   try { const snap = await ref.get(); state = snap.exists ? snap.data() : {}; } catch { /* sans gravité */ }
   const now = Date.now();
   const update: any = {};
-  if (alert.email && now - Number(state.lastEmailAt || 0) > 10 * 60 * 1000) {
+  // Si la notification n'a pas pu partir, l'e-mail devient obligatoire (avec une pause courte de 2 min contre le spam).
+  const emailWanted = alert.email || !pushDelivered;
+  const emailGap = alert.email ? 10 * 60 * 1000 : 2 * 60 * 1000;
+  if (emailWanted && now - Number(state.lastEmailAt || 0) > emailGap) {
     const key = typeof process.env.RESEND_API_KEY === "string" ? process.env.RESEND_API_KEY.trim() : "";
     const to = (process.env.FOUNDER_ALERT_EMAIL || process.env.FOUNDER_EMAIL || process.env.SUPER_FOUNDER_EMAIL || "").trim();
     if (key && to) {

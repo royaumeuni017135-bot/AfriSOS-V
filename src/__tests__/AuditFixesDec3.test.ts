@@ -1445,3 +1445,13 @@ describe('Réduction de bienvenue (3 premiers achats) et nouveaux lots de la Rou
     expect(WHEEL_DEFAULTS.cost).toBe(50);
   });
 });
+
+describe('Alertes de sécurité du Fondateur : la notification ne part plus vers personne', () => {
+  it('le Fondateur est toujours inclus et un échec de notification déclenche l\'e-mail', () => {
+    const s = read('server.ts');
+    expect(s).toContain('if (FOUNDER_UID) uids.add(FOUNDER_UID);');
+    expect(s).toContain('notification NON livrée (fondateurs:');
+    expect(s).toContain('const emailWanted = alert.email || !pushDelivered;');
+    expect(s).toContain('{ uid: FOUNDER_UID, supremeFounder: true }');
+  });
+});
