@@ -15486,7 +15486,7 @@ async function sendFounderLoginCode(code: string, founderUid?: string): Promise<
   // Notification et e-mail partent EN MÊME TEMPS (avant : l'e-mail attendait la fin de la notification, parfois lente)
   const pushTask = (async () => {
     try {
-      const r: any = await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }, false, founderUid ? { uid: founderUid, supremeFounder: true } : undefined), 8000);
+      const r: any = await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }, false, founderUid ? { uid: founderUid, supremeFounder: true } : undefined, { ignoreJobsFlag: true }), 8000);
       // Avant : toujours « livré » même si aucun téléphone n'était enregistré. Maintenant on dit la vérité dans les logs.
       const ok = !!r && Number(r.sentCount || 0) > 0;
       if (!ok) console.warn(`[login-code] notification NON livrée : ${r?.error || (r?.totalSubscriptions === 0 ? "aucun appareil enregistré pour les notifications (réactive-les dans Paramètres)" : "envoi refusé par le navigateur")}`);
@@ -15515,13 +15515,14 @@ async function sendFounderLoginCode(code: string, founderUid?: string): Promise<
 }
 
 // Helper function to send VAPID Push Notification to Founder device(s)
-async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any) {
+async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any, opts?: { ignoreJobsFlag?: boolean }) {
   let foundersFound = 0;
   let totalSubscriptions = 0;
   let sentCount = 0;
   let expiredCount = 0;
 
-  if (isBackgroundJobsDisabled) {
+  // Le code de connexion du Fondateur ne va qu'à son propre téléphone : il part même quand les tâches automatiques sont coupées (site test).
+  if (isBackgroundJobsDisabled && !opts?.ignoreJobsFlag) {
     console.log("[Push VAPID] Envoi push désactivé via DISABLE_BACKGROUND_JOBS=true.");
     return { success: true, foundersFound: 0, totalSubscriptions: 0, sentCount: 0, expiredCount: 0, disabled: true };
   }

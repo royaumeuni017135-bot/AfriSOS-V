@@ -1484,3 +1484,11 @@ describe('Test de notification : message clair quand le serveur n\'a pas les cl�
     expect(s).toContain('DISABLE_BACKGROUND_JOBS=true dans Render');
   });
 });
+
+describe('Code de connexion du Fondateur : part même si les tâches automatiques sont coupées', () => {
+  it('seul le code de connexion ignore DISABLE_BACKGROUND_JOBS', () => {
+    const s = read('server.ts');
+    expect(s).toContain('isBackgroundJobsDisabled && !opts?.ignoreJobsFlag');
+    expect((s.match(/ignoreJobsFlag: true/g) || []).length).toBe(1);
+  });
+});
