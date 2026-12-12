@@ -142,7 +142,7 @@ export const FamilyPlansModal: React.FC<FamilyPlansModalProps> = ({
       />
 
       <div
-        data-desktop-overlay="true"
+        data-desktop-page="true"
         data-testid="family-plans-modal"
         className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 light:bg-black/45 backdrop-blur-md animate-in fade-in duration-200"
       >

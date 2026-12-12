@@ -102,7 +102,7 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
   const btn = 'min-h-[44px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer';
 
   return (
-    <div data-desktop-overlay="true" data-testid="manage-subscriptions" className="fixed inset-0 z-[60] bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans">
+    <div data-desktop-page="true" data-testid="manage-subscriptions" className="fixed inset-0 z-[60] bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans">
       <PageHeader
         title="Gérer mes abonnements"
         subtitle="Actifs et historique"

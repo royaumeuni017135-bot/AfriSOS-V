@@ -173,7 +173,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   };
 
   return (
-    <div data-desktop-overlay={embedded ? undefined : "true"} className={embedded ? "w-full select-none" : "fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none"}>
+    <div data-desktop-page={embedded ? undefined : "true"} className={embedded ? "w-full select-none" : "fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none"}>
       <div className={embedded ? "w-full flex flex-col rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 overflow-hidden font-sans" : "max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans afrisos-desktop-modal"}>
         
         {/* EN-TÊTE MODALE (masqué dans la Grande Boutique) */}
