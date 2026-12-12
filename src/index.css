@@ -1449,12 +1449,3 @@ html.afri-reduce-motion .afri-wp-particle { display: none !important; }
   font-size: 12px !important;
   line-height: 1.4 !important;
 }
-
-/* Fenêtre ouverte depuis une affiche « Tendance » : l'image se voit en haut puis se fond dans le fond habituel (texte toujours lisible). */
-html.poster-bg-active { --poster-veil: rgba(14, 14, 16, 0.97); }
-html.light.poster-bg-active { --poster-veil: rgba(255, 255, 255, 0.97); }
-html.poster-bg-active .fixed.inset-0 > div:not(.fixed):not([class*="absolute"]) {
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 60px, var(--poster-veil) 230px),
-              var(--poster-img) center top / cover no-repeat,
-              var(--poster-veil) !important;
-}
