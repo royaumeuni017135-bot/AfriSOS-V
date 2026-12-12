@@ -30,6 +30,20 @@ CANONICAL_DEFAULT_MODULES.forEach(mod => {
   inMemoryModules[mod.id] = { ...mod };
 });
 
+/** Noms imposés à l'affichage (même si un ancien nom est enregistré dans la base) : le parent « wallet » s'appelle Boutique. Ses 3 sous-modules ne parlent plus de « Wallet » (ni de XOF). */
+const FORCED_MODULE_NAMES: Record<string, string> = {
+  wallet: 'Boutique',
+  wallet_balance: 'Boutique — Solde de jetons',
+  wallet_recharge: 'Boutique — Achat de jetons (Mobile Money)',
+  wallet_history: 'Boutique — Historique des jetons',
+  drawer_my_space_offers: 'Offres et boutique'
+};
+function applyForcedNames(mods: Record<string, SystemModuleConfig>): void {
+  Object.keys(FORCED_MODULE_NAMES).forEach((id) => {
+    if (mods[id]) mods[id] = { ...mods[id], name: FORCED_MODULE_NAMES[id] };
+  });
+}
+
 export class ModuleRegistryRepository {
   /**
    * Save modules record to localStorage under versioned key
@@ -62,7 +76,7 @@ export class ModuleRegistryRepository {
             if (cachedMySpace && !cachedMySpace.offresWalletDisabledV1) {
               parsed.modules['drawer_my_space_offers'] = {
                 ...cachedMySpace,
-                name: 'Offres et wallet',
+                name: 'Offres et boutique',
                 status: 'INACTIVE',
                 isCitizenVisible: false,
                 ...({ offresWalletDisabledV1: true } as any)
@@ -96,6 +110,7 @@ export class ModuleRegistryRepository {
                 merged[id] = parsed.modules[id];
               }
             });
+            applyForcedNames(merged);
             inMemoryModules = merged;
             return { modules: merged, hasCache: true };
           }
@@ -173,7 +188,7 @@ export class ModuleRegistryRepository {
             remoteConfigs['drawer_my_space_offers'] = {
               ...(remoteMySpace || {}),
               id: 'drawer_my_space_offers',
-              name: 'Offres et wallet',
+              name: 'Offres et boutique',
               status: 'INACTIVE',
               isCitizenVisible: false,
               ...({ offresWalletDisabledV1: true } as any)
@@ -268,6 +283,7 @@ export class ModuleRegistryRepository {
             }
           });
 
+          applyForcedNames(merged);
           inMemoryModules = merged;
           ModuleRegistryRepository.saveModulesToCache(merged);
           onUpdate(merged);
@@ -315,8 +331,8 @@ export class ModuleRegistryRepository {
     ModuleRegistryRepository.saveModulesToCache(inMemoryModules);
 
     // Log to Audit trail
-    try {
-      await AuditLogRepository.logDeploymentAction({
+    // Le journal part en parallèle : il ne retarde plus l'enregistrement du module (avant : 2 s d'attente)
+    Promise.resolve().then(() => AuditLogRepository.logDeploymentAction({
         targetType: 'MODULE',
         targetId: moduleId,
         targetName: updatedConfig.name || moduleId,
@@ -324,10 +340,7 @@ export class ModuleRegistryRepository {
         previousValue: { status: prevStatus, showInNav: existing.showInNav, showInDrawer: existing.showInDrawer },
         newValue: { status: newStatus, showInNav: updatedConfig.showInNav, showInDrawer: updatedConfig.showInDrawer },
         founderEmail
-      });
-    } catch (auditErr) {
-      console.warn('[ModuleRegistry] Audit logging error:', auditErr);
-    }
+      })).catch((auditErr) => console.warn('[ModuleRegistry] Audit logging error:', auditErr));
 
     if (!db) {
       const err = 'Base de données non initialisée côté client.';
@@ -339,16 +352,8 @@ export class ModuleRegistryRepository {
       const docRef = doc(db, COLLECTION_NAME, moduleId);
       await setDoc(docRef, updatedConfig, { merge: true });
 
-      // Relecture de confirmation immédiate
-      const verifySnap = await getDoc(docRef);
-      if (!verifySnap.exists()) {
-        const err = `Document ${moduleId} absent après setDoc.`;
-        console.error(`[ModuleRegistry] ${err}`);
-        return { success: false, error: err };
-      }
-
-      const savedData = verifySnap.data() as SystemModuleConfig;
-      inMemoryModules[moduleId] = { ...updatedConfig, ...savedData, id: moduleId };
+      // setDoc réussi = enregistré (la relecture supplémentaire ralentissait le bouton)
+      inMemoryModules[moduleId] = { ...updatedConfig, id: moduleId };
       return { success: true, data: inMemoryModules[moduleId] };
     } catch (err: any) {
       let reason = err?.message || 'Erreur réseau ou inconnue';
@@ -370,7 +375,9 @@ export class ModuleRegistryRepository {
     status: ModuleStatus, 
     founderEmail: string = 'SUPREME_FOUNDER'
   ): Promise<{ success: boolean; data?: SystemModuleConfig; error?: string }> {
-    return this.saveModuleConfig(moduleId, { status }, founderEmail);
+    // Le statut et la visibilité citoyenne restent alignés (sinon « Actif » mais encore masqué pour les citoyens)
+    const visible = status === 'ACTIVE' || status === 'COMING_SOON' || status === 'MAINTENANCE';
+    return this.saveModuleConfig(moduleId, { status, isCitizenVisible: visible }, founderEmail);
   }
 
   /**

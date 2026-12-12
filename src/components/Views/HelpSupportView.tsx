@@ -30,6 +30,7 @@ import { db, isFirestore } from '../../config/firebase';
 import { SentinelleUser } from '../../types';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { PageHeader } from '../Navigation/PageHeader';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { subscribeToContactSettings, AppContactSettings, getWhatsAppLink } from '../../services/contactConfigService';
 import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA, isFaqCategoryEnabled } from '../../services/faqConfigService';
 
@@ -227,6 +228,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   };
 
   // Filtrage citoyen via la fonction commune unique isModuleVisible et statut désactivé par le fondateur
+  const sentinelAccessHelp = useSentinelAccess();
   const activeAndVisibleEntries = useMemo(() => {
     const isCategoryModuleVisible = (catId?: string): boolean => {
       if (!catId) return true;
@@ -238,7 +240,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       // 2. Synchronisation avec le registre des modules
       if (catId === 'wallet') return isModuleVisible('wallet');
       if (catId === 'business' || catId === 'pro') return isModuleVisible('monetization') || isModuleVisible('pro_dashboard');
-      if (catId === 'sentinelle') return isModuleVisible('sentinel');
+      if (catId === 'sentinelle') return isModuleVisible('sentinel') && sentinelAccessHelp;
       if (catId === 'trajet') return isModuleVisible('trip_protection');
       if (catId === 'carte') return isModuleVisible('map');
       return true;
@@ -279,7 +281,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
     });
 
     return fallbackEntries;
-  }, [faqEntries, appSettingsCategories, modules, getModule, isModuleVisible]);
+  }, [faqEntries, appSettingsCategories, modules, getModule, isModuleVisible, sentinelAccessHelp]);
 
   // Construction des catégories groupées, triées et avec catégories vides cachées
   const faqCategories: FAQCategory[] = useMemo(() => {

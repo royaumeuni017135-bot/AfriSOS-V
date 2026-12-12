@@ -18,6 +18,8 @@ import { PLAN_LIMITS } from '../shared/proLimits';
 import { SENTINEL_PASS_CONFIG } from '../config/sentinelPass';
 import { FAMILY_PLANS, FamilyPlanInfo, subscribeFamilyPlans } from '../config/familyPlans';
 import { DEFAULT_SECURITY_PACKS, priceWithFees } from '../config/securityPacks';
+import { PackModal, PacksManager, useShopPacks } from './Views/ShopPacks';
+import { packVisibleToCitizen } from '../config/shopPacks';
 
 export type RayonId = 'me' | 'family' | 'biz';
 
@@ -33,7 +35,7 @@ export const RAYON_MODULE_IDS: Record<RayonId, string> = {
   biz: 'offers_rayon_biz'
 };
 
-type OfferAction = 'packs' | 'gift' | 'plans' | 'family' | 'trip_pass' | 'aines' | 'none';
+type OfferAction = 'packs' | 'gift' | 'plans' | 'family' | 'trip_pass' | 'aines' | 'shop_pack' | 'none';
 
 export interface OfferDef {
   id: string;
@@ -142,10 +144,9 @@ export function buildOfferDefs(
       title: 'Pack Étudiant',
       price: 'Bientôt',
       Icon: GraduationCap,
-      action: 'none',
-      buyLabel: '',
-      upcoming: true,
-      text: 'Prix réduit, par trimestre, pour les étudiants.'
+      action: 'shop_pack',
+      buyLabel: 'Voir le pack',
+      text: 'Rentre tranquille le soir : ton trajet est suivi et tes proches sont prévenus si tu n\'arrives pas.'
     },
 
     {
@@ -304,6 +305,10 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
   const [showPacks, setShowPacks] = useState(false);
   const [giftMode, setGiftMode] = useState(false);
   const [infoOffer, setInfoOffer] = useState<OfferDef | null>(null);
+  const { packs: shopPacks, save: saveShopPacks } = useShopPacks();
+  const [packsMgrOpen, setPacksMgrOpen] = useState(false);
+  const [openShopPack, setOpenShopPack] = useState<ReturnType<typeof useShopPacks>['packs'][number] | null>(null);
+  const shopPackOf = (o: OfferDef) => (o.action === 'shop_pack' ? shopPacks.find((x) => x.id === o.id) : undefined);
 
   useEffect(() => {
     const unsub = subscribeFamilyPlans((plans) => {
@@ -312,10 +317,24 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
     return () => unsub();
   }, []);
 
-  const offerDefs = useMemo(() => buildOfferDefs(familyPlans), [familyPlans]);
+  // Les packs de la boutique (hors Pack Étudiant, déjà décrit plus haut) apparaissent ici, chacun avec sa propre carte.
+  const offerDefs = useMemo(() => {
+    const base = buildOfferDefs(familyPlans);
+    const known = new Set(base.map((o) => o.id));
+    const extra: OfferDef[] = shopPacks.filter((p) => !known.has(p.id)).map((p) => ({
+      id: p.id, moduleId: 'monetization', rayon: 'me' as RayonId, title: p.title, price: 'Bientôt', Icon: Gift,
+      action: 'shop_pack' as OfferAction, buyLabel: 'Voir le pack', text: p.tagline || p.title
+    }));
+    return [...base, ...extra];
+  }, [familyPlans, shopPacks]);
 
   const stateFor = (o: OfferDef): 'open' | 'soon' | 'maintenance' | 'hidden' => {
     const raw = getModuleStatus(o.moduleId);
+    // Pack de la boutique : « Bientôt » tant que le Fondateur ne l'a pas rendu visible dans Boutique > Packs.
+    if (o.action === 'shop_pack') {
+      const sp = shopPackOf(o);
+      if (!sp || (!isSuperFounder && !packVisibleToCitizen(sp))) return 'soon';
+    }
     // Le Pack Sécurité garde sa règle historique (bientôt + non visible aux citoyens par défaut).
     if (o.id === 'security_pack') {
       const st = raw || 'COMING_SOON';
@@ -373,11 +392,20 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
     else if (o.action === 'aines') {
       setShowAines(true);
     }
+    else if (o.action === 'shop_pack') {
+      const sp = shopPackOf(o);
+      if (sp) setOpenShopPack(sp);
+    }
   };
 
   return (
     <>
       <div className="space-y-3">
+        {isSuperFounder && rayon === 'me' && (
+          <button type="button" onClick={() => setPacksMgrOpen(true)} data-testid="packs-manage-btn" className="w-full min-h-[48px] rounded-2xl border border-dashed border-[#D4AF37]/70 text-[#D4AF37] light:text-[#A98720] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+            <Gift className="w-4 h-4" /> Gérer les packs ({shopPacks.length})
+          </button>
+        )}
         {offerDefs.filter(o => o.rayon === rayon).map(o => {
           const st = stateFor(o);
           if (st === 'hidden') return null;
@@ -407,7 +435,7 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#A98720] font-bold border border-[#D4AF37]/30 font-mono">
                   {o.id === 'pro' && launchOffers?.PRO?.active && launchOffers.PRO.remaining > 0
                     ? `${formatXof(priceWithFees(launchOffers.PRO.monthlyXof))} / mois`
-                    : o.price}
+                    : (shopPackOf(o) ? `${priceWithFees(shopPackOf(o)!.priceNetXof).toLocaleString('fr-FR')} FCFA` : o.price)}
                 </span>
               </div>
               <p className="text-sm text-gray-300 light:text-[#171513] leading-relaxed">{o.text}</p>
@@ -455,6 +483,8 @@ export const RayonOffers: React.FC<{ rayon: RayonId; onOpenFamily?: () => void }
         onClose={() => { setShowPlans(false); setPlansInitialPlanId(null); setPlansInitialFocus(null); }}
       />
       <AinesModal isOpen={showAines} onClose={() => setShowAines(false)} />
+      {isSuperFounder && <PacksManager isOpen={packsMgrOpen} packs={shopPacks} save={saveShopPacks} onClose={() => setPacksMgrOpen(false)} />}
+      <PackModal pack={openShopPack} isFounder={isSuperFounder} onClose={() => setOpenShopPack(null)} />
       <TripPassModal isOpen={showTripPass} onClose={() => setShowTripPass(false)} />
       <FamilyPlansModal isOpen={showFamilyPlans} onClose={() => setShowFamilyPlans(false)} />
       <SecurityPackModal

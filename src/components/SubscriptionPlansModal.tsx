@@ -94,6 +94,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const [userPlan, setUserPlan] = useState<UserPlan>(getStoredUserPlan());
   const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
   const [selectedPlanForCheckout, setSelectedPlanForCheckout] = useState<SubscriptionPlanId | null>(null);
+  const [showAllPlans, setShowAllPlans] = useState(false);
 
   // Form states for manual checkout request
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<SubscriptionPaymentMethod>('wave');
@@ -169,6 +170,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
   const [saspayOn, setSaspayOn] = useState(false);
   useEffect(() => {
     if (!isOpen) {
+      setShowAllPlans(false);
       setSelectedPlanForCheckout(null);
       setShowPassConfirm(false);
       setCheckoutError(null);
@@ -811,7 +813,15 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     </div>
                   )}
 
-                  {(['FREE', 'PREMIUM_CHAUFFEUR', 'COMMUNAUTE', 'PRO', 'ENTERPRISE'] as SubscriptionPlanId[]).map((planKey) => {
+                  {initialPlanId && initialPlanId !== 'FREE' && initialFocus === 'plans' && !selectedPlanForCheckout && !showAllPlans && (
+                    <div className="p-3 rounded-2xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 flex items-center justify-between gap-2" data-testid="plans-focused-note">
+                      <span className="text-xs font-bold text-[#D4AF37] light:text-[#7A5F10]">Offre choisie : {BUSINESS_PLANS[initialPlanId].name}</span>
+                      <button type="button" onClick={() => setShowAllPlans(true)} className="min-h-[44px] px-2 text-xs font-bold underline text-gray-300 light:text-[#171513]">Voir tous les forfaits</button>
+                    </div>
+                  )}
+                  {(['FREE', 'PREMIUM_CHAUFFEUR', 'COMMUNAUTE', 'PRO', 'ENTERPRISE'] as SubscriptionPlanId[])
+                    .filter((k) => !(initialPlanId && initialPlanId !== 'FREE' && initialFocus === 'plans' && !showAllPlans) || k === initialPlanId)
+                    .map((planKey) => {
                     const plan = BUSINESS_PLANS[planKey];
                     const isCurrent = userPlan.planId === planKey;
                     const isPending = pendingPlanIds.has(planKey);

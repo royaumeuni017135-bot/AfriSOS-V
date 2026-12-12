@@ -331,12 +331,15 @@ describe('Packs de la Boutique : catalogue du Fondateur, masqués par défaut, a
     expect(s).toContain('intent.type === "SHOP_PACK"');
     expect(s).toContain('PACK_COMPONENTS as any');
   });
-  it('la Boutique offre le menu ⋯ de statut et la gestion des packs au Fondateur seulement', () => {
+  it('la Boutique offre le menu ⋯ de statut ; les packs et leur gestion (Fondateur) sont dans Offres & abonnements', () => {
     const b = read('src/components/Views/BoutiqueView.tsx');
     expect(b).toContain('setModuleStatus(moduleId');
     expect(b).toMatch(/\{isFounder && moduleId && \(/);
-    expect(b).toContain('{isFounder && <PacksManager');
-    expect(b).toContain('<PacksSection');
+    expect(b).not.toContain('<PacksSection');
+    expect(b).not.toContain('PacksManager');
+    const o = read('src/components/OffersPage.tsx');
+    expect(o).toContain('{isSuperFounder && <PacksManager');
+    expect(o).toContain("action: 'shop_pack'");
   });
   it('les packs de départ sont masqués et les avantages viennent des composants réels', () => {
     const c = read('src/config/shopPacks.ts');
@@ -739,7 +742,7 @@ describe('Menu latéral - sections repliables', () => {
     for (const k of ['security', 'discovery', 'myspace', 'support']) {
       expect(d).toContain(`drawer-section-toggle-${k}`);
     }
-    expect(d).toContain('security: true, discovery: false, myspace: false, support: false');
+    expect(d).toContain('security: true, discovery: false, myspace: false, support: true');
   });
 });
 
@@ -769,8 +772,8 @@ describe('Pack Sécurité - fenêtre d\'achat et carrousel', () => {
 describe('Page favorite de la barre du bas', () => {
   it('un seul emplacement libre, suivi par le compte, Profil quitte l\'en-tête', () => {
     const cfg = fs.readFileSync('src/config/navSlot.ts', 'utf8');
-    expect(cfg).toContain("DEFAULT_NAV_SLOT: NavSlotId = 'sentinel'");
-    expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('navSlot: normalizeNavSlot(effectivePrefs.appPrefs.navSlot');
+    expect(cfg).toContain("DEFAULT_NAV_SLOT: NavSlotId = 'missing_persons'");
+    expect(fs.readFileSync('src/utils/storage.ts', 'utf8')).toContain('navSlotV2: normalizeNavSlot(effectivePrefs.appPrefs.navSlot');
     const nav = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
     expect(nav).toContain('onOpenNavSlot');
     expect(nav).toContain("onTabChange('home')");
@@ -862,7 +865,7 @@ describe('Page favorite sauvegardée + Sentinelles dans le menu', () => {
     const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
     expect(d).toContain('sentinelLostNavPlace');
     expect(d).toContain('drawer-sentinel-item');
-    expect(s).toContain('savePreferences({ navSlot: o.id })); flushCloudSettingsSync()');
+    expect(s).toContain('savePreferences({ navSlotV2: o.id })); flushCloudSettingsSync()');
   });
 });
 
@@ -894,5 +897,600 @@ describe('Remerciement pour signalement d\'arnaque validé', () => {
     expect(s).toContain('scam_validated_${reportId}');
     expect(s).toContain("kind: \"scam_report_validated\"");
     expect(s).toContain("if (status === 'VALIDATED') {");
+  });
+});
+
+describe('En-tête qui tremble au toucher', () => {
+  it('le conteneur de page bloque le rebond de défilement', () => {
+    const c = fs.readFileSync('src/components/Navigation/ViewScrollContainer.tsx', 'utf8');
+    expect(c).toContain('overscroll-y-contain');
+  });
+});
+
+describe('Sentinelles rare : invitation à mi-parcours, page réservée', () => {
+  it('serveur : invitation unique, notification vers Communications, module ouvert requis', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('/api/sentinel/invitation/check');
+    expect(s).toContain('isModuleStatusActive("sentinel")');
+    expect(s).toContain('metCount < 2');
+    expect(s).toContain('view: "communications"');
+    expect(s).toContain('/api/sentinel/invitation/respond');
+  });
+  it('client : accès réservé, carte avec 2 boutons, seuils stricts', () => {
+    const h = fs.readFileSync('src/hooks/useSentinelAccess.ts', 'utf8');
+    const c = fs.readFileSync('src/components/Views/CommunicationsView.tsx', 'utf8');
+    const d = fs.readFileSync('src/services/SentinelService.ts', 'utf8');
+    expect(h).toContain("status === 'accepted'");
+    expect(c).toContain('sentinel-invite-actions');
+    expect(d).toContain('minReports: 30');
+    expect(d).toContain('minAccountAgeDays: 90');
+    expect(fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8')).toContain('useSentinelAccess');
+    expect(fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8')).toContain('sentinelAccess && sentinelLostNavPlace');
+  });
+});
+
+describe('Défaut pour tout le monde : Personnes disparues', () => {
+  it('ancien champ navSlot ignoré, nouveau champ navSlotV2', () => {
+    const s = fs.readFileSync('src/utils/storage.ts', 'utf8');
+    expect(s).toContain('navSlotV2: NavSlotId');
+    expect(s).not.toMatch(/\bnavSlot:/);
+  });
+});
+
+describe('Chemins d\'import de navSlot intacts', () => {
+  it('les imports pointent vers config/navSlot', () => {
+    for (const f of ['src/utils/storage.ts', 'src/hooks/useNavSlot.ts']) {
+      const c = fs.readFileSync(f, 'utf8');
+      expect(c).toContain("config/navSlot'");
+      expect(c).not.toContain("config/navSlotV2");
+    }
+  });
+});
+
+describe('Textes des jetons : vrais, clairs, publiables', () => {
+  it('le texte des jetons suit les règles de l\'application et ne cite aucun taux ni pourcentage', async () => {
+    const { DEFAULT_COINS_CONTENT } = await import('../services/legalDocumentsService');
+    const c = DEFAULT_COINS_CONTENT.content;
+    expect(c).toContain('code cadeau');
+    expect(c).toContain('sauf erreur de notre part');
+    expect(c).not.toMatch(/1 jeton\s*=|\d+\s*%|Wave|Orange Money|MTN|Moov/);
+    expect(c).not.toContain('non transférables entre utilisateurs');
+  });
+  it('la page des textes légaux affiche l\'onglet Jetons seulement s\'il est publié', () => {
+    const v = fs.readFileSync('src/components/Views/LegalTextView.tsx', 'utf8');
+    expect(v).toContain("legalDocuments', 'coins'");
+    expect(v).toContain('legal-tab-coins');
+    expect(v).toContain('{coinsDoc && (');
+  });
+});
+
+describe('Fiche « Personnes disparues » soumise : alerte en temps réel au Fondateur', () => {
+  it('notification fondateur + push, sans donnée sensible, et ouverture sur l\'onglet dédié', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('missing_pending_${docRef.id}');
+    expect(s).toContain('Nouvelle fiche à vérifier');
+    expect(s).toContain('route=founder_missing');
+    const a = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(a).toContain("targetRoute === 'founder_missing'");
+    expect(a).toContain("setFounderInitialTab('missing-persons')");
+  });
+});
+
+describe('Clic sur l\'alerte fiche : ouvre la fiche en attente', () => {
+  it('filtre « en attente », fiche surlignée et visible', () => {
+    const m = fs.readFileSync('src/components/founder/MissingPersonsManager.tsx', 'utf8');
+    expect(m).toContain('afrisos_founder_missing_focus');
+    expect(m).toContain("focusIdRef.current ? 'PENDING' : 'ALL'");
+    expect(m).toContain('id={`missing-item-${item.id}`}');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("urlParams.get('missingId')");
+  });
+});
+
+describe('Menu : « Qui est derrière AfriSOS » en dernier bouton ; Nouvelle fiche en fenêtre centrée', () => {
+  it('le bouton quitte les Paramètres et rejoint le menu latéral', () => {
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    const s = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(d).toContain('drawer-about-item');
+    expect(s).not.toContain('Qui est derrière AfriSOS ?');
+    expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain("onOpenAbout={() => openViewFromDrawer('about')}");
+  });
+  it('la déclaration de disparition s\'ouvre en fenêtre au centre', () => {
+    const v = fs.readFileSync('src/components/Views/MissingPersonsView.tsx', 'utf8');
+    expect(v).toContain('missing-declare-popup');
+    expect(v).toContain('createPortal(');
+    expect(v).toContain('setDeclareOpen(true)');
+  });
+});
+
+describe('Espace Pro : consentement GPS renforcé', () => {
+  it('texte unique avec qui voit / durée / retrait / SOS, version enregistrée', async () => {
+    const m = await import('../shared/proGpsConsent');
+    const all = m.GPS_CONSENT_POINTS.join(' ');
+    expect(all).toContain('chefs de terrain');
+    expect(all).toContain('30 jours');
+    expect(all).toContain('retirer votre accord');
+    expect(all).toContain('SOS');
+    expect(m.GPS_CONSENT_VERSION).toBeGreaterThanOrEqual(2);
+    expect(m.GPS_ALERT_TYPES_WITHOUT_CONSENT).toEqual(['SOS', 'ACCIDENT']);
+  });
+  it('serveur : version dans l\'accord ; position des alertes PANNE/DANGER retirée sans accord ; l\'alerte part toujours', () => {
+    const s = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
+    expect(s).toContain('version: GPS_CONSENT_VERSION');
+    expect(s).toContain('GPS_ALERT_TYPES_WITHOUT_CONSENT.includes(alertType)');
+    expect(s).toContain('L\'alerte elle-même part toujours');
+  });
+  it('client : fenêtre d\'accord détaillée et information à l\'invitation', () => {
+    const v = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
+    expect(v).toContain('gps-consent-points');
+    expect(v).toContain('pro-join-gps-info');
+  });
+
+  it('Menu latéral : la page de la barre du bas n\'est pas répétée, la Carte n\'y est plus, Sentinelles a son en-tête', () => {
+    const fs = require('fs');
+    const hook = fs.readFileSync('src/hooks/useBarSlot.ts', 'utf8');
+    expect(hook).toContain('export function useBarSlot');
+    const d = fs.readFileSync('src/components/Navigation/LeftDrawer.tsx', 'utf8');
+    for (const id of ['family', 'trip_protection', 'explore', 'publications', 'services', 'missing_persons']) {
+      expect(d).toContain(`barSlot !== '${id}'`);
+    }
+    expect(d).toContain('const showMap = false;');
+    expect(d).toContain("const sentinelLostNavPlace = barSlot !== 'sentinel';");
+    const app = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(app).toContain('const sentinelAsPage');
+    expect(app).toContain('title="Sentinelles"');
+    expect(app).toContain('!sentinelAsPage');
+    const st = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(st).toContain("o.id === DEFAULT_NAV_SLOT ? ' (par défaut)'");
+  });
+
+  it('Boutique : cartes Roue à jetons et Numéro Sentinelle (réservé aux Sentinelles, module Sentinelles ouvert)', () => {
+    const fs = require('fs');
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).toContain("visible('wheel_fortune')");
+    expect(b).toContain("id: 'wheel'");
+    expect(b).toContain("id: 'sentinel_number'");
+    expect(b).toContain("isSentinelMember && visible('sentinel')");
+    expect(b).toContain('data-testid="boutique-games"');
+    // Numéro Sentinelle dans « Apparence et profil » (comme le Veilleur) ; la Roue seule, en une ligne tout en bas
+    expect(b).toContain("cosmetics.push({ id: 'sentinel_number'");
+    expect(b).toContain('data-testid="boutique-wheel"');
+    expect(b.indexOf('data-testid="boutique-wheel"')).toBeGreaterThan(b.indexOf('<TokenTermsNotice />'));
+    // le menu « ⋯ » de la carte Sentinelle ne doit jamais changer le statut du module Sentinelles
+    expect(b).not.toContain("sentinel_number: 'sentinel'");
+    const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
+    expect(c).toContain("'wheel' | 'sentinel_number'");
+  });
+
+  it('Tendances : affiches Roue et Numéro Sentinelle, et un clic ouvre directement le module', () => {
+    const fs = require('fs');
+    const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
+    expect(c).toContain("target: 'wheel'");
+    expect(c).toContain("target: 'sentinel_number'");
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).toContain('onOpen: () => openTarget(t.target)');
+    expect(b).toContain('byTarget.get(t)?.onClick()');
+  });
+
+  it('Boutique : pastille de statut lisible (couleurs fixes) et visible aussi sur Numéro Sentinelle et la Roue', () => {
+    const fs = require('fs');
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).toContain('data-testid="tile-status-badge"');
+    expect(b).toContain("backgroundColor: BADGE_BG[st] || '#111827', color: '#FFFFFF'");
+    expect(b).not.toContain('bg-black/70 text-white text-xs font-bold');
+    expect(b).toContain("c.id === 'sentinel_number' ? 'sentinel'");
+  });
+
+  it('Radar des coupures : annulation par l\'auteur, journal d\'audit, noms visibles du Fondateur', () => {
+    const fs = require('fs');
+    const sv = fs.readFileSync('server.ts', 'utf8');
+    expect(sv).toContain('app.post("/api/outage/cancel"');
+    expect(sv).toContain('r?.reporterId !== authUser.uid');
+    expect(sv).toContain('OUTAGE_REPORTS_DELETED');
+    expect(sv).toContain('OUTAGE_REPORT_CANCELLED_BY_AUTHOR');
+    expect(sv).toContain('reporterName: names.get');
+    const card = fs.readFileSync('src/components/shared/OutageRadarCard.tsx', 'utf8');
+    expect(card).toContain('Annuler mon signalement');
+    expect(card).not.toMatch(/text-\[1[01]px\]/);
+    const panel = fs.readFileSync('src/components/founder/OutageAdminPanel.tsx', 'utf8');
+    expect(panel).toContain('data-testid="outage-where"');
+    expect(panel).toContain('data-testid="outage-reporters"');
+  });
+
+  it('Jetons de test : petit bouton à côté de Vitrine, fenêtre centrée, raison claire si indisponible', () => {
+    const fs = require('fs');
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b.indexOf('<FounderTestTokens />')).toBeGreaterThan(b.indexOf('showcase-edit-btn'));
+    expect(b.match(/<FounderTestTokens \/>/g)?.length).toBe(1);
+    const t = fs.readFileSync('src/components/founder/FounderTestTokens.tsx', 'utf8');
+    expect(t).toContain('data-testid="founder-test-tokens-popup"');
+    expect(t).toContain('FOUNDER_TEST_TOKENS_ENABLED = true');
+    expect(t).toContain('Fondateur Suprême sur ce site');
+  });
+
+  it('Fondateur en mode utilisateur : jamais Sentinelles, page Personnes disparues à la place', () => {
+    const fs = require('fs');
+    const a = fs.readFileSync('src/hooks/useSentinelAccess.ts', 'utf8');
+    expect(a).toContain('if (isSuperFounder) return true;');
+    expect(a).toContain('if (realFounder && !founderModeActive) return false;');
+    const h = fs.readFileSync('src/hooks/useBarSlot.ts', 'utf8');
+    expect(h).toContain('return sentinelAccess ? \'sentinel\' : DEFAULT_NAV_SLOT;');
+    const n = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
+    expect(n).toContain('const chosenSlot = useBarSlot();');
+    expect(n).not.toContain("? DEFAULT_NAV_SLOT : rawChosenSlot");
+  });
+
+  it('Sentinelles n\'existe pour personne (sauf le Fondateur en mode Fondateur) tant que les conditions ne sont pas remplies (barre du haut, accueil, réglages, liens)', () => {
+    const fs = require('fs');
+    const top = fs.readFileSync('src/components/Navigation/TopTabBar.tsx', 'utf8');
+    expect(top).toContain('const showSentinel = useSentinelAccess();');
+    const home = fs.readFileSync('src/components/Views/HomeView.tsx', 'utf8');
+    expect(home).toContain("(page.id !== 'sentinel' || sentinelAccessHome)");
+    const st = fs.readFileSync('src/components/Views/SettingsView.tsx', 'utf8');
+    expect(st).toContain("(o.id !== 'sentinel' || sentinelAccess)");
+    const app = fs.readFileSync('src/App.tsx', 'utf8');
+    expect(app).toContain("activeTab === 'sentinel' && !sentinelAccessApp");
+    // le garde est un hook : il doit être placé AVANT les retours anticipés du composant
+    expect(app.indexOf("activeTab === 'sentinel' && !sentinelAccessApp")).toBeLessThan(app.indexOf('if (!splashDone) {'));
+  });
+
+  it('Noms cohérents : le parent « wallet » et ses sous-modules s\'appellent Boutique (plus de Wallet — XOF)', () => {
+    const fs = require('fs');
+    const r = fs.readFileSync('src/repositories/ModuleRegistryRepository.ts', 'utf8');
+    expect(r).toContain("wallet: 'Boutique'");
+    expect(r).toContain("drawer_my_space_offers: 'Offres et boutique'");
+    expect((r.match(/applyForcedNames\(merged\)/g) || []).length).toBe(2);
+    const d = fs.readFileSync('src/config/defaultModules.ts', 'utf8');
+    expect(d).toContain("name: 'Offres et boutique'");
+    expect(d).toContain("name: 'Boutique — Historique des jetons'");
+    expect(d).not.toContain("name: 'Wallet — ");
+    expect(fs.readFileSync('src/components/founder/FounderDeploymentCenter.tsx', 'utf8')).toContain("label: 'Finances & Boutique'");
+  });
+
+  it('Historique des jetons dans la Boutique (achats, Roue), lecture de ses propres lignes', () => {
+    const fs = require('fs');
+    const w = fs.readFileSync('src/services/walletService.ts', 'utf8');
+    expect(w).toContain("where('uid', '==', userId)");
+    expect(w).toContain("collection(db, 'tokenLedger')");
+    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
+    expect(b).toContain('data-testid="boutique-token-history-btn"');
+    expect(b).toContain("visible('wallet_history')");
+    const m = fs.readFileSync('src/components/TokenHistoryModal.tsx', 'utf8');
+    expect(m).toContain("'wheel_spin', 'wheel_win'");
+    expect(m).toContain('data-testid="token-history-filter-wheel"');
+  });
+
+  it('Centre de déploiement : la recherche et les filtres regardent aussi les modules rangés dans un parent', () => {
+    const fs = require('fs');
+    const c = fs.readFileSync('src/components/founder/FounderDeploymentCenter.tsx', 'utf8');
+    expect(c).toContain('const rootOf = ');
+    expect(c).toContain('family.some((x) => textMatch(x) && statusMatch(x))');
+  });
+
+  it('Textes légaux : le bandeau « non visible » disparaît une fois les jetons publiés', () => {
+    const fs = require('fs');
+    const c = fs.readFileSync('src/components/founder/LegalTextsManager.tsx', 'utf8');
+    expect(c).toContain("activeTab === 'coins' && currentDoc?.published");
+    expect(c).toContain("activeTab === 'coins' && !currentDoc?.published");
+    expect(c).toContain('data-testid="coins-published-banner"');
+  });
+
+  it('Texte des jetons : plus de solde FCFA (cohérent avec la Boutique)', () => {
+    const fs = require('fs');
+    const t = fs.readFileSync('src/services/legalDocumentsService.ts', 'utf8');
+    expect(t).not.toContain('Le crédit en FCFA de ton portefeuille');
+    expect(t).toContain("AfriSOS ne conserve aucun solde en argent");
+    expect(t).toContain("Lorsque cette fonction est proposée dans l'application");
+  });
+});
+
+describe('Trajet : choix du lieu et boutons', () => {
+  const src = fs.readFileSync('src/components/Views/TripProtectionView.tsx', 'utf8');
+  it('les résultats async ne servent que pour le texte actuel', () => {
+    expect(src).toContain('asyncOriginRaw.q === originQuery.trim()');
+    expect(src).toContain('asyncDestRaw.q === destQuery.trim()');
+  });
+  it('Suivre mon trajet ouvre la carte', () => {
+    const i = src.indexOf('const handleStartLiveTracking');
+    expect(src.slice(i, i + 3500)).toContain('onOpenMap();');
+  });
+});
+
+describe('Forfaits : le pack choisi est affiché seul', () => {
+  const src = fs.readFileSync('src/components/SubscriptionPlansModal.tsx', 'utf8');
+  it('filtre sur initialPlanId et permet de tout voir', () => {
+    expect(src).toContain('plans-focused-note');
+    expect(src).toContain('k === initialPlanId');
+  });
+});
+
+describe('Dossier utilisateur : compartiments et retrait de jetons', () => {
+  const ui = fs.readFileSync('src/components/founder/UserDossierModal.tsx', 'utf8');
+  const srv = fs.readFileSync('server/admin/userDossier.ts', 'utf8');
+  it('compartiments à défilement horizontal', () => {
+    expect(ui).toContain('dossier-tabs');
+    expect(ui).toContain('overflow-x-auto');
+    for (const t of ['profil', 'boutique', 'activite', 'raphael', 'actions']) expect(ui).toContain(`dossier-tab-${t}`);
+  });
+  it('retrait de jetons : motif obligatoire, ledger et journal', () => {
+    const i = srv.indexOf('/tokens/debit');
+    const b = srv.slice(i, i + 3500);
+    expect(b).toContain('guard(req, res)');
+    expect(b).toContain('reason.length < 8');
+    expect(b).toContain('founder_debit');
+    expect(b).toContain('FOUNDER_TOKENS_DEBIT');
+    expect(b).toContain('runTransaction');
+  });
+});
+
+describe('Registre de jetons de test séparé', () => {
+  const server = fs.readFileSync('server.ts', 'utf8');
+  const blk = server.slice(server.indexOf('app.post("/api/founder/test-tokens/credit"'), server.indexOf('app.get("/api/founder/wheel/stats"'));
+  it('le crédit de test ne touche jamais le solde réel', () => {
+    expect(blk).toContain('doc("test")');
+    expect(blk).not.toContain('doc("main")');
+    expect(blk).not.toContain('doc("current")');
+    expect(blk).toContain('founder_test_credit');
+  });
+});
+
+describe('Sentinelles invisibles tant que les conditions ne sont pas remplies', () => {
+  const rd = (p: string) => fs.readFileSync(p, 'utf8');
+  it('boutique : numéro Sentinelle suit useSentinelAccess (plus de « fondateur = membre »)', () => {
+    const b = rd('src/components/Views/BoutiqueView.tsx');
+    expect(b).toContain('useSentinelAccess()');
+    expect(b).toContain('const isSentinelMember = sentinelAccessShop;');
+    expect(b).not.toContain("'LEAD_SENTINEL', 'FOUNDER'");
+  });
+  it('paramètres et aide : aucune mention sans accès', () => {
+    expect(rd('src/components/Views/SettingsView.tsx')).toContain("sentinelAccess ? 'Accueil, Carte, Signaler au centre, Sentinelle, Notifications'");
+    expect(rd('src/components/Views/HelpSupportView.tsx')).toContain("isModuleVisible('sentinel') && sentinelAccessHelp");
+  });
+});
+
+describe('Solde de test : réservé au Fondateur', () => {
+  it('le dossier ne montre le solde de test que pour un compte Fondateur', () => {
+    const ui = fs.readFileSync('src/components/founder/UserDossierModal.tsx', 'utf8');
+    const srv = fs.readFileSync('server/admin/userDossier.ts', 'utf8');
+    expect(ui).toContain('protectedAcc && (data.tokenRegister?.testBalance ?? 0) > 0');
+    expect(srv).toContain('const testBalance = !protectedAcc ? 0');
+  });
+});
+
+describe('Code d\'entrée Fondateur : la notification n\'est « livrée » que si un appareil l\'a reçue', () => {
+  it('compte réellement les envois', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    const i = s.indexOf('async function sendFounderLoginCode');
+    expect(s.slice(i, i + 1800)).toContain('Number(r.sentCount || 0) > 0');
+  });
+});
+
+describe('Centre de déploiement : boutons rapides et honnêtes', () => {
+  it("l'échec d'enregistrement n'affiche plus « succès » et le journal ne bloque plus", () => {
+    const c = fs.readFileSync('src/components/founder/FounderDeploymentCenter.tsx', 'utf8');
+    const r = fs.readFileSync('src/repositories/ModuleRegistryRepository.ts', 'utf8');
+    expect(c).toContain('if ((success as any)?.success) {');
+    expect(r).toContain('Le journal part en parallèle');
+    expect(r).not.toContain('absent après setDoc');
+  });
+});
+
+describe('Tendances : couleur du titre choisie par le Fondateur + statut/visibilité alignés', () => {
+  it('titre en couleur inline (lisible en thème clair), choix dans la Vitrine', () => {
+    const t = fs.readFileSync('src/components/Views/TrendingPosters.tsx', 'utf8');
+    const e = fs.readFileSync('src/components/Views/ShopShowcaseEditor.tsx', 'utf8');
+    const c = fs.readFileSync('src/config/boutiqueShowcase.ts', 'utf8');
+    expect(t).toContain("color: p.textColor || '#FFFFFF'");
+    expect(e).toContain('showcase-color');
+    expect(c).toContain('safeColor');
+  });
+  it('activer un module le rend aussi visible aux citoyens', () => {
+    const r = fs.readFileSync('src/repositories/ModuleRegistryRepository.ts', 'utf8');
+    expect(r).toContain('{ status, isCitizenVisible: visible }');
+  });
+});
+
+describe('Avatars classés + panneau Veilleur sans bouton de visibilité', () => {
+  it('trois vues : à acheter, gratuits, mes achats', () => {
+    const a = fs.readFileSync('src/components/Avatars/AvatarShopModal.tsx', 'utf8');
+    expect(a).toContain('avatar-shop-views');
+    expect(a).toContain("useState<'sale' | 'free' | 'mine'>('sale')");
+  });
+  it('plus de bouton « Visibilité Citoyenne » dans le panneau Veilleur', () => {
+    const w = fs.readFileSync('src/components/founder/WatcherNumbersManagerPanel.tsx', 'utf8');
+    expect(w).not.toContain('Visibilité Citoyenne :');
+    expect(w).toContain('Statut du Module');
+  });
+});
+
+describe('Catalogue avatars : grille de prix + motifs africains', () => {
+  const src = fs.readFileSync('src/config/avatarShop.ts', 'utf8');
+  it('grille par type et rareté, prix gratuits inchangés', () => {
+    expect(src).toContain('export const AVATAR_PRICE_GRID');
+    expect(src).toContain("item.tier === 'PREMIUM' ? { ...item, priceTokens: gridPriceFor");
+  });
+  it('nouveaux motifs pagne / kenté / bogolan, sans dasharray (retiré par le nettoyeur)', () => {
+    for (const id of ['frame-wax-soleil', 'frame-bogolan', 'frame-kente', 'frame-pagne-royal', 'aura-pagne-vibrant', 'acc-bandeau-pagne', 'acc-couronne-royale']) expect(src).toContain(`id: '${id}'`);
+    const i = src.indexOf('const PAGNE_ITEMS');
+    expect(src.slice(i, i + 9000)).not.toContain('dasharray');
+  });
+  it("le serveur n'écrase les prix que sur demande explicite", () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('req.body?.applyPriceGrid === true');
+    expect(fs.readFileSync('src/components/founder/FinanceCenter.tsx', 'utf8')).toContain('avatar-apply-price-grid');
+  });
+});
+
+describe('Tendances : étiquette lisible sur toute image', () => {
+  it('fond sombre en style inline (le thème clair ne le blanchit plus)', () => {
+    const t = fs.readFileSync('src/components/Views/TrendingPosters.tsx', 'utf8');
+    expect(t).toContain("background: 'rgba(0,0,0,0.55)'");
+  });
+});
+
+describe('Offres promotionnelles : une seule fois par personne', () => {
+  it('le serveur refuse un 2e achat et marque la promo utilisée', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(s).toContain('PROMO_ALREADY_USED');
+    expect(s).toContain('collection("promoPurchases").doc(cleanPackId)');
+    expect(s).toContain('if (isPromoPackOnce && promoUsedSnap.exists)');
+  });
+  it("l'écran cache les promos déjà achetées", () => {
+    const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+    expect(m).toContain('isPromoPack(p) && usedPackIds.has(p.id)');
+    expect(m).toContain("where('type', '==', 'wallet_buy')");
+  });
+});
+
+describe('Promotions : la rubrique disparaît quand il n\'y en a plus', () => {
+  it("pas d'onglet Promotions sans promo, retour aux packs normaux", () => {
+    const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
+    expect(m).toContain('if (promoCount === 0) return null;');
+    expect(m).toContain("setPackTab('NORMAL')");
+  });
+});
+
+describe("Code d'entrée Fondateur : la notification vise le Fondateur qui se connecte", () => {
+  it('le serveur transmet son identifiant (plus de dépendance au rôle Firestore)', () => {
+    const g = fs.readFileSync('server/security/founderGate.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(g).toContain('deps.sendLoginCode(code, founder.uid)');
+    expect(s).toContain('{ uid: founderUid, supremeFounder: true }');
+  });
+});
+
+describe('Solde de test visible pour le Fondateur', () => {
+  it('lit tokenWallet/test et l\'affiche (bouton + fenêtre)', () => {
+    const f = fs.readFileSync('src/components/founder/FounderTestTokens.tsx', 'utf8');
+    expect(f).toContain("'tokenWallet', 'test'");
+    expect(f).toContain('founder-test-balance');
+  });
+});
+
+describe('Remise à zéro du solde de test', () => {
+  it('serveur (mêmes protections que le crédit, solde réel intact) et bouton', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    const i = s.indexOf('/api/founder/test-tokens/reset');
+    const b = s.slice(i, i + 1800);
+    expect(b).toContain('testTokensGate(req, res)');
+    expect(b).toContain('checkTestCode');
+    expect(b).toContain('doc("test")');
+    expect(b).not.toContain('doc("main")');
+    expect(fs.readFileSync('src/components/founder/FounderTestTokens.tsx', 'utf8')).toContain('founder-test-reset');
+  });
+});
+
+describe('Auras « énergie » (style manga) et accessoires en pause', () => {
+  it('6 auras animées originales, sans dasharray', () => {
+    const src = fs.readFileSync('src/config/avatarShop.ts', 'utf8');
+    for (const id of ['aura-flamme-combat', 'aura-eclair-spirituel', 'aura-cyclone', 'aura-rayons-divins', 'aura-petales-vent', 'aura-chakra']) expect(src).toContain(`id: '${id}'`);
+    const i = src.indexOf('const ENERGY_AURAS');
+    expect(src.slice(i, i + 9000)).not.toContain('dasharray');
+    expect(src).toContain('...PAGNE_ITEMS, ...ENERGY_AURAS');
+  });
+  it("l'onglet Accessoires n'est plus proposé dans la boutique", () => {
+    const a = fs.readFileSync('src/components/Avatars/AvatarShopModal.tsx', 'utf8');
+    expect(a).toContain("(['AVATAR', 'FRAME', 'AURA'] as const)");
+  });
+});
+
+describe('8 auras énergie supplémentaires (feu, foudre, ki)', () => {
+  it('ajoutées au catalogue', () => {
+    const src = fs.readFileSync('src/config/avatarShop.ts', 'utf8');
+    for (const id of ['aura-feu-sacre', 'aura-flamme-bleue', 'aura-flamme-noire', 'aura-foudre-doree', 'aura-foudre-pourpre', 'aura-ki-blanc', 'aura-ki-ecarlate', 'aura-ki-supreme']) expect(src).toContain(`'${id}'`);
+    expect(src).toContain('...ENERGY_AURAS, ...MORE_ENERGY_AURAS');
+    const i = src.indexOf('const flameAura');
+    expect(src.slice(i, i + 6500)).not.toContain('dasharray');
+  });
+});
+
+describe('Nouveaux prix : Style ×2, vérification photo 80 jetons, tour de Roue 50 jetons', () => {
+  it('les prix sont appliqués partout', async () => {
+    const { STYLE_CATALOG } = await import('../shared/styleShop');
+    expect(STYLE_CATALOG.find((i) => i.id === 'nc_or')!.price).toBe(40);
+    expect(STYLE_CATALOG.find((i) => i.id === 'wp_fete')!.price).toBe(440);
+    const { WHEEL_DEFAULTS } = await import('../shared/wheelFortune');
+    expect(WHEEL_DEFAULTS.cost).toBe(50);
+    expect(read('server/scam/photoCheck.ts')).toContain('SCAM_PHOTO_COST_TOKENS = 80');
+    expect(read('src/components/Views/ScamReportView.tsx')).toContain('Vérifier une capture · 80 jetons');
+  });
+});
+
+describe('Réduction de bienvenue (3 premiers achats) et nouveaux lots de la Roue', () => {
+  it('le calcul de la réduction : 3 achats à −20 %, puis prix normal', async () => {
+    const { perkPrice, perkRemaining } = await import('../shared/firstPurchasePerk');
+    expect(perkPrice(100, 0)).toBe(80);
+    expect(perkPrice(100, 2)).toBe(80);
+    expect(perkPrice(100, 3)).toBe(100);
+    expect(perkPrice(0, 0)).toBe(0);
+    expect(perkPrice(1, 0)).toBeGreaterThanOrEqual(1);
+    expect(perkRemaining(0)).toBe(3);
+    expect(perkRemaining(5)).toBe(0);
+  });
+  it('le serveur applique la réduction à la boutique de style et à celle des avatars, et compte les achats', () => {
+    const s = read('server.ts');
+    expect(s).toContain('/api/shop/first-purchase-perk');
+    expect((s.match(/shopPerks/g) || []).length).toBeGreaterThanOrEqual(3);
+    expect(s).toContain('const paid = perkPrice(price, perkUsed)');
+    expect(s).toContain('const paidTokens = perkPrice(priceTokens, perkUsed)');
+  });
+  it('les deux boutiques affichent le bandeau et le prix réduit', () => {
+    expect(read('src/components/profile/StyleShopModal.tsx')).toContain('FirstPurchasePerkBanner');
+    expect(read('src/components/Avatars/AvatarShopModal.tsx')).toContain('FirstPurchasePerkBanner');
+    expect(read('src/components/shared/FirstPurchasePerkBanner.tsx')).toContain("color: '#78350F'");
+  });
+  it('Roue : le plus petit lot en jetons est 40 jetons pour un tour à 50', async () => {
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS } = await import('../shared/wheelFortune');
+    const small = WHEEL_PRIZES.filter((p) => p.type === 'tokens' && p.amount > 0).map((p) => p.amount);
+    expect(Math.min(...small)).toBeGreaterThanOrEqual(40);
+    expect(WHEEL_DEFAULTS.cost).toBe(50);
+  });
+});
+
+describe('Alertes de sécurité du Fondateur : e-mail et SMS seulement', () => {
+  it('aucune notification d\'application n\'est envoyée pour les alertes d\'intrusion', () => {
+    const s = read('server.ts');
+    const f = s.slice(s.indexOf('async function sendFounderIntrusionAlerts'), s.indexOf('// ─── Compteur SMS du Fondateur'));
+    expect(f).not.toContain('sendFounderPushNotification');
+    expect(f).toContain('alert.email');
+    expect(f).toContain('alert.sms');
+  });
+});
+
+describe('Roue : le Fondateur peut rétablir son solde après des tours de test', () => {
+  it('le serveur retire les gains, rend les mises, supprime les lots gagnés et exige le code', () => {
+    const s = read('server.ts');
+    const b = s.slice(s.indexOf('app.post("/api/founder/wheel/restore"'), s.indexOf('app.get("/api/founder/wheel/settings"'));
+    expect(b).toContain('testTokensGate');
+    expect(b).toContain('checkTestCode');
+    expect(b).toContain('preview');
+    expect(b).toContain('"wheel_win"');
+    expect(b).toContain('"wheel_spin"');
+    expect(b).toContain('restored: true');
+    expect(b).toContain('FOUNDER_WHEEL_RESTORE');
+    expect(b).toContain('Math.max(0, capBalance(');
+  });
+  it('le bouton est dans le mode fondateur de la Roue, avec confirmation', () => {
+    const w = read('src/components/profile/WheelModal.tsx');
+    expect(w).toContain('wheel-founder-restore');
+    expect(w).toContain('wheel-restore-confirm');
+    expect(w).toContain('wheel-restore-note');
+    expect(w).not.toContain('window.confirm');
+    expect(read('src/services/communityService.ts')).toContain("'/api/founder/wheel/restore'");
+  });
+});
+
+describe('Test de notification : message clair quand le serveur n\'a pas les clés', () => {
+  it('le test dit si les clés VAPID manquent ou si les notifications sont coupées', () => {
+    const s = read('server.ts');
+    expect(s).toContain('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY');
+    expect(s).toContain('DISABLE_BACKGROUND_JOBS=true dans Render');
+  });
+});
+
+describe('Code de connexion du Fondateur : part même si les tâches automatiques sont coupées', () => {
+  it('seul le code de connexion ignore DISABLE_BACKGROUND_JOBS', () => {
+    const s = read('server.ts');
+    expect(s).toContain('isBackgroundJobsDisabled && !opts?.ignoreJobsFlag');
+    expect((s.match(/ignoreJobsFlag: true/g) || []).length).toBe(1);
   });
 });

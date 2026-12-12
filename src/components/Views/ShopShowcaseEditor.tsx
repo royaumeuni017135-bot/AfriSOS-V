@@ -92,6 +92,13 @@ export const ShopShowcaseEditor: React.FC<Props> = ({ isOpen, initial, onClose }
                 <input className={FIELD} maxLength={16} placeholder="Étiquette (ex : 🔥 Tendance, Nouveau)" value={it.tag} onChange={(e) => setItem(i, { tag: e.target.value })} />
                 <input className={FIELD} maxLength={600} placeholder="Image : adresse https://… (facultatif)" value={it.imageUrl} onChange={(e) => setItem(i, { imageUrl: e.target.value })} />
                 <button type="button" onClick={() => pickFile((u) => setItem(i, { imageUrl: u }))} className="w-full min-h-[44px] rounded-xl border border-[var(--gold)]/60 text-[var(--gold)] text-xs font-bold cursor-pointer">📷 Choisir une image sur mon téléphone</button>
+                <div className="flex items-center gap-2 flex-wrap" data-testid="showcase-color">
+                  <span className="text-xs font-bold text-[var(--text-secondary)]">Couleur du titre :</span>
+                  {[['#FFFFFF', 'Blanc'], ['#D4AF37', 'Or'], ['#111111', 'Noir']].map(([c, n]) => (
+                    <button key={c} type="button" aria-label={n} onClick={() => setItem(i, { textColor: c })} className="w-11 h-11 rounded-full cursor-pointer border-2" style={{ background: c, borderColor: (it.textColor || '#FFFFFF').toUpperCase() === c ? '#D4AF37' : '#888' }} />
+                  ))}
+                  <input type="color" aria-label="Autre couleur" value={it.textColor || '#FFFFFF'} onChange={(e) => setItem(i, { textColor: e.target.value.toUpperCase() })} className="w-11 h-11 rounded-full cursor-pointer bg-transparent" />
+                </div>
                 {it.imageUrl && !safeImageUrl(it.imageUrl) && <p className="text-xs text-red-400">Adresse refusée : elle doit commencer par https://</p>}
                 <select className={FIELD} value={it.target} onChange={(e) => setItem(i, { target: e.target.value as ShowcaseItem['target'] })}>
                   {SHOWCASE_TARGETS.map((t) => <option key={t.id} value={t.id}>Ouvre : {t.label}</option>)}

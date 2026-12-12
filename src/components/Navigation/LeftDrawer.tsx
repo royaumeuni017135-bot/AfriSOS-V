@@ -10,6 +10,7 @@ import {
   Crown, 
   Briefcase, 
   ShieldCheck, 
+  Info,
   Compass, 
   Inbox, 
   Settings, 
@@ -42,8 +43,8 @@ import {
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { SentinelleUser, CityPreset } from '../../types';
-import { useNavSlot } from '../../hooks/useNavSlot';
-import { NAV_SLOT_OPTIONS } from '../../config/navSlot';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
+import { useBarSlot } from '../../hooks/useBarSlot';
 import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locations';
 import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
@@ -114,6 +115,7 @@ interface LeftDrawerProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSupportChat?: () => void;
+  onOpenAbout?: () => void;
   onOpenPwaDiagnostic?: () => void;
   onOpenFounderDashboard?: () => void;
   isSuperFounder?: boolean;
@@ -148,6 +150,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenSettings,
   onOpenHelp,
   onOpenSupportChat,
+  onOpenAbout,
   onOpenPwaDiagnostic,
   onOpenFounderDashboard,
   isSuperFounder,
@@ -184,7 +187,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const [isOpenLinkOpen, setIsOpenLinkOpen] = useState(false);
   const [isQuickOpen, setIsQuickOpen] = useState(false);
   // Menu plus court : seule la section Sécurité est ouverte au départ, les autres se déplient d'un toucher
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ security: true, discovery: false, myspace: false, support: false });
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ security: true, discovery: false, myspace: false, support: true });
   const toggleSection = (k: string) => setOpenSections(prev => ({ ...prev, [k]: !prev[k] }));
   const [openLinkValue, setOpenLinkValue] = useState('');
   const [openLinkError, setOpenLinkError] = useState('');
@@ -261,16 +264,18 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSectionMySpace = checkDrawerVisible('drawer_my_space_offers');
   const showSectionAppSupport = checkDrawerVisible('drawer_app_support');
 
-  const showMap = showSectionSecurity && checkDrawerVisible('map');
-  const showFamily = showSectionSecurity && checkDrawerVisible('family');
-  const showTripProtection = showSectionSecurity && checkDrawerVisible('trip_protection');
+  // La page choisie pour la barre du bas n'est plus répétée dans le menu (elle y revient si on en choisit une autre).
+  // La Carte est déjà dans la barre du bas : jamais dans le menu.
+  const barSlot = useBarSlot();
+  const showMap = false;
+  const showFamily = showSectionSecurity && checkDrawerVisible('family') && barSlot !== 'family';
+  const showTripProtection = showSectionSecurity && checkDrawerVisible('trip_protection') && barSlot !== 'trip_protection';
   const showCopilot = showSectionSecurity && checkDrawerVisible('copilot');
 
   const showSentinel = checkDrawerVisible('sentinel');
   // Sentinelles n'apparaît dans le menu que s'il a perdu sa place dans la barre du bas (page favorite choisie et utilisable)
-  const chosenNavSlot = useNavSlot();
-  const chosenSlotOpt = NAV_SLOT_OPTIONS.find(o => o.id === chosenNavSlot);
-  const sentinelLostNavPlace = chosenNavSlot !== 'sentinel' && !!chosenSlotOpt && checkDrawerVisible(chosenSlotOpt.moduleId) !== false;
+  const sentinelAccess = useSentinelAccess();
+  const sentinelLostNavPlace = barSlot !== 'sentinel';
   const showIntelligence = showSectionDiscovery && checkDrawerVisible('intelligence');
   const showInbox = showSectionDiscovery && checkDrawerVisible('inbox');
 
@@ -297,10 +302,10 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       window.removeEventListener(COMMUNICATIONS_SEEN_EVENT, onSeen);
     };
   }, [firebaseUser?.uid, showInbox]);
-  const showExplore = showSectionDiscovery && checkDrawerVisible('explore');
-  const showPublications = showSectionDiscovery && checkDrawerVisible('publications');
-  const showServices = showSectionDiscovery && checkDrawerVisible('services');
-  const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons');
+  const showExplore = showSectionDiscovery && checkDrawerVisible('explore') && barSlot !== 'explore';
+  const showPublications = showSectionDiscovery && checkDrawerVisible('publications') && barSlot !== 'publications';
+  const showServices = showSectionDiscovery && checkDrawerVisible('services') && barSlot !== 'services';
+  const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons') && barSlot !== 'missing_persons';
   const showCommunityTrust = showSectionDiscovery && checkDrawerVisible('community_trust');
 
   const showPro = showSectionMySpace && checkDrawerVisible('pro_dashboard');
@@ -310,6 +315,8 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSettings = showSectionAppSupport && checkDrawerVisible('settings');
   const showHelp = showSectionAppSupport && checkDrawerVisible('support');
   const showSupportChat = showSectionAppSupport && checkDrawerVisible('support_chat');
+  // « Qui est derrière AfriSOS » : dernier bouton du menu (visibilité suivie par le module « about »)
+  const showAboutPage = showSectionAppSupport && isModuleVisible('about');
   const showPwa = showSectionAppSupport && effectiveIsSuperFounder && checkDrawerVisible('pwa_diagnostic');
   const showFounder = effectiveIsSuperFounder && checkDrawerVisible('founder_throne');
   // Pages publiques (SEO) : raccourcis réservés au Fondateur, sous « Diagnostic PWA »
@@ -632,7 +639,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
               <div className={`space-y-1.5 pt-1 ml-4 pl-2 border-l border-[#D4AF37]/30 ${openSections.security ? '' : 'hidden'}`}>
                 {/* Sentinelles : visible ici seulement s'il a perdu sa place dans la barre du bas */}
-                {showSentinel && sentinelLostNavPlace && onOpenSentinelHub && (
+                {showSentinel && sentinelAccess && sentinelLostNavPlace && onOpenSentinelHub && (
                   <button
                     data-testid="drawer-sentinel-item"
                     onClick={() => {
@@ -1266,6 +1273,29 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
+                {/* Qui est derrière AfriSOS : juste après la Messagerie */}
+                {showAboutPage && onOpenAbout && (
+                  <button
+                    data-testid="drawer-about-item"
+                    onClick={() => {
+                      onClose();
+                      onOpenAbout();
+                    }}
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                        <Info className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Qui est derrière AfriSOS</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">Le fondateur, nos engagements, contact</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
                   </button>
                 )}
 

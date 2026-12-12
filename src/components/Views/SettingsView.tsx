@@ -72,7 +72,8 @@ import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { createPortal } from 'react-dom';
 import { QUICK_PAGE_OPTIONS, QUICK_ORIGINAL_IDS } from '../../config/quickPages';
-import { NAV_SLOT_OPTIONS, normalizeNavSlot } from '../../config/navSlot';
+import { NAV_SLOT_OPTIONS, normalizeNavSlot, DEFAULT_NAV_SLOT } from '../../config/navSlot';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { FounderModeSwitch } from '../founder/FounderModeSwitch';
@@ -254,6 +255,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
   const { getModule, getModuleStatus, isModuleVisible } = useModuleRegistry();
+  const sentinelAccess = useSentinelAccess();
   const themeOff = useFeatureBlocked('settings_theme');
   const notifOff = useFeatureBlocked('settings_notifications');
   const offlineOff = useFeatureBlocked('settings_offline');
@@ -1734,7 +1736,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <p className="text-sm font-black text-[#171513] dark:text-white">Quelle page ajouter ?</p>
                 <div className="space-y-2">
                   {QUICK_PAGE_OPTIONS
-                    .filter((o) => isModuleVisible(o.moduleId) && !Object.values(prefs.quickActionsReplace || {}).includes(o.id))
+                    .filter((o) => isModuleVisible(o.moduleId) && (o.id !== 'sentinel' || sentinelAccess) && !Object.values(prefs.quickActionsReplace || {}).includes(o.id))
                     .map((o) => (
                       <button
                         key={o.id}
@@ -1855,7 +1857,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
               </div>
               <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
-                Accueil, Carte, Signaler au centre, Sentinelle, Notifications
+                {sentinelAccess ? 'Accueil, Carte, Signaler au centre, Sentinelle, Notifications' : 'Accueil, Carte, Signaler au centre, Notifications'}
               </p>
             </button>
 
@@ -1892,22 +1894,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Ma page favorite dans la barre du bas
           </label>
           <p className="text-xs text-gray-300 light:text-[#57524D] leading-snug">
-            Accueil, Carte, Signaler et Notifications ne changent jamais. Seul l'emplacement de Sentinelles est à toi.
+            Accueil, Carte, Signaler et Notifications ne changent jamais. Un seul emplacement est à toi : la page choisie quitte alors le menu latéral.
           </p>
           <div className="grid grid-cols-2 gap-2">
-            {NAV_SLOT_OPTIONS.filter(o => o.id === 'sentinel' || o.id === 'profile' || isModuleVisible(o.moduleId)).map(o => (
+            {NAV_SLOT_OPTIONS.filter(o => (o.id === 'sentinel' ? sentinelAccess : o.id === 'profile') || isModuleVisible(o.moduleId)).map(o => (
               <button
                 key={o.id}
                 type="button"
                 data-testid={`settings-nav-slot-${o.id}`}
-                onClick={() => { setPrefs(savePreferences({ navSlot: o.id })); flushCloudSettingsSync().catch(() => {}); }}
+                onClick={() => { setPrefs(savePreferences({ navSlotV2: o.id })); flushCloudSettingsSync().catch(() => {}); }}
                 className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
-                  normalizeNavSlot(prefs.navSlot) === o.id
+                  normalizeNavSlot(prefs.navSlotV2) === o.id
                     ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white'
                     : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#57524D]'
                 }`}
               >
-                {o.label}{o.id === 'sentinel' ? ' (par défaut)' : ''}
+                {o.label}{o.id === DEFAULT_NAV_SLOT ? ' (par défaut)' : ''}
               </button>
             ))}
           </div>
@@ -2089,16 +2091,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="text-gray-400 light:text-[#57524D] leading-relaxed text-[11px]">
             AfriSOS est une plateforme communautaire panafricaine d'alerte citoyenne, de localisation d'urgence et d'entraide sécurisée. Conçue avec une approche Android-first, elle fonctionne de manière résiliente même en conditions de réseau dégradé.
           </p>
-          {onOpenAbout && showAbout && (
-            <button
-              type="button"
-              onClick={onOpenAbout}
-              className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] hover:underline cursor-pointer min-h-[32px]"
-            >
-              <span>Qui est derrière AfriSOS ?</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
       </div>
 

@@ -334,13 +334,23 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
         </div>
       </div>
 
-      {/* Reserved Warning Banner for Coins tab */}
-      {activeTab === 'coins' && (
+      {/* Texte des jetons publié : bandeau vert (plus de message « non visible ») */}
+      {activeTab === 'coins' && currentDoc?.published && (
+        <div className="p-4 rounded-2xl border-2 border-emerald-600/50 bg-emerald-500/10 flex items-start space-x-3 text-[#171513] dark:text-emerald-100" data-testid="coins-published-banner">
+          <ShieldAlert className="w-6 h-6 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+          <p className="text-xs sm:text-sm font-bold leading-relaxed">
+            Publié : les citoyens voient ce texte dans « Textes légaux », onglet Jetons{currentDoc?.version ? ` (version ${currentDoc.version})` : ''}.
+          </p>
+        </div>
+      )}
+
+      {/* Bandeau d'avertissement tant que le texte des jetons n'est pas publié */}
+      {activeTab === 'coins' && !currentDoc?.published && (
         <div className="p-4 sm:p-5 bg-amber-500/15 dark:bg-amber-500/10 border-2 border-amber-500/40 rounded-2xl flex items-start space-x-3 text-[#171513] dark:text-amber-200 shadow-md">
           <ShieldAlert className="w-6 h-6 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="min-w-0 space-y-1">
             <p className="font-bold text-xs sm:text-sm tracking-wide uppercase text-amber-900 dark:text-amber-300">
-              RÉSERVÉ : non visible par les citoyens, à publier à l'ouverture de la boutique
+              BROUILLON : non visible par les citoyens tant qu'il n'est pas publié
             </p>
             <p className="text-xs text-amber-800 dark:text-amber-300/80 leading-relaxed">
               Ce document réglemente l'utilisation des jetons virtuels AfriSOS. Il est créé masqué par défaut (<code className="font-mono text-amber-900 dark:text-amber-200">published: false</code>) et reste inaccessible aux citoyens tant qu'il n'est pas relu par un juriste puis publié par le Fondateur.

@@ -80,7 +80,7 @@ const CATEGORIES: { id: ModuleCategory | 'all'; label: string; icon: any }[] = [
   { id: 'community', label: 'Communauté & Sentinelles', icon: Users },
   { id: 'services', label: 'Services & Dépannage', icon: Wrench },
   { id: 'business', label: 'Espace Pro & Flottes', icon: Briefcase },
-  { id: 'finance', label: 'Finances & Wallet', icon: Wallet },
+  { id: 'finance', label: 'Finances & Boutique', icon: Wallet },
   { id: 'account', label: 'Profil & Citoyen', icon: UserCheck },
   { id: 'support', label: 'Assistance & Support', icon: HelpCircle },
   { id: 'system', label: 'Système & Diagnostic', icon: Server },
@@ -597,14 +597,14 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
             status: targetStatus,
             isCitizenVisible: targetVisibility
           });
-          if (success) {
+          if ((success as any)?.success) {
             setModuleDrafts(prev => ({
               ...prev,
               [mod.id]: { ...(prev[mod.id] || mod), status: targetStatus, isCitizenVisible: targetVisibility }
             }));
             showToast(`Module "${mod.name}" passé à : ${statusObj?.label || targetStatus}`, 'success');
           } else {
-            showToast(`Erreur lors de la mise à jour`, 'error');
+            showToast((success as any)?.error || `Erreur lors de la mise à jour`, 'error');
           }
         } catch (err) {
           console.error(err);
@@ -634,10 +634,10 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
         try {
           setSavingId(mod.id);
           const success = await updateModule(mod.id, draft);
-          if (success) {
+          if ((success as any)?.success) {
             showToast(`Configuration du module "${draft.name}" enregistrée !`, 'success');
           } else {
-            showToast(`Erreur lors de l'enregistrement`, 'error');
+            showToast((success as any)?.error || `Erreur lors de l'enregistrement`, 'error');
           }
         } catch (err) {
           console.error(err);
@@ -704,7 +704,7 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
         try {
           setSavingId(mod.id);
           const success = await updateModule(mod.id, { isCitizenVisible: targetVisibility });
-          if (success) {
+          if ((success as any)?.success) {
             setModuleDrafts(prev => ({
               ...prev,
               [mod.id]: {
@@ -898,29 +898,37 @@ export const FounderDeploymentCenter: React.FC<FounderDeploymentCenterProps> = (
   };
 
   // 8. Filtered Modules list
+  // Seuls les modules « racine » sont listés (les autres sont dans leur carte parent). La recherche et le filtre de statut
+  // regardent aussi les modules à l'intérieur : un module caché dans un parent fait apparaître ce parent.
   const filteredModules = useMemo(() => {
+    const q = moduleSearch.toLowerCase();
+    const byId = new Map(modulesList.map((m) => [m.id, m] as const));
+    const rootOf = (m: (typeof modulesList)[number]) => {
+      let cur = m; let guard = 0;
+      while (cur.parentId && byId.get(cur.parentId) && guard++ < 10) cur = byId.get(cur.parentId)!;
+      return cur.id;
+    };
+    const textMatch = (m: (typeof modulesList)[number]) =>
+      m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) ||
+      m.shortDescription.toLowerCase().includes(q) || m.route.toLowerCase().includes(q);
+    const statusMatch = (m: (typeof modulesList)[number]) => {
+      if (selectedStatusFilter === 'active') return m.status === 'ACTIVE';
+      if (selectedStatusFilter === 'inactive') return m.status === 'INACTIVE';
+      if (selectedStatusFilter === 'maintenance') return m.status === 'MAINTENANCE';
+      if (selectedStatusFilter === 'coming_soon') return m.status === 'COMING_SOON';
+      if (selectedStatusFilter === 'hidden') return m.status === 'HIDDEN' || m.isCitizenVisible === false;
+      if (selectedStatusFilter === 'visible') return m.status !== 'HIDDEN' && m.isCitizenVisible !== false;
+      if (selectedStatusFilter === 'error') return m.status === 'ERROR';
+      return true;
+    };
+    const groups = new Map<string, (typeof modulesList)[number][]>();
+    modulesList.forEach((m) => { const r = rootOf(m); const a = groups.get(r) || []; a.push(m); groups.set(r, a); });
     return modulesList.filter((m) => {
-      const matchesSearch = 
-        m.name.toLowerCase().includes(moduleSearch.toLowerCase()) ||
-        m.id.toLowerCase().includes(moduleSearch.toLowerCase()) ||
-        m.shortDescription.toLowerCase().includes(moduleSearch.toLowerCase()) ||
-        m.route.toLowerCase().includes(moduleSearch.toLowerCase());
-
-      const matchesCat = selectedCategory === 'all' || m.category === selectedCategory;
-
-      let matchesStatus = true;
-      if (selectedStatusFilter === 'active') matchesStatus = m.status === 'ACTIVE';
-      else if (selectedStatusFilter === 'inactive') matchesStatus = m.status === 'INACTIVE';
-      else if (selectedStatusFilter === 'maintenance') matchesStatus = m.status === 'MAINTENANCE';
-      else if (selectedStatusFilter === 'coming_soon') matchesStatus = m.status === 'COMING_SOON';
-      else if (selectedStatusFilter === 'hidden') matchesStatus = m.status === 'HIDDEN' || m.isCitizenVisible === false;
-      else if (selectedStatusFilter === 'visible') matchesStatus = m.status !== 'HIDDEN' && m.isCitizenVisible !== false;
-      else if (selectedStatusFilter === 'error') matchesStatus = m.status === 'ERROR';
-
-      // Only include parent/root modules in the main list to keep it short and visible without excessive scrolling
       const isParent = !m.parentId && !m.isSubFeature;
-
-      return matchesSearch && matchesCat && matchesStatus && isParent;
+      if (!isParent) return false;
+      const matchesCat = selectedCategory === 'all' || m.category === selectedCategory;
+      const family = groups.get(m.id) || [m];
+      return matchesCat && family.some((x) => textMatch(x) && statusMatch(x));
     });
   }, [modulesList, moduleSearch, selectedCategory, selectedStatusFilter]);
 

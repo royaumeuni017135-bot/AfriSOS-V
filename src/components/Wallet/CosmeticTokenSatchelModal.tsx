@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { InfoBubble } from '../ui/InfoBubble';
 import { 
   X, Coins, ShoppingBag, Sparkles, RefreshCw, CheckCircle, 
   AlertTriangle, Wallet, Plus, ShieldAlert, Lock, Tag
 } from 'lucide-react';
 import { getAuth } from 'firebase/auth';
-import { collection, doc, getFirestore, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getFirestore, onSnapshot, query, where } from 'firebase/firestore';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { TokenPackConfig, DEFAULT_TOKEN_PACKS, getEffectivePrice, isOfferActive, isPromoPack, packTotalTokens, addPaymentFees, tokenPackPricing } from '../../config/avatarShop';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
@@ -74,7 +74,10 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
   directOnly = false
 }) => {
   const [tokenBalance, setTokenBalance] = useState<number>(0);
-  const [tokenPacks, setTokenPacks] = useState<TokenPackConfig[]>(() => sortTokenPacks(DEFAULT_TOKEN_PACKS));
+  const [allTokenPacks, setTokenPacks] = useState<TokenPackConfig[]>(() => sortTokenPacks(DEFAULT_TOKEN_PACKS));
+  // Offres promotionnelles : une seule fois par personne. Dès qu'elle en a acheté une, elle disparaît (le serveur refuse aussi un 2e achat).
+  const [usedPackIds, setUsedPackIds] = useState<Set<string>>(() => new Set());
+  const tokenPacks = useMemo(() => allTokenPacks.filter((p) => !(isPromoPack(p) && usedPackIds.has(p.id))), [allTokenPacks, usedPackIds]);
   const [selectedPack, setSelectedPack] = useState<TokenPackConfig>(() =>
     selectSmallestPackCoveringMissing(DEFAULT_TOKEN_PACKS, requiredMissingTokens)
   );
@@ -154,6 +157,11 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
     );
   }, [isOpen, requiredMissingTokens]);
 
+  // Si la rubrique Promotions a disparu, on revient aux packs normaux
+  useEffect(() => {
+    if (packTab === 'PROMO' && !tokenPacks.some((p) => isPromoPack(p))) setPackTab('NORMAL');
+  }, [tokenPacks, packTab]);
+
   // Le pack choisi doit toujours être l'un de ceux affichés dans la catégorie ouverte (jamais un pack caché).
   useEffect(() => {
     if (tokenPacks.length === 0) return;
@@ -179,6 +187,18 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
     if (!isOpen) return;
     const db = getFirestore();
     const packsCol = collection(db, 'tokenPacks');
+
+    let unsubUsed: (() => void) | null = null;
+    try {
+      const uid = getAuth().currentUser?.uid;
+      if (uid) {
+        unsubUsed = onSnapshot(query(collection(db, 'tokenLedger'), where('uid', '==', uid), where('type', '==', 'wallet_buy')), (snap) => {
+          const ids = new Set<string>();
+          snap.forEach((d) => { const pid = (d.data() as any)?.packId; if (pid) ids.add(String(pid)); });
+          setUsedPackIds(ids);
+        }, () => { /* sans effet : le serveur refuse de toute façon un 2e achat */ });
+      }
+    } catch { /* sans effet */ }
 
     const unsubPacks = onSnapshot(packsCol, (snap) => {
       if (!snap.empty) {
@@ -233,7 +253,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
       }
     });
 
-    return () => unsubPacks();
+    return () => { unsubPacks(); if (unsubUsed) unsubUsed(); };
   }, [isOpen]);
 
   // Firestore live sync for Token Balance
@@ -508,10 +528,12 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
                 className={`min-h-[44px] rounded-xl text-xs font-black border cursor-pointer ${packTab === id ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-200'}`}
               >{label}</button>
             );
+            // Plus aucune promotion (toutes achetées ou aucune en cours) : la rubrique disparaît complètement
+            if (promoCount === 0) return null;
             return (
               <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Catégories de packs">
                 {tabBtn('NORMAL', 'Packs normaux')}
-                {tabBtn('PROMO', `🔥 Promotions${promoCount ? ` (${promoCount})` : ''}`)}
+                {tabBtn('PROMO', `🔥 Promotions (${promoCount})`)}
               </div>
             );
           })()}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { isSupremeFounder } from '../../config/founder';
@@ -40,7 +41,8 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
 
   const showHome = isModuleVisible('home', 'nav') || true;
   const showMap = isModuleVisible('map', 'nav') || true;
-  const showSentinel = isModuleVisible('sentinel', 'nav') || true;
+  // Sentinelles n'existe que pour les personnes qui y ont droit
+  const showSentinel = useSentinelAccess();
   const showAlerts = isModuleVisible('alerts', 'nav') || true;
 
   const HomeIcon = NAV_TAB_ICONS.home;

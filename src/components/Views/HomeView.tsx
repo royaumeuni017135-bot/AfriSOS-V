@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { QUICK_PAGE_OPTIONS } from '../../config/quickPages';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { OutageRadarCard } from '../shared/OutageRadarCard';
 import { reuseUnchangedPublications } from '../../utils/stablePublications';
@@ -179,6 +180,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenMap
 }) => {
   const { isModuleOperationalForCitizen, isModuleVisible, getModuleStatus, isModuleCitizenVisible, getModule, getParentModule, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
+  const sentinelAccessHome = useSentinelAccess();
   const { isGuest, firebaseUser, triggerAuthRequiredModal, systemConfig } = useAuth();
   const showRiskBanner = isModuleOperationalForCitizen('home_risk_banner');
   const showVigilanceFeed = isModuleOperationalForCitizen('home_vigilance_feed');
@@ -1563,7 +1565,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         target: page.target,
         label: page.label,
         subtitle: page.subtitle,
-        visible: isModuleVisible(page.moduleId),
+        visible: isModuleVisible(page.moduleId) && (page.id !== 'sentinel' || sentinelAccessHome),
         isComingSoon: getModuleStatus(page.moduleId) === 'COMING_SOON',
         orderKey: pill.id
       } as (typeof quickActionPills)[number] & { orderKey?: string };

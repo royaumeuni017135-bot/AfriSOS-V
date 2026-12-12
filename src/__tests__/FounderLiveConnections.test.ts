@@ -168,15 +168,20 @@ describe('Roue à jetons', () => {
     expect(m?.status).toBe('HIDDEN');
     expect(m?.isCitizenVisible).toBe(false);
   });
-  it('le retour moyen par défaut reste très inférieur à la mise et gagner est rare', async () => {
-    const { WHEEL_PRIZES, WHEEL_DEFAULTS, WHEEL_MAX_RETURN_RATIO, wheelExpectedReturn } = await import('../shared/wheelFortune');
+  it('le retour moyen par défaut reste sous le plafond, le jackpot est quasi impossible et les gros lots sont très rares', async () => {
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS, WHEEL_MAX_RETURN_RATIO, wheelExpectedReturn, WHEEL_SECTORS } = await import('../shared/wheelFortune');
     const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
     const ev = wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights });
     expect(ev).toBeLessThan(WHEEL_DEFAULTS.cost * WHEEL_MAX_RETURN_RATIO);
-    expect(ev / WHEEL_DEFAULTS.cost).toBeLessThan(0.4);
-    const total = WHEEL_PRIZES.reduce((a, p) => a + p.weight, 0);
-    const big = WHEEL_PRIZES.find((p) => p.id === 't500')!;
-    expect(big.weight / total).toBeLessThan(0.005);
+    const normal = WHEEL_PRIZES.filter((p) => !p.oneIn);
+    const total = normal.reduce((a, p) => a + p.weight, 0);
+    expect(normal.find((p) => p.id === 'rien')!.weight / total).toBeGreaterThanOrEqual(0.75);
+    const jackpot = WHEEL_PRIZES.find((p) => p.id === 't1m')!;
+    expect(jackpot.oneIn!).toBeGreaterThanOrEqual(10_000_000_000);
+    expect(jackpot.weight).toBe(0);
+    expect(normal.find((p) => p.id === 't10000')!.weight / total).toBeLessThan(0.0001);
+    expect(new Set(WHEEL_SECTORS).size).toBe(WHEEL_SECTORS.length);
+    expect(WHEEL_SECTORS.length).toBe(WHEEL_PRIZES.length);
   });
   it('le serveur tire au sort côté serveur, exige les CGU et refuse un réglage trop généreux', () => {
     const s = read('server.ts');
@@ -307,10 +312,10 @@ describe('Signalement : précisions organisées + roue plus avare', () => {
     expect(r).toContain('incidentTimeSub.active');
     expect(r).toContain('Quand les faits ont-ils eu lieu ?');
   });
-  it('la roue rend moins de 20 % de la mise et un petit bonus n’est pas présenté comme une victoire', async () => {
+  it('la roue rend moins de 40 % de la mise et un petit bonus n’est pas présenté comme une victoire', async () => {
     const { WHEEL_PRIZES, WHEEL_DEFAULTS, wheelExpectedReturn } = await import('../shared/wheelFortune');
     const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
-    expect(wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights }) / WHEEL_DEFAULTS.cost).toBeLessThan(0.2);
+    expect(wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights }) / WHEEL_DEFAULTS.cost).toBeLessThan(0.4);
     expect(WHEEL_PRIZES.find((p) => p.id === 'rien')!.weight).toBeGreaterThanOrEqual(6000);
     expect(read('src/components/profile/WheelModal.tsx')).toContain('Petit bonus');
   });

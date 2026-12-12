@@ -610,31 +610,7 @@ export const WatcherNumbersManagerPanel: React.FC<WatcherNumbersManagerPanelProp
         </div>
 
         {/* Commandes souveraines de statut & visibilité citoyenne */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200 dark:border-gray-800">
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-white/60 dark:bg-black/40 border border-gray-200 dark:border-gray-800">
-            <div className="text-xs">
-              <span className="font-bold text-gray-700 dark:text-gray-300 block">Visibilité Citoyenne :</span>
-              <span className={`text-[10px] font-mono font-bold ${citizenVisible ? 'text-emerald-500' : 'text-amber-500'}`}>
-                {citizenVisible ? 'Affiché aux citoyens' : 'Masqué pour les citoyens (défaut)'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={async () => {
-                await setModuleCitizenVisibility('custom_watcher_numbers', !citizenVisible);
-                if (onNotify) onNotify(`Visibilité citoyenne : ${!citizenVisible ? 'AFFICHÉ' : 'MASQUÉ'}`);
-              }}
-              className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all min-h-[40px] cursor-pointer ${
-                citizenVisible
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                  : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-              }`}
-            >
-              {citizenVisible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-              <span>{citizenVisible ? 'Masquer' : 'Rendre Visible'}</span>
-            </button>
-          </div>
-
+        <div className="grid grid-cols-1 gap-3 pt-2 border-t border-gray-200 dark:border-gray-800">
           <div className="flex items-center justify-between p-3 rounded-2xl bg-white/60 dark:bg-black/40 border border-gray-200 dark:border-gray-800">
             <div className="text-xs">
               <span className="font-bold text-gray-700 dark:text-gray-300 block">Statut du Module :</span>

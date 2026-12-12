@@ -66,6 +66,7 @@ import { registerRaphaelProposalRoutes } from "./server/raphael/proposals";
 import { registerUserDossierRoutes } from "./server/admin/userDossier";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
+import { capBalance, exceedsBalanceCap } from "./server/wallet/balanceCap";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
@@ -8456,6 +8457,37 @@ export async function handleCreateMissingPerson(req: express.Request, res: expre
       .doc("data")
       .set(privateDocData);
 
+    // Alerte en temps réel au Fondateur (téléphone + cloche) : une fiche attend sa vérification.
+    // Aucune donnée sensible dans la notification (pas de nom, pas de photo). Un échec n'empêche jamais l'enregistrement.
+    void (async () => {
+      try {
+        const founderUids = await getFounderUids();
+        const notifId = `missing_pending_${docRef.id}`;
+        const nowIso2 = new Date().toISOString();
+        await db.collection("founder_notifications").doc(notifId).set({
+          id: notifId,
+          title: "🔎 Nouvelle fiche à vérifier",
+          message: "Une fiche « Personnes disparues » attend ta vérification avant publication.",
+          type: "MISSING_PERSON_PENDING",
+          read: false,
+          createdAt: nowIso2,
+          targetRole: "FOUNDER",
+          route: "founder_missing",
+          metadata: { missingId: docRef.id }
+        }, { merge: true });
+        for (const fUid of founderUids) {
+          await proTeamSendPush(fUid, {
+            title: "🔎 Nouvelle fiche à vérifier",
+            body: "Une fiche « Personnes disparues » attend ta vérification.",
+            tag: `afrisos_missing_pending_${docRef.id}`,
+            url: `/?route=founder_missing&missingId=${encodeURIComponent(docRef.id)}`
+          }).catch(() => {});
+        }
+      } catch (notifyErr) {
+        console.warn("[MISSING_PERSONS] alerte fondateur non envoyée:", notifyErr);
+      }
+    })();
+
     return res.json({
       success: true,
       id: docRef.id,
@@ -9454,6 +9486,8 @@ app.post("/api/outage/report", async (req, res) => {
 });
 
 // Radar des coupures : coupures signalées dans les dernières 24 h, regroupées par quartier et par type.
+const OUTAGE_CANCEL_WINDOW_MS = 60 * 60 * 1000;
+
 app.get("/api/outage/status", async (req, res) => {
   const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
   if (!authUser) {
@@ -9479,13 +9513,54 @@ app.get("/api/outage/status", async (req, res) => {
       .map(g => ({ type: g.type, district: g.district, communeId: g.communeId, count: g.count, confirmed: g.reporters.size >= 2, lastAt: g.lastAt }))
       .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || b.count - a.count || b.lastAt.localeCompare(a.lastAt))
       .slice(0, 30);
-    return res.json({ success: true, items });
+    // Mes propres signalements encore annulables (moins d'1 h)
+    const cancelAfter = new Date(Date.now() - OUTAGE_CANCEL_WINDOW_MS).toISOString();
+    const mine = snap.docs
+      .map((d: any) => ({ id: d.id, ...d.data() }))
+      .filter((r: any) => r.reporterId === authUser.uid && String(r.createdAt || "") >= cancelAfter)
+      .map((r: any) => ({ id: r.id, type: r.type, communeId: r.communeId, district: r.district, createdAt: r.createdAt }))
+      .slice(0, 5);
+    return res.json({ success: true, items, mine });
   } catch (err: any) {
     console.error("[outage/status]", err?.message || err);
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
   }
 });
 
+
+// Radar des coupures : la personne peut retirer SON signalement dans l'heure qui suit (erreur de clic, mauvais quartier).
+app.post("/api/outage/cancel", async (req, res) => {
+  const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+  if (!authUser?.uid) return res.status(401).json({ success: false, error: "UNAUTHORIZED", message: "Authentification requise." });
+  const reportId = String(req.body?.reportId || "");
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(reportId)) return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "Signalement inconnu." });
+  try {
+    if (!adminDb) return res.status(503).json({ success: false, error: "DATABASE_UNAVAILABLE", message: "Base de données indisponible." });
+    const ref = adminDb.collection("outageReports").doc(reportId);
+    const snap = await ref.get();
+    const r: any = snap.data();
+    if (!snap.exists || r?.reporterId !== authUser.uid) return res.status(404).json({ success: false, error: "NOT_FOUND", message: "Signalement introuvable." });
+    if (Date.now() - Date.parse(String(r.createdAt || "")) > OUTAGE_CANCEL_WINDOW_MS) {
+      return res.status(403).json({ success: false, error: "TOO_LATE", message: "Tu peux annuler un signalement seulement dans l'heure qui suit." });
+    }
+    await ref.delete();
+    // Si la coupure n'a plus 2 personnes différentes, l'alerte automatique du fil est retirée.
+    try {
+      const nowIso = new Date().toISOString();
+      const same = await adminDb.collection("outageReports").where("type", "==", r.type).where("communeId", "==", r.communeId).where("district", "==", r.district).limit(100).get();
+      const reporters = new Set<string>();
+      same.docs.forEach((d: any) => { const x = d.data(); if (x?.reporterId && String(x.expiresAt || "") > nowIso) reporters.add(String(x.reporterId)); });
+      if (reporters.size < 2) {
+        const days = [0, 1].map(n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10));
+        for (const day of days) await adminDb.collection("publications").doc(outagePostId(String(r.type), String(r.communeId), String(r.district), day)).delete().catch(() => {});
+      }
+    } catch { /* l'annulation est faite ; le fil se met à jour à l'expiration */ }
+    await adminDb.collection("adminAuditLogs").add({ action: "OUTAGE_REPORT_CANCELLED_BY_AUTHOR", performedByUid: authUser.uid, reportId, type: r.type, commune: r.communeId, district: r.district, timestamp: new Date().toISOString() }).catch(() => {});
+    return res.json({ success: true, message: "Signalement annulé." });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
+  }
+});
 
 // Radar des coupures — panneau Fondateur : voir et supprimer les signalements.
 app.get("/api/admin/outage", async (req, res) => {
@@ -9495,7 +9570,17 @@ app.get("/api/admin/outage", async (req, res) => {
     if (!adminDb) return res.json({ success: true, reports: [], total: 0 });
     const snap = await adminDb.collection("outageReports").orderBy("createdAt", "desc").limit(200).get();
     const nowIso = new Date().toISOString();
-    const reports = snap.docs.map((d: any) => { const r = d.data(); return { id: d.id, type: r.type, communeId: r.communeId, district: r.district, reporterId: r.reporterId, createdAt: r.createdAt, expiresAt: r.expiresAt, active: String(r.expiresAt || "") > nowIso }; });
+    // Noms des personnes qui ont signalé (traçabilité, visible du Fondateur seulement)
+    const uids = Array.from(new Set<string>(snap.docs.map((d: any) => String(d.data()?.reporterId || "")).filter(Boolean))).slice(0, 60);
+    const names = new Map<string, string>();
+    await Promise.all(uids.map(async (u) => {
+      try {
+        const us = await adminDb!.collection("users").doc(u).get();
+        const ud: any = us.data() || {};
+        names.set(u, String(ud.pseudo || ud.name || ud.displayName || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 30));
+      } catch { /* nom indisponible */ }
+    }));
+    const reports = snap.docs.map((d: any) => { const r = d.data(); return { id: d.id, type: r.type, communeId: r.communeId, district: r.district, reporterId: r.reporterId, reporterName: names.get(String(r.reporterId)) || "", createdAt: r.createdAt, expiresAt: r.expiresAt, active: String(r.expiresAt || "") > nowIso }; });
     return res.json({ success: true, reports, total: reports.length, active: reports.filter((r: any) => r.active).length });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
@@ -9537,6 +9622,12 @@ app.post("/api/admin/outage/delete", async (req, res) => {
       for (const day of days) batch.delete(adminDb!.collection("publications").doc(outagePostId(String(z.type), String(z.commune), String(z.district), day)));
     }
     await batch.commit();
+    // Traçabilité : qui a supprimé quoi, et quand.
+    await adminDb.collection("adminAuditLogs").add({
+      action: "OUTAGE_REPORTS_DELETED", performedByUid: f.uid || "", performedByEmail: f.email || "",
+      reportIds: ids, zones: zonesToClean.map((z) => ({ type: String(z.type), commune: String(z.commune), district: String(z.district) })),
+      timestamp: new Date().toISOString()
+    }).catch((e: any) => console.warn("[outage/delete] journal non écrit:", e?.message || e));
     return res.json({ success: true, deleted: ids.length });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Erreur serveur." });
@@ -14963,7 +15054,7 @@ app.post("/api/auth/password-prefs", async (req, res) => {
 
 // Alertes d'intrusion Fondateur : notification toujours, e-mail (max 1 / 10 min) et SMS (max 1 / 30 min) pour ne pas être inondé.
 async function sendFounderIntrusionAlerts(alert: { title: string; body: string; email: boolean; sms: boolean }): Promise<void> {
-  try { await sendFounderPushNotification(alert.title, alert.body, { route: "founder_security", tag: "afrisos_intrusion", type: "SECURITY" }); } catch (e: any) { console.error("[intrusion] push", e?.message || e); }
+  // Pas de notification d'application pour ces alertes (décision du Fondateur) : seulement e-mail et SMS.
   if (!adminDb) return;
   const ref = adminDb.collection("founderGate").doc("alerts");
   let state: any = {};
@@ -15387,7 +15478,7 @@ app.post("/api/founder/sms-plan", async (req, res) => {
 });
 
 // Code d'entrée à usage unique du Fondateur (porte d'accès) : notification + e-mail, sans délai de répétition. Vrai si au moins un canal a livré.
-async function sendFounderLoginCode(code: string): Promise<boolean> {
+async function sendFounderLoginCode(code: string, founderUid?: string): Promise<boolean> {
   const spaced = `${code.slice(0, 4)} ${code.slice(4)}`;
   const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
     Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("délai dépassé")), ms))]);
@@ -15395,8 +15486,11 @@ async function sendFounderLoginCode(code: string): Promise<boolean> {
   // Notification et e-mail partent EN MÊME TEMPS (avant : l'e-mail attendait la fin de la notification, parfois lente)
   const pushTask = (async () => {
     try {
-      await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }), 8000);
-      return true;
+      const r: any = await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }, false, founderUid ? { uid: founderUid, supremeFounder: true } : undefined, { ignoreJobsFlag: true }), 8000);
+      // Avant : toujours « livré » même si aucun téléphone n'était enregistré. Maintenant on dit la vérité dans les logs.
+      const ok = !!r && Number(r.sentCount || 0) > 0;
+      if (!ok) console.warn(`[login-code] notification NON livrée : ${r?.error || (r?.totalSubscriptions === 0 ? "aucun appareil enregistré pour les notifications (réactive-les dans Paramètres)" : "envoi refusé par le navigateur")}`);
+      return ok;
     } catch (e: any) { console.error("[login-code] push", e?.message || e); return false; }
   })();
 
@@ -15421,13 +15515,14 @@ async function sendFounderLoginCode(code: string): Promise<boolean> {
 }
 
 // Helper function to send VAPID Push Notification to Founder device(s)
-async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any) {
+async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any, opts?: { ignoreJobsFlag?: boolean }) {
   let foundersFound = 0;
   let totalSubscriptions = 0;
   let sentCount = 0;
   let expiredCount = 0;
 
-  if (isBackgroundJobsDisabled) {
+  // Le code de connexion du Fondateur ne va qu'à son propre téléphone : il part même quand les tâches automatiques sont coupées (site test).
+  if (isBackgroundJobsDisabled && !opts?.ignoreJobsFlag) {
     console.log("[Push VAPID] Envoi push désactivé via DISABLE_BACKGROUND_JOBS=true.");
     return { success: true, foundersFound: 0, totalSubscriptions: 0, sentCount: 0, expiredCount: 0, disabled: true };
   }
@@ -15722,9 +15817,16 @@ app.post("/api/notifications/test", async (req, res) => {
       });
     }
 
-    const message = result.totalSubscriptions === 0 
-      ? "Aucun appareil enregistré dans Firestore."
-      : "Accepté par le service push ; vérifie la réception sur ton téléphone.";
+    const r2: any = result;
+    const message = r2.disabled
+      ? "Les notifications sont coupées sur ce serveur (DISABLE_BACKGROUND_JOBS=true dans Render)."
+      : (r2.error === "VAPID keys missing"
+        ? "Les clés de notification (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY) ne sont pas réglées dans Render sur ce serveur."
+        : (result.totalSubscriptions === 0
+          ? "Aucun appareil enregistré dans Firestore."
+          : (result.sentCount === 0
+            ? "Aucun appareil n'a accepté la notification (clés VAPID différentes de celles de l'abonnement ?). Réactive les notifications sur ce site puis réessaie."
+            : "Accepté par le service push ; vérifie la réception sur ton téléphone.")));
 
     res.status(200).json({
       success: true,
@@ -21229,6 +21331,7 @@ async function startServer() {
       }
 
       const { INITIAL_AVATAR_CATALOG, INITIAL_AVATAR_CATEGORIES, DEFAULT_TOKEN_PACKS } = await import("./src/config/avatarShop");
+      const applyPriceGrid = req.body?.applyPriceGrid === true;
       const { ALL_PREMIUM_AVATAR_ASSETS } = await import("./server/premiumAvatarAssets");
       const nowIso = new Date().toISOString();
       let avatarsCount = 0;
@@ -21322,10 +21425,15 @@ async function startServer() {
         } else {
           const existingData = snapshot.data() || {};
           const { priceTokens, status, ...rest } = item;
+          // Grille de prix demandée par le Fondateur : remplace aussi les prix et offres des articles payants
+          const gridPrices = applyPriceGrid && item.tier === "PREMIUM"
+            ? { priceTokens: item.priceTokens, basePrice: item.priceTokens, offerPrice: null, originalPriceTokens: null, offerEndsAt: null }
+            : null;
           await docRef.set({
             ...rest,
             previewUrl: effectivePreviewUrl,
-            priceTokens: existingData.priceTokens !== undefined ? existingData.priceTokens : item.priceTokens,
+            ...(gridPrices || {}),
+            priceTokens: gridPrices ? gridPrices.priceTokens : (existingData.priceTokens !== undefined ? existingData.priceTokens : item.priceTokens),
             status: existingData.status || item.status,
             updatedAt: nowIso
           }, { merge: true });
@@ -24211,7 +24319,7 @@ async function startServer() {
           }
         }
 
-        newBalance = currentBalance + creditAmount;
+        newBalance = capBalance(currentBalance + creditAmount);
 
         const actorTag = auth.email || `inconnu_${auth.uid || "anon"}`;
 
@@ -24444,6 +24552,8 @@ async function startServer() {
       const walletRefFallback = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
       const ledgerRef = adminDb.collection("tokenLedger").doc();
       const idempotencyRef = keyDocId ? adminDb.collection("idempotencyKeys").doc(keyDocId) : null;
+      const perkRef = adminDb.collection("users").doc(uid).collection("shopPerks").doc("firstPurchases");
+      const { perkPrice, perkRemaining } = await import("./src/shared/firstPurchasePerk");
 
       let finalNewBalance = 0;
       let avatarName = cleanAvatarId;
@@ -24504,8 +24614,14 @@ async function startServer() {
           }
         }
 
+        // Compteur de la réduction de bienvenue (lecture avant toute écriture)
+        const perkSnap = await transaction.get(perkRef);
+        const perkUsed = Math.max(0, Math.floor(Number(perkSnap.exists ? perkSnap.data()?.used : 0) || 0));
+
         // Calcul du prix effectif dynamique (avec gestion des offres expirées)
         const priceTokens = getEffectivePrice(catalogData, Date.now());
+        const paidTokens = perkPrice(priceTokens, perkUsed);
+        const perkApplied = perkRemaining(perkUsed) > 0 && paidTokens < priceTokens;
         avatarName = String(catalogData.name || cleanAvatarId);
 
         // Validation du prix vu par le client (si transmis)
@@ -24518,10 +24634,10 @@ async function startServer() {
           }
         }
 
-        if (currentBalance < priceTokens) {
+        if (currentBalance < paidTokens) {
           const err: any = new Error("INSUFFICIENT_BALANCE");
-          err.missingTokens = priceTokens - currentBalance;
-          err.priceTokens = priceTokens;
+          err.missingTokens = paidTokens - currentBalance;
+          err.priceTokens = paidTokens;
           err.currentBalance = currentBalance;
           throw err;
         }
@@ -24529,7 +24645,7 @@ async function startServer() {
         // ==========================================
         // PHASE 2 : TOUTES LES ÉCRITURES
         // ==========================================
-        finalNewBalance = currentBalance - priceTokens;
+        finalNewBalance = currentBalance - paidTokens;
 
         transaction.set(walletRef, {
           balance: finalNewBalance,
@@ -24543,7 +24659,7 @@ async function startServer() {
 
         transaction.set(inventoryRef, {
           avatarId: cleanAvatarId,
-          pricePaid: priceTokens,
+          pricePaid: paidTokens,
           purchasedAt: nowIso,
           name: avatarName,
           previewUrl: catalogData.previewUrl || '',
@@ -24562,12 +24678,15 @@ async function startServer() {
           id: ledgerRef.id,
           uid,
           type: 'purchase',
-          amount: -priceTokens,
+          amount: -paidTokens,
           avatarId: cleanAvatarId,
+          ...(perkApplied ? { note: 'Réduction de bienvenue' } : {}),
           avatarName,
           balanceAfter: finalNewBalance,
           createdAt: nowIso
         });
+
+        if (perkApplied) transaction.set(perkRef, { used: perkUsed + 1, updatedAt: nowIso }, { merge: true });
 
         if (idempotencyRef) {
           transaction.set(idempotencyRef, {
@@ -25078,11 +25197,14 @@ async function startServer() {
       const tokenLedgerRef = adminDb.collection("tokenLedger").doc();
 
       // 3. UNE SEULE transaction Firestore atomique (lecture pack, idempotence, débit creditAccounts/{uid}, crédit tokenWallet/main et current, écriture tokenLedger)
+      const promoUsedRef = adminDb.collection("users").doc(uid).collection("promoPurchases").doc(cleanPackId);
+      const { isPromoPack: isPromoPackShared } = await import("./src/config/avatarShop");
       const txResult = await adminDb.runTransaction(async (transaction) => {
         // PHASE 1 : TOUTES LES LECTURES
         const [
           idempSnap,
           packSnap,
+          promoUsedSnap,
           canonicalCreditSnap,
           legacyCreditSnap,
           tokenMainSnap,
@@ -25090,6 +25212,7 @@ async function startServer() {
         ] = await Promise.all([
           transaction.get(idempotencyRef),
           transaction.get(packRef),
+          transaction.get(promoUsedRef),
           transaction.get(canonicalCreditRef),
           transaction.get(legacyCreditRef),
           transaction.get(tokenWalletRefMain),
@@ -25120,6 +25243,12 @@ async function startServer() {
         const serverPriceXof = getEffectivePrice(packData, Date.now());
         const serverTokens = Number(packData.tokens);
         const packLabel = String(packData.label || cleanPackId);
+
+        // Offre promotionnelle : une seule fois par utilisateur (refus côté serveur, jamais seulement caché à l'écran)
+        const isPromoPackOnce = isPromoPackShared(packData as any);
+        if (isPromoPackOnce && promoUsedSnap.exists) {
+          throw new Error("PROMO_ALREADY_USED");
+        }
 
         // (e) Montants entiers positifs uniquement
         if (
@@ -25153,7 +25282,7 @@ async function startServer() {
           : (tokenCurrentSnap.exists ? Number(tokenCurrentSnap.data()?.balance ?? 0) : 0);
 
         const newXofBalance = Math.floor(currentXof) - serverPriceXof;
-        const newTokenBalance = Math.floor(currentTokens) + serverTokens;
+        const newTokenBalance = capBalance(Math.floor(currentTokens) + serverTokens);
 
         // PHASE 2 : TOUTES LES ÉCRITURES DANS LA MÊME TRANSACTION
         transaction.set(canonicalCreditRef, {
@@ -25186,6 +25315,10 @@ async function startServer() {
           balanceAfter: newXofBalance,
           createdAt: nowIso
         });
+
+        if (isPromoPackOnce) {
+          transaction.set(promoUsedRef, { packId: cleanPackId, uid, usedAt: nowIso });
+        }
 
         transaction.set(tokenLedgerRef, {
           id: tokenLedgerRef.id,
@@ -25243,6 +25376,9 @@ async function startServer() {
           currentPriceXof: err.serverPriceXof,
           currentTokens: err.serverTokens
         });
+      }
+      if (err.message === "PROMO_ALREADY_USED") {
+        return res.status(409).json({ success: false, code: "PROMO_ALREADY_USED", error: "Cette offre promotionnelle a déjà été utilisée : elle n'est valable qu'une fois par personne." });
       }
       if (err.message === "PACK_NOT_FOUND" || err.message === "PACK_INACTIVE") {
         return res.status(404).json({
@@ -25865,7 +26001,7 @@ async function startServer() {
       return { g, m, c, bal: Math.floor(Number.isFinite(bal) ? bal : 0) };
     }));
     for (const x of reads) {
-      const nb = x.bal + x.g.tokens;
+      const nb = capBalance(x.bal + x.g.tokens);
       tx.set(x.m, { balance: nb, updatedAt: nowIso }, { merge: true });
       tx.set(x.c, { balance: nb, updatedAt: nowIso }, { merge: true });
       const lref = adminDb!.collection("tokenLedger").doc();
@@ -26051,7 +26187,7 @@ async function startServer() {
           return { g, m, c, bal: Math.floor(Number.isFinite(bal) ? bal : 0) };
         }));
         for (const x of reads) {
-          const nb = x.bal + x.g.tokens;
+          const nb = capBalance(x.bal + x.g.tokens);
           tx.set(x.m, { balance: nb, updatedAt: nowIso }, { merge: true });
           tx.set(x.c, { balance: nb, updatedAt: nowIso }, { merge: true });
           const lref = adminDb!.collection("tokenLedger").doc();
@@ -26142,6 +26278,111 @@ async function startServer() {
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       await adminDb.collection("users").doc(authUser.uid).collection("communicationState").doc("main").set({ lastSeenAt: new Date().toISOString() }, { merge: true });
       return res.json({ success: true });
+    } catch {
+      return res.status(500).json({ success: false, error: "Erreur d'enregistrement." });
+    }
+  });
+
+  // ---------------------------------------------------------------------
+  // INVITATION SENTINELLE : envoyée une seule fois, quand la moitié des conditions est remplie
+  // (au moins 2 sur 4, dont l'activité : signalements OU confirmations). Notification rare et ciblée.
+  // Seuils : config/sentinelEligibility (réglés par le Fondateur), sinon valeurs strictes par défaut.
+  // ---------------------------------------------------------------------
+  const SENTINEL_INVITE_DEFAULTS = { minReports: 30, minConfirmed: 25, minTrustScore: 85, minAccountAgeDays: 90 };
+  const sentinelInviteRef = (uid: string) => adminDb!.collection("users").doc(uid).collection("communicationState").doc("sentinelInvite");
+
+  app.get("/api/sentinel/invitation", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const snap = await sentinelInviteRef(authUser.uid).get();
+      const status = snap.exists ? String(snap.data()?.status || "none") : "none";
+      return res.json({ success: true, status });
+    } catch {
+      return res.status(500).json({ success: false, error: "Erreur de lecture." });
+    }
+  });
+
+  app.post("/api/sentinel/invitation/check", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const uid = authUser.uid;
+      const stateSnap = await sentinelInviteRef(uid).get();
+      if (stateSnap.exists) return res.json({ success: true, created: false, status: String(stateSnap.data()?.status || "invited") });
+      // On n'invite que si le module Sentinelles est réellement ouvert : jamais d'invitation à une page « bientôt »
+      if (!(await isModuleStatusActive("sentinel"))) return res.json({ success: true, created: false, status: "none", reason: "module_closed" });
+      const userSnap = await adminDb.collection("users").doc(uid).get();
+      const u: any = userSnap.exists ? userSnap.data() : {};
+      if (u.role === "SENTINEL" || u.role === "SENIOR_SENTINEL" || u.isOfficialNeighborhoodSentinelle || ["APPROVED", "ACTIVE", "PENDING"].includes(String(u.sentinelStatus || ""))) {
+        return res.json({ success: true, created: false, status: "none", reason: "already_sentinel" });
+      }
+      let cfg = { ...SENTINEL_INVITE_DEFAULTS };
+      try {
+        const c = await adminDb.collection("config").doc("sentinelEligibility").get();
+        const d: any = c.exists ? c.data() : {};
+        for (const k of Object.keys(cfg) as Array<keyof typeof cfg>) if (typeof d[k] === "number" && d[k] > 0) cfg[k] = d[k];
+      } catch { /* valeurs par défaut */ }
+      // Données de confiance : uniquement côté serveur
+      let trust = 0;
+      try { const t = await adminDb.collection("userTrust").doc(uid).get(); if (t.exists && typeof t.data()?.score === "number") trust = t.data()!.score; } catch { /* 0 */ }
+      let reports = 0, confirmed = 0;
+      try {
+        const inc = await adminDb.collection("incidents").where("authorId", "==", uid).select("confidenceStatus", "confirmerIds").limit(500).get();
+        inc.docs.forEach((d: any) => {
+          const st = d.get("confidenceStatus");
+          if (st === "rejete" || st === "peu_fiable") return;
+          reports++;
+          const ids = d.get("confirmerIds");
+          if (Array.isArray(ids)) confirmed += ids.filter((x: any) => x !== uid).length;
+        });
+      } catch { /* 0 */ }
+      let ageDays = 0;
+      try {
+        const rec = adminAuth ? await adminAuth.getUser(uid) : null;
+        const t = rec?.metadata?.creationTime ? Date.parse(rec.metadata.creationTime) : NaN;
+        if (Number.isFinite(t)) ageDays = Math.floor((Date.now() - t) / 86400000);
+      } catch { /* 0 */ }
+      const reportsMet = reports >= cfg.minReports, confirmedMet = confirmed >= cfg.minConfirmed;
+      const metCount = [reportsMet, confirmedMet, trust >= cfg.minTrustScore, ageDays >= cfg.minAccountAgeDays].filter(Boolean).length;
+      if (metCount < 2 || !(reportsMet || confirmedMet)) return res.json({ success: true, created: false, status: "none", reason: "not_yet" });
+      const nowIso = new Date().toISOString();
+      await adminDb.collection("users").doc(uid).collection("communications").doc("sentinel_invite").set({
+        category: "service",
+        kind: "sentinel_invite",
+        title: "Invitation : devenir Sentinelle AfriSOS",
+        message: "Tes signalements et ta fiabilité ont été remarqués. Une Sentinelle est un membre de confiance qui aide à vérifier les signalements de son quartier et à relayer l'information utile. Cela demande de la régularité et de la rigueur. Tu es libre d'accepter ou de refuser.",
+        publishAt: nowIso,
+        createdAt: nowIso
+      }, { merge: true });
+      await adminDb.collection("users").doc(uid).collection("notifications").doc("sentinel_invite").set({
+        id: "sentinel_invite", title: "Une invitation t'attend", message: "Ouvre « Communication & Alertes » pour la lire.",
+        type: "activity", severity: "faible", iconName: "ShieldCheck", read: false, createdAt: nowIso,
+        metadata: { view: "communications", kind: "sentinel_invite" }
+      }, { merge: true });
+      await sentinelInviteRef(uid).set({ status: "invited", invitedAt: nowIso }, { merge: true });
+      commCache.at = 0;
+      return res.json({ success: true, created: true, status: "invited" });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur d'évaluation." });
+    }
+  });
+
+  app.post("/api/sentinel/invitation/respond", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const answer = String(req.body?.answer || "");
+      if (answer !== "accept" && answer !== "decline") return res.status(400).json({ success: false, error: "Réponse invalide." });
+      const ref = sentinelInviteRef(authUser.uid);
+      const snap = await ref.get();
+      if (!snap.exists || String(snap.data()?.status) !== "invited") return res.status(409).json({ success: false, error: "Aucune invitation en attente." });
+      const status = answer === "accept" ? "accepted" : "declined";
+      await ref.set({ status, respondedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true, status });
     } catch {
       return res.status(500).json({ success: false, error: "Erreur d'enregistrement." });
     }
@@ -26260,7 +26501,7 @@ async function startServer() {
       const budget = Number(cs.data()?.tokenBudget || 0);
       if (granted + tokens > budget) return "BUDGET";
       const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cus.exists ? cus.data()?.balance : 0)) || 0);
-      const nb = bal + tokens;
+      const nb = capBalance(bal + tokens);
       tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
       tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
       const lref = adminDb!.collection("tokenLedger").doc();
@@ -26456,6 +26697,20 @@ async function startServer() {
     }
   });
 
+  // Réduction de bienvenue : combien d'achats réduits reste-t-il à cette personne ?
+  app.get("/api/shop/first-purchase-perk", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const { perkRemaining, PERK_PERCENT } = await import("./src/shared/firstPurchasePerk");
+      const snap = await adminDb.collection("users").doc(authUser.uid).collection("shopPerks").doc("firstPurchases").get();
+      return res.json({ success: true, remaining: perkRemaining(Number(snap.exists ? snap.data()?.used : 0) || 0), percent: PERK_PERCENT });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur." });
+    }
+  });
+
   app.post("/api/style/purchase", async (req, res) => {
     try {
       const authUser = await authenticateFirebaseRequest(req);
@@ -26478,22 +26733,28 @@ async function startServer() {
       const mainRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
       const curRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
       const statRef = adminDb.collection("styleStats").doc(item.id);
+      const perkRef = adminDb.collection("users").doc(uid).collection("shopPerks").doc("firstPurchases");
+      const { perkPrice, perkRemaining } = await import("./src/shared/firstPurchasePerk");
       const edition = settings.editions[item.id];
       const out = await adminDb.runTransaction(async (tx) => {
-        const [inv, ms, cs, st] = await Promise.all([tx.get(invRef), tx.get(mainRef), tx.get(curRef), tx.get(statRef)]);
+        const [inv, ms, cs, st, perkSnap] = await Promise.all([tx.get(invRef), tx.get(mainRef), tx.get(curRef), tx.get(statRef), tx.get(perkRef)]);
+        const perkUsed = Math.max(0, Math.floor(Number(perkSnap.exists ? perkSnap.data()?.used : 0) || 0));
+        const paid = perkPrice(price, perkUsed);
+        const discounted = perkRemaining(perkUsed) > 0 && paid < price;
         if (inv.exists) return { code: "OWNED" as const };
         const soldNow = Number(st.exists ? st.data()?.sold : 0) || 0;
         if (edition?.endsAt && Date.parse(edition.endsAt) < Date.now()) return { code: "CLOSED" as const };
         if (edition?.maxQuantity && soldNow >= edition.maxQuantity) return { code: "CLOSED" as const };
         const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cs.exists ? cs.data()?.balance : 0)) || 0);
-        if (bal < price) return { code: "FUNDS" as const, bal };
-        const nb = bal - price;
+        if (bal < paid) return { code: "FUNDS" as const, bal };
+        const nb = bal - paid;
         tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         const lref = adminDb!.collection("tokenLedger").doc();
-        tx.set(lref, { id: lref.id, uid, type: "style_purchase", amount: -price, balanceAfter: nb, note: `Boutique de style : ${item.name}`, createdAt: nowIso });
-        tx.set(invRef, { itemId: item.id, kind: item.kind, pricePaid: price, purchasedAt: nowIso });
-        tx.set(statRef, { itemId: item.id, kind: item.kind, sold: soldNow + 1, tokensSpent: (Number(st.exists ? st.data()?.tokensSpent : 0) || 0) + price, lastSoldAt: nowIso }, { merge: true });
+        tx.set(lref, { id: lref.id, uid, type: "style_purchase", amount: -paid, balanceAfter: nb, note: `Boutique de style : ${item.name}${discounted ? " (réduction de bienvenue)" : ""}`, createdAt: nowIso });
+        tx.set(invRef, { itemId: item.id, kind: item.kind, pricePaid: paid, purchasedAt: nowIso });
+        tx.set(statRef, { itemId: item.id, kind: item.kind, sold: soldNow + 1, tokensSpent: (Number(st.exists ? st.data()?.tokensSpent : 0) || 0) + paid, lastSoldAt: nowIso }, { merge: true });
+        if (discounted) tx.set(perkRef, { used: perkUsed + 1, updatedAt: nowIso }, { merge: true });
         return { code: "OK" as const, nb };
       });
       if (out.code === "OWNED") return res.status(409).json({ success: false, error: "Tu possèdes déjà cet article." });
@@ -26593,15 +26854,17 @@ async function startServer() {
   // =====================================================================
   const WHEEL_SETTINGS_REF = () => adminDb!.collection("systemSettings").doc("wheelFortune");
   const readWheelSettings = async () => {
-    const { WHEEL_PRIZES, WHEEL_DEFAULTS } = await import("./src/shared/wheelFortune");
-    const d: any = (await WHEEL_SETTINGS_REF().get()).data() || {};
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS, WHEEL_SCHEMA_VERSION } = await import("./src/shared/wheelFortune");
+    const raw: any = (await WHEEL_SETTINGS_REF().get()).data() || {};
+    // Réglage enregistré avec un ancien format de lots : ignoré (valeurs de départ).
+    const d: any = Number(raw.schemaVersion) === WHEEL_SCHEMA_VERSION ? raw : {};
     const cost = Math.floor(Number(d.cost));
     const dl = Math.floor(Number(d.dailyLimit));
     const fd = Math.floor(Number(d.freeDaily));
     const weights: Record<string, number> = {};
     for (const p of WHEEL_PRIZES) {
       const w = Math.floor(Number(d.weights?.[p.id]));
-      weights[p.id] = Number.isFinite(w) && w >= 0 && w <= 100000 ? w : p.weight;
+      weights[p.id] = p.oneIn ? 0 : (Number.isFinite(w) && w >= 0 && w <= 10_000_000 ? w : p.weight);
     }
     return {
       cost: Number.isFinite(cost) && cost >= 1 && cost <= 10000 ? cost : WHEEL_DEFAULTS.cost,
@@ -26645,7 +26908,7 @@ async function startServer() {
         balance,
         tosAccepted: Number(s.tosVersion || 0) >= WHEEL_TOS_VERSION,
         blocked: s.blocked === true,
-        prizes: WHEEL_PRIZES.filter(p => settings.weights[p.id] > 0).map(p => ({ id: p.id, label: p.label, emoji: p.emoji, type: p.type }))
+        prizes: WHEEL_PRIZES.filter(p => p.oneIn || settings.weights[p.id] > 0).map(p => ({ id: p.id, label: p.label, emoji: p.emoji, type: p.type }))
       });
     } catch (e: any) {
       console.error("[Wheel state]", e);
@@ -26677,7 +26940,7 @@ async function startServer() {
       if (rejectIfEmailUnverified(res, authUser)) return;
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateWheel(req, res))) return;
-      const { WHEEL_PRIZES, WHEEL_TOS_VERSION, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO } = await import("./src/shared/wheelFortune");
+      const { WHEEL_PRIZES, WHEEL_TOS_VERSION, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO, WHEEL_FREE_WIN_DAYS, WHEEL_FREE_WIN_PRIZES, WHEEL_PITY_STREAK, WHEEL_PITY_PRIZES, WHEEL_DAILY_WIN_CAP } = await import("./src/shared/wheelFortune");
       const { STYLE_CATALOG } = await import("./src/shared/styleShop");
       const settings = await readWheelSettings();
       if (wheelExpectedReturn(settings) > settings.cost * WHEEL_MAX_RETURN_RATIO) return res.status(503).json({ success: false, error: "La roue est momentanément indisponible." });
@@ -26687,15 +26950,38 @@ async function startServer() {
       const total = WHEEL_PRIZES.reduce((a, p) => a + settings.weights[p.id], 0);
       if (total <= 0) return res.status(503).json({ success: false, error: "La roue est momentanément indisponible." });
       let r = crypto.randomInt(0, total);
-      let prize = WHEEL_PRIZES[0];
-      for (const p of WHEEL_PRIZES) { const w = settings.weights[p.id]; if (r < w) { prize = p; break; } r -= w; }
+      let prizeDrawn = WHEEL_PRIZES[0];
+      for (const p of WHEEL_PRIZES) { const w = settings.weights[p.id]; if (r < w) { prizeDrawn = p; break; } r -= w; }
+      // Jackpot : tirage à part, aléa cryptographique, très rare (non réglable)
+      const jackpot = WHEEL_PRIZES.find(p => p.oneIn);
+      if (jackpot?.oneIn && crypto.randomInt(0, jackpot.oneIn) === 0) prizeDrawn = jackpot;
+      // MODE FONDATEUR (test) : choisir le lot. Verrous : variable d'environnement + claim supremeFounder + code serveur. Sans effet pour les autres.
+      let forcedPrize: typeof prizeDrawn | null = null;
+      if (req.body?.founderForce && typeof req.body.founderForce === "object") {
+        const uidF = await testTokensGate(req, res); if (!uidF) return;
+        const badF = await checkTestCode(String(req.body.founderForce.code || ""));
+        if (badF) return res.status(403).json({ success: false, error: badF });
+        const fp = WHEEL_PRIZES.find(x => x.id === String(req.body.founderForce.prizeId || ""));
+        if (!fp) return res.status(400).json({ success: false, error: "Lot inconnu." });
+        forcedPrize = fp; prizeDrawn = fp;
+      }
       // Article de style : on choisit un article non possédé (sinon repli en jetons)
       let styleItemId: string | null = null;
-      if (prize.type === "style") {
+      if (prizeDrawn.type === "style") {
         const [inv, sset] = await Promise.all([adminDb.collection("users").doc(uid).collection("styleInventory").get(), readStyleSettings()]);
         const owned = new Set(inv.docs.map(d => d.id));
-        const pool = STYLE_CATALOG.filter(i => (i.kind !== 'voice') && !owned.has(i.id) && !sset.disabled.includes(i.id) && !sset.editions[i.id]);
+        const pool = STYLE_CATALOG.filter(i => (prizeDrawn.itemIds || []).includes(i.id) && !owned.has(i.id) && !sset.disabled.includes(i.id) && !sset.editions[i.id]);
         if (pool.length) styleItemId = pool[crypto.randomInt(0, pool.length)].id;
+      }
+      // Avatar rare : on choisit un avatar ACTIF du catalogue, non possédé, hors édition limitée et hors Sentinelles (sinon repli en jetons)
+      let avatarPick: { id: string; name: string; previewUrl: string; rarity: string; type: string } | null = null;
+      if (prizeDrawn.type === "avatar") {
+        const [inv, cat] = await Promise.all([adminDb.collection("users").doc(uid).collection("avatarInventory").get(), adminDb.collection("avatarCatalog").where("status", "==", "ACTIVE").limit(300).get()]);
+        const ownedAv = new Set(inv.docs.map(d => d.id));
+        const all = cat.docs.map(d => ({ id: d.id, ...(d.data() as any) })).filter((a: any) => !ownedAv.has(a.id) && a.sentinelOnly !== true && !(a.edition && a.edition.maxQuantity));
+        const rare = all.filter((a: any) => ["RARE", "EPIQUE", "LEGENDAIRE"].includes(String(a.rarity)));
+        const poolAv = rare.length ? rare : all;
+        if (poolAv.length) { const a: any = poolAv[crypto.randomInt(0, poolAv.length)]; avatarPick = { id: a.id, name: String(a.name || "Avatar"), previewUrl: String(a.previewUrl || ""), rarity: String(a.rarity || "COMMUN"), type: String(a.type || "AVATAR") }; }
       }
       const stateRef = adminDb.collection("wheelState").doc(uid);
       const mainRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
@@ -26714,8 +27000,56 @@ async function startServer() {
         // Cadeau du jour : les premiers tours du jour sont gratuits (réglable par le Fondateur)
         const charge = used < settings.freeDaily ? 0 : settings.cost;
         if (bal < charge) return { code: "FUNDS" as const };
+        // Tour gratuit : sur chaque série de 7 tours gratuits, WHEEL_FREE_WIN_DAYS jours (choisis au hasard) donnent un petit bonus
+        let prize = prizeDrawn;
+        let freePatch: Record<string, unknown> = {};
+        if (charge === 0) {
+          const played = Math.max(0, Math.floor(Number(s.freePlayed) || 0));
+          const pos = played % 7;
+          let plan: boolean[] = Array.isArray(s.freePlan) && s.freePlan.length === 7 && pos !== 0 ? s.freePlan.map(Boolean) : [];
+          if (plan.length !== 7) {
+            plan = [false, false, false, false, false, false, false];
+            let placed = 0;
+            while (placed < WHEEL_FREE_WIN_DAYS) { const k = crypto.randomInt(0, 7); if (!plan[k]) { plan[k] = true; placed++; } }
+          }
+          if (plan[pos]) {
+            const tot = WHEEL_FREE_WIN_PRIZES.reduce((a, x) => a + x[1], 0);
+            let rr = crypto.randomInt(0, tot);
+            let pid = WHEEL_FREE_WIN_PRIZES[0][0];
+            for (const [id, w] of WHEEL_FREE_WIN_PRIZES) { if (rr < w) { pid = id; break; } rr -= w; }
+            prize = WHEEL_PRIZES.find(x => x.id === pid) || WHEEL_PRIZES[1];
+          } else {
+            prize = WHEEL_PRIZES[0];
+          }
+          freePatch = { freePlayed: played + 1, freePlan: plan };
+        }
+        // Filet : après WHEEL_PITY_STREAK tours payants perdus d'affilée, le tour suivant donne un petit lot
+        const streak = Math.max(0, Math.floor(Number(s.lossStreak) || 0));
+        if (charge > 0 && streak >= WHEEL_PITY_STREAK) {
+          const pt = WHEEL_PITY_PRIZES.reduce((a, x) => a + x[1], 0);
+          let pr = crypto.randomInt(0, pt);
+          let pid = WHEEL_PITY_PRIZES[0][0];
+          for (const [id, w] of WHEEL_PITY_PRIZES) { if (pr < w) { pid = id; break; } pr -= w; }
+          prize = WHEEL_PRIZES.find(x => x.id === pid) || WHEEL_PRIZES[1];
+        }
+        // Plafond de gains par personne et par jour
+        const wonSoFar = s.wonDay === today ? Math.max(0, Math.floor(Number(s.wonToday) || 0)) : 0;
+        if (prize.type === "tokens" && wonSoFar + prize.amount > WHEEL_DAILY_WIN_CAP) prize = WHEEL_PRIZES[0];
+        if (forcedPrize) prize = forcedPrize;
         let won = prize.type === "tokens" ? prize.amount : 0;
         let gotStyle: string | null = null;
+        let gotAvatar: string | null = null;
+        if (prize.type === "avatar") {
+          if (avatarPick) {
+            const avRef = adminDb!.collection("users").doc(uid).collection("avatarInventory").doc(avatarPick.id);
+            const avSnap = await tx.get(avRef);
+            if (!avSnap.exists) {
+              gotAvatar = avatarPick.id;
+              tx.set(avRef, { avatarId: avatarPick.id, pricePaid: 0, purchasedAt: nowIso, name: avatarPick.name, previewUrl: avatarPick.previewUrl, rarity: avatarPick.rarity, type: avatarPick.type, source: "wheel" });
+            }
+          }
+          if (!gotAvatar) won = 40;
+        }
         if (prize.type === "style") {
           if (styleItemId) {
             const invRef = adminDb!.collection("users").doc(uid).collection("styleInventory").doc(styleItemId);
@@ -26726,9 +27060,9 @@ async function startServer() {
               tx.set(invRef, { itemId: it.id, kind: it.kind, pricePaid: 0, purchasedAt: nowIso, source: "wheel" });
             }
           }
-          if (!gotStyle) won = 25;
+          if (!gotStyle) won = 40;
         }
-        const nb = bal - charge + won;
+        const nb = capBalance(bal - charge + won);
         tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         if (charge > 0) {
@@ -26739,27 +27073,88 @@ async function startServer() {
           const l2 = adminDb!.collection("tokenLedger").doc();
           tx.set(l2, { id: l2.id, uid, type: "wheel_win", amount: won, balanceAfter: nb, note: `Roue à jetons : ${prize.label}`, createdAt: nowIso });
         }
-        tx.set(stateRef, { day: today, count: used + 1, lastSpinAt: nowIso, totalSpins: (Number(s.totalSpins) || 0) + 1 }, { merge: true });
+        tx.set(stateRef, { day: today, count: used + 1, lastSpinAt: nowIso, totalSpins: (Number(s.totalSpins) || 0) + 1, lossStreak: charge > 0 ? ((won > 0 || gotStyle || gotAvatar) ? 0 : streak + 1) : streak, wonDay: today, wonToday: wonSoFar + won, ...freePatch }, { merge: true });
         const g: any = gs.data() || {};
         const byPrize: Record<string, number> = { ...(g.byPrize || {}) };
         byPrize[prize.id] = (Number(byPrize[prize.id]) || 0) + 1;
-        tx.set(statsRef, { spins: (Number(g.spins) || 0) + 1, tokensIn: (Number(g.tokensIn) || 0) + charge, freeSpins: (Number(g.freeSpins) || 0) + (charge === 0 ? 1 : 0), tokensOut: (Number(g.tokensOut) || 0) + won, styleWins: (Number(g.styleWins) || 0) + (gotStyle ? 1 : 0), byPrize, lastSpinAt: nowIso }, { merge: true });
-        if (won >= 100 || gotStyle) {
+        if (!forcedPrize) tx.set(statsRef, { spins: (Number(g.spins) || 0) + 1, tokensIn: (Number(g.tokensIn) || 0) + charge, freeSpins: (Number(g.freeSpins) || 0) + (charge === 0 ? 1 : 0), tokensOut: (Number(g.tokensOut) || 0) + won, styleWins: (Number(g.styleWins) || 0) + (gotStyle ? 1 : 0), byPrize, lastSpinAt: nowIso }, { merge: true });
+        if (!forcedPrize && (won >= 100 || gotStyle || gotAvatar)) {
           const w = adminDb!.collection("wheelWins").doc();
-          tx.set(w, { uid, prizeId: prize.id, label: prize.label, tokens: won, styleItemId: gotStyle, createdAt: nowIso });
+          tx.set(w, { uid, prizeId: prize.id, label: prize.label, tokens: won, styleItemId: gotStyle, avatarId: gotAvatar, createdAt: nowIso });
         }
-        return { code: "OK" as const, nb, won, gotStyle, usedAfter: used + 1 };
+        return { code: "OK" as const, nb, won, gotStyle, gotAvatar, usedAfter: used + 1, prize };
       });
       if (out.code === "TOS") return res.status(403).json({ success: false, error: "Tu dois d'abord accepter les CGU de la roue.", code: "TOS_REQUIRED" });
       if (out.code === "BLOCKED") return res.status(403).json({ success: false, error: "Ton accès à la roue est suspendu." });
       if (out.code === "LIMIT") return res.status(429).json({ success: false, error: "Limite de tours atteinte pour aujourd'hui. Reviens demain.", code: "DAILY_LIMIT" });
       if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
-      const shownPrize = out.gotStyle ? { id: "style", label: "Article de style", emoji: "🎨" } : (prize.type === "style" ? { id: "t25", label: "25 jetons", emoji: "🪙" } : { id: prize.id, label: prize.label, emoji: prize.emoji });
-      const styleName = out.gotStyle ? (STYLE_CATALOG.find(i => i.id === out.gotStyle)?.name || null) : null;
+      const shownPrize = (out.gotStyle || out.gotAvatar) ? { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji } : ((out.prize.type === "style" || out.prize.type === "avatar") ? { id: "t20", label: "40 jetons", emoji: "🪙" } : { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji });
+      const styleName = out.gotStyle ? (STYLE_CATALOG.find(i => i.id === out.gotStyle)?.name || null) : (out.gotAvatar ? (avatarPick?.name || "Avatar") : null);
       return res.json({ success: true, prize: shownPrize, won: out.won, styleName, balance: out.nb, freeDaily: settings.freeDaily, usedToday: out.usedAfter, dailyLimit: settings.dailyLimit });
     } catch (e: any) {
       console.error("[Wheel spin]", e);
       return res.status(500).json({ success: false, error: "Erreur pendant le tour." });
+    }
+  });
+
+  // Fondateur : rétablir le solde et les articles après des tours de Roue de test.
+  // Retire les jetons gagnés à la Roue, rend les mises, supprime les articles/avatars gagnés à la Roue. Seulement sur SON compte.
+  // preview=true : montre seulement ce qui serait retiré (rien n'est modifié).
+  app.post("/api/founder/wheel/restore", async (req, res) => {
+    try {
+      const uid = await testTokensGate(req, res); if (!uid) return;
+      const bad = await checkTestCode(String(req.body?.code || ""));
+      if (bad) return res.status(403).json({ success: false, error: bad });
+      const preview = req.body?.preview === true;
+      const db = adminDb!;
+      const [wins, stakes, styleInv, avInv] = await Promise.all([
+        db.collection("tokenLedger").where("uid", "==", uid).where("type", "==", "wheel_win").limit(5000).get(),
+        db.collection("tokenLedger").where("uid", "==", uid).where("type", "==", "wheel_spin").limit(5000).get(),
+        db.collection("users").doc(uid).collection("styleInventory").where("source", "==", "wheel").get(),
+        db.collection("users").doc(uid).collection("avatarInventory").where("source", "==", "wheel").get(),
+      ]);
+      const winDocs = wins.docs.filter(d => d.data()?.restored !== true);
+      const stakeDocs = stakes.docs.filter(d => d.data()?.restored !== true);
+      const winTotal = winDocs.reduce((a, d) => a + Math.max(0, Math.floor(Number(d.data()?.amount) || 0)), 0);
+      const stakeTotal = stakeDocs.reduce((a, d) => a + Math.max(0, -Math.floor(Number(d.data()?.amount) || 0)), 0);
+      const summary = { winTotal, stakeTotal, styleItems: styleInv.size, avatars: avInv.size, spins: winDocs.length + stakeDocs.length };
+      if (preview) return res.json({ success: true, preview: true, ...summary });
+      const mainRef = db.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const curRef = db.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const nowIso = new Date().toISOString();
+      const { styleFieldForKind } = await import("./src/shared/styleShop");
+      // 1) Solde : on retire les gains et on rend les mises, en une seule opération (jamais sous zéro)
+      const newBalance = await db.runTransaction(async (tx) => {
+        const [ms, cs] = await Promise.all([tx.get(mainRef), tx.get(curRef)]);
+        const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cs.exists ? cs.data()?.balance : 0)) || 0);
+        const nb = Math.max(0, capBalance(bal - winTotal + stakeTotal));
+        tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+        tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
+        const l = db.collection("tokenLedger").doc();
+        tx.set(l, { id: l.id, uid, type: "founder_wheel_restore", amount: nb - bal, balanceAfter: nb, note: `Rétablissement des lots de test de la Roue (−${winTotal} gagnés, +${stakeTotal} mises rendues)`, createdAt: nowIso });
+        return nb;
+      });
+      // 2) Les anciennes lignes sont marquées « rétablies » (impossible de les retirer deux fois)
+      const toMark = [...winDocs, ...stakeDocs];
+      for (let i = 0; i < toMark.length; i += 400) {
+        const batch = db.batch();
+        toMark.slice(i, i + 400).forEach(d => batch.set(d.ref, { restored: true, restoredAt: nowIso }, { merge: true }));
+        await batch.commit();
+      }
+      // 3) Articles de style et avatars gagnés à la Roue : retirés (et déséquipés s'ils étaient portés)
+      const userUpdate: Record<string, any> = {};
+      for (const d of styleInv.docs) {
+        const kind = String(d.data()?.kind || "");
+        const field = styleFieldForKind(kind);
+        if (field) userUpdate[field] = null;
+      }
+      if (Object.keys(userUpdate).length) { userUpdate.updatedAt = nowIso; await db.collection("users").doc(uid).set(userUpdate, { merge: true }); }
+      for (const d of [...styleInv.docs, ...avInv.docs]) await d.ref.delete();
+      try { await db.collection("adminAuditLogs").add({ action: "FOUNDER_WHEEL_RESTORE", actorUid: uid, ...summary, newBalance, createdAt: nowIso }); } catch { /* sans gravité */ }
+      return res.json({ success: true, preview: false, ...summary, newBalance });
+    } catch (e: any) {
+      console.error("[Wheel restore]", e);
+      return res.status(500).json({ success: false, error: "Erreur pendant le rétablissement." });
     }
   });
 
@@ -26774,7 +27169,7 @@ async function startServer() {
     const f = await verifyFounderAuth(req);
     if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
     if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
-    const { WHEEL_PRIZES, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO } = await import("./src/shared/wheelFortune");
+    const { WHEEL_PRIZES, wheelExpectedReturn, WHEEL_MAX_RETURN_RATIO, WHEEL_SCHEMA_VERSION } = await import("./src/shared/wheelFortune");
     const cost = Math.floor(Number(req.body?.cost));
     const dailyLimit = Math.floor(Number(req.body?.dailyLimit));
     const freeDaily = Math.floor(Number(req.body?.freeDaily));
@@ -26784,12 +27179,125 @@ async function startServer() {
     const weights: Record<string, number> = {};
     for (const p of WHEEL_PRIZES) {
       const w = Math.floor(Number(req.body?.weights?.[p.id]));
-      weights[p.id] = Number.isFinite(w) && w >= 0 && w <= 100000 ? w : p.weight;
+      weights[p.id] = p.oneIn ? 0 : (Number.isFinite(w) && w >= 0 && w <= 10_000_000 ? w : p.weight);
     }
     const ev = wheelExpectedReturn({ cost, dailyLimit, freeDaily, weights });
     if (ev > cost * WHEEL_MAX_RETURN_RATIO) return res.status(400).json({ success: false, error: `Réglage refusé : la roue rendrait en moyenne ${ev.toFixed(1)} jetons pour ${cost} misés (max ${Math.floor(cost * WHEEL_MAX_RETURN_RATIO)}). Baisse les chances des gros lots.` });
-    await WHEEL_SETTINGS_REF().set({ cost, dailyLimit, freeDaily, weights, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
+    await WHEEL_SETTINGS_REF().set({ cost, dailyLimit, freeDaily, weights, schemaVersion: WHEEL_SCHEMA_VERSION, updatedAt: new Date().toISOString(), updatedBy: f.email || "" });
     return res.json({ success: true, cost, dailyLimit, freeDaily, weights, expectedReturn: ev });
+  });
+
+  // =====================================================================
+  // JETONS DE TEST (Fondateur Suprême uniquement) — se donner des jetons pour tester l'application.
+  // Verrous : (1) interrupteur d'environnement FOUNDER_TEST_TOKENS_ENABLED=true (absent = route inexistante, donc rien en Production),
+  // (2) claim supremeFounder du jeton Firebase, (3) code serveur haché (scrypt) + blocage 15 min après 5 erreurs,
+  // (4) crédit uniquement sur SON propre compte, (5) trace dans tokenLedger + adminAuditLogs.
+  // =====================================================================
+  const TEST_TOKENS_MAX = 1_000_000_000;
+  const TEST_TOKENS_REF = () => adminDb!.collection("founderSecrets").doc("testTokens");
+  const testTokensGate = async (req: express.Request, res: express.Response): Promise<string | null> => {
+    if (process.env.FOUNDER_TEST_TOKENS_ENABLED !== "true") { res.status(404).json({ success: false, error: "Non disponible." }); return null; }
+    const f = await verifySupremeFounder(req);
+    if (!f.authorized || !f.uid) { res.status(403).json({ success: false, error: "Réservé au Fondateur Suprême." }); return null; }
+    if (!adminDb) { res.status(503).json({ success: false, error: "Base de données indisponible." }); return null; }
+    return f.uid;
+  };
+  const hashTestCode = (code: string, saltHex: string) => crypto.scryptSync(code, Buffer.from(saltHex, "hex"), 64).toString("hex");
+  /** Vérifie le code serveur avec blocage anti-devinette. Retourne null si OK, sinon le message d'erreur. */
+  const checkTestCode = async (code: string): Promise<string | null> => {
+    const ref = TEST_TOKENS_REF();
+    const snap = await ref.get();
+    const d: any = snap.data() || {};
+    if (!d.hash || !d.salt) return "Aucun code serveur défini : crée-le d'abord.";
+    const now = Date.now();
+    if (Number(d.lockedUntil || 0) > now) return `Trop d'essais. Réessaie dans ${Math.ceil((Number(d.lockedUntil) - now) / 60000)} min.`;
+    const given = Buffer.from(hashTestCode(String(code || ""), d.salt), "hex");
+    const real = Buffer.from(String(d.hash), "hex");
+    const ok = given.length === real.length && crypto.timingSafeEqual(given, real);
+    if (ok) { if (Number(d.fails || 0) > 0) await ref.set({ fails: 0 }, { merge: true }); return null; }
+    const fails = Number(d.fails || 0) + 1;
+    await ref.set(fails >= 5 ? { fails: 0, lockedUntil: now + 15 * 60000 } : { fails }, { merge: true });
+    return fails >= 5 ? "Code incorrect. Trop d'essais : blocage de 15 minutes." : "Code serveur incorrect.";
+  };
+
+  app.get("/api/founder/test-tokens/status", async (req, res) => {
+    const uid = await testTokensGate(req, res); if (!uid) return;
+    const d: any = (await TEST_TOKENS_REF().get()).data() || {};
+    return res.json({ success: true, codeSet: Boolean(d.hash && d.salt), max: TEST_TOKENS_MAX });
+  });
+
+  app.post("/api/founder/test-tokens/set-code", async (req, res) => {
+    const uid = await testTokensGate(req, res); if (!uid) return;
+    const code = String(req.body?.code || "");
+    if (code.length < 10 || code.length > 100 || !/[A-Za-z]/.test(code) || !/[0-9]/.test(code)) {
+      return res.status(400).json({ success: false, error: "Le code doit faire au moins 10 caractères avec des lettres et des chiffres." });
+    }
+    const d: any = (await TEST_TOKENS_REF().get()).data() || {};
+    if (d.hash) {
+      const bad = await checkTestCode(String(req.body?.oldCode || ""));
+      if (bad) return res.status(403).json({ success: false, error: bad });
+    }
+    const salt = crypto.randomBytes(16).toString("hex");
+    await TEST_TOKENS_REF().set({ salt, hash: hashTestCode(code, salt), fails: 0, lockedUntil: 0, updatedAt: new Date().toISOString(), updatedBy: uid });
+    await adminDb!.collection("adminAuditLogs").add({ action: "TEST_TOKENS_CODE_SET", performedByUid: uid, timestamp: new Date().toISOString() });
+    return res.json({ success: true });
+  });
+
+  app.post("/api/founder/test-tokens/credit", async (req, res) => {
+    try {
+      const uid = await testTokensGate(req, res); if (!uid) return;
+      const amount = Math.floor(Number(req.body?.amount));
+      if (!(amount >= 1 && amount <= TEST_TOKENS_MAX)) return res.status(400).json({ success: false, error: `Montant invalide (1 à ${TEST_TOKENS_MAX.toLocaleString("fr-FR")}).` });
+      const bad = await checkTestCode(String(req.body?.code || ""));
+      if (bad) return res.status(403).json({ success: false, error: bad });
+      const nowIso = new Date().toISOString();
+      // REGISTRE SÉPARÉ : les jetons de test vont dans tokenWallet/test, jamais dans le solde réel (main/current).
+      const testRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("test");
+      const ledgerRef = adminDb!.collection("tokenLedger").doc();
+      const auditRef = adminDb!.collection("adminAuditLogs").doc();
+      let newBalance = 0;
+      await adminDb!.runTransaction(async (tx) => {
+        const t = await tx.get(testRef);
+        const before = Math.floor(Number(t.exists ? t.data()?.balance : 0) || 0);
+        if (exceedsBalanceCap(before + amount)) throw new Error("TEST_TOKENS_REFUSED");
+        newBalance = before + amount;
+        tx.set(testRef, { balance: newBalance, testOnly: true, updatedAt: nowIso, updatedBy: uid }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "founder_test_credit", amount, reason: "Jetons de test (Fondateur)", balanceAfter: newBalance, register: "test", testOnly: true, performedBy: uid, createdAt: nowIso });
+        tx.set(auditRef, { id: auditRef.id, action: "FOUNDER_TEST_TOKENS", targetUid: uid, amount, performedByUid: uid, timestamp: nowIso });
+      });
+      return res.json({ success: true, amount, newBalance });
+    } catch (e: any) {
+      if (e?.message === "TEST_TOKENS_REFUSED") return res.status(400).json({ success: false, error: "Opération refusée par le serveur." });
+      console.error("[Founder test tokens]", e);
+      return res.status(500).json({ success: false, error: "Erreur lors du crédit de jetons de test." });
+    }
+  });
+
+  // Remise à zéro du solde de TEST (registre séparé) : jamais le solde réel. Mêmes protections que le crédit.
+  app.post("/api/founder/test-tokens/reset", async (req, res) => {
+    try {
+      const uid = await testTokensGate(req, res); if (!uid) return;
+      const bad = await checkTestCode(String(req.body?.code || ""));
+      if (bad) return res.status(403).json({ success: false, error: bad });
+      const nowIso = new Date().toISOString();
+      const testRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("test");
+      const ledgerRef = adminDb!.collection("tokenLedger").doc();
+      const auditRef = adminDb!.collection("adminAuditLogs").doc();
+      let removed = 0;
+      await adminDb!.runTransaction(async (tx) => {
+        const t = await tx.get(testRef);
+        removed = Math.floor(Number(t.exists ? t.data()?.balance : 0) || 0);
+        tx.set(testRef, { balance: 0, testOnly: true, updatedAt: nowIso, updatedBy: uid }, { merge: true });
+        if (removed > 0) {
+          tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "founder_test_credit", amount: -removed, reason: "Remise à zéro du solde de test", balanceAfter: 0, register: "test", testOnly: true, performedBy: uid, createdAt: nowIso });
+        }
+        tx.set(auditRef, { id: auditRef.id, action: "FOUNDER_TEST_TOKENS_RESET", targetUid: uid, amount: removed, performedByUid: uid, timestamp: nowIso });
+      });
+      return res.json({ success: true, removed, newBalance: 0 });
+    } catch (e: any) {
+      console.error("[Founder test tokens reset]", e);
+      return res.status(500).json({ success: false, error: "Erreur lors de la remise à zéro." });
+    }
   });
 
   app.get("/api/founder/wheel/stats", async (req, res) => {

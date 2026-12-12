@@ -4,6 +4,7 @@
 // Le code n'est montré qu'UNE fois à sa création ; seule son empreinte (SHA-256) est conservée. Les clients n'ont aucun accès direct à giftCodes.
 import type express from "express";
 import { createHash, randomInt } from "node:crypto";
+import { capBalance } from "../wallet/balanceCap";
 
 export const GIFT_MIN_TOKENS = 20;
 export const GIFT_MAX_TOKENS = 2000;
@@ -151,7 +152,7 @@ export function registerProtectionGiftRoutes(app: express.Express, deps: Protect
           }
           const tokens = Number(gift.tokens);
           if (!Number.isInteger(tokens) || tokens < 1) return bad;
-          const after = balanceOf(mainSnap, curSnap) + tokens;
+          const after = capBalance(balanceOf(mainSnap, curSnap) + tokens);
           tx.set(w.main, { balance: after, updatedAt: nowIso }, { merge: true });
           tx.set(w.current, { balance: after, updatedAt: nowIso }, { merge: true });
           tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "gift_redeem", amount: tokens, giftId: id, balanceAfter: after, createdAt: nowIso });
@@ -225,7 +226,7 @@ export function registerProtectionGiftRoutes(app: express.Express, deps: Protect
         }
         const gift: any = giftSnap.data();
         if (gift.status !== "ACTIVE") return { status: 409, body: { success: false, error: "Ce cadeau a déjà été utilisé ou annulé." } };
-        const after = balanceOf(mainSnap, curSnap) + Number(gift.tokens);
+        const after = capBalance(balanceOf(mainSnap, curSnap) + Number(gift.tokens));
         tx.set(w.main, { balance: after, updatedAt: nowIso }, { merge: true });
         tx.set(w.current, { balance: after, updatedAt: nowIso }, { merge: true });
         tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "gift_refund", amount: Number(gift.tokens), giftId: id, balanceAfter: after, createdAt: nowIso });

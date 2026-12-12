@@ -132,7 +132,7 @@ Le score de confiance, les signalements de la communauté et l'équipe de modér
 Les Sentinelles sont des citoyens volontaires : elles ne sont pas des agents de l'État ni des employés d'AfriSOS. Les prestataires référencés sont des professionnels indépendants : AfriSOS les met en relation avec vous mais n'est pas partie au contrat entre vous et eux. Vérifiez les informations avant de payer ou de vous engager.
 
 # 9. Jetons et achats
-Certaines fonctions optionnelles (avatars, numéros de Sentinelle, abonnements…) s'obtiennent avec des jetons ou par abonnement. Leurs règles figurent dans les Conditions des jetons. Les recharges se font par Mobile Money et sont validées par AfriSOS.
+Certaines fonctions optionnelles (avatars, numéros de Sentinelle, abonnements…) s'obtiennent avec des jetons ou par abonnement. Leurs règles figurent dans les Conditions des jetons. Les recharges se font avec les moyens de paiement proposés dans l'application (Mobile Money notamment) et sont créditées une fois le paiement confirmé.
 
 # 10. Disponibilité du service
 Nous faisons notre possible pour que l'application fonctionne en continu, mais elle peut être interrompue (maintenance, panne de réseau, de téléphone ou d'un fournisseur). Certaines fonctions dépendent de la qualité du réseau et de la position de votre téléphone. AfriSOS peut faire évoluer, suspendre ou arrêter une fonction.
@@ -160,40 +160,51 @@ Ces conditions sont soumises au droit ivoirien. En cas de désaccord, contactez-
 export const DEFAULT_COINS_CONTENT: LegalDocument = {
   title: "Conditions des jetons AfriSOS",
   content: `# Article 1 — Objet
-Les présentes conditions régissent l'acquisition, la détention et l'utilisation des jetons virtuels AfriSOS (ci-après « Jetons ») au sein de la plateforme AfriSOS.
+Ces conditions expliquent ce que sont les jetons AfriSOS, comment en obtenir et comment les utiliser.
 
-# Article 2 — Nature des Jetons
-Les Jetons sont des unités de compte virtuelles d'usage strictement interne. Elles ne constituent ni une monnaie légale, ni de la monnaie électronique, ni un actif financier, et ne possèdent aucune valeur monétaire intrinsèque en dehors de l'application.
+# Article 2 — Ce que sont les jetons
+Les jetons sont des unités virtuelles, utilisables uniquement dans AfriSOS. Ce ne sont pas de l'argent, ni de la monnaie électronique, ni un placement.
 
-# Article 3 — Inconvertibilité et Absence de Remboursement
-Les Jetons acquises ou attribuées sont strictement non convertibles en espèces, non remboursables, non transférables entre utilisateurs, et non échangeables contre des valeurs fiduciaires ou réelles.
+# Article 3 — Aucun retrait en argent
+Les jetons ne peuvent jamais être retirés, vendus ni échangés contre de l'argent. Ils ne sont pas transférables d'une personne à une autre, sauf par un code cadeau (article 7). AfriSOS ne conserve aucun solde en argent : tu paies chaque achat au moment de l'achat, et seuls les jetons restent sur ton compte.
 
-# Article 4 — Modes d'Acquisition
-Les Jetons peuvent être acquises par achat via les canaux de paiement officiellement intégrés (Mobile Money : Wave, Orange Money, MTN MoMo, Moov Money, ou tout autre moyen indiqué dans l'application). Chaque recharge est vérifiée puis validée par AfriSOS avant que les Jetons soient crédités ou attribuées gratuitement par la gouvernance dans le cadre de programmes de récompense ou de contribution citoyenne.
+# Article 4 — Comment obtenir des jetons
+Tu peux obtenir des jetons de deux façons :
+- par achat, avec un moyen de paiement proposé dans l'application. Le prix est affiché avant que tu valides. Les jetons sont ajoutés à ton compte une fois le paiement confirmé par notre prestataire de paiement ;
+- sous forme de bonus offert par AfriSOS : parrainage, campagnes, Roue, cadeaux.
 
-# Article 5 — Tarification et Révision
-La grille tarifaire des recharges en Jetons est fixée souverainement par la gouvernance d'AfriSOS et peut être révisée à tout moment sans préavis rétroactif. Le prix est affiché avant toute validation. Une recharge validée est ferme et définitive ; en cas d'erreur ou de double paiement avéré, contactez-nous pour la corriger.
+# Article 5 — À quoi servent les jetons
+Les jetons servent uniquement aux services, aux cosmétiques et aux avantages d'AfriSOS proposés dans l'application. Ils ne donnent aucun droit de propriété et aucun pouvoir de décision sur AfriSOS.
 
-# Article 6 — Utilisation des Jetons
-Les Jetons permettent de débloquer ou d'activer des fonctionnalités optionnelles ou cosmétiques (avatars, numéros de Sentinelle, personnalisations, services avancés). Elles ne confèrent aucun droit de propriété intellectuelle ni aucun privilège sur la gouvernance.
+# Article 6 — Pas de remboursement
+Les jetons achetés ou dépensés ne sont pas remboursables, sauf erreur de notre part (par exemple un double paiement avéré). Dans ce cas, contacte le support.
 
-# Article 7 — Péremption et Inactivité
-Les Jetons demeurent valides tant que le compte utilisateur est actif. En cas d'inactivité prolongée du compte supérieure à 24 mois consécutifs, la gouvernance se réserve le droit de procéder à l'annulation des Jetons non utilisées sans compensation.
+# Article 7 — Code cadeau
+Lorsque cette fonction est proposée dans l'application, tu peux offrir des jetons à un proche avec un code cadeau. Les jetons sont alors retirés de ton compte. Le code a une durée de validité limitée et peut être annulé tant qu'il n'a pas été utilisé.
 
-# Article 8 — Clôture ou Suppression de Compte
-Si vous supprimez votre compte, votre solde de Jetons est effacé avec votre portefeuille à l'issue du délai de 30 jours de récupération, sans remboursement. Vous pouvez récupérer votre compte, et donc votre solde, pendant ce délai. En cas de suspension pour manquement aux règles de la communauté, le solde peut être gelé ou perdu sans remboursement.
+# Article 8 — Jetons offerts
+Les jetons offerts (parrainage, campagnes, Roue, cadeaux) sont un bonus. AfriSOS peut les annuler en cas de fraude ou de comptes multiples.
 
-# Article 9 — Lutte contre la Fraude et la Falsification
-Toute tentative de manipulation, de falsification de solde, d'exploitation de vulnérabilité technique ou d'achat frauduleux entraînera la suspension immédiate du compte et d'éventuelles poursuites judiciaires.
+# Article 9 — La Roue
+Un tour de Roue peut coûter des jetons. Aucun lot n'est garanti et les jetons utilisés pour un tour ne sont pas remboursés. Les conditions du Bonus Roue s'affichent avant le premier tour.
 
-# Article 10 — Indisponibilité et Maintenance
-AfriSOS s'efforce d'assurer la disponibilité continue du service de jetons. Cependant, aucune responsabilité ne saurait être engagée en cas d'interruption temporaire pour maintenance, mise à jour ou cas de force majeure.
+# Article 10 — Prix et offres
+AfriSOS peut modifier les prix, les lots et les offres à tout moment. Le prix est toujours affiché avant que tu valides un achat.
 
-# Article 11 — Droit Applicable et Juridiction
-Les présentes conditions sont soumises au droit ivoirien. Tout litige relatif à l'interprétation ou à l'exécution des présentes sera d'abord traité à l'amiable ; à défaut, il relèvera des juridictions ivoiriennes compétentes.
+# Article 11 — Suppression ou suspension du compte
+Si tu supprimes ton compte, ton solde de jetons est effacé à la fin du délai de récupération de 30 jours, sans remboursement. Pendant ce délai, tu peux récupérer ton compte et donc ton solde. Si ton compte est suspendu pour non-respect des règles de la communauté, ton solde peut être gelé ou perdu, sans remboursement.
 
-# Article 12 — Modification des Conditions
-La gouvernance d'AfriSOS se réserve le droit de modifier les présentes conditions à tout moment. La version mise à jour est rendue consultable dès sa publication dans l'espace réglementaire de l'application.`,
+# Article 12 — Fraude
+Toute tentative de tricher (falsifier un solde, exploiter une faille, payer frauduleusement, créer des comptes multiples) peut entraîner la suspension du compte et l'annulation des jetons concernés.
+
+# Article 13 — Disponibilité
+Nous faisons de notre mieux pour que les jetons soient toujours disponibles. Le service peut être interrompu pour maintenance, mise à jour ou en cas de force majeure.
+
+# Article 14 — Droit applicable
+Ces conditions sont soumises au droit ivoirien. En cas de litige, nous cherchons d'abord une solution à l'amiable. À défaut, les tribunaux ivoiriens compétents sont saisis.
+
+# Article 15 — Modification des conditions
+AfriSOS peut modifier ces conditions. La version à jour est consultable dans l'application dès sa publication.`,
   version: 1,
   published: false,
   updatedAt: new Date().toISOString(),

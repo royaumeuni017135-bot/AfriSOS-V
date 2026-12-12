@@ -335,7 +335,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   }, [activeSubTab]);
 
   // Handler: Seed Avatar Catalog
-  const handleSeedAvatarCatalog = async () => {
+  const handleSeedAvatarCatalog = async (applyPriceGrid: boolean = false) => {
     try {
       setIsSeedingAvatars(true);
       setAvatarFeedback(null);
@@ -345,7 +345,8 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
-        }
+        },
+        body: JSON.stringify({ applyPriceGrid })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -1364,12 +1365,20 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                 <span>Octroyer des Jetons (Nom / Gmail)</span>
               </button>
               <button
-                onClick={handleSeedAvatarCatalog}
+                onClick={() => handleSeedAvatarCatalog(false)}
                 disabled={isSeedingAvatars}
                 className="px-4 py-2.5 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-extrabold text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50 shrink-0"
               >
                 <RefreshCw className={`w-4 h-4 ${isSeedingAvatars ? 'animate-spin' : ''}`} />
                 <span>{isSeedingAvatars ? 'Initialisation...' : '⚡ Re-Initialiser le Catalogue'}</span>
+              </button>
+              <button
+                data-testid="avatar-apply-price-grid"
+                onClick={() => { if (window.confirm('Appliquer la grille de prix à tous les articles payants ? Les prix et offres actuels seront remplacés, et les nouveaux motifs africains seront ajoutés.')) handleSeedAvatarCatalog(true); }}
+                disabled={isSeedingAvatars}
+                className="px-4 py-2.5 min-h-[44px] rounded-2xl bg-emerald-600 text-white font-extrabold text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <span style={{ color: '#FFFFFF' }}>💰 Appliquer la grille de prix</span>
               </button>
             </div>
           </div>

@@ -495,7 +495,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
       return {
         allowed: false,
         status: drawerParent?.status === 'HIDDEN' ? 'HIDDEN' : 'INACTIVE',
-        reason: `Le module parent "${drawerParent?.name || 'Offres et wallet'}" est actuellement désactivé.`
+        reason: `Le module parent "${drawerParent?.name || 'Offres et boutique'}" est actuellement désactivé.`
       };
     }
 

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
-import { Store, Coins, ShoppingBag, Palette, Bot, Hash, ShieldCheck, UserRound, Flame, Pencil, Sparkles, Gift } from 'lucide-react';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
+import { Store, Coins, ShoppingBag, Palette, Bot, Hash, UserRound, Flame, Pencil, Sparkles, Gift, ShieldCheck, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { saveShowcase, uploadShopImage, toggleTrending, setTileImage } from './showcaseActions';
@@ -8,19 +10,21 @@ import { TrendingPosters } from './TrendingPosters';
 import { DEFAULT_POSTERS, DEFAULT_SHOWCASE, SHOWCASE_DOC, Showcase, ShowcaseItem, ShowcaseTarget, sanitizeShowcase, visibleItems } from '../../config/boutiqueShowcase';
 import { ShopShowcaseEditor } from './ShopShowcaseEditor';
 import { StatusDotsMenu } from './StatusDotsMenu';
-import { PackModal, PacksManager, PacksSection, useShopPacks } from './ShopPacks';
-import type { ShopPack } from '../../config/shopPacks';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { subscribeToTokenWallet } from '../../services/walletService';
 import { PublicationService } from '../../services/PublicationService';
 import { isSupremeFounder } from '../../config/founder';
+import { FounderTestTokens } from '../founder/FounderTestTokens';
+import { FounderCopyModules } from '../founder/FounderCopyModules';
 import { CosmeticTokenSatchelModal } from '../Wallet/CosmeticTokenSatchelModal';
 import { GrandeBoutiqueModal, type ShopTab } from '../profile/GrandeBoutiqueModal';
 import { prefetchStyleCatalog } from '../profile/StyleShopModal';
-import { SecurityPackModal } from '../SecurityPackModal';
 import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
+import { WheelModal } from '../profile/WheelModal';
+import { TokenHistoryModal } from '../TokenHistoryModal';
+import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
 
 interface BoutiqueViewProps {
@@ -53,6 +57,7 @@ let showcaseCache: Showcase | null = null;
  */
 export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) => {
   const { user: authUser, isGuest } = useAuth();
+  const sentinelAccessShop = useSentinelAccess();
   const { isModuleVisible, isModuleCitizenVisible, getModuleStatus, isSuperFounder, setModuleStatus } = useModuleRegistry();
   const raphaelShopSub = useSubFeature('raphael_shop');
 
@@ -64,13 +69,12 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const [tokenBalance, setTokenBalance] = useState(0);
   const [satchelOpen, setSatchelOpen] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab | null>(null);
-  const [packsOpen, setPacksOpen] = useState(false);
   const [watcherOpen, setWatcherOpen] = useState(false);
+  const [wheelOpen, setWheelOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [sentinelNumOpen, setSentinelNumOpen] = useState(false);
   const [showcase, setShowcase] = useState<Showcase>(showcaseCache || DEFAULT_SHOWCASE);
   const [editorOpen, setEditorOpen] = useState(false);
-  const { packs, save: savePacks } = useShopPacks();
-  const [openPack, setOpenPack] = useState<ShopPack | null>(null);
-  const [packsMgrOpen, setPacksMgrOpen] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -114,12 +118,12 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   const showStyle = visible('style_shop');
   const showRaphael = isFounder || (raphaelShopSub.visible && raphaelShopSub.active && (!realFounder || getModuleStatus('raphael_shop') === 'ACTIVE'));
   const showWatcher = !isGuest && visible('custom_watcher_numbers');
-
-  const rawPack = getModuleStatus('security_pack') || 'COMING_SOON';
-  const rawMonet = getModuleStatus('monetization') || 'ACTIVE';
-  const packStatus = rawPack !== 'ACTIVE' ? rawPack : rawMonet;
-  const showPack = packStatus !== 'INACTIVE' && rawMonet !== 'INACTIVE' &&
-    ((packStatus !== 'HIDDEN' && rawMonet !== 'HIDDEN' && cv('security_pack') && cv('monetization')) || isFounder);
+  const showWheel = !isGuest && visible('wheel_fortune');
+  // Numéro Sentinelle : seulement pour une personne devenue Sentinelle (acceptée, numéro attribué), et quand le module Sentinelles est ouvert.
+  const role = String((authUser as any)?.role || '');
+  // Numéro Sentinelle : visible seulement si la personne a réellement accès à l'espace Sentinelles (mode Fondateur compris)
+  const isSentinelMember = sentinelAccessShop;
+  const showSentinelNumber = !isGuest && isSentinelMember && visible('sentinel');
 
   // Le catalogue Style se charge pendant que la personne regarde la Boutique : il s'ouvre ensuite sans attente.
   useEffect(() => { if (!isGuest && showMainShop && showStyle) prefetchStyleCatalog(); }, [isGuest, showMainShop, showStyle]);
@@ -130,14 +134,19 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   if (showMainShop && showRaphael) cosmetics.push({ id: 'raphael', title: 'Raphaël', text: 'Les compétences de ton assistant.', Icon: Bot, tone: 'from-emerald-500 to-teal-600', onClick: () => setShopTab('raphael') });
   if (showWatcher) cosmetics.push({ id: 'watcher', title: 'Numéro de Veilleur', text: 'Un numéro d\'exception pour ton pseudo.', Icon: Hash, tone: 'from-amber-500 to-orange-600', onClick: () => setWatcherOpen(true) });
 
+  if (showSentinelNumber) cosmetics.push({ id: 'sentinel_number', title: 'Numéro Sentinelle', text: 'Choisis un numéro favori pour ton nom de Sentinelle.', Icon: ShieldCheck, tone: 'from-emerald-500 to-green-700', onClick: () => setSentinelNumOpen(true) });
+  // La Roue : une seule ligne tout en bas de la Boutique
+  const wheelCard: ShopCard | null = showWheel ? { id: 'wheel', title: 'Roue à jetons', text: 'Un tour de roue : jetons et articles à gagner.', Icon: Gift, tone: 'from-rose-500 to-orange-500', onClick: () => setWheelOpen(true) } : null;
+  const games: ShopCard[] = wheelCard ? [wheelCard] : [];
+
   const protection: ShopCard[] = [];
-  if (showPack) protection.push({ id: 'pack', title: 'Pack Sécurité', text: 'Plus de SOS et de SMS vers tes proches.', Icon: ShieldCheck, tone: 'from-red-500 to-rose-600', onClick: () => setPacksOpen(true) });
+  // Les packs (Pack Sécurité, Pack Étudiant…) se trouvent dans Offres & abonnements, pas dans la Boutique.
   // Offres, abonnements et « Gérer mes abonnements » ont leur propre page (menu Offres) : pas de doublon ici.
 
   const tokensCard: ShopCard | null = showTokens && !isGuest
     ? { id: 'tokens', title: 'Jetons', text: 'Achète des jetons par Mobile Money.', Icon: Coins, tone: 'from-amber-400 to-yellow-600', onClick: () => setSatchelOpen(true) }
     : null;
-  const allCards: ShopCard[] = [...(tokensCard ? [tokensCard] : []), ...cosmetics, ...protection];
+  const allCards: ShopCard[] = [...(tokensCard ? [tokensCard] : []), ...cosmetics, ...protection, ...games];
   const byTarget = new Map<string, ShopCard>(allCards.map((c) => [c.id, c]));
   const available = new Set<string>(allCards.map((c) => c.id));
 
@@ -145,10 +154,10 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
 
   // Tendances = uniquement ce que le Fondateur met en avant (rien d'automatique : pas de répétition).
   const custom = visibleItems(showcase.items.length > 0 ? showcase.items : DEFAULT_POSTERS, available);
-  const trending: Array<{ key: string; title: string; subtitle: string; tag: string; imageUrl: string; target: ShowcaseTarget; Icon: React.ComponentType<{ className?: string }>; tone: string }> =
+  const trending: Array<{ key: string; title: string; subtitle: string; tag: string; imageUrl: string; textColor?: string; target: ShowcaseTarget; Icon: React.ComponentType<{ className?: string }>; tone: string }> =
     custom.map((it: ShowcaseItem) => {
       const c = byTarget.get(it.target)!;
-      return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl || showcase.tileImages?.[it.target] || '', target: it.target, Icon: c.Icon, tone: c.tone };
+      return { key: it.id, title: it.title, subtitle: it.subtitle, tag: it.tag, imageUrl: it.imageUrl || showcase.tileImages?.[it.target] || '', target: it.target, Icon: c.Icon, tone: c.tone, textColor: it.textColor };
     });
   const featured = new Set<string>(custom.map((it) => it.target));
   const shownCosmetics = cosmetics;
@@ -158,7 +167,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
   // Module du registre qui pilote chaque tuile (le Fondateur change son statut avec le « ⋯ »).
   const TILE_MODULE: Partial<Record<ShowcaseTarget, string>> = {
     tokens: 'cosmetic_token_satchel', avatars: 'avatar_shop', style: 'style_shop', raphael: 'raphael_shop',
-    watcher: 'custom_watcher_numbers', pack: 'security_pack', offers: 'monetization'
+    watcher: 'custom_watcher_numbers', wheel: 'wheel_fortune', pack: 'security_pack', offers: 'monetization'
   };
   const STATUS_CHOICES = [
     { value: 'ACTIVE', label: 'Actif', hint: 'Visible et utilisable par tous' },
@@ -182,9 +191,23 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
     await persist(setTileImage(showcase, target, r.url), 'Image enregistrée.');
   };
 
+  // Pastille de statut du Fondateur : couleurs fixes (le thème clair ne doit pas la rendre noir sur noir).
+  const BADGE_BG: Record<string, string> = { HIDDEN: '#7C2D12', COMING_SOON: '#1E3A8A', MAINTENANCE: '#78350F', INACTIVE: '#374151' };
+  const statusBadge = (st: string) => (
+    <span
+      data-testid="tile-status-badge"
+      className="absolute left-2 top-2 z-10 px-2.5 py-1 rounded-full text-xs font-extrabold border border-white/70 shadow-md"
+      style={{ backgroundColor: BADGE_BG[st] || '#111827', color: '#FFFFFF' }}
+    >
+      {STATUS_FR[st] || st}
+    </span>
+  );
+
   const renderTile = (c: ShopCard) => {
     const moduleId = TILE_MODULE[c.id];
-    const current = moduleId ? (getModuleStatus(moduleId) || 'ACTIVE') : 'ACTIVE';
+    // Le Numéro Sentinelle suit le module Sentinelles : on affiche son statut, sans jamais le rendre modifiable d'ici.
+    const statusId = moduleId || (c.id === 'sentinel_number' ? 'sentinel' : undefined);
+    const current = statusId ? (getModuleStatus(statusId) || 'ACTIVE') : 'ACTIVE';
     return (
       <div key={c.id} className="relative">
         <button type="button" onClick={() => { setBusyTile(c.id); c.onClick(); setTimeout(() => setBusyTile((b) => (b === c.id ? null : b)), 800); }} data-testid={`boutique-${c.id}`} className={TILE} aria-busy={busyTile === c.id}>
@@ -211,9 +234,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
           {isFounder && featured.has(c.id) && (
             <span className="absolute left-2 bottom-2 px-2 py-0.5 rounded-full bg-[var(--gold)] text-black text-xs font-bold">🔥 En tendance</span>
           )}
-          {isFounder && moduleId && current !== 'ACTIVE' && (
-            <span className="absolute left-2 top-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-xs font-bold">{STATUS_FR[current] || current}</span>
-          )}
+          {isFounder && statusId && current !== 'ACTIVE' && statusBadge(current)}
         </button>
         {isFounder && (
           <div className="absolute right-0 top-0">
@@ -272,18 +293,28 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
               </button>
             </div>
           )}
+          {showTokens && !isGuest && visible('wallet_history') && (
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              data-testid="boutique-token-history-btn"
+              className="relative mt-3 min-h-[44px] px-3 rounded-xl border border-[#F3D77A]/60 text-xs font-bold cursor-pointer"
+              style={{ color: '#F3D77A' }}
+            >
+              🧾 Historique de mes jetons (achats, Roue)
+            </button>
+          )}
         </section>
 
 
         {isFounder && (
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setEditorOpen(true)} data-testid="showcase-edit-btn" className="min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setEditorOpen(true)} data-testid="showcase-edit-btn" className="flex-1 min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
                 <Pencil className="w-4 h-4" /> Vitrine
               </button>
-              <button type="button" onClick={() => setPacksMgrOpen(true)} data-testid="packs-manage-btn" className="min-h-[48px] rounded-2xl border border-dashed border-[var(--gold)]/70 text-[var(--gold)] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer">
-                <Gift className="w-4 h-4" /> Packs ({packs.length})
-              </button>
+              {isSupremeFounder(authUser) && <FounderTestTokens />}
+              {isSupremeFounder(authUser) && <FounderCopyModules />}
             </div>
             {statusNote && <p className="text-xs font-semibold text-[var(--gold)] px-1" role="status" data-testid="tile-status-note">{statusNote}</p>}
           </div>
@@ -293,11 +324,9 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
         {trending.length > 0 && (
           <section className="space-y-2" aria-label="Tendances" data-testid="boutique-trending">
             <h2 className={`${sectionTitle} flex items-center gap-1.5`}><Flame className="w-4 h-4" /> Tendances</h2>
-            <TrendingPosters posters={trending.map((t) => ({ key: t.key, title: t.title, subtitle: t.subtitle, tag: t.tag, imageUrl: t.imageUrl, Icon: t.Icon, tone: t.tone, onOpen: () => openTarget(t.target) }))} />
+            <TrendingPosters posters={trending.map((t) => ({ key: t.key, title: t.title, subtitle: t.subtitle, tag: t.tag, imageUrl: t.imageUrl, textColor: t.textColor, Icon: t.Icon, tone: t.tone, onOpen: () => openTarget(t.target) }))} />
           </section>
         )}
-
-        <PacksSection packs={packs} onOpen={setOpenPack} />
 
         {shownCosmetics.length > 0 && (
           <section className="space-y-2" aria-label="Apparence et profil">
@@ -315,12 +344,64 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
 
         {showTokens && !isGuest && <div className="px-1"><TokenTermsNotice /></div>}
 
-        {!showTokens && cosmetics.length === 0 && protection.length === 0 && (
+        {wheelCard && (
+          <div className="pt-8" data-testid="boutique-games">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={wheelCard.onClick}
+                data-testid="boutique-wheel"
+                className="w-full p-4 rounded-3xl bg-[var(--card)] border border-[var(--gold)]/40 hover:border-[var(--gold)] shadow-sm flex items-center justify-between gap-3 transition-all active:scale-[0.99] min-h-[56px] cursor-pointer text-left"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${wheelCard.tone} flex items-center justify-center text-white shrink-0`}><wheelCard.Icon className="w-5 h-5" /></span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-black text-[var(--text-primary)] leading-tight">{wheelCard.title}</span>
+                    <span className="block text-xs leading-snug text-[var(--text-secondary)]">{wheelCard.text}</span>
+                  </span>
+                </span>
+                <span className="text-[var(--text-secondary)] text-lg shrink-0" aria-hidden="true">›</span>
+              </button>
+              {isFounder && (getModuleStatus('wheel_fortune') || 'ACTIVE') !== 'ACTIVE' && statusBadge(getModuleStatus('wheel_fortune') || 'ACTIVE')}
+              {isFounder && (
+                <div className="absolute right-8 top-0">
+                  <StatusDotsMenu
+                    current={getModuleStatus('wheel_fortune') || 'ACTIVE'}
+                    choices={STATUS_CHOICES}
+                    extras={[{ label: featured.has('wheel') ? '🔥 Retirer des tendances' : '🔥 Mettre en tendance', onClick: () => persist(toggleTrending(showcase.items.length === 0 ? { ...showcase, items: DEFAULT_POSTERS } : showcase, 'wheel', wheelCard.title, wheelCard.text), 'Tendances mises à jour.') }]}
+                    label={wheelCard.title}
+                    testId="tile-menu-wheel"
+                    onPick={async (v) => {
+                      const r = await setModuleStatus('wheel_fortune', v as any);
+                      setStatusNote(r.success ? `« ${wheelCard.title} » : ${STATUS_FR[v] || v}.` : `Changement impossible : ${r.error || 'erreur'}`);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!showTokens && cosmetics.length === 0 && protection.length === 0 && games.length === 0 && (
           <p className="text-sm text-[var(--text-secondary)] p-3" data-testid="boutique-empty">La boutique ouvrira bientôt.</p>
         )}
       </div>
 
       {isFounder && <input ref={tileFileRef} type="file" accept="image/*" className="hidden" onChange={onTileFile} data-testid="tile-image-input" />}
+      <TokenHistoryModal isOpen={historyOpen} onClose={() => setHistoryOpen(false)} userId={userId || undefined} />
+      <WheelModal isOpen={wheelOpen && showWheel} onClose={() => setWheelOpen(false)} />
+      {sentinelNumOpen && showSentinelNumber && createPortal(
+        <div className="fixed inset-0 z-[9000] flex items-end sm:items-center justify-center bg-black/60 p-3" data-testid="sentinel-number-popup" role="dialog" aria-modal="true" aria-label="Numéro Sentinelle" onClick={() => setSentinelNumOpen(false)}>
+          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl bg-[var(--card)] border border-[var(--card-border)] p-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-sm font-black text-[var(--text-primary)]">Numéro Sentinelle</h2>
+              <button type="button" onClick={() => setSentinelNumOpen(false)} aria-label="Fermer" className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[var(--text-primary)] cursor-pointer"><X className="w-5 h-5" /></button>
+            </div>
+            <SentinelSpaceCard />
+          </div>
+        </div>,
+        document.body
+      )}
       <CosmeticTokenSatchelModal
         isOpen={satchelOpen}
         onClose={() => setSatchelOpen(false)}
@@ -342,9 +423,6 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
         avatarProps={{ userAvatarUrl: (authUser as any)?.avatar, currentFrameId: (authUser as any)?.avatarFrameId, currentAuraId: (authUser as any)?.avatarAuraId, currentAccessoryId: (authUser as any)?.avatarAccessoryId }}
       />
       {isFounder && <ShopShowcaseEditor key={editorOpen ? 'open' : 'closed'} isOpen={editorOpen} initial={showcase} onClose={() => setEditorOpen(false)} />}
-      {isFounder && <PacksManager isOpen={packsMgrOpen} packs={packs} save={savePacks} onClose={() => setPacksMgrOpen(false)} />}
-      <PackModal pack={openPack} isFounder={isFounder} onClose={() => setOpenPack(null)} />
-      <SecurityPackModal isOpen={packsOpen} onClose={() => setPacksOpen(false)} />
       {showWatcher && (
         <CustomWatcherNumberModal isOpen={watcherOpen} onClose={() => setWatcherOpen(false)} currentUser={authUser} />
       )}
