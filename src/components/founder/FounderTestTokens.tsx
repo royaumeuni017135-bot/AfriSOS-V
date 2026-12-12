@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { doc, getFirestore, onSnapshot } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
 import { FlaskConical, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { FounderSecurityService } from '../../services/founderSecurityService';
@@ -20,6 +22,19 @@ export const FounderTestTokens: React.FC = () => {
   const [newCode, setNewCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  // Solde de test : registre séparé (users/{uid}/tokenWallet/test), jamais mélangé au solde réel
+  const [testBalance, setTestBalance] = useState<number | null>(null);
+  useEffect(() => {
+    let unsub: (() => void) | null = null;
+    try {
+      const uid = getAuth().currentUser?.uid;
+      if (!uid) return;
+      unsub = onSnapshot(doc(getFirestore(), 'users', uid, 'tokenWallet', 'test'), (snap) => {
+        setTestBalance(snap.exists() ? Math.max(0, Math.floor(Number((snap.data() as any)?.balance) || 0)) : 0);
+      }, () => setTestBalance(null));
+    } catch { /* sans effet */ }
+    return () => { if (unsub) unsub(); };
+  }, []);
 
   const openPanel = async () => {
     setOpen(true); setMsg('');
@@ -52,7 +67,7 @@ export const FounderTestTokens: React.FC = () => {
   return (
     <>
       <button type="button" onClick={openPanel} data-testid="founder-test-tokens" aria-label="Me donner des jetons (test Fondateur)" className="shrink-0 min-h-[48px] px-4 rounded-2xl border border-dashed border-[#D4AF37]/60 flex items-center justify-center gap-2 text-sm font-bold text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">
-        <FlaskConical className="w-4 h-4" aria-hidden="true" /> Jetons test
+        <FlaskConical className="w-4 h-4" aria-hidden="true" /> Jetons test{testBalance ? ` · ${testBalance.toLocaleString('fr-FR')}` : ''}
       </button>
       {open && createPortal(
         <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Jetons de test" data-testid="founder-test-tokens-popup" onClick={() => setOpen(false)}>
@@ -61,6 +76,7 @@ export const FounderTestTokens: React.FC = () => {
               <h2 className="text-sm font-black text-gray-900 dark:text-white">Me donner des jetons (test)</h2>
               <button type="button" onClick={() => setOpen(false)} aria-label="Fermer" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-gray-900 dark:text-white cursor-pointer"><X className="w-5 h-5" /></button>
             </div>
+      <p className="text-xs font-bold text-gray-900 dark:text-white" data-testid="founder-test-balance">Solde de test (à part) : {testBalance === null ? '…' : testBalance.toLocaleString('fr-FR')} jetons</p>
       {available === false && <p className="text-xs text-gray-700 dark:text-gray-200" data-testid="founder-test-tokens-why">{whyNot || 'Indisponible pour le moment.'}</p>}
       {available && (
         <div className="space-y-2">
