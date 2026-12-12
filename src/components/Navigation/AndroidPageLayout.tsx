@@ -213,7 +213,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
           {!isRightPanelOpen && (
             <button
               type="button"
-              onClick={() => handleToggleRightPanel(true)}
+              onClick={() => { handleToggleRightPanel(true); if (React.isValidElement(rightPanel) && (rightPanel as React.ReactElement<any>).props?.mapSlot) setIsMapExpanded(true); }}
               className="hidden desktop:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#050505] light:bg-[#FBF9F4] border-l border-y border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C7322] shadow-2xl hover:px-3 transition-colors cursor-pointer group"
               title="Déplier le tiroir Carte & Alertes"
               aria-label="Déplier le tiroir Carte & Alertes"

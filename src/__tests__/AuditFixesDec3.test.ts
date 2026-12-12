@@ -1532,3 +1532,19 @@ describe('Mode PC : les pages Abonnement, Offres et boutiques s\'ouvrent dans la
     expect(css).toContain('right: var(--afrisos-right-panel-w, 0px) !important;');
   });
 });
+
+describe('Mode PC : la vraie carte de l\'application dans le tiroir de droite', () => {
+  it('le tiroir reçoit la vraie MapView (et non plus seulement un dessin)', () => {
+    const a = read('src/App.tsx');
+    expect(a).toContain('mapSlot={(isModuleCitizenVisible(\'map\') || isSuperFounder)');
+    expect(a).toContain("mapInCenter={activeTab === 'map' && secondaryView === 'none'}");
+    const r = read('src/components/Navigation/DesktopRightPanel.tsx');
+    expect(r).toContain('desktop-real-map');
+    expect(r).toContain('desktop-map-in-center');
+    expect(r).toContain('{mapSlot}');
+  });
+  it('ouvrir le tiroir par la poignée agrandit la carte jusqu\'au milieu de l\'écran', () => {
+    const l = read('src/components/Navigation/AndroidPageLayout.tsx');
+    expect(l).toContain('props?.mapSlot) setIsMapExpanded(true)');
+  });
+});
