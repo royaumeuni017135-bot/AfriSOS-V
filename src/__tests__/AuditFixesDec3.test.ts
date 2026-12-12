@@ -1402,3 +1402,15 @@ describe('8 auras énergie supplémentaires (feu, foudre, ki)', () => {
     expect(src.slice(i, i + 6500)).not.toContain('dasharray');
   });
 });
+
+describe('Nouveaux prix : Style ×2, vérification photo 80 jetons, tour de Roue 50 jetons', () => {
+  it('les prix sont appliqués partout', async () => {
+    const { STYLE_CATALOG } = await import('../shared/styleShop');
+    expect(STYLE_CATALOG.find((i) => i.id === 'nc_or')!.price).toBe(40);
+    expect(STYLE_CATALOG.find((i) => i.id === 'wp_fete')!.price).toBe(440);
+    const { WHEEL_DEFAULTS } = await import('../shared/wheelFortune');
+    expect(WHEEL_DEFAULTS.cost).toBe(50);
+    expect(read('server/scam/photoCheck.ts')).toContain('SCAM_PHOTO_COST_TOKENS = 80');
+    expect(read('src/components/Views/ScamReportView.tsx')).toContain('Vérifier une capture · 80 jetons');
+  });
+});
