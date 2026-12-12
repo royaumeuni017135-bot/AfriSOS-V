@@ -5,6 +5,7 @@ import { notDeployedMessage } from '../../utils/cityAccess';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import { getPublicAuthorName, getSafePublicAvatar } from '../../utils/publicIdentity';
+import { escapeHtml } from '../../utils/escapeHtml';
 import { 
   Filter, 
   MapPin, 
@@ -989,7 +990,7 @@ export const MapView: React.FC<MapViewProps> = ({
         iconAnchor: [14, 14]
       });
       L.marker([activeTrip.origin.lat, activeTrip.origin.lng], { icon: originIcon, title: `Départ: ${activeTrip.origin.name}` })
-        .bindPopup(`<b>Départ :</b> ${activeTrip.origin.name}`)
+        .bindPopup(`<b>Départ :</b> ${escapeHtml(activeTrip.origin.name)}`)
         .addTo(group);
 
       const destIcon = L.divIcon({
@@ -999,7 +1000,7 @@ export const MapView: React.FC<MapViewProps> = ({
         iconAnchor: [14, 14]
       });
       L.marker([activeTrip.destination.lat, activeTrip.destination.lng], { icon: destIcon, title: `Destination: ${activeTrip.destination.name}` })
-        .bindPopup(`<b>Destination :</b> ${activeTrip.destination.name}`)
+        .bindPopup(`<b>Destination :</b> ${escapeHtml(activeTrip.destination.name)}`)
         .addTo(group);
     }
 
@@ -1138,7 +1139,7 @@ export const MapView: React.FC<MapViewProps> = ({
           pointer-events: auto;
         ">
           <span style="font-size: 11px; color: #D1D5DB;">🔒</span>
-          <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis; color: #E5E7EB;">${tNode.displayName}</span>
+          <span style="max-width: 90px; overflow: hidden; text-overflow: ellipsis; color: #E5E7EB;">${escapeHtml(tNode.displayName)}</span>
           <span style="
             font-size: 8px;
             padding: 1px 4px;
