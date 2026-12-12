@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
+import { applyPosterBackdrop } from '../../utils/posterBackdrop';
 import { Store, Coins, ShoppingBag, Palette, Bot, Hash, UserRound, Flame, Pencil, Sparkles, Gift, ShieldCheck, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -324,7 +325,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
         {trending.length > 0 && (
           <section className="space-y-2" aria-label="Tendances" data-testid="boutique-trending">
             <h2 className={`${sectionTitle} flex items-center gap-1.5`}><Flame className="w-4 h-4" /> Tendances</h2>
-            <TrendingPosters posters={trending.map((t) => ({ key: t.key, title: t.title, subtitle: t.subtitle, tag: t.tag, imageUrl: t.imageUrl, textColor: t.textColor, Icon: t.Icon, tone: t.tone, onOpen: () => openTarget(t.target) }))} />
+            <TrendingPosters posters={trending.map((t) => ({ key: t.key, title: t.title, subtitle: t.subtitle, tag: t.tag, imageUrl: t.imageUrl, textColor: t.textColor, Icon: t.Icon, tone: t.tone, onOpen: () => { applyPosterBackdrop(t.imageUrl); openTarget(t.target); } }))} />
           </section>
         )}
 
