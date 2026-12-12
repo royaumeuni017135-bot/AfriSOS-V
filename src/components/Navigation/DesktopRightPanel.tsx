@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { 
   MapPin, 
   Maximize2, 
+  Minimize2,
   Radio, 
   Clock, 
   Activity,
@@ -18,6 +19,9 @@ interface DesktopRightPanelProps {
   onOpenSOS?: () => void;
   onSelectIncident?: (incident: Incident) => void;
   onCollapse?: () => void;
+  /** Carte agrandie par-dessus la page (au plus la moitié de l'écran) */
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
 }
 
 export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
@@ -26,8 +30,12 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
   selectedCity,
   onOpenMap,
   onSelectIncident,
-  onCollapse
+  onCollapse,
+  isExpanded = false,
+  onToggleExpand
 }) => {
+  // Cliquer sur la carte l'agrandit sur la moitié de l'écran : la page reste visible derrière, jamais remplacée.
+  const handleMap = onToggleExpand ? onToggleExpand : onOpenMap;
   const [mapHovered, setMapHovered] = useState(false);
 
   // Filtrer les alertes récentes ou incidents de la ville sélectionnée
@@ -84,12 +92,13 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={onOpenMap}
+                onClick={handleMap}
                 className="px-2 py-1 rounded-lg bg-white/5 light:bg-black/5 hover:bg-white/10 light:hover:bg-black/10 text-[10px] font-bold text-gray-300 light:text-gray-700 hover:text-[#D4AF37] light:hover:text-[#8C7322] flex items-center gap-1 transition-colors cursor-pointer"
-                title="Agrandir la carte en plein écran"
+                title={isExpanded ? 'Réduire la carte' : 'Agrandir la carte (moitié de l\'écran)'}
+                data-testid="desktop-map-toggle"
               >
-                <span>Agrandir</span>
-                <Maximize2 className="w-3 h-3" />
+                <span>{isExpanded ? 'Réduire' : 'Agrandir'}</span>
+                {isExpanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
               </button>
 
               {onCollapse && (
@@ -111,12 +120,12 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
           <div
             role="button"
             tabIndex={0}
-            onClick={onOpenMap}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onOpenMap(); }}
+            onClick={() => { if (!isExpanded) handleMap(); }}
+            onKeyDown={(e) => { if (!isExpanded && (e.key === 'Enter' || e.key === ' ')) handleMap(); }}
             onMouseEnter={() => setMapHovered(true)}
             onMouseLeave={() => setMapHovered(false)}
-            className="relative w-full h-40 rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7] shadow-inner group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
-            title="Cliquer pour ouvrir la carte complète"
+            className={`relative w-full ${isExpanded ? 'h-[55vh]' : 'h-40'} rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7] shadow-inner group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]`}
+            title={isExpanded ? 'Carte agrandie' : 'Cliquer pour agrandir la carte'}
           >
             {/* Cercles d'ondes radar statiques */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border border-[#D4AF37]/20 pointer-events-none" />
@@ -147,7 +156,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             }`}>
               <div className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-black text-xs flex items-center gap-1.5 shadow-xl">
                 <Maximize2 className="w-3.5 h-3.5" />
-                <span>Ouvrir la carte</span>
+                <span>{isExpanded ? 'Carte' : 'Agrandir la carte'}</span>
               </div>
             </div>
 
@@ -156,6 +165,17 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
               {incidents.length} signalements
             </div>
           </div>
+          {isExpanded && (
+            <button
+              type="button"
+              data-testid="desktop-map-open-page"
+              onClick={() => { onToggleExpand?.(); onOpenMap(); }}
+              className="mt-2 w-full py-2 rounded-xl text-xs font-black cursor-pointer"
+              style={{ background: '#D4AF37', color: '#000000' }}
+            >
+              Ouvrir la page Carte (au milieu)
+            </button>
+          )}
         </section>
 
         {/* 2. SECTION : DERNIÈRES ALERTES */}
