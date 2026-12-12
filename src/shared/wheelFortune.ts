@@ -23,25 +23,25 @@ export interface WheelPrize {
 }
 
 export const WHEEL_PRIZES: WheelPrize[] = [
-  { id: 'rien', label: 'Perdu', type: 'none', amount: 0, weight: 800000, emoji: '💨', short: '—' },
-  { id: 't20', label: '20 jetons', type: 'tokens', amount: 20, weight: 111820, emoji: '🪙', short: '20' },
-  { id: 't50', label: '50 jetons', type: 'tokens', amount: 50, weight: 45000, emoji: '🪙', short: '50' },
+  { id: 'rien', label: 'Perdu', type: 'none', amount: 0, weight: 786960, emoji: '💨', short: '—' },
+  { id: 't20', label: '40 jetons', type: 'tokens', amount: 40, weight: 120000, emoji: '🪙', short: '40' },
+  { id: 't50', label: '60 jetons', type: 'tokens', amount: 60, weight: 45000, emoji: '🪙', short: '60' },
   { id: 't100', label: '100 jetons', type: 'tokens', amount: 100, weight: 25000, emoji: '🪙', short: '100' },
   { id: 't200', label: '200 jetons', type: 'tokens', amount: 200, weight: 12000, emoji: '🪙', short: '200' },
-  { id: 't500', label: '500 jetons', type: 'tokens', amount: 500, weight: 2500, emoji: '🪙', short: '500' },
-  { id: 't1000', label: '1 000 jetons', type: 'tokens', amount: 1000, weight: 800, emoji: '🪙', short: '1 000' },
-  { id: 't5000', label: '5 000 jetons', type: 'tokens', amount: 5000, weight: 100, emoji: '🪙', short: '5 000' },
-  { id: 't10000', label: '10 000 jetons', type: 'tokens', amount: 10000, weight: 20, emoji: '🪙', short: '10 000' },
+  { id: 't500', label: '500 jetons', type: 'tokens', amount: 500, weight: 5000, emoji: '🪙', short: '500' },
+  { id: 't1000', label: '1 000 jetons', type: 'tokens', amount: 1000, weight: 1500, emoji: '🪙', short: '1 000' },
+  { id: 't5000', label: '5 000 jetons', type: 'tokens', amount: 5000, weight: 200, emoji: '🪙', short: '5 000' },
+  { id: 't10000', label: '10 000 jetons', type: 'tokens', amount: 10000, weight: 40, emoji: '🪙', short: '10 000' },
   /** Jackpot : tirage à part, 1 chance sur 10 milliards. Le Fondateur ne peut pas le changer. */
   { id: 't1m', label: '1 000 000 de jetons', type: 'tokens', amount: 1000000, weight: 0, emoji: '🪙', short: '1 M', oneIn: 10_000_000_000 },
-  { id: 'style', label: 'Article de style', type: 'style', amount: 120, weight: 1500, emoji: '🎨', short: 'Style', itemIds: ['bn_nuit', 'bn_or', 'ti_bouclier', 'ti_lanterne', 'ti_sage'] },
-  { id: 'avatar', label: 'Avatar rare', type: 'avatar', amount: 120, weight: 500, emoji: '🎭', short: 'Avatar' },
-  { id: 'style_rare', label: 'Ambiance rare', type: 'style', amount: 300, weight: 760, emoji: '✨', short: 'Rare', itemIds: ['am_savane', 'am_pluie', 'am_fete'] }
+  { id: 'style', label: 'Article de style', type: 'style', amount: 120, weight: 2500, emoji: '🎨', short: 'Style', itemIds: ['bn_nuit', 'bn_or', 'ti_bouclier', 'ti_lanterne', 'ti_sage'] },
+  { id: 'avatar', label: 'Avatar rare', type: 'avatar', amount: 120, weight: 1000, emoji: '🎭', short: 'Avatar' },
+  { id: 'style_rare', label: 'Ambiance rare', type: 'style', amount: 300, weight: 800, emoji: '✨', short: 'Rare', itemIds: ['am_savane', 'am_pluie', 'am_fete'] }
 ];
 
 export const WHEEL_DEFAULTS = { cost: 50, dailyLimit: 11, freeDaily: 1 };
 /** Version du format des réglages : un réglage enregistré avec un autre format est ignoré (on repart des valeurs de départ). */
-export const WHEEL_SCHEMA_VERSION = 3;
+export const WHEEL_SCHEMA_VERSION = 4;
 /** Après autant de tours payants perdus d'affilée, le tour suivant est gagnant (petit lot). */
 export const WHEEL_PITY_STREAK = 10;
 export const WHEEL_PITY_PRIZES: Array<[string, number]> = [['t20', 60], ['t50', 40]];

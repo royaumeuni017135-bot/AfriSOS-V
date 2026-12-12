@@ -72,6 +72,9 @@ export const CampaignService = {
 };
 
 import type { StyleItem } from '../shared/styleShop';
+export const ShopPerkService = {
+  get: () => api<{ remaining: number; percent: number }>('GET', '/api/shop/first-purchase-perk')
+};
 export const StyleService = {
   catalog: () => api<{ items: Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>; owned: string[]; equipped: Record<string, string | null>; balance: number }>('GET', '/api/style/catalog'),
   purchase: (itemId: string, expectedPrice: number) => api<{ balance: number }>('POST', '/api/style/purchase', { itemId, expectedPrice }),

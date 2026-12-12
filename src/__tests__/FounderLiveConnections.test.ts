@@ -312,10 +312,10 @@ describe('Signalement : précisions organisées + roue plus avare', () => {
     expect(r).toContain('incidentTimeSub.active');
     expect(r).toContain('Quand les faits ont-ils eu lieu ?');
   });
-  it('la roue rend moins de 20 % de la mise et un petit bonus n’est pas présenté comme une victoire', async () => {
+  it('la roue rend moins de 40 % de la mise et un petit bonus n’est pas présenté comme une victoire', async () => {
     const { WHEEL_PRIZES, WHEEL_DEFAULTS, wheelExpectedReturn } = await import('../shared/wheelFortune');
     const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
-    expect(wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights }) / WHEEL_DEFAULTS.cost).toBeLessThan(0.2);
+    expect(wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights }) / WHEEL_DEFAULTS.cost).toBeLessThan(0.4);
     expect(WHEEL_PRIZES.find((p) => p.id === 'rien')!.weight).toBeGreaterThanOrEqual(6000);
     expect(read('src/components/profile/WheelModal.tsx')).toContain('Petit bonus');
   });

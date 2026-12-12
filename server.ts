@@ -24544,6 +24544,8 @@ async function startServer() {
       const walletRefFallback = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
       const ledgerRef = adminDb.collection("tokenLedger").doc();
       const idempotencyRef = keyDocId ? adminDb.collection("idempotencyKeys").doc(keyDocId) : null;
+      const perkRef = adminDb.collection("users").doc(uid).collection("shopPerks").doc("firstPurchases");
+      const { perkPrice, perkRemaining } = await import("./src/shared/firstPurchasePerk");
 
       let finalNewBalance = 0;
       let avatarName = cleanAvatarId;
@@ -24604,8 +24606,14 @@ async function startServer() {
           }
         }
 
+        // Compteur de la réduction de bienvenue (lecture avant toute écriture)
+        const perkSnap = await transaction.get(perkRef);
+        const perkUsed = Math.max(0, Math.floor(Number(perkSnap.exists ? perkSnap.data()?.used : 0) || 0));
+
         // Calcul du prix effectif dynamique (avec gestion des offres expirées)
         const priceTokens = getEffectivePrice(catalogData, Date.now());
+        const paidTokens = perkPrice(priceTokens, perkUsed);
+        const perkApplied = perkRemaining(perkUsed) > 0 && paidTokens < priceTokens;
         avatarName = String(catalogData.name || cleanAvatarId);
 
         // Validation du prix vu par le client (si transmis)
@@ -24618,10 +24626,10 @@ async function startServer() {
           }
         }
 
-        if (currentBalance < priceTokens) {
+        if (currentBalance < paidTokens) {
           const err: any = new Error("INSUFFICIENT_BALANCE");
-          err.missingTokens = priceTokens - currentBalance;
-          err.priceTokens = priceTokens;
+          err.missingTokens = paidTokens - currentBalance;
+          err.priceTokens = paidTokens;
           err.currentBalance = currentBalance;
           throw err;
         }
@@ -24629,7 +24637,7 @@ async function startServer() {
         // ==========================================
         // PHASE 2 : TOUTES LES ÉCRITURES
         // ==========================================
-        finalNewBalance = currentBalance - priceTokens;
+        finalNewBalance = currentBalance - paidTokens;
 
         transaction.set(walletRef, {
           balance: finalNewBalance,
@@ -24643,7 +24651,7 @@ async function startServer() {
 
         transaction.set(inventoryRef, {
           avatarId: cleanAvatarId,
-          pricePaid: priceTokens,
+          pricePaid: paidTokens,
           purchasedAt: nowIso,
           name: avatarName,
           previewUrl: catalogData.previewUrl || '',
@@ -24662,12 +24670,15 @@ async function startServer() {
           id: ledgerRef.id,
           uid,
           type: 'purchase',
-          amount: -priceTokens,
+          amount: -paidTokens,
           avatarId: cleanAvatarId,
+          ...(perkApplied ? { note: 'Réduction de bienvenue' } : {}),
           avatarName,
           balanceAfter: finalNewBalance,
           createdAt: nowIso
         });
+
+        if (perkApplied) transaction.set(perkRef, { used: perkUsed + 1, updatedAt: nowIso }, { merge: true });
 
         if (idempotencyRef) {
           transaction.set(idempotencyRef, {
@@ -26678,6 +26689,20 @@ async function startServer() {
     }
   });
 
+  // Réduction de bienvenue : combien d'achats réduits reste-t-il à cette personne ?
+  app.get("/api/shop/first-purchase-perk", async (req, res) => {
+    try {
+      const authUser = await authenticateFirebaseRequest(req);
+      if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
+      if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+      const { perkRemaining, PERK_PERCENT } = await import("./src/shared/firstPurchasePerk");
+      const snap = await adminDb.collection("users").doc(authUser.uid).collection("shopPerks").doc("firstPurchases").get();
+      return res.json({ success: true, remaining: perkRemaining(Number(snap.exists ? snap.data()?.used : 0) || 0), percent: PERK_PERCENT });
+    } catch (e: any) {
+      return res.status(500).json({ success: false, error: "Erreur." });
+    }
+  });
+
   app.post("/api/style/purchase", async (req, res) => {
     try {
       const authUser = await authenticateFirebaseRequest(req);
@@ -26700,22 +26725,28 @@ async function startServer() {
       const mainRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("main");
       const curRef = adminDb.collection("users").doc(uid).collection("tokenWallet").doc("current");
       const statRef = adminDb.collection("styleStats").doc(item.id);
+      const perkRef = adminDb.collection("users").doc(uid).collection("shopPerks").doc("firstPurchases");
+      const { perkPrice, perkRemaining } = await import("./src/shared/firstPurchasePerk");
       const edition = settings.editions[item.id];
       const out = await adminDb.runTransaction(async (tx) => {
-        const [inv, ms, cs, st] = await Promise.all([tx.get(invRef), tx.get(mainRef), tx.get(curRef), tx.get(statRef)]);
+        const [inv, ms, cs, st, perkSnap] = await Promise.all([tx.get(invRef), tx.get(mainRef), tx.get(curRef), tx.get(statRef), tx.get(perkRef)]);
+        const perkUsed = Math.max(0, Math.floor(Number(perkSnap.exists ? perkSnap.data()?.used : 0) || 0));
+        const paid = perkPrice(price, perkUsed);
+        const discounted = perkRemaining(perkUsed) > 0 && paid < price;
         if (inv.exists) return { code: "OWNED" as const };
         const soldNow = Number(st.exists ? st.data()?.sold : 0) || 0;
         if (edition?.endsAt && Date.parse(edition.endsAt) < Date.now()) return { code: "CLOSED" as const };
         if (edition?.maxQuantity && soldNow >= edition.maxQuantity) return { code: "CLOSED" as const };
         const bal = Math.floor(Number(ms.exists ? ms.data()?.balance : (cs.exists ? cs.data()?.balance : 0)) || 0);
-        if (bal < price) return { code: "FUNDS" as const, bal };
-        const nb = bal - price;
+        if (bal < paid) return { code: "FUNDS" as const, bal };
+        const nb = bal - paid;
         tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
         const lref = adminDb!.collection("tokenLedger").doc();
-        tx.set(lref, { id: lref.id, uid, type: "style_purchase", amount: -price, balanceAfter: nb, note: `Boutique de style : ${item.name}`, createdAt: nowIso });
-        tx.set(invRef, { itemId: item.id, kind: item.kind, pricePaid: price, purchasedAt: nowIso });
-        tx.set(statRef, { itemId: item.id, kind: item.kind, sold: soldNow + 1, tokensSpent: (Number(st.exists ? st.data()?.tokensSpent : 0) || 0) + price, lastSoldAt: nowIso }, { merge: true });
+        tx.set(lref, { id: lref.id, uid, type: "style_purchase", amount: -paid, balanceAfter: nb, note: `Boutique de style : ${item.name}${discounted ? " (réduction de bienvenue)" : ""}`, createdAt: nowIso });
+        tx.set(invRef, { itemId: item.id, kind: item.kind, pricePaid: paid, purchasedAt: nowIso });
+        tx.set(statRef, { itemId: item.id, kind: item.kind, sold: soldNow + 1, tokensSpent: (Number(st.exists ? st.data()?.tokensSpent : 0) || 0) + paid, lastSoldAt: nowIso }, { merge: true });
+        if (discounted) tx.set(perkRef, { used: perkUsed + 1, updatedAt: nowIso }, { merge: true });
         return { code: "OK" as const, nb };
       });
       if (out.code === "OWNED") return res.status(409).json({ success: false, error: "Tu possèdes déjà cet article." });
@@ -27009,7 +27040,7 @@ async function startServer() {
               tx.set(avRef, { avatarId: avatarPick.id, pricePaid: 0, purchasedAt: nowIso, name: avatarPick.name, previewUrl: avatarPick.previewUrl, rarity: avatarPick.rarity, type: avatarPick.type, source: "wheel" });
             }
           }
-          if (!gotAvatar) won = 20;
+          if (!gotAvatar) won = 40;
         }
         if (prize.type === "style") {
           if (styleItemId) {
@@ -27021,7 +27052,7 @@ async function startServer() {
               tx.set(invRef, { itemId: it.id, kind: it.kind, pricePaid: 0, purchasedAt: nowIso, source: "wheel" });
             }
           }
-          if (!gotStyle) won = 20;
+          if (!gotStyle) won = 40;
         }
         const nb = capBalance(bal - charge + won);
         tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
@@ -27049,7 +27080,7 @@ async function startServer() {
       if (out.code === "BLOCKED") return res.status(403).json({ success: false, error: "Ton accès à la roue est suspendu." });
       if (out.code === "LIMIT") return res.status(429).json({ success: false, error: "Limite de tours atteinte pour aujourd'hui. Reviens demain.", code: "DAILY_LIMIT" });
       if (out.code === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", code: "INSUFFICIENT_FUNDS" });
-      const shownPrize = (out.gotStyle || out.gotAvatar) ? { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji } : ((out.prize.type === "style" || out.prize.type === "avatar") ? { id: "t20", label: "20 jetons", emoji: "🪙" } : { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji });
+      const shownPrize = (out.gotStyle || out.gotAvatar) ? { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji } : ((out.prize.type === "style" || out.prize.type === "avatar") ? { id: "t20", label: "40 jetons", emoji: "🪙" } : { id: out.prize.id, label: out.prize.label, emoji: out.prize.emoji });
       const styleName = out.gotStyle ? (STYLE_CATALOG.find(i => i.id === out.gotStyle)?.name || null) : (out.gotAvatar ? (avatarPick?.name || "Avatar") : null);
       return res.json({ success: true, prize: shownPrize, won: out.won, styleName, balance: out.nb, freeDaily: settings.freeDaily, usedToday: out.usedAfter, dailyLimit: settings.dailyLimit });
     } catch (e: any) {
