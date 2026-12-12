@@ -134,7 +134,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
     window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
   };
 
-  // Réduit la capture (le serveur refuse > ~900 Ko) puis l'envoie pour analyse (10 jetons).
+  // Réduit la capture (le serveur refuse > ~900 Ko) puis l'envoie pour analyse (80 jetons).
   const handlePhoto = async (file: File | undefined) => {
     if (!file) return;
     setCheckError(null);
@@ -370,7 +370,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
               </button>
               {photoEnabled && (
                 <label className={`w-full py-3 px-4 rounded-2xl border border-[#D4AF37] text-[#8a6d12] dark:text-[#D4AF37] font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer ${photoBusy ? 'opacity-50 pointer-events-none' : ''}`}>
-                  {photoBusy ? (<><Loader2 className="w-4 h-4 animate-spin" /><span>Lecture de la capture…</span></>) : (<><Search className="w-4 h-4" /><span>Vérifier une capture · 10 jetons</span></>)}
+                  {photoBusy ? (<><Loader2 className="w-4 h-4 animate-spin" /><span>Lecture de la capture…</span></>) : (<><Search className="w-4 h-4" /><span>Vérifier une capture · 80 jetons</span></>)}
                   <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
               )}
