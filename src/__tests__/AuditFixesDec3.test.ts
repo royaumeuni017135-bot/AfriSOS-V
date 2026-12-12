@@ -1472,7 +1472,9 @@ describe('Roue : le Fondateur peut rétablir son solde après des tours de test'
   it('le bouton est dans le mode fondateur de la Roue, avec confirmation', () => {
     const w = read('src/components/profile/WheelModal.tsx');
     expect(w).toContain('wheel-founder-restore');
-    expect(w).toContain('window.confirm');
+    expect(w).toContain('wheel-restore-confirm');
+    expect(w).toContain('wheel-restore-note');
+    expect(w).not.toContain('window.confirm');
     expect(read('src/services/communityService.ts')).toContain("'/api/founder/wheel/restore'");
   });
 });
