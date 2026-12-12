@@ -1357,3 +1357,11 @@ describe("Code d'entrée Fondateur : la notification vise le Fondateur qui se co
     expect(s).toContain('{ uid: founderUid, supremeFounder: true }');
   });
 });
+
+describe('Solde de test visible pour le Fondateur', () => {
+  it('lit tokenWallet/test et l\'affiche (bouton + fenêtre)', () => {
+    const f = fs.readFileSync('src/components/founder/FounderTestTokens.tsx', 'utf8');
+    expect(f).toContain("'tokenWallet', 'test'");
+    expect(f).toContain('founder-test-balance');
+  });
+});
