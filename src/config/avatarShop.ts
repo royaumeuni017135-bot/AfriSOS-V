@@ -933,8 +933,35 @@ const ENERGY_AURAS: AvatarShopItem[] = [
     priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 225, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Des anneaux d\'énergie bleue qui pulsent à ton rythme. Édition limitée.' }
 ];
 
+// --- Plus d'auras « énergie » : générées à partir de 3 modèles (flammes, éclairs, ki = anneaux et gerbes d'énergie) ---
+const flameAura = (id: string, name: string, rarity: AvatarRarity, c1: string, c2: string, sortOrder: number, description: string, limited = false): AvatarShopItem => ({
+  id, name, category: 'auras', type: 'AURA', rarity, style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+  previewUrl: genFrameSvg(`<defs><radialGradient id="g_${sortOrder}"><stop offset="58%" stop-color="${c1}" stop-opacity="0"/><stop offset="100%" stop-color="${c1}"/></radialGradient></defs><circle cx="50" cy="50" r="47" fill="url(%23g_${sortOrder})"><animate attributeName="opacity" values="0.5;1;0.5" dur="1.3s" repeatCount="indefinite"/></circle>` + ANGLES(12).map((a, i) => `<g transform="rotate(${a} 50 50)"><path d="M50 2 Q56 14 50 24 Q44 14 50 2 Z" fill="${i % 2 ? c1 : c2}"><animate attributeName="opacity" values="0.15;1;0.15" dur="${(0.8 + (i % 3) * 0.3).toFixed(2)}s" begin="${(i * 0.11).toFixed(2)}s" repeatCount="indefinite"/></path></g>`).join('')),
+  priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder, description, ...(limited ? { edition: { maxQuantity: 100, soldCount: 0 } } : {})
+});
+const boltAura = (id: string, name: string, rarity: AvatarRarity, c1: string, c2: string, sortOrder: number, description: string, limited = false): AvatarShopItem => ({
+  id, name, category: 'auras', type: 'AURA', rarity, style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+  previewUrl: genFrameSvg(`<circle cx="50" cy="50" r="46" stroke="${c1}" stroke-width="2" opacity="0.5"><animate attributeName="opacity" values="0.15;0.8;0.15" dur="1.4s" repeatCount="indefinite"/></circle>` + ANGLES(8).map((a, i) => `<g transform="rotate(${a} 50 50)"><path d="M50 1 L43 13 L53 13 L45 27" stroke="${i % 2 ? c1 : c2}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="opacity" values="0;1;0;0;1;0" dur="1.6s" begin="${(i * 0.2).toFixed(1)}s" repeatCount="indefinite"/></path></g>`).join('')),
+  priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder, description, ...(limited ? { edition: { maxQuantity: 100, soldCount: 0 } } : {})
+});
+const kiAura = (id: string, name: string, rarity: AvatarRarity, c1: string, c2: string, sortOrder: number, description: string, limited = false): AvatarShopItem => ({
+  id, name, category: 'auras', type: 'AURA', rarity, style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+  previewUrl: genFrameSvg(`<defs><radialGradient id="k_${sortOrder}"><stop offset="50%" stop-color="${c1}" stop-opacity="0"/><stop offset="100%" stop-color="${c1}"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(%23k_${sortOrder})"><animate attributeName="opacity" values="0.35;1;0.35" dur="1.8s" repeatCount="indefinite"/></circle><circle cx="50" cy="50" r="44" stroke="${c2}" stroke-width="2.5"><animate attributeName="r" values="38;47;38" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0.1;1" dur="1.8s" repeatCount="indefinite"/></circle><g>` + ANGLES(6).map((a) => `<path transform="rotate(${a} 50 50)" d="M50 2 L46 16 L54 16 Z" fill="${c2}" opacity="0.9"/>`).join('') + '<animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="6s" repeatCount="indefinite"/></g>'),
+  priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder, description, ...(limited ? { edition: { maxQuantity: 100, soldCount: 0 } } : {})
+});
+const MORE_ENERGY_AURAS: AvatarShopItem[] = [
+  flameAura('aura-feu-sacre', 'Feu Sacré', 'EPIQUE', '%23FF1744', '%23FFAB00', 230, 'Un feu rouge et or qui ne s\'éteint jamais.'),
+  flameAura('aura-flamme-bleue', 'Flamme Bleue', 'RARE', '%2300B0FF', '%23E1F5FE', 231, 'Une flamme froide, bleue comme la glace.'),
+  flameAura('aura-flamme-noire', 'Flamme Obscure', 'LEGENDAIRE', '%237C4DFF', '%23212121', 232, 'Violet et noir : l\'énergie des ombres. Édition limitée.', true),
+  boltAura('aura-foudre-doree', 'Foudre Dorée', 'EPIQUE', '%23FFD600', '%23FFFFFF', 233, 'Des éclairs dorés qui claquent autour de toi.'),
+  boltAura('aura-foudre-pourpre', 'Foudre Pourpre', 'LEGENDAIRE', '%23D500F9', '%23FFFFFF', 234, 'Une foudre violette, rare et puissante. Édition limitée.', true),
+  kiAura('aura-ki-blanc', 'Ki Blanc', 'RARE', '%23FFFFFF', '%2380D8FF', 235, 'Une énergie pure, blanche et bleutée, qui pulse.'),
+  kiAura('aura-ki-ecarlate', 'Ki Écarlate', 'EPIQUE', '%23FF5252', '%23FFD180', 236, 'Un ki rouge qui monte en puissance.'),
+  kiAura('aura-ki-supreme', 'Ki Suprême', 'LEGENDAIRE', '%23FFD54F', '%23FFFFFF', 237, 'L\'aura d\'un guerrier d\'élite : dorée et éclatante. Édition limitée.', true)
+];
+
 /** Catalogue de départ : les prix payants suivent la grille ci-dessus (les gratuits restent à 0). */
-export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [...RAW_INITIAL_AVATAR_CATALOG, ...PAGNE_ITEMS, ...ENERGY_AURAS].map((item) =>
+export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [...RAW_INITIAL_AVATAR_CATALOG, ...PAGNE_ITEMS, ...ENERGY_AURAS, ...MORE_ENERGY_AURAS].map((item) =>
   item.tier === 'PREMIUM' ? { ...item, priceTokens: gridPriceFor(item.type, item.rarity), basePrice: gridPriceFor(item.type, item.rarity) } : item
 );
 

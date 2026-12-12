@@ -1392,3 +1392,13 @@ describe('Auras « énergie » (style manga) et accessoires en pause', () => {
     expect(a).toContain("(['AVATAR', 'FRAME', 'AURA'] as const)");
   });
 });
+
+describe('8 auras énergie supplémentaires (feu, foudre, ki)', () => {
+  it('ajoutées au catalogue', () => {
+    const src = fs.readFileSync('src/config/avatarShop.ts', 'utf8');
+    for (const id of ['aura-feu-sacre', 'aura-flamme-bleue', 'aura-flamme-noire', 'aura-foudre-doree', 'aura-foudre-pourpre', 'aura-ki-blanc', 'aura-ki-ecarlate', 'aura-ki-supreme']) expect(src).toContain(`'${id}'`);
+    expect(src).toContain('...ENERGY_AURAS, ...MORE_ENERGY_AURAS');
+    const i = src.indexOf('const flameAura');
+    expect(src.slice(i, i + 6500)).not.toContain('dasharray');
+  });
+});
