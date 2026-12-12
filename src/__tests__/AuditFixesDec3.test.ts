@@ -1365,3 +1365,16 @@ describe('Solde de test visible pour le Fondateur', () => {
     expect(f).toContain('founder-test-balance');
   });
 });
+
+describe('Remise à zéro du solde de test', () => {
+  it('serveur (mêmes protections que le crédit, solde réel intact) et bouton', () => {
+    const s = fs.readFileSync('server.ts', 'utf8');
+    const i = s.indexOf('/api/founder/test-tokens/reset');
+    const b = s.slice(i, i + 1800);
+    expect(b).toContain('testTokensGate(req, res)');
+    expect(b).toContain('checkTestCode');
+    expect(b).toContain('doc("test")');
+    expect(b).not.toContain('doc("main")');
+    expect(fs.readFileSync('src/components/founder/FounderTestTokens.tsx', 'utf8')).toContain('founder-test-reset');
+  });
+});

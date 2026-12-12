@@ -94,5 +94,6 @@ export const WheelService = {
 export const FounderTestTokensService = {
   status: () => api<{ codeSet: boolean; max: number }>('GET', '/api/founder/test-tokens/status'),
   setCode: (code: string, oldCode?: string) => api<{ success: boolean }>('POST', '/api/founder/test-tokens/set-code', { code, oldCode }),
-  credit: (amount: number, code: string) => api<{ amount: number; newBalance: number }>('POST', '/api/founder/test-tokens/credit', { amount, code })
+  credit: (amount: number, code: string) => api<{ amount: number; newBalance: number }>('POST', '/api/founder/test-tokens/credit', { amount, code }),
+  reset: (code: string) => api<{ removed: number; newBalance: number }>('POST', '/api/founder/test-tokens/reset', { code })
 };

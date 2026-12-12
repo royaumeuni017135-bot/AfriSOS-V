@@ -64,6 +64,17 @@ export const FounderTestTokens: React.FC = () => {
     } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
   };
 
+  const resetTest = async () => {
+    if (!window.confirm('Remettre ton solde de test à zéro ? Ton solde réel ne change pas.')) return;
+    setBusy(true); setMsg('');
+    try {
+      if (!(await FounderSecurityService.verifyFounderPasscode(localCode))) { setMsg('Code Fondateur du navigateur incorrect.'); return; }
+      const r = await FounderTestTokensService.reset(serverCode);
+      setMsg(`✅ Solde de test remis à zéro (${Number(r.removed).toLocaleString('fr-FR')} jetons retirés).`);
+      setLocalCode(''); setServerCode('');
+    } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+  };
+
   return (
     <>
       <button type="button" onClick={openPanel} data-testid="founder-test-tokens" aria-label="Me donner des jetons (test Fondateur)" className="shrink-0 min-h-[48px] px-4 rounded-2xl border border-dashed border-[#D4AF37]/60 flex items-center justify-center gap-2 text-sm font-bold text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">
@@ -92,6 +103,7 @@ export const FounderTestTokens: React.FC = () => {
               <input type="password" value={localCode} onChange={(e) => setLocalCode(e.target.value)} placeholder="Code Fondateur (ce navigateur)" autoComplete="off" className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/50 bg-transparent px-3 text-sm" />
               <input type="password" value={serverCode} onChange={(e) => setServerCode(e.target.value)} placeholder="Code serveur" autoComplete="off" className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/50 bg-transparent px-3 text-sm" />
               <button type="button" disabled={busy || !amount || !localCode || !serverCode} onClick={give} className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-[#171513] font-black text-sm cursor-pointer disabled:opacity-60">Valider</button>
+              <button type="button" data-testid="founder-test-reset" disabled={busy || !localCode || !serverCode || !testBalance} onClick={resetTest} className="w-full min-h-[44px] rounded-xl border border-red-500/60 text-red-600 dark:text-red-400 font-black text-sm cursor-pointer disabled:opacity-40">Remettre le solde de test à zéro</button>
             </>
           )}
         </div>

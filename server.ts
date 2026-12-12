@@ -27173,6 +27173,33 @@ async function startServer() {
     }
   });
 
+  // Remise à zéro du solde de TEST (registre séparé) : jamais le solde réel. Mêmes protections que le crédit.
+  app.post("/api/founder/test-tokens/reset", async (req, res) => {
+    try {
+      const uid = await testTokensGate(req, res); if (!uid) return;
+      const bad = await checkTestCode(String(req.body?.code || ""));
+      if (bad) return res.status(403).json({ success: false, error: bad });
+      const nowIso = new Date().toISOString();
+      const testRef = adminDb!.collection("users").doc(uid).collection("tokenWallet").doc("test");
+      const ledgerRef = adminDb!.collection("tokenLedger").doc();
+      const auditRef = adminDb!.collection("adminAuditLogs").doc();
+      let removed = 0;
+      await adminDb!.runTransaction(async (tx) => {
+        const t = await tx.get(testRef);
+        removed = Math.floor(Number(t.exists ? t.data()?.balance : 0) || 0);
+        tx.set(testRef, { balance: 0, testOnly: true, updatedAt: nowIso, updatedBy: uid }, { merge: true });
+        if (removed > 0) {
+          tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "founder_test_credit", amount: -removed, reason: "Remise à zéro du solde de test", balanceAfter: 0, register: "test", testOnly: true, performedBy: uid, createdAt: nowIso });
+        }
+        tx.set(auditRef, { id: auditRef.id, action: "FOUNDER_TEST_TOKENS_RESET", targetUid: uid, amount: removed, performedByUid: uid, timestamp: nowIso });
+      });
+      return res.json({ success: true, removed, newBalance: 0 });
+    } catch (e: any) {
+      console.error("[Founder test tokens reset]", e);
+      return res.status(500).json({ success: false, error: "Erreur lors de la remise à zéro." });
+    }
+  });
+
   app.get("/api/founder/wheel/stats", async (req, res) => {
     const f = await verifyFounderAuth(req);
     if (!f.authorized) return res.status(403).json({ success: false, error: "Réservé au Fondateur." });
