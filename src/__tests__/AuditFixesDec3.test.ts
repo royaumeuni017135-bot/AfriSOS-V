@@ -1446,12 +1446,12 @@ describe('Réduction de bienvenue (3 premiers achats) et nouveaux lots de la Rou
   });
 });
 
-describe('Alertes de sécurité du Fondateur : la notification ne part plus vers personne', () => {
-  it('le Fondateur est toujours inclus et un échec de notification déclenche l\'e-mail', () => {
+describe('Alertes de sécurité du Fondateur : e-mail et SMS seulement', () => {
+  it('aucune notification d\'application n\'est envoyée pour les alertes d\'intrusion', () => {
     const s = read('server.ts');
-    expect(s).toContain('if (FOUNDER_UID) uids.add(FOUNDER_UID);');
-    expect(s).toContain('notification NON livrée (fondateurs:');
-    expect(s).toContain('const emailWanted = alert.email || !pushDelivered;');
-    expect(s).toContain('{ uid: FOUNDER_UID, supremeFounder: true }');
+    const f = s.slice(s.indexOf('async function sendFounderIntrusionAlerts'), s.indexOf('// ─── Compteur SMS du Fondateur'));
+    expect(f).not.toContain('sendFounderPushNotification');
+    expect(f).toContain('alert.email');
+    expect(f).toContain('alert.sms');
   });
 });
