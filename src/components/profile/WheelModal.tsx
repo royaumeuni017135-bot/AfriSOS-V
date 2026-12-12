@@ -87,6 +87,19 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [forcePrize, setForcePrize] = useState('t20');
   const [forceCode, setForceCode] = useState('');
 
+  const restoreTest = async () => {
+    setBusy(true); setMsg('');
+    try {
+      const p = await WheelService.founderRestore(forceCode, true);
+      if (p.spins === 0 && p.styleItems === 0 && p.avatars === 0) { setMsg('Rien à rétablir : aucun gain de Roue trouvé.'); return; }
+      const ok = window.confirm(`Rétablir ?\n• Retirer ${p.winTotal} jeton(s) gagné(s) à la Roue\n• Rendre ${p.stakeTotal} jeton(s) de mises\n• Retirer ${p.styleItems} article(s) de style et ${p.avatars} avatar(s) gagnés`);
+      if (!ok) return;
+      const r = await WheelService.founderRestore(forceCode, false);
+      setMsg(`Rétabli. Ton solde est maintenant de ${r.newBalance} jeton(s).`);
+      load();
+    } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+  };
+
   const load = useCallback(() => {
     WheelService.state().then((r) => { setSt(r); setMsg(''); }).catch((e) => setMsg(e.message));
   }, []);
@@ -193,6 +206,9 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
                       </select>
                       <input type="password" value={forceCode} onChange={(e) => setForceCode(e.target.value)} placeholder="Code serveur" autoComplete="off" className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1a1a1a] text-xs p-1.5 text-gray-900 dark:text-white" />
                       <p className="text-[10px] text-gray-500 dark:text-gray-400">Le prochain tour donnera ce lot (le tour est quand même facturé). Test seulement.</p>
+                      <button type="button" disabled={busy || !forceCode} data-testid="wheel-founder-restore" onClick={restoreTest} className="w-full py-1.5 rounded-lg text-[11px] font-black cursor-pointer disabled:opacity-40" style={{ background: '#B91C1C', color: '#FFFFFF' }}>
+                        ↩️ Rétablir mon solde et mes lots (annuler les tours de test)
+                      </button>
                     </div>
                   )}
                 </div>

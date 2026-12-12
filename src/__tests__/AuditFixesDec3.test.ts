@@ -1455,3 +1455,24 @@ describe('Alertes de sécurité du Fondateur : e-mail et SMS seulement', () => {
     expect(f).toContain('alert.sms');
   });
 });
+
+describe('Roue : le Fondateur peut rétablir son solde après des tours de test', () => {
+  it('le serveur retire les gains, rend les mises, supprime les lots gagnés et exige le code', () => {
+    const s = read('server.ts');
+    const b = s.slice(s.indexOf('app.post("/api/founder/wheel/restore"'), s.indexOf('app.get("/api/founder/wheel/settings"'));
+    expect(b).toContain('testTokensGate');
+    expect(b).toContain('checkTestCode');
+    expect(b).toContain('preview');
+    expect(b).toContain('"wheel_win"');
+    expect(b).toContain('"wheel_spin"');
+    expect(b).toContain('restored: true');
+    expect(b).toContain('FOUNDER_WHEEL_RESTORE');
+    expect(b).toContain('Math.max(0, capBalance(');
+  });
+  it('le bouton est dans le mode fondateur de la Roue, avec confirmation', () => {
+    const w = read('src/components/profile/WheelModal.tsx');
+    expect(w).toContain('wheel-founder-restore');
+    expect(w).toContain('window.confirm');
+    expect(read('src/services/communityService.ts')).toContain("'/api/founder/wheel/restore'");
+  });
+});
