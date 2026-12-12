@@ -24,6 +24,30 @@ interface CosmeticTokenSatchelModalProps {
 }
 
 const SASPAY_ORDER_KEY = 'afrisos_saspay_pending_order';
+/** Au-delà de ce délai, une attente de paiement est abandonnée (la page de paiement a été fermée). */
+const SASPAY_PENDING_MAX_MS = 20 * 60 * 1000;
+
+/** Lit la commande en attente ; efface les attentes périmées ou d'ancien format (sans horodatage). */
+function readSaspayPendingOrder(now: number = Date.now()): string | null {
+  try {
+    const raw = localStorage.getItem(SASPAY_ORDER_KEY);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.id === 'string' && typeof parsed.at === 'number' && now - parsed.at < SASPAY_PENDING_MAX_MS) {
+        return parsed.id;
+      }
+    } catch {
+      // Ancien format (orderId brut, sans horodatage) : on ne peut pas savoir depuis quand il attend, on l'efface.
+    }
+    localStorage.removeItem(SASPAY_ORDER_KEY);
+  } catch { /* stockage indisponible */ }
+  return null;
+}
+
+function clearSaspayPendingOrder() {
+  try { localStorage.removeItem(SASPAY_ORDER_KEY); } catch { /* ignoré */ }
+}
 
 async function saspayAuthedFetch(path: string, init?: { method?: string; body?: unknown }) {
   const user = getAuth().currentUser;
@@ -100,8 +124,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
         const st = await saspayAuthedFetch('/api/saspay/status');
         if (cancelled) return;
         setSaspayEnabled(Boolean(st.data?.enabled));
-        let pending: string | null = null;
-        try { pending = localStorage.getItem(SASPAY_ORDER_KEY); } catch { /* stockage indisponible */ }
+        const pending = readSaspayPendingOrder();
         if (pending && st.data?.enabled) setSaspayWaiting(true);
       } catch {
         if (!cancelled) setSaspayEnabled(false);
@@ -114,21 +137,21 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
     let stopped = false;
     let tries = 0;
     const tick = async () => {
-      let orderId: string | null = null;
-      try { orderId = localStorage.getItem(SASPAY_ORDER_KEY); } catch { /* ignoré */ }
+      const orderId = readSaspayPendingOrder();
       if (!orderId) { setSaspayWaiting(false); return; }
       tries += 1;
       try {
         const r = await saspayAuthedFetch('/api/saspay/confirm', { method: 'POST', body: { orderId } });
         if (stopped) return;
         if (r.data?.state === 'PAID') {
-          try { localStorage.removeItem(SASPAY_ORDER_KEY); } catch { /* ignoré */ }
+          clearSaspayPendingOrder();
           setSaspayWaiting(false);
           setFeedback({ type: 'success', message: r.data.message || 'Paiement reçu : jetons ajoutés.' });
           return;
         }
       } catch { /* on réessaie */ }
       if (tries >= 150) {
+        clearSaspayPendingOrder();
         setSaspayWaiting(false);
       }
     };
@@ -330,7 +353,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
       if (!r.ok || !r.data?.checkoutUrl) {
         throw new Error(r.data?.error || r.data?.message || 'Le paiement n\'a pas pu démarrer.');
       }
-      try { localStorage.setItem(SASPAY_ORDER_KEY, String(r.data.orderId)); } catch { /* ignoré */ }
+      try { localStorage.setItem(SASPAY_ORDER_KEY, JSON.stringify({ id: String(r.data.orderId), at: Date.now() })); } catch { /* ignoré */ }
       setSaspayWaiting(true);
       setFeedback({ type: 'success', message: 'Page de paiement ouverte. Après avoir payé, reviens ici : tes jetons arrivent tout seuls.' });
       window.open(String(r.data.checkoutUrl), '_blank', 'noopener');
@@ -731,6 +754,16 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
               ) : (
                 <span>Payer {addPaymentFees(selectedEffectivePrice).toLocaleString('fr-FR')} XOF par Mobile Money</span>
               )}
+            </button>
+          )}
+          {saspayWaiting && (
+            <button
+              type="button"
+              data-testid="saspay-cancel-wait"
+              onClick={() => { clearSaspayPendingOrder(); setSaspayWaiting(false); setFeedback(null); }}
+              className="w-full text-[11px] font-bold underline text-gray-500 dark:text-gray-400 cursor-pointer"
+            >
+              J'ai fermé la page de paiement : annuler et recommencer
             </button>
           )}
           {directOnly && !saspayEnabled && !isModuleDisabled && (
