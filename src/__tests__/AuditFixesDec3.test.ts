@@ -1378,3 +1378,17 @@ describe('Remise à zéro du solde de test', () => {
     expect(fs.readFileSync('src/components/founder/FounderTestTokens.tsx', 'utf8')).toContain('founder-test-reset');
   });
 });
+
+describe('Auras « énergie » (style manga) et accessoires en pause', () => {
+  it('6 auras animées originales, sans dasharray', () => {
+    const src = fs.readFileSync('src/config/avatarShop.ts', 'utf8');
+    for (const id of ['aura-flamme-combat', 'aura-eclair-spirituel', 'aura-cyclone', 'aura-rayons-divins', 'aura-petales-vent', 'aura-chakra']) expect(src).toContain(`id: '${id}'`);
+    const i = src.indexOf('const ENERGY_AURAS');
+    expect(src.slice(i, i + 9000)).not.toContain('dasharray');
+    expect(src).toContain('...PAGNE_ITEMS, ...ENERGY_AURAS');
+  });
+  it("l'onglet Accessoires n'est plus proposé dans la boutique", () => {
+    const a = fs.readFileSync('src/components/Avatars/AvatarShopModal.tsx', 'utf8');
+    expect(a).toContain("(['AVATAR', 'FRAME', 'AURA'] as const)");
+  });
+});

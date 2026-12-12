@@ -355,7 +355,8 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
         <div className={`px-4 ${embedded ? 'pt-2' : 'pt-4'} pb-2 space-y-2 bg-[#141414] border-b border-[#2A2A2A]`}>
           {/* Main Tabs */}
           <div className="flex p-1 bg-black/60 rounded-2xl border border-[#2A2A2A] shadow-inner overflow-x-auto no-scrollbar">
-            {(['AVATAR', 'FRAME', 'AURA', 'ACCESSORY'] as const).map(t => (
+            {/* Les accessoires reviendront avec les avatars qui pourront les porter */}
+            {(['AVATAR', 'FRAME', 'AURA'] as const).map(t => (
               <button 
                 key={t}
                 onClick={() => { setActiveType(t); setVisibleCount(PAGE_SIZE); }}
