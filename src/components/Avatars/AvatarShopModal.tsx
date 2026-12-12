@@ -11,6 +11,8 @@ import { UserAvatar } from '../shared/UserAvatar';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
+import { useFirstPurchasePerk } from '../../hooks/useFirstPurchasePerk';
+import { FirstPurchasePerkBanner } from '../shared/FirstPurchasePerkBanner';
 
 interface AvatarShopModalProps {
   isOpen: boolean;
@@ -71,6 +73,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const [selectedItem, setSelectedItem] = useState<AvatarShopItem | null>(null);
   const [showConfirmBuy, setShowConfirmBuy] = useState<boolean>(false);
   const [purchasing, setPurchasing] = useState<boolean>(false);
+  const perk = useFirstPurchasePerk(isOpen);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
@@ -200,6 +203,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
       setFeedback({ type: 'success', message: `Félicitations ! ${item.name} a été ajouté à votre collection.` });
       setShowConfirmBuy(false);
+      perk.refresh();
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message });
     } finally {
@@ -331,6 +335,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
         )}
 
         {!embedded && <div className="px-3 pt-2 shrink-0"><TokenTermsNotice /></div>}
+        <FirstPurchasePerkBanner remaining={perk.remaining} percent={perk.percent} className="mx-3 mt-2 shrink-0" />
         {/* Bannières de Statut de Gouvernance */}
         {avatarModuleStatus === 'MAINTENANCE' && (
           <div className="p-3 bg-amber-950/80 border-b border-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-2 shrink-0">
@@ -575,7 +580,8 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                     selectedItem.type === 'AURA' ? currentAuraId === selectedItem.id : 
                     selectedItem.type === 'ACCESSORY' ? currentAccessoryId === selectedItem.id : 
                     selectedItem.type === 'AVATAR' ? (userAvatarUrl === selectedItem.previewUrl || (Boolean(userAvatarUrl) && userAvatarUrl.includes(`afrisos-premium:${selectedItem.id}`))) : false;
-                  const canAfford = tokenBalance >= effectivePrice;
+                  const payPrice = perk.price(effectivePrice);
+                  const canAfford = tokenBalance >= payPrice;
                   const isSoldOut = selectedItem.edition && (selectedItem.edition.soldCount || 0) >= (selectedItem.edition.maxQuantity || 0);
                   const isShopDisabled = !isFounder && ((avatarModuleStatus && avatarModuleStatus !== 'ACTIVE') || !isShopCitizenVisible);
 
@@ -614,7 +620,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
                   if (!canAfford) return (
                     <div className="w-full space-y-3">
-                      <div className="p-3.5 rounded-2xl bg-amber-950/80 text-[#FFE58F] text-[11px] font-bold border border-[#D4AF37]/30">Il vous manque {effectivePrice - tokenBalance} jetons pour ce trésor.</div>
+                      <div className="p-3.5 rounded-2xl bg-amber-950/80 text-[#FFE58F] text-[11px] font-bold border border-[#D4AF37]/30">Il vous manque {payPrice - tokenBalance} jetons pour ce trésor.</div>
                       <button disabled className="w-full py-3.5 rounded-[1.5rem] bg-gray-800 text-gray-500 font-black text-sm uppercase cursor-not-allowed">Solde insuffisant</button>
                     </div>
                   );
@@ -622,12 +628,12 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                   return !showConfirmBuy ? (
                     <button onClick={() => setShowConfirmBuy(true)} className="w-full py-3.5 rounded-[1.5rem] bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-black text-sm uppercase tracking-widest shadow-2xl hover:scale-105 transition-all cursor-pointer flex items-center justify-center gap-2">
                       <span>Débloquer pour 🪙</span>
-                      {offerActive && basePrice > effectivePrice && (
+                      {((offerActive && basePrice > effectivePrice) || payPrice < effectivePrice) && (
                         <span className="line-through opacity-65 text-xs font-mono">
-                          {basePrice}
+                          {payPrice < effectivePrice ? effectivePrice : basePrice}
                         </span>
                       )}
-                      <span>{effectivePrice}</span>
+                      <span>{payPrice}</span>
                     </button>
                   ) : (
                     <div className="w-full space-y-3 animate-in fade-in zoom-in-95">

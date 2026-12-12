@@ -1414,3 +1414,34 @@ describe('Nouveaux prix : Style ×2, vérification photo 80 jetons, tour de Roue
     expect(read('src/components/Views/ScamReportView.tsx')).toContain('Vérifier une capture · 80 jetons');
   });
 });
+
+describe('Réduction de bienvenue (3 premiers achats) et nouveaux lots de la Roue', () => {
+  it('le calcul de la réduction : 3 achats à −20 %, puis prix normal', async () => {
+    const { perkPrice, perkRemaining } = await import('../shared/firstPurchasePerk');
+    expect(perkPrice(100, 0)).toBe(80);
+    expect(perkPrice(100, 2)).toBe(80);
+    expect(perkPrice(100, 3)).toBe(100);
+    expect(perkPrice(0, 0)).toBe(0);
+    expect(perkPrice(1, 0)).toBeGreaterThanOrEqual(1);
+    expect(perkRemaining(0)).toBe(3);
+    expect(perkRemaining(5)).toBe(0);
+  });
+  it('le serveur applique la réduction à la boutique de style et à celle des avatars, et compte les achats', () => {
+    const s = read('server.ts');
+    expect(s).toContain('/api/shop/first-purchase-perk');
+    expect((s.match(/shopPerks/g) || []).length).toBeGreaterThanOrEqual(3);
+    expect(s).toContain('const paid = perkPrice(price, perkUsed)');
+    expect(s).toContain('const paidTokens = perkPrice(priceTokens, perkUsed)');
+  });
+  it('les deux boutiques affichent le bandeau et le prix réduit', () => {
+    expect(read('src/components/profile/StyleShopModal.tsx')).toContain('FirstPurchasePerkBanner');
+    expect(read('src/components/Avatars/AvatarShopModal.tsx')).toContain('FirstPurchasePerkBanner');
+    expect(read('src/components/shared/FirstPurchasePerkBanner.tsx')).toContain("color: '#78350F'");
+  });
+  it('Roue : le plus petit lot en jetons est 40 jetons pour un tour à 50', async () => {
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS } = await import('../shared/wheelFortune');
+    const small = WHEEL_PRIZES.filter((p) => p.type === 'tokens' && p.amount > 0).map((p) => p.amount);
+    expect(Math.min(...small)).toBeGreaterThanOrEqual(40);
+    expect(WHEEL_DEFAULTS.cost).toBe(50);
+  });
+});

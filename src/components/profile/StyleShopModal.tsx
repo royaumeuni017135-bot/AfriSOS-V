@@ -5,6 +5,8 @@ import { PUBLIC_STYLE_KINDS, StyleItem, StyleKind } from '../../shared/styleShop
 import { TokenTermsNotice } from '../TokenTermsNotice';
 import { WALLPAPER_SCENES } from '../../shared/styleShop';
 import { FlagWaveBanner } from './FlagWaveBanner';
+import { useFirstPurchasePerk } from '../../hooks/useFirstPurchasePerk';
+import { FirstPurchasePerkBanner } from '../shared/FirstPurchasePerkBanner';
 
 interface Props { isOpen: boolean; onClose: () => void; onChanged?: () => void; embedded?: boolean; }
 
@@ -46,6 +48,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, em
   const [balance, setBalance] = useState(catalogCache?.balance || 0);
   const [msg, setMsg] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const perk = useFirstPurchasePerk(isOpen);
 
   const load = useCallback(() => {
     StyleService.catalog()
@@ -58,7 +61,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, em
 
   const act = async (id: string, fn: () => Promise<any>, ok: string) => {
     setBusyId(id);
-    try { await fn(); setMsg(ok); load(); onChanged?.(); } catch (e: any) { setMsg(e.message); load(); } finally { setBusyId(null); }
+    try { await fn(); setMsg(ok); load(); perk.refresh(); onChanged?.(); } catch (e: any) { setMsg(e.message); load(); } finally { setBusyId(null); }
   };
 
   const list = items.filter((i) => i.kind === kind);
@@ -82,6 +85,7 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, em
           ))}
         </div>
         <TokenTermsNotice className="mx-4 mb-2" />
+        <FirstPurchasePerkBanner remaining={perk.remaining} percent={perk.percent} className="mx-4 mb-2" />
         {msg && <p className="mx-4 mb-1 text-[11px] text-[#8A6A12] dark:text-[#D4AF37]">{msg}</p>}
         <div className="px-4 pb-4 overflow-y-auto space-y-2">
           {kind !== 'voice' && current && (
@@ -99,7 +103,12 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, em
               <div key={it.id} className={`p-3 rounded-2xl border space-y-2 ${isOn ? 'border-[#D4AF37] bg-amber-50/50 dark:bg-[#D4AF37]/5' : 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#0A0A0A]'}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-black text-gray-900 dark:text-white">{it.name}</span>
-                  {!isOwned && <span className="text-[11px] font-mono font-bold text-[#D4AF37]">{it.price} jetons</span>}
+                  {!isOwned && (
+                    <span className="text-[11px] font-mono font-bold text-[#D4AF37]">
+                      {perk.price(it.price) < it.price && <span className="line-through opacity-60 mr-1">{it.price}</span>}
+                      {perk.price(it.price)} jetons
+                    </span>
+                  )}
                   {isOwned && <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">{isOn ? '✓ Équipé' : 'Possédé'}</span>}
                 </div>
                 {it.edition && (
@@ -110,8 +119,8 @@ export const StyleShopModal: React.FC<Props> = ({ isOpen, onClose, onChanged, em
                 <Preview item={it} />
                 <div>
                   {!isOwned ? (
-                    <button type="button" disabled={busyId === it.id || balance < it.price} onClick={() => act(it.id, () => StyleService.purchase(it.id, it.price), 'Achat réussi !')} className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-black text-[11px] font-black disabled:opacity-40 cursor-pointer">
-                      {balance < it.price ? 'Jetons insuffisants' : 'Acheter'}
+                    <button type="button" disabled={busyId === it.id || balance < perk.price(it.price)} onClick={() => act(it.id, () => StyleService.purchase(it.id, it.price), 'Achat réussi !')} className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-black text-[11px] font-black disabled:opacity-40 cursor-pointer">
+                      {balance < perk.price(it.price) ? 'Jetons insuffisants' : 'Acheter'}
                     </button>
                   ) : !isOn ? (
                     <button type="button" disabled={busyId === it.id} onClick={() => act(it.id, () => StyleService.equip(kind, it.id), 'Équipé.')} className="px-3 py-1.5 rounded-lg bg-emerald-500 text-white text-[11px] font-black cursor-pointer disabled:opacity-40">Équiper</button>
