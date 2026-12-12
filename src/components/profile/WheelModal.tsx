@@ -87,17 +87,28 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [forcePrize, setForcePrize] = useState('t20');
   const [forceCode, setForceCode] = useState('');
 
+  const [restoreNote, setRestoreNote] = useState('');
+  const [restorePlan, setRestorePlan] = useState<{ winTotal: number; stakeTotal: number; styleItems: number; avatars: number } | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  // Étape 1 : montrer ce qui sera retiré (rien n'est modifié)
   const restoreTest = async () => {
-    setBusy(true); setMsg('');
+    setRestoreBusy(true); setRestoreNote('Vérification…'); setRestorePlan(null);
     try {
       const p = await WheelService.founderRestore(forceCode, true);
-      if (p.spins === 0 && p.styleItems === 0 && p.avatars === 0) { setMsg('Rien à rétablir : aucun gain de Roue trouvé.'); return; }
-      const ok = window.confirm(`Rétablir ?\n• Retirer ${p.winTotal} jeton(s) gagné(s) à la Roue\n• Rendre ${p.stakeTotal} jeton(s) de mises\n• Retirer ${p.styleItems} article(s) de style et ${p.avatars} avatar(s) gagnés`);
-      if (!ok) return;
+      if (p.spins === 0 && p.styleItems === 0 && p.avatars === 0) { setRestoreNote('Rien à rétablir : aucun gain de Roue trouvé.'); return; }
+      setRestorePlan(p);
+      setRestoreNote(`Retirer ${p.winTotal} jeton(s) gagné(s), rendre ${p.stakeTotal} jeton(s) de mises, retirer ${p.styleItems} article(s) de style et ${p.avatars} avatar(s). Confirmer ?`);
+    } catch (e: any) { setRestoreNote(`Erreur : ${e?.message || 'service indisponible'}`); } finally { setRestoreBusy(false); }
+  };
+  // Étape 2 : appliquer
+  const restoreConfirm = async () => {
+    setRestoreBusy(true); setRestoreNote('Rétablissement en cours…');
+    try {
       const r = await WheelService.founderRestore(forceCode, false);
-      setMsg(`Rétabli. Ton solde est maintenant de ${r.newBalance} jeton(s).`);
+      setRestorePlan(null);
+      setRestoreNote(`✅ Rétabli. Ton solde est maintenant de ${r.newBalance} jeton(s).`);
       load();
-    } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+    } catch (e: any) { setRestoreNote(`Erreur : ${e?.message || 'service indisponible'}`); } finally { setRestoreBusy(false); }
   };
 
   const load = useCallback(() => {
@@ -206,9 +217,17 @@ export const WheelModal: React.FC<Props> = ({ isOpen, onClose }) => {
                       </select>
                       <input type="password" value={forceCode} onChange={(e) => setForceCode(e.target.value)} placeholder="Code serveur" autoComplete="off" className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#1a1a1a] text-xs p-1.5 text-gray-900 dark:text-white" />
                       <p className="text-[10px] text-gray-500 dark:text-gray-400">Le prochain tour donnera ce lot (le tour est quand même facturé). Test seulement.</p>
-                      <button type="button" disabled={busy || !forceCode} data-testid="wheel-founder-restore" onClick={restoreTest} className="w-full py-1.5 rounded-lg text-[11px] font-black cursor-pointer disabled:opacity-40" style={{ background: '#B91C1C', color: '#FFFFFF' }}>
+                      <button type="button" disabled={restoreBusy || !forceCode || !!restorePlan} data-testid="wheel-founder-restore" onClick={restoreTest} className="w-full py-1.5 rounded-lg text-[11px] font-black cursor-pointer disabled:opacity-40" style={{ background: '#B91C1C', color: '#FFFFFF' }}>
                         ↩️ Rétablir mon solde et mes lots (annuler les tours de test)
                       </button>
+                      {!forceCode && <p className="text-[10px] text-gray-500 dark:text-gray-400">Écris d'abord ton code serveur ci-dessus.</p>}
+                      {restoreNote && <p data-testid="wheel-restore-note" className="text-[11px] font-bold rounded-lg p-2" style={{ background: '#FEF3C7', color: '#78350F', border: '1px solid #D4AF37' }}>{restoreNote}</p>}
+                      {restorePlan && (
+                        <div className="flex gap-2">
+                          <button type="button" disabled={restoreBusy} data-testid="wheel-restore-confirm" onClick={restoreConfirm} className="flex-1 py-2 rounded-lg text-[11px] font-black cursor-pointer disabled:opacity-40" style={{ background: '#B91C1C', color: '#FFFFFF' }}>Oui, rétablir</button>
+                          <button type="button" disabled={restoreBusy} onClick={() => { setRestorePlan(null); setRestoreNote(''); }} className="flex-1 py-2 rounded-lg text-[11px] font-black cursor-pointer border border-gray-400 text-gray-700 dark:text-gray-200">Annuler</button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
