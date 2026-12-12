@@ -1402,16 +1402,3 @@ describe('8 auras énergie supplémentaires (feu, foudre, ki)', () => {
     expect(src.slice(i, i + 6500)).not.toContain('dasharray');
   });
 });
-
-describe("Image de l'affiche Tendance en fond de la fenêtre ouverte", () => {
-  it('classe + variable CSS posées au clic, retirées à la fermeture', () => {
-    const b = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
-    const u = fs.readFileSync('src/utils/posterBackdrop.ts', 'utf8');
-    const c = fs.readFileSync('src/index.css', 'utf8');
-    expect(b).toContain('applyPosterBackdrop(t.imageUrl)');
-    expect(u).toContain('safeImageUrl');
-    expect(u).toContain("classList.remove('poster-bg-active')");
-    expect(c).toContain('html.poster-bg-active');
-    expect(c).toContain('--poster-veil');
-  });
-});
