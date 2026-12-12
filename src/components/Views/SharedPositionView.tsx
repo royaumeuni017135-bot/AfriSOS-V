@@ -23,6 +23,7 @@ import { auth } from '../../config/firebase';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { Lock } from 'lucide-react';
+import { escapeHtml } from '../../utils/escapeHtml';
 
 /**
  * Extraction stricte et sécurisée du shareId depuis l'URL (/s/:shareId ou /position-partagee/:shareId).
@@ -80,7 +81,7 @@ const CertifiedLocationMap: React.FC<{
         <div style="font-weight: 800; color: #A98720; margin-bottom: 2px;">
           Position en direct AfriSOS
         </div>
-        ${firstName ? `<div style="font-weight: 600; margin-bottom: 2px;">Prénom : ${firstName}</div>` : ''}
+        ${firstName ? `<div style="font-weight: 600; margin-bottom: 2px;">Prénom : ${escapeHtml(firstName)}</div>` : ''}
         <div style="font-family: monospace; font-size: 11px; color: #57524D;">
           ${lat.toFixed(6)}, ${lng.toFixed(6)}
         </div>

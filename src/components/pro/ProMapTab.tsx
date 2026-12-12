@@ -4,6 +4,7 @@ import { MapPin, Shield, Power, RefreshCw, Car, AlertTriangle, Clock } from 'luc
 import { FleetLivePosition, FleetAlert, MemberRole, Incident } from '../../types';
 import { ProButton } from './ProButton';
 import { withinRadiusOfAny } from '../../utils/proRiskRadius';
+import { escapeHtml } from '../../utils/escapeHtml';
 
 interface ProMapTabProps {
   positions: FleetLivePosition[];
@@ -52,7 +53,6 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
     })
     .slice(0, 40);
   const riskZonesKey = riskZones.map((z) => z.id).join(',');
-  const escapeHtml = (v: string) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 
   const isManager = myRole === 'OWNER' || myRole === 'ADMIN' || myRole === 'FIELD_ORGANIZER';
   const openAlertsWithCoords = alerts.filter(
@@ -124,8 +124,8 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         const marker = L.marker([pos.lat, pos.lng], { icon });
         marker.bindPopup(`
           <div style="font-family: sans-serif; font-size: 12px; color: #171513;">
-            <strong style="color: #8A6A12;">${pos.memberName}</strong><br/>
-            ${pos.vehicleName ? `<span>Véhicule : <b>${pos.vehicleName}</b></span><br/>` : ''}
+            <strong style="color: #8A6A12;">${escapeHtml(pos.memberName)}</strong><br/>
+            ${pos.vehicleName ? `<span>Véhicule : <b>${escapeHtml(pos.vehicleName)}</b></span><br/>` : ''}
             <span style="font-size: 10px; color: #57524D;">En service • ${new Date(pos.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
           </div>
         `);
@@ -147,8 +147,8 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         const marker = L.marker([alertItem.lat!, alertItem.lng!], { icon });
         marker.bindPopup(`
           <div style="font-family: sans-serif; font-size: 12px; color: #171513;">
-            <strong style="color: #DC2626;">Alerte ${alertItem.type} — ${alertItem.triggeredByName}</strong><br/>
-            <span>${alertItem.message}</span>
+            <strong style="color: #DC2626;">Alerte ${escapeHtml(alertItem.type)} — ${escapeHtml(alertItem.triggeredByName)}</strong><br/>
+            <span>${escapeHtml(alertItem.message)}</span>
           </div>
         `);
         marker.addTo(layer);
