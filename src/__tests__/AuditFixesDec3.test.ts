@@ -1348,3 +1348,12 @@ describe('Promotions : la rubrique disparaît quand il n\'y en a plus', () => {
     expect(m).toContain("setPackTab('NORMAL')");
   });
 });
+
+describe("Code d'entrée Fondateur : la notification vise le Fondateur qui se connecte", () => {
+  it('le serveur transmet son identifiant (plus de dépendance au rôle Firestore)', () => {
+    const g = fs.readFileSync('server/security/founderGate.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8');
+    expect(g).toContain('deps.sendLoginCode(code, founder.uid)');
+    expect(s).toContain('{ uid: founderUid, supremeFounder: true }');
+  });
+});

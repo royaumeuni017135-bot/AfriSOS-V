@@ -15478,7 +15478,7 @@ app.post("/api/founder/sms-plan", async (req, res) => {
 });
 
 // Code d'entrée à usage unique du Fondateur (porte d'accès) : notification + e-mail, sans délai de répétition. Vrai si au moins un canal a livré.
-async function sendFounderLoginCode(code: string): Promise<boolean> {
+async function sendFounderLoginCode(code: string, founderUid?: string): Promise<boolean> {
   const spaced = `${code.slice(0, 4)} ${code.slice(4)}`;
   const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
     Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("délai dépassé")), ms))]);
@@ -15486,7 +15486,7 @@ async function sendFounderLoginCode(code: string): Promise<boolean> {
   // Notification et e-mail partent EN MÊME TEMPS (avant : l'e-mail attendait la fin de la notification, parfois lente)
   const pushTask = (async () => {
     try {
-      const r: any = await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }), 8000);
+      const r: any = await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }, false, founderUid ? { uid: founderUid, supremeFounder: true } : undefined), 8000);
       // Avant : toujours « livré » même si aucun téléphone n'était enregistré. Maintenant on dit la vérité dans les logs.
       const ok = !!r && Number(r.sentCount || 0) > 0;
       if (!ok) console.warn(`[login-code] notification NON livrée : ${r?.error || (r?.totalSubscriptions === 0 ? "aucun appareil enregistré pour les notifications (réactive-les dans Paramètres)" : "envoi refusé par le navigateur")}`);
