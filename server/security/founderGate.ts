@@ -10,7 +10,7 @@ export interface FounderGateDeps {
   /** Envoie les alertes (notification + e-mail + SMS, avec limites anti-spam gérées ici). */
   sendAlerts: (alert: { title: string; body: string; email: boolean; sms: boolean }) => Promise<void>;
   /** Envoie le code d'entrée à 8 caractères au Fondateur (notification + e-mail, sans délai anti-spam). Renvoie true si au moins un canal a livré. */
-  sendLoginCode?: (code: string) => Promise<boolean>;
+  sendLoginCode?: (code: string, founderUid?: string) => Promise<boolean>;
 }
 
 // Énigmes SANS SOLUTION : elles donnent l'espoir d'une réponse, mais aucune vraie réponse n'existe.
@@ -421,7 +421,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
         if (!isCodeDisabledByEnv() && deps.sendLoginCode) {
           const code = makeLoginCode();
           let delivered = false;
-          try { delivered = await deps.sendLoginCode(code); } catch { delivered = false; }
+          try { delivered = await deps.sendLoginCode(code, founder.uid); } catch { delivered = false; }
           if (delivered) {
             const cs = crypto.randomBytes(16).toString("hex");
             await col().doc(`code_${founder.uid}`).set({ authTime: founder.authTime, salt: cs, hash: scryptHash(code, cs), expiresAt: Date.now() + CODE_TTL_MS, tries: 0, sentAt: Date.now() });
@@ -546,7 +546,7 @@ export function registerFounderGateRoutes(app: express.Express, deps: FounderGat
       if (prev && Date.now() - Number(prev.sentAt || 0) < 30_000) return res.status(429).json({ ok: false, error: "Patiente quelques secondes avant de redemander." });
       const code = makeLoginCode();
       let delivered = false;
-      try { delivered = await deps.sendLoginCode(code); } catch { delivered = false; }
+      try { delivered = await deps.sendLoginCode(code, founder.uid); } catch { delivered = false; }
       if (!delivered) return res.status(503).json({ ok: false, error: "Envoi impossible pour le moment." });
       const cs = crypto.randomBytes(16).toString("hex");
       await codeRef.set({ authTime: founder.authTime, salt: cs, hash: scryptHash(code, cs), expiresAt: Date.now() + CODE_TTL_MS, tries: 0, sentAt: Date.now() });
