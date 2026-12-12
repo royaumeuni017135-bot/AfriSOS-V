@@ -22,6 +22,10 @@ interface DesktopRightPanelProps {
   /** Carte agrandie par-dessus la page (au plus la moitié de l'écran) */
   isExpanded?: boolean;
   onToggleExpand?: () => void;
+  /** La vraie carte de l'application, affichée dans le tiroir */
+  mapSlot?: React.ReactNode;
+  /** La page Carte est déjà ouverte au milieu : pas de seconde carte */
+  mapInCenter?: boolean;
 }
 
 export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
@@ -32,7 +36,9 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
   onSelectIncident,
   onCollapse,
   isExpanded = false,
-  onToggleExpand
+  onToggleExpand,
+  mapSlot,
+  mapInCenter = false
 }) => {
   // Cliquer sur la carte l'agrandit sur la moitié de l'écran : la page reste visible derrière, jamais remplacée.
   const handleMap = onToggleExpand ? onToggleExpand : onOpenMap;
@@ -116,7 +122,20 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             </div>
           </div>
 
-          {/* Mini-carte stylisée interactive cliquable */}
+          {/* Carte réelle de l'application (même carte que la page Carte) */}
+          {mapInCenter ? (
+            <div data-testid="desktop-map-in-center" className="w-full rounded-2xl p-4 text-xs font-bold text-center" style={{ background: '#FEF3C7', color: '#78350F', border: '1px solid #D4AF37' }}>
+              🗺️ La carte est déjà ouverte au milieu de l'écran.
+            </div>
+          ) : mapSlot ? (
+            <div
+              data-testid="desktop-real-map"
+              className={`relative w-full ${isExpanded ? 'h-[calc(100dvh-190px)]' : 'h-[52vh]'} min-h-[260px] rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7]`}
+            >
+              {mapSlot}
+            </div>
+          ) : (
+          /* Repli : mini-carte dessinée (carte réelle indisponible) */
           <div
             role="button"
             tabIndex={0}
@@ -165,6 +184,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
               {incidents.length} signalements
             </div>
           </div>
+          )}
           {isExpanded && (
             <button
               type="button"

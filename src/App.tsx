@@ -2021,6 +2021,31 @@ function MainAppContent() {
               alerts={alerts}
               incidents={incidents}
               selectedCity={selectedCity}
+              mapInCenter={activeTab === 'map' && secondaryView === 'none'}
+              mapSlot={(isModuleCitizenVisible('map') || isSuperFounder) ? (
+                <ErrorBoundary fallbackTitle="Carte">
+                  <MapView
+                    incidents={incidents}
+                    selectedCity={selectedCity}
+                    user={user}
+                    focusedLocation={focusedMapLocation}
+                    focusedPublicationId={focusedPublicationId}
+                    onVoteIncident={handleVoteIncident}
+                    onShareIncident={(incident) => {
+                      window.history.pushState({ modal: 'share' }, '');
+                      setSharedIncident(incident);
+                    }}
+                    onOpenReport={openReportModal}
+                    onOpenPublication={handleOpenPublicationFromMap}
+                    onClearFocusedLocation={() => {
+                      setFocusedMapLocation(null);
+                      setFocusedPublicationId(null);
+                    }}
+                    isActive={true}
+                    isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
+                  />
+                </ErrorBoundary>
+              ) : undefined}
               onOpenMap={() => {
                 if (secondaryView !== 'none') setSecondaryView('none');
                 changeTab('map');
