@@ -279,7 +279,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const isShopDisabledForCitizen = !isFounder && (avatarModuleStatus !== 'ACTIVE' || !isShopCitizenVisible);
   if (isShopDisabledForCitizen) {
     return (
-      <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200 select-none" role="dialog">
+      <div data-desktop-page="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200 select-none" role="dialog">
         <div className="w-full max-w-md bg-[#121212] text-white rounded-3xl border-2 border-[#D4AF37]/50 p-6 shadow-2xl text-center space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-[#D4AF37] border border-amber-500/30 flex items-center justify-center mx-auto">
             <Lock className="w-7 h-7" />
@@ -306,7 +306,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   }
 
   return (
-    <div data-desktop-overlay={embedded ? undefined : "true"} className={embedded ? "w-full" : "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200"} role={embedded ? undefined : "dialog"}>
+    <div data-desktop-page={embedded ? undefined : "true"} className={embedded ? "w-full" : "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200"} role={embedded ? undefined : "dialog"}>
       <div className={embedded ? "w-full bg-[#0E0E0E] text-white rounded-2xl overflow-hidden flex flex-col h-[calc(94dvh-132px)] border-2 border-[#D4AF37]/40" : "w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40 afrisos-desktop-modal"}>
         
         {/* Header (masqué dans la Grande Boutique, qui a déjà le sien) */}

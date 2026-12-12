@@ -1234,6 +1234,19 @@ html[data-keyboard-open="true"] [role="dialog"]:has(input, textarea):not(:has(.a
     box-sizing: border-box !important;
   }
 
+  /* Pages (abonnement, offres, boutiques…) : elles s'ouvrent dans la colonne du MILIEU.
+     Le menu de gauche et la carte de droite restent visibles et utilisables : aucune page ne couvre tout l'écran. */
+  [data-desktop-page] {
+    left: var(--afrisos-sidebar-w, 0px) !important;
+    right: var(--afrisos-right-panel-w, 0px) !important;
+    top: 0px !important;
+    bottom: 0px !important;
+    width: auto !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    box-sizing: border-box !important;
+  }
+
   .afrisos-desktop-modal,
   .afrisos-modal-container {
     width: 480px !important;

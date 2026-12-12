@@ -515,7 +515,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
   const rayonState = visibleRayons.length ? stateOf(activeRayon) : 'maintenance';
 
   return (
-    <div data-desktop-overlay="true" className="fixed inset-0 z-50 bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans animate-in fade-in">
+    <div data-desktop-page="true" className="fixed inset-0 z-50 bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white overflow-y-auto font-sans animate-in fade-in">
       <PageHeader
         title="Offres & abonnements"
         subtitle="Tarifs officiels AfriSOS en FCFA"

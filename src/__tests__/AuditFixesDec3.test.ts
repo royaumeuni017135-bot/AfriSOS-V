@@ -1513,3 +1513,22 @@ describe('Mode PC : Sentinelles seulement pour ceux qui y ont droit, carte agran
     expect(r).toContain('const handleMap = onToggleExpand ? onToggleExpand : onOpenMap;');
   });
 });
+
+describe('Mode PC : les pages Abonnement, Offres et boutiques s\'ouvrent dans la colonne du milieu', () => {
+  const pages = [
+    'src/components/OffersPage.tsx', 'src/components/ManageSubscriptionsPage.tsx', 'src/components/SubscriptionPlansModal.tsx',
+    'src/components/Family/FamilyPlansModal.tsx', 'src/components/SecurityPackModal.tsx', 'src/components/TripPassModal.tsx',
+    'src/components/PaywallModal.tsx', 'src/components/Avatars/AvatarShopModal.tsx', 'src/components/Wallet/CosmeticTokenSatchelModal.tsx',
+    'src/components/Copilot/RaphaelSkillShopModal.tsx', 'src/components/SettingsModal.tsx', 'src/components/CustomWatcherNumberModal.tsx',
+  ];
+  it('ces pages utilisent data-desktop-page (centre) et non plus data-desktop-overlay (tout l\'écran)', () => {
+    for (const f of pages) expect(read(f)).toContain('data-desktop-page');
+    expect(read('src/components/OffersPage.tsx')).not.toContain('data-desktop-overlay');
+  });
+  it('la règle CSS garde le menu de gauche et la carte de droite visibles', () => {
+    const css = read('src/index.css');
+    expect(css).toContain('[data-desktop-page]');
+    expect(css).toContain('left: var(--afrisos-sidebar-w, 0px) !important;');
+    expect(css).toContain('right: var(--afrisos-right-panel-w, 0px) !important;');
+  });
+});
