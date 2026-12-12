@@ -1476,3 +1476,11 @@ describe('Roue : le Fondateur peut rétablir son solde après des tours de test'
     expect(read('src/services/communityService.ts')).toContain("'/api/founder/wheel/restore'");
   });
 });
+
+describe('Test de notification : message clair quand le serveur n\'a pas les clés', () => {
+  it('le test dit si les clés VAPID manquent ou si les notifications sont coupées', () => {
+    const s = read('server.ts');
+    expect(s).toContain('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY');
+    expect(s).toContain('DISABLE_BACKGROUND_JOBS=true dans Render');
+  });
+});

@@ -15816,9 +15816,16 @@ app.post("/api/notifications/test", async (req, res) => {
       });
     }
 
-    const message = result.totalSubscriptions === 0 
-      ? "Aucun appareil enregistré dans Firestore."
-      : "Accepté par le service push ; vérifie la réception sur ton téléphone.";
+    const r2: any = result;
+    const message = r2.disabled
+      ? "Les notifications sont coupées sur ce serveur (DISABLE_BACKGROUND_JOBS=true dans Render)."
+      : (r2.error === "VAPID keys missing"
+        ? "Les clés de notification (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY) ne sont pas réglées dans Render sur ce serveur."
+        : (result.totalSubscriptions === 0
+          ? "Aucun appareil enregistré dans Firestore."
+          : (result.sentCount === 0
+            ? "Aucun appareil n'a accepté la notification (clés VAPID différentes de celles de l'abonnement ?). Réactive les notifications sur ce site puis réessaie."
+            : "Accepté par le service push ; vérifie la réception sur ton téléphone.")));
 
     res.status(200).json({
       success: true,
