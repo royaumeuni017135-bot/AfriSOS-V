@@ -1871,3 +1871,21 @@ describe('Animation fondateur 2 scènes + adresse Google propre', () => {
     expect(f).toContain('afrisos\\.online');
   });
 });
+
+describe('Fondateur : Paramètres en sections, barre plus basse, engrenage déplaçable', () => {
+  it('Paramètres rangés en 4 sections', () => {
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    for (const id of ['apparence', 'compte', 'systeme', 'securite']) expect(p).toContain(`id="${id}"`);
+    expect(p).toContain('data-testid="founder-settings-signout-btn"');
+    expect(p).toContain('data-testid="founder-settings-theme-btn"');
+  });
+  it('barre de navigation du bas plus basse', () => {
+    expect(read('src/components/founder/FounderModules.tsx')).toContain('md:hidden fixed bottom-0 left-0 right-0');
+  });
+  it('engrenage flottant déplaçable, position retenue', () => {
+    const g = read('src/components/founder/FounderModuleGear.tsx');
+    expect(g).toContain('onPointerMove');
+    expect(g).toContain('afrisos_founder_gear_pos');
+    expect(g).toContain("touchAction: 'none'");
+  });
+});
