@@ -8,6 +8,8 @@ export interface PageHeaderProps {
   icon?: React.ComponentType<{ className?: string }>;
   onBack?: () => void;
   backLabel?: string;
+  /** Mode PC : garder la flèche quand elle revient à l'intérieur de la page (sinon elle est cachée). */
+  keepBackOnDesktop?: boolean;
   rightAction?: React.ReactNode;
   className?: string;
 }
@@ -18,6 +20,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   icon: Icon,
   onBack,
   backLabel = "Retour",
+  keepBackOnDesktop = false,
   rightAction,
   className = ""
 }) => {
@@ -55,7 +58,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     >
       <div className="flex items-center justify-between gap-[8px] min-h-[44px]">
         <div className="flex items-center gap-[8px] flex-1 min-w-0">
-          {onBack && <AndroidBackButton onClick={onBack} label={backLabel} />}
+          {onBack && <AndroidBackButton onClick={onBack} label={backLabel} keepOnDesktop={keepBackOnDesktop} />}
           
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-[8px] min-w-0">

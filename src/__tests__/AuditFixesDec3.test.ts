@@ -1509,7 +1509,6 @@ describe('Mode PC : Sentinelles seulement pour ceux qui y ont droit, carte agran
     expect(l).toContain('isExpanded: isMapExpanded');
     const r = read('src/components/Navigation/DesktopRightPanel.tsx');
     expect(r).toContain('desktop-map-toggle');
-    expect(r).toContain('desktop-map-open-page');
     expect(r).toContain('const handleMap = onToggleExpand ? onToggleExpand : onOpenMap;');
   });
 });
@@ -1555,5 +1554,24 @@ describe('Mode PC : un clic dans le menu latéral ferme l\'Abonnement et va dire
     const a = read('src/App.tsx');
     expect(a).toContain('onSidebarInteract={() => {');
     expect(a).toContain('setIsMonetizationOpen(false);\n          setIsSettingsOpen(false);');
+  });
+});
+
+describe('Mode PC : plus de bouton retour sur les pages, tiroir de la carte sans défilement', () => {
+  it('le bouton retour est caché en PC sauf quand il revient à l\'intérieur d\'une page', () => {
+    expect(read('src/components/Navigation/AndroidBackButton.tsx')).toContain("keepOnDesktop ? '' : 'desktop:hidden '");
+    expect(read('src/components/Navigation/PageHeader.tsx')).toContain('keepOnDesktop={keepBackOnDesktop}');
+    expect(read('src/components/Views/CommunityTrustView.tsx')).toContain('keepBackOnDesktop={Boolean(current)}');
+    expect(read('src/components/Views/ProfileView.tsx')).toContain('keepBackOnDesktop');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain("keepBackOnDesktop={viewState !== 'CATEGORIES'}");
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('keepBackOnDesktop');
+    expect(read('src/components/pro/ProSettings.tsx')).toContain('keepOnDesktop');
+  });
+  it('avec la vraie carte, le tiroir ne défile pas et rien n\'est affiché sous la carte', () => {
+    const r = read('src/components/Navigation/DesktopRightPanel.tsx');
+    expect(r).toContain('const realMapMode = Boolean(mapSlot) || mapInCenter;');
+    expect(r).toContain("realMapMode ? 'flex-1 min-h-0 flex flex-col overflow-hidden'");
+    expect(r).toContain('{!realMapMode && (');
+    expect(r).not.toContain('desktop-map-open-page');
   });
 });

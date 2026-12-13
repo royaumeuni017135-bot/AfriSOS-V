@@ -334,6 +334,7 @@ export const CommunityTrustView: React.FC<Props> = ({ onBack, onNotify }) => {
         subtitle={current ? current.text : 'Parrainage, voisinage, transparence'}
         icon={Users}
         onBack={current ? () => setSection(null) : onBack}
+        keepBackOnDesktop={Boolean(current)}
         className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-10"
       />
       <div className="flex-1 overflow-y-auto overflow-x-hidden">

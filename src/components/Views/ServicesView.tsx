@@ -620,6 +620,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         }
         icon={Wrench}
         onBack={handleLogicalBack}
+        keepBackOnDesktop={viewState !== 'CATEGORIES'}
         className="mx-0 mt-0 rounded-none mb-0"
         rightAction={
           viewState === 'CATEGORIES' ? (

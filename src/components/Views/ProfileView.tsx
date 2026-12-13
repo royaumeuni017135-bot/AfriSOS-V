@@ -1193,6 +1193,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           subtitle="Informations publiques & contact"
           icon={Edit3}
           onBack={() => setViewingEditProfile(false)}
+          keepBackOnDesktop
         />
 
         {showEditSuccess && (
