@@ -1839,3 +1839,9 @@ describe('Porte fondateur : les 4 modes de connexion visibles pour le Fondateur 
     expect(l).toContain('confirmPhoneOtp');
   });
 });
+
+describe('Porte fondateur : le code personnel est redemandé après chaque connexion (13 déc)', () => {
+  it("l'écran de connexion efface la validation du code", () => {
+    expect(read('src/components/founder/FounderHostLock.tsx')).toContain('setSession2FAAuthenticated(false)');
+  });
+});

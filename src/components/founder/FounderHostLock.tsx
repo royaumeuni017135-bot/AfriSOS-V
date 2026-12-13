@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { FounderSecurityService } from '../../services/founderSecurityService';
 import type { ConfirmationResult } from 'firebase/auth';
 import { useAuth } from '../../context/AuthContext';
 
@@ -11,6 +12,8 @@ type Mode = 'menu' | 'email' | 'phone';
  */
 export const FounderHostLock: React.FC<{ signedIn: boolean; onSignIn: () => Promise<void> | void; onSignOut: () => void }> = ({ signedIn, onSignIn, onSignOut }) => {
   const { signInWithEmail, sendPhoneOtp, confirmPhoneOtp } = useAuth();
+  // Tant qu'on est sur cet écran (non connecté ou déconnecté), le code personnel sera redemandé à la prochaine connexion.
+  useEffect(() => { FounderSecurityService.setSession2FAAuthenticated(false); }, []);
   const [mode, setMode] = useState<Mode>('menu');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
