@@ -1787,3 +1787,11 @@ describe('Adresse fondateur : Google, code masqué, énigmes (13 déc)', () => {
     expect(g).toContain('verifyFounderPasscode');
   });
 });
+
+describe('Espace Pro : page non coupée (13 déc)', () => {
+  it('plus de marge ni de fond en plus autour de la page (comme la Boutique)', () => {
+    const v = read('src/components/Views/ProDashboardView.tsx');
+    expect(v).toContain('className="w-full max-w-xl mx-auto pb-36 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200"');
+    expect(v).not.toContain('px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513]');
+  });
+});
