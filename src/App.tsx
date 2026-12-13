@@ -119,6 +119,7 @@ import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isFounderHostKnown } from './utils/founderHostRedirect';
+import { FounderHostLock } from './components/founder/FounderHostLock';
 import { isMaintenanceActive, nextBoundary, getSchedule } from './utils/maintenance';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
@@ -165,7 +166,7 @@ const MissingPersonsView = lazyView(() => import('./components/Views/MissingPers
 
 function MainAppContent() {
   useKeyboardInset();
-  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, systemConfigLoaded, updateSystemConfig, refreshUserProfile } = useAuth();
+  const { user, firebaseUser, isGuest, loading, signInWithGoogle, signOutUser, triggerAuthRequiredModal, systemConfig, systemConfigLoaded, updateSystemConfig, refreshUserProfile } = useAuth();
   const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
   const barSlot = useBarSlot();
   const sentinelAccessApp = useSentinelAccess();
@@ -516,6 +517,7 @@ function MainAppContent() {
   }, [isFounderRoute, secondaryView]);
 
   useEffect(() => {
+    if (isFounderHostKnown()) return; // adresse Fondateur : jamais renvoyé vers l'application des utilisateurs
     if (!isSuperFounder && (isFounderRoute || secondaryView === 'founder')) {
       window.history.pushState({}, '', '/');
       setIsFounderRoute(false);
@@ -1750,6 +1752,17 @@ function MainAppContent() {
   // Écran d'accueil de marque synchronisé : attend l'authentification ET le registre des modules
   if (!splashDone) {
     return <SplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
+  }
+
+  // Adresse Fondateur : si ce n'est pas le Fondateur, un seul écran de connexion, jamais l'application des utilisateurs
+  if (isFounderHostKnown() && !isSuperFounder) {
+    return (
+      <FounderHostLock
+        signedIn={Boolean(firebaseUser) && !isGuest}
+        onSignIn={signInWithGoogle}
+        onSignOut={() => signOutUser()}
+      />
+    );
   }
 
   // Page favorite = onglet (ex. Profil) : on garde l'en-tête de l'application ; sinon vue secondaire
