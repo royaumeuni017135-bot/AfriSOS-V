@@ -419,6 +419,17 @@ app.use((req, res, next) => {
   if (host === "localhost" || host === "127.0.0.1") return next();
   const p = req.path || "";
   if (FOUNDER_HOSTS.has(host)) {
+    // Sur l'adresse Fondateur, le manifeste de l'appli est TOUJOURS celui de FoundPort (nom + icône), quelle que soit la page d'où on installe.
+    if ((req.method === "GET" || req.method === "HEAD") && p === "/manifest.json") {
+      for (const dir of ["dist", "public"]) {
+        const f = path.join(process.cwd(), dir, "founder-manifest.json");
+        if (fs.existsSync(f)) {
+          res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+          res.setHeader("Cache-Control", "no-store");
+          return res.send(fs.readFileSync(f, "utf8"));
+        }
+      }
+    }
     if ((req.method === "GET" || req.method === "HEAD") && (p === "/" || p === "")) {
       return res.redirect(302, FOUNDER_PAGE_PATH);
     }
