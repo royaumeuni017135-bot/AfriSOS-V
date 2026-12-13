@@ -1514,7 +1514,7 @@ function MainAppContent() {
   }
 
   // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE (MOBILE ONLY)
-  if (isFounderRoute && (!isDesktop || isFounderHostKnown())) {
+  if (isFounderRoute && (!isDesktop || isFounderHostKnown()) && !(isFounderHostKnown() && !isSuperFounder)) {
     return (
       <FounderStandalonePage 
         onBack={closeFounderDashboard}
