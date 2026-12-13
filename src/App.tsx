@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ProtectedTripRepository } from './repositories/ProtectedTripRepository';
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
+import { getPcModeOverride } from './utils/pcModeOverride';
 import { loadSavedCity, saveCityLocally, syncHomeZone } from './utils/homeZone';
 import { X, ShieldCheck } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
@@ -523,9 +524,16 @@ function MainAppContent() {
     }
   }, [isSuperFounder, isFounderRoute, secondaryView]);
 
-  const isPcMode = () => typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+  // Détection Mode PC : taille d'écran par défaut, sauf préférence Fondateur forcée (Paramètres → Console Souveraine).
+  const computePcMode = () => {
+    const override = getPcModeOverride();
+    if (override === 'on') return true;
+    if (override === 'off') return false;
+    return typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+  };
+  const isPcMode = computePcMode;
 
-  const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600);
+  const [isDesktop, setIsDesktop] = useState(() => computePcMode());
 
   const openDrawer = () => {
     if (isDesktop) {
@@ -540,7 +548,7 @@ function MainAppContent() {
   // Fermeture automatique du tiroir et actualisation si l'écran passe en mode PC (largeur >= 900 px ET hauteur >= 600 px)
   useEffect(() => {
     const handleResize = () => {
-      const pc = typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+      const pc = computePcMode();
       setIsDesktop(pc);
       if (pc) {
         setIsDrawerOpen((prev) => {
