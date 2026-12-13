@@ -1487,7 +1487,12 @@ function MainAppContent() {
 
   // Adresse Fondateur : après Google, code personnel masqué, AVANT les énigmes
   if (isFounderHostKnown() && founderViewActive && !FounderSecurityService.isSession2FAAuthenticated()) {
-    return <FounderHostPasscodeGate onOk={() => setHostCodeTick((t) => t + 1)} onSignOut={() => signOutUser()} />;
+    return (
+      <>
+        <FounderHostPasscodeGate onOk={() => setHostCodeTick((t) => t + 1)} onSignOut={() => signOutUser()} />
+        <SignOutConfirmationModal />
+      </>
+    );
   }
 
   // PORTE FONDATEUR : tant que l'énigme n'est pas passée, aucun écran du tableau n'est affiché
@@ -1519,6 +1524,7 @@ function MainAppContent() {
   // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE (MOBILE ONLY)
   if (isFounderRoute && (!isDesktop || isFounderHostKnown()) && !(isFounderHostKnown() && !isSuperFounder)) {
     return (
+      <>
       <FounderStandalonePage 
         onBack={closeFounderDashboard}
         initialTab={founderInitialTab}
@@ -1528,6 +1534,9 @@ function MainAppContent() {
         appOnly={founderAppOnlyMode}
         skipLocalPasscode={isFounderHostKnown() && isSuperFounder}
       />
+      {/* La confirmation de déconnexion doit exister aussi sur la page Fondateur (sinon le bouton ne fait rien) */}
+      <SignOutConfirmationModal />
+      </>
     );
   }
 
@@ -1783,11 +1792,14 @@ function MainAppContent() {
   // Adresse Fondateur : si ce n'est pas le Fondateur, un seul écran de connexion, jamais l'application des utilisateurs
   if (isFounderHostKnown() && !isSuperFounder) {
     return (
-      <FounderHostLock
-        signedIn={Boolean(firebaseUser) && !isGuest}
-        onSignIn={signInWithGoogle}
-        onSignOut={() => signOutUser()}
-      />
+      <>
+        <FounderHostLock
+          signedIn={Boolean(firebaseUser) && !isGuest}
+          onSignIn={signInWithGoogle}
+          onSignOut={() => signOutUser()}
+        />
+        <SignOutConfirmationModal />
+      </>
     );
   }
   if (isFounderHostKnown() && isSuperFounder && !isFounderRoute) {

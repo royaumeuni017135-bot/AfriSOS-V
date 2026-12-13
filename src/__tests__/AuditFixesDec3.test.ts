@@ -1814,3 +1814,15 @@ describe('PWA fondateur : manifeste jamais périmé (13 déc)', () => {
     expect(read('public/sw.js')).toContain("url.pathname.endsWith('manifest.json') ||");
   });
 });
+
+describe('Déconnexion fondateur : la confirmation existe sur les pages Fondateur (13 déc)', () => {
+  it('la fenêtre de confirmation est rendue avec la page Fondateur, le code et l\'écran Google', () => {
+    const app = read('src/App.tsx');
+    expect((app.match(/<SignOutConfirmationModal \/>/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+  it('bouton de déconnexion de l\'en-tête : petite icône sans texte', () => {
+    const h = read('src/components/founder/FounderHeader.tsx');
+    expect(h).toContain('data-testid="founder-signout-btn"');
+    expect(h).not.toContain('<span>Quitter</span>');
+  });
+});
