@@ -95,10 +95,42 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap })
 
   return (
     <div className="fixed inset-0 z-[500] overflow-y-auto bg-gradient-to-b from-[#FFFDF7] via-[#FAF5E6] to-[#FFFDF7] text-gray-900 dark:from-[#0B0B10] dark:via-[#14110A] dark:to-[#0B0B10] dark:text-white">
-      <div className="min-h-full max-w-lg mx-auto px-5 py-8 flex flex-col gap-5">
+      <style>{`
+        @keyframes rgGrid { from { background-position: 0 0; } to { background-position: 48px 48px; } }
+        @keyframes rgFloat { 0%,100% { transform: translateY(0) rotate(0deg); opacity: .18; } 50% { transform: translateY(-22px) rotate(12deg); opacity: .45; } }
+        @keyframes rgOrbitA { from { transform: rotateX(68deg) rotateZ(0deg); } to { transform: rotateX(68deg) rotateZ(360deg); } }
+        @keyframes rgOrbitB { from { transform: rotateY(68deg) rotateZ(0deg); } to { transform: rotateY(68deg) rotateZ(-360deg); } }
+        @keyframes rgRise { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+        @keyframes rgScan { 0% { top: -10%; } 100% { top: 110%; } }
+        @keyframes rgGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(212,175,55,.0); } 50% { box-shadow: 0 0 22px 2px rgba(212,175,55,.45); } }
+        .rg-grid { background-image: linear-gradient(rgba(212,175,55,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(212,175,55,.10) 1px, transparent 1px); background-size: 48px 48px; animation: rgGrid 6s linear infinite; }
+        .rg-float { animation: rgFloat 6s ease-in-out infinite; }
+        .rg-orbit-a { animation: rgOrbitA 5s linear infinite; }
+        .rg-orbit-b { animation: rgOrbitB 7s linear infinite; }
+        .rg-scan { animation: rgScan 5s linear infinite; }
+        .rg-glow { animation: rgGlow 2.8s ease-in-out infinite; }
+        .rg-stagger > * { animation: rgRise .6s ease-out both; }
+        .rg-stagger > *:nth-child(2) { animation-delay: .12s; }
+        .rg-stagger > *:nth-child(3) { animation-delay: .24s; }
+        .rg-stagger > *:nth-child(4) { animation-delay: .36s; }
+        @media (prefers-reduced-motion: reduce) { .rg-grid, .rg-float, .rg-orbit-a, .rg-orbit-b, .rg-scan, .rg-glow, .rg-stagger > * { animation: none !important; } }
+      `}</style>
+      {/* Décor « énigme » : grille de circuit qui défile, ligne de balayage, symboles flottants (purement visuel) */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute inset-0 rg-grid" style={{ opacity: 0.5 }} />
+        <div className="absolute left-0 right-0 h-px rg-scan" style={{ background: 'linear-gradient(90deg, transparent, rgba(212,175,55,.7), transparent)' }} />
+        {[['8%','12%','?','0s'],['82%','20%','∴','1s'],['14%','68%','◇','2s'],['76%','74%','⌬','.6s'],['48%','88%','Ω','1.6s'],['90%','48%','?','2.4s']].map(([l,t,g,d],i) => (
+          <span key={i} className="absolute rg-float font-mono font-black text-2xl select-none" style={{ left: l, top: t, color: '#D4AF37', animationDelay: d }}>{g}</span>
+        ))}
+      </div>
+      <div className="relative min-h-full max-w-lg mx-auto px-5 py-8 flex flex-col gap-5 rg-stagger">
         <div className="text-center">
-          <div className="mx-auto h-14 w-14 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center">
-            <Lock className="w-6 h-6 text-[#8A6A12] dark:text-[#D4AF37]" />
+          <div className="relative mx-auto h-14 w-14" style={{ perspective: '400px' }}>
+            <div aria-hidden="true" className="absolute -inset-3 rounded-full rg-orbit-a" style={{ border: '1.5px solid rgba(212,175,55,.8)' }} />
+            <div aria-hidden="true" className="absolute -inset-1.5 rounded-full rg-orbit-b" style={{ border: '1.5px dashed rgba(138,106,18,.8)' }} />
+            <div className="relative h-14 w-14 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center rg-glow">
+              <Lock className="w-6 h-6 text-[#8A6A12] dark:text-[#D4AF37]" />
+            </div>
           </div>
           <h1 className="mt-3 text-lg font-extrabold tracking-wide text-[#8A6A12] dark:text-[#D4AF37]">Accès protégé</h1>
           <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">Choisis une énigme et réponds pour continuer.</p>

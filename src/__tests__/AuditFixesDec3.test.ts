@@ -1897,3 +1897,13 @@ describe('FoundPort : réglages isolés de l\'appli normale', () => {
     expect((s.match(/isFounderPortalIsolated\(\)/g) || []).length).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('Page des énigmes : animations 3D / motion design', () => {
+  it('décor animé, cadenas en orbite, respect de la réduction des animations', () => {
+    const r = read('src/components/founder/FounderRiddleGate.tsx');
+    expect(r).toContain('rg-orbit-a');
+    expect(r).toContain('rg-grid');
+    expect(r).toContain('prefers-reduced-motion');
+    expect(r).toContain('pointer-events-none');
+  });
+});
