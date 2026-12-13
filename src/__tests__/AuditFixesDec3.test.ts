@@ -1702,3 +1702,21 @@ describe('PWA fondateur : nom et icône FoundPort (13 déc)', () => {
     expect(read('public/founder-sw.js')).toContain('founder-portal-512.png');
   });
 });
+
+describe('Adresse fondateur : jamais l\'application des utilisateurs (13 déc)', () => {
+  it('écran de connexion dédié et pas d\'éjection', () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain('isFounderHostKnown() && !isSuperFounder');
+    expect(app).toContain('<FounderHostLock');
+    expect(app).toContain("if (isFounderHostKnown()) return; // adresse Fondateur");
+    expect(read('src/components/founder/FounderHostLock.tsx')).toContain('AfriSOS FoundPort');
+  });
+});
+
+describe('Adresse fondateur : manifeste FoundPort servi par le serveur (13 déc)', () => {
+  it('/manifest.json renvoie founder-manifest.json sur l\'adresse fondateur', () => {
+    const srv = read('server.ts');
+    expect(srv).toContain('p === "/manifest.json"');
+    expect(srv).toContain('"founder-manifest.json"');
+  });
+});

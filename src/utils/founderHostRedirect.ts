@@ -30,6 +30,7 @@ export function initFounderHostRedirect(): void {
         if (d && d.founderHost === true) {
           try { window.localStorage.setItem(KEY, '1'); } catch { /* ignoré */ }
           if (!onFounderPath) window.location.replace(FOUNDER_PATH);
+          else if (!known) window.location.reload();
         } else {
           try { window.localStorage.removeItem(KEY); } catch { /* ignoré */ }
         }
