@@ -1751,3 +1751,18 @@ describe('Énigmes sans bouton retour, en-tête « Verrou » (13 déc)', () => {
     expect(b).not.toContain('VERROUILLAGE</span>');
   });
 });
+
+describe('Boutons fondateur retirés de l\'appli utilisateurs en Production seulement (13 déc)', () => {
+  it('le mode fondateur est coupé hors adresse fondateur quand la séparation est active', () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain('(useFounderModeActive() && !isFounderSeparatedOffHost()) || isFounderHostKnown()');
+    const u = read('src/utils/founderHostRedirect.ts');
+    expect(u).toContain('d.separated === true && d.founderHost === false');
+    expect(u).toContain('export function isFounderSeparatedOffHost');
+  });
+  it('fichiers protégés intacts', () => {
+    expect(read('src/utils/founderMode.ts')).not.toContain('isFounderSeparatedOffHost');
+    expect(read('src/hooks/useFounderMode.ts')).not.toContain('isFounderSeparatedOffHost');
+    expect(read('src/components/founder/FounderModeSwitch.tsx')).not.toContain('isFounderSeparatedOffHost');
+  });
+});

@@ -5,6 +5,7 @@
  */
 const FOUNDER_PATH = '/The_Throne_Of_Sylvester_Founder';
 const KEY = 'afrisos_is_founder_host';
+const OFF_KEY = 'afrisos_founder_separated_offhost';
 
 function shouldStay(path: string): boolean {
   const p = path.toLowerCase();
@@ -14,6 +15,11 @@ function shouldStay(path: string): boolean {
 /** Vrai seulement sur l'adresse Fondateur (mémorisé après la réponse du serveur). L'identité et l'énigme restent exigées. */
 export function isFounderHostKnown(): boolean {
   try { return typeof window !== 'undefined' && window.localStorage.getItem(KEY) === '1'; } catch { return false; }
+}
+
+/** Vrai sur les adresses des utilisateurs quand la séparation est active (Production) : aucun accès Fondateur n'y est affiché. Faux sur le site de test. */
+export function isFounderSeparatedOffHost(): boolean {
+  try { return typeof window !== 'undefined' && window.localStorage.getItem(OFF_KEY) === '1'; } catch { return false; }
 }
 
 export function initFounderHostRedirect(): void {
@@ -33,6 +39,10 @@ export function initFounderHostRedirect(): void {
           else if (!known) window.location.reload();
         } else {
           try { window.localStorage.removeItem(KEY); } catch { /* ignoré */ }
+          const off = Boolean(d && d.separated === true && d.founderHost === false);
+          const before = isFounderSeparatedOffHost();
+          try { if (off) window.localStorage.setItem(OFF_KEY, '1'); else window.localStorage.removeItem(OFF_KEY); } catch { /* ignoré */ }
+          if (off !== before) window.location.reload();
         }
       })
       .catch(() => { /* hors ligne : on ne fait rien */ });
