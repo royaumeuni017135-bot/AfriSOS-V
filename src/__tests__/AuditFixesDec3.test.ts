@@ -1494,3 +1494,170 @@ describe('Code de connexion du Fondateur : part même si les tâches automatique
     expect((s.match(/ignoreJobsFlag: true/g) || []).length).toBe(1);
   });
 });
+
+describe('Mode PC : Sentinelles seulement pour ceux qui y ont droit, carte agrandie sans couvrir la page', () => {
+  it('le menu latéral PC utilise la même règle d\'accès Sentinelle que le reste (plus de « || true »)', () => {
+    const s = read('src/components/Navigation/DesktopSidebar.tsx');
+    expect(s).toContain("import { useSentinelAccess }");
+    expect(s).toContain("if (item.id === 'sentinel') return sentinelAccess;");
+    expect(s).not.toContain("|| true;");
+  });
+  it('la carte de droite s\'agrandit sur la moitié de l\'écran au plus et ne remplace pas la page', () => {
+    const l = read('src/components/Navigation/AndroidPageLayout.tsx');
+    expect(l).toContain('w-[50vw] max-w-[50vw]');
+    expect(l).toContain("e.key === 'Escape'");
+    expect(l).toContain('isExpanded: isMapExpanded');
+    const r = read('src/components/Navigation/DesktopRightPanel.tsx');
+    expect(r).toContain('desktop-map-toggle');
+    expect(r).toContain('const handleMap = onToggleExpand ? onToggleExpand : onOpenMap;');
+  });
+});
+
+describe('Mode PC : les pages Abonnement, Offres et boutiques s\'ouvrent dans la colonne du milieu', () => {
+  const pages = [
+    'src/components/OffersPage.tsx', 'src/components/ManageSubscriptionsPage.tsx', 'src/components/SubscriptionPlansModal.tsx',
+    'src/components/Family/FamilyPlansModal.tsx', 'src/components/SecurityPackModal.tsx', 'src/components/TripPassModal.tsx',
+    'src/components/PaywallModal.tsx', 'src/components/Avatars/AvatarShopModal.tsx', 'src/components/Wallet/CosmeticTokenSatchelModal.tsx',
+    'src/components/Copilot/RaphaelSkillShopModal.tsx', 'src/components/SettingsModal.tsx', 'src/components/CustomWatcherNumberModal.tsx',
+  ];
+  it('ces pages utilisent data-desktop-page (centre) et non plus data-desktop-overlay (tout l\'écran)', () => {
+    for (const f of pages) expect(read(f)).toContain('data-desktop-page');
+    expect(read('src/components/OffersPage.tsx')).not.toContain('data-desktop-overlay');
+  });
+  it('la règle CSS garde le menu de gauche et la carte de droite visibles', () => {
+    const css = read('src/index.css');
+    expect(css).toContain('[data-desktop-page]');
+    expect(css).toContain('left: var(--afrisos-sidebar-w, 0px) !important;');
+    expect(css).toContain('right: var(--afrisos-right-panel-w, 0px) !important;');
+  });
+});
+
+describe('Mode PC : la vraie carte de l\'application dans le tiroir de droite', () => {
+  it('le tiroir reçoit la vraie MapView (et non plus seulement un dessin)', () => {
+    const a = read('src/App.tsx');
+    expect(a).toContain('mapSlot={(isModuleCitizenVisible(\'map\') || isSuperFounder)');
+    expect(a).toContain("mapInCenter={activeTab === 'map' && secondaryView === 'none'}");
+    const r = read('src/components/Navigation/DesktopRightPanel.tsx');
+    expect(r).toContain('desktop-real-map');
+    expect(r).toContain('desktop-map-in-center');
+    expect(r).toContain('{mapSlot}');
+  });
+  it('ouvrir le tiroir par la poignée agrandit la carte jusqu\'au milieu de l\'écran', () => {
+    const l = read('src/components/Navigation/AndroidPageLayout.tsx');
+    expect(l).toContain('props?.mapSlot) setIsMapExpanded(true)');
+  });
+});
+
+describe('Mode PC : un clic dans le menu latéral ferme l\'Abonnement et va directement à la page cliquée', () => {
+  it('le menu latéral prévient l\'application dès qu\'on clique dedans', () => {
+    expect(read('src/components/Navigation/AndroidPageLayout.tsx')).toContain('onClickCapture={onSidebarInteract}');
+    const a = read('src/App.tsx');
+    expect(a).toContain('onSidebarInteract={() => {');
+    expect(a).toContain('setIsMonetizationOpen(false);\n          setIsSettingsOpen(false);');
+  });
+});
+
+describe('Mode PC : plus de bouton retour sur les pages, tiroir de la carte sans défilement', () => {
+  it('le bouton retour est caché en PC sauf quand il revient à l\'intérieur d\'une page', () => {
+    expect(read('src/components/Navigation/AndroidBackButton.tsx')).toContain("keepOnDesktop ? '' : 'desktop:hidden '");
+    expect(read('src/components/Navigation/PageHeader.tsx')).toContain('keepOnDesktop={keepBackOnDesktop}');
+    expect(read('src/components/Views/CommunityTrustView.tsx')).toContain('keepBackOnDesktop={Boolean(current)}');
+    expect(read('src/components/Views/ProfileView.tsx')).toContain('keepBackOnDesktop');
+    expect(read('src/components/Views/ServicesView.tsx')).toContain("keepBackOnDesktop={viewState !== 'CATEGORIES'}");
+    expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('keepBackOnDesktop');
+    expect(read('src/components/pro/ProSettings.tsx')).toContain('keepOnDesktop');
+  });
+  it('avec la vraie carte, le tiroir ne défile pas et rien n\'est affiché sous la carte', () => {
+    const r = read('src/components/Navigation/DesktopRightPanel.tsx');
+    expect(r).toContain('const realMapMode = Boolean(mapSlot) || mapInCenter;');
+    expect(r).toContain("realMapMode ? 'flex-1 min-h-0 flex flex-col overflow-hidden'");
+    expect(r).toContain('{!realMapMode && (');
+    expect(r).not.toContain('desktop-map-open-page');
+  });
+});
+
+describe('Mode PC forcé : le téléphone affiche vraiment la page comme sur un écran de 1024 px', () => {
+  it('« Activé » change la balise viewport, les autres choix la remettent telle quelle', () => {
+    const s = read('src/utils/pcModeOverride.ts');
+    expect(s).toContain("const PC_VIEWPORT = 'width=1024, user-scalable=yes");
+    expect(s).toContain("getPcModeOverride() === 'on' ? PC_VIEWPORT : original");
+    expect(s).toContain('data-afrisos-original');
+    expect(s).toContain('initPcModeOverride');
+    expect(s).toContain("get('pc')");
+  });
+  it('choisir un réglage applique tout de suite le viewport', () => {
+    const s = read('src/utils/pcModeOverride.ts');
+    const i = s.indexOf('export function setPcModeOverride');
+    expect(s.slice(i, i + 400)).toContain('applyPcViewport();');
+  });
+});
+
+describe('Faux tableau de bord : même allure PC que le vrai (menu à gauche, contenu large)', () => {
+  it('sur PC, le faux tableau a un menu vertical à gauche et un contenu large', () => {
+    const t = read('src/components/founder/FounderTrapView.tsx');
+    expect(t).toContain('desktop:max-w-6xl');
+    expect(t).toContain('desktop:grid-cols-[230px_minmax(0,1fr)]');
+    expect(t).toContain('desktop:flex-col');
+    expect(t).toContain('desktop:grid-cols-4');
+  });
+});
+
+describe('Notifications : ouvrent la bonne page (13 déc)', () => {
+  it('le service worker construit une URL avec ?route= même si url est un simple chemin', () => {
+    const sw = read('public/push-handlers.js');
+    expect(sw).toContain('hasRouteInUrl');
+    expect(sw).toContain('hasRouteInUrl ? notifData.url : routeUrl');
+  });
+  it("le serveur n'envoie plus le chemin /notifications (qui ouvrait la carte)", () => {
+    const srv = read('server.ts');
+    expect(srv).not.toContain('|| "/notifications")');
+    expect(srv).toContain('/?route=notifications');
+  });
+  it('App gère wallet, founder_security, founder_overview, sos_monitoring et /notifications', () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain("targetRoute === 'founder_security'");
+    expect(app).toContain("route === 'sos_monitoring'");
+    expect(app).toContain("route === 'wallet'");
+    expect(app).toContain('/^\\/notifications\\/?$/i');
+  });
+});
+
+describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
+  it('Code Rouge n\'envoie aucune notification', () => {
+    const c = read('src/components/founder/FounderCenter.tsx');
+    expect(c).not.toContain('ALERTE ROUGE - DÉCRET DU FONDATEUR');
+  });
+  it('route verrouillage réservée au Fondateur Suprême, sans notification', () => {
+    const srv = read('server.ts');
+    const i = srv.indexOf('app.post("/api/founder/lockdown"');
+    const block = srv.slice(i, i + 2500);
+    expect(block).toContain('verifySupremeFounder');
+    expect(block).not.toMatch(/sendFounderPushNotification|sendEmail|sendSms/i);
+    expect(srv).toContain('code: "LOCKDOWN"');
+  });
+  it('le bouton est dans l\'en-tête fondateur', () => {
+    expect(read('src/components/founder/FounderHeader.tsx')).toContain('<FounderLockdownButton />');
+  });
+});
+
+describe('Adresse fondateur séparée (13 déc)', () => {
+  const srv = read('server.ts');
+  it('interrupteur FOUNDER_HOST : éteint par défaut', () => {
+    expect(srv).toContain('process.env.FOUNDER_HOST');
+    expect(srv).toContain('if (FOUNDER_HOSTS.size === 0) return next();');
+  });
+  it('les autres adresses refusent la page et les commandes Fondateur (404)', () => {
+    expect(srv).toContain('p.startsWith("/api/founder/")');
+    expect(srv).toContain('p.startsWith("/api/admin/")');
+    expect(srv).toContain('res.status(404)');
+  });
+  it('ne bloque pas la porte /api/founder-gate', () => {
+    const i = srv.indexOf('const FOUNDER_HOSTS');
+    const block = srv.slice(i, i + 1800);
+    expect(block).not.toContain('startsWith("/api/founder-gate');
+    expect(block).not.toContain("startsWith('/founder");
+  });
+  it("l'adresse fondateur redirige / vers la page fondateur", () => {
+    expect(srv).toContain('res.redirect(302, FOUNDER_PAGE_PATH)');
+  });
+});

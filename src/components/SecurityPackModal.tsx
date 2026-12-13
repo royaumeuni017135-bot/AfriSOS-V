@@ -280,7 +280,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
 
   return (
     <div
-      data-desktop-overlay="true"
+      data-desktop-page="true"
       className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4 animate-in fade-in select-none"
       onClick={onClose}
     >

@@ -12,6 +12,8 @@ interface AndroidPageLayoutProps {
   wideContent?: boolean;
   /** Fond d'écran équipé (boutique de style) : affiché derrière la vue, jamais devant. */
   backdrop?: React.ReactNode;
+  /** Appelé dès qu'on clique dans le menu latéral (PC) : permet de fermer les pages ouvertes par-dessus (abonnement, paramètres…). */
+  onSidebarInteract?: () => void;
 }
 
 function setCssVarIfChanged(name: string, val: string): void {
@@ -32,6 +34,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
   children,
   className = '',
   wideContent = false,
+  onSidebarInteract,
 }) => {
   const sidebarContainerRef = useRef<HTMLDivElement>(null);
   const rightPanelContainerRef = useRef<HTMLDivElement>(null);
@@ -65,7 +68,17 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     return () => unsub();
   }, []);
 
+  // Carte agrandie : se superpose à la page (au plus la moitié de l'écran), la page reste visible derrière.
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
+  useEffect(() => {
+    if (!isMapExpanded) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsMapExpanded(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMapExpanded]);
+
   const handleToggleRightPanel = (nextState?: boolean) => {
+    if (nextState === false) setIsMapExpanded(false);
     userToggledRightRef.current = true;
     setIsRightPanelOpen(prev => (typeof nextState === 'boolean' ? nextState : !prev));
   };
@@ -157,6 +170,8 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
   const enhancedRightPanel = React.isValidElement(rightPanel)
     ? React.cloneElement(rightPanel as React.ReactElement<any>, {
         onCollapse: () => handleToggleRightPanel(false),
+        isExpanded: isMapExpanded,
+        onToggleExpand: () => setIsMapExpanded(v => !v),
       })
     : rightPanel;
 
@@ -167,7 +182,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
     >
       {/* 1. Colonne Gauche Desktop (Menu latéral fixe) - Même plan et même hauteur exacte que le fil central */}
       {sidebar && (
-        <div ref={sidebarContainerRef} className="hidden desktop:flex shrink-0 w-64 lg:w-72 xl:w-80 h-full">
+        <div ref={sidebarContainerRef} onClickCapture={onSidebarInteract} className="hidden desktop:flex shrink-0 w-64 lg:w-72 xl:w-80 h-full">
           {sidebar}
         </div>
       )}
@@ -201,7 +216,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
           {!isRightPanelOpen && (
             <button
               type="button"
-              onClick={() => handleToggleRightPanel(true)}
+              onClick={() => { handleToggleRightPanel(true); if (React.isValidElement(rightPanel) && (rightPanel as React.ReactElement<any>).props?.mapSlot) setIsMapExpanded(true); }}
               className="hidden desktop:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 py-3.5 px-2 rounded-l-2xl bg-[#050505] light:bg-[#FBF9F4] border-l border-y border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C7322] shadow-2xl hover:px-3 transition-colors cursor-pointer group"
               title="Déplier le tiroir Carte & Alertes"
               aria-label="Déplier le tiroir Carte & Alertes"
@@ -224,7 +239,7 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
               className="hidden desktop:flex shrink-0 w-72 xl:w-80 2xl:w-96 h-full relative max-xl:fixed max-xl:right-0 max-xl:top-0 max-xl:bottom-0 max-xl:z-30 max-xl:shadow-[0_0_50px_rgba(0,0,0,0.85)]"
             >
               {/* Languette latérale sur le bord gauche du tiroir pour le plier vers la droite en 1 clic */}
-              <button
+              {!isMapExpanded && <button
                 type="button"
                 onClick={() => handleToggleRightPanel(false)}
                 className="absolute -left-3.5 top-1/2 -translate-y-1/2 z-20 w-7 h-14 rounded-l-xl bg-[#050505] light:bg-[#FBF9F4] border border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C7322] shadow-lg flex items-center justify-center hover:bg-[#D4AF37] hover:text-black transition-all cursor-pointer"
@@ -232,9 +247,17 @@ export const AndroidPageLayout: React.FC<AndroidPageLayoutProps> = ({
                 aria-label="Plier la carte vers la droite"
               >
                 <ChevronRight className="w-4 h-4" />
-              </button>
+              </button>}
 
-              {enhancedRightPanel}
+              {/* Le panneau garde sa place dans la page ; agrandi, il se superpose sur la moitié droite de l'écran au plus */}
+              <div
+                data-testid="right-panel-slot"
+                className={isMapExpanded
+                  ? 'fixed right-0 top-0 bottom-0 w-[50vw] max-w-[50vw] z-40 shadow-[0_0_50px_rgba(0,0,0,0.85)]'
+                  : 'w-full h-full'}
+              >
+                {enhancedRightPanel}
+              </div>
             </div>
           )}
         </>

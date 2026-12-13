@@ -71,7 +71,7 @@ export const TripPassModal: React.FC<TripPassModalProps> = ({ isOpen, onClose })
   };
 
   return (
-    <div data-desktop-overlay="true" data-testid="trip-pass-modal" className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4" onClick={onClose}>
+    <div data-desktop-page="true" data-testid="trip-pass-modal" className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4" onClick={onClose}>
       <div role="dialog" aria-label="Pass Trajet" className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0E0E0E] light:bg-[#FFFDF8] text-white light:text-[#171513] border border-[#D4AF37]/50 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-2 p-4 border-b border-white/10 light:border-[#E5E0D5]">
           <div className="flex items-center gap-2">

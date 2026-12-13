@@ -176,7 +176,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
     <div className="space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200">
       {/* Settings Navigation Bar */}
       <div className="flex items-center justify-between gap-[8px] pb-[8px] border-b border-gray-100 dark:border-gray-800">
-        <AndroidBackButton onClick={onBack} label="Retour au tableau de bord" />
+        <AndroidBackButton onClick={onBack} label="Retour au tableau de bord" keepOnDesktop />
         <h2 className="text-[14px] leading-[18px] font-bold text-[#171513] dark:text-white truncate">Paramètres de l'équipe</h2>
       </div>
 

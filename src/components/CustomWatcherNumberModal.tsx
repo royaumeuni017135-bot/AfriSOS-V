@@ -543,7 +543,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
     <div
       role="dialog"
       aria-modal="true"
-      data-desktop-overlay="true"
+      data-desktop-page="true"
       aria-labelledby="custom-watcher-number-modal-title"
       className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-fadeIn"
     >

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { InfoBubble } from '../ui/InfoBubble';
 import { AccountPasswordSection } from '../shared/AccountPasswordSection';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
+import { getPcModeOverride, setPcModeOverride, type PcModeOverride } from '../../utils/pcModeOverride';
 import { 
   ArrowLeft, 
   Settings, 
@@ -41,7 +42,8 @@ import {
   Users,
   PhoneCall,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Monitor
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
@@ -281,6 +283,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     (hasSupremeFounderClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(currentUser))
   );
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
+  const [pcModeOverrideState, setPcModeOverrideState] = useState<PcModeOverride>(() => getPcModeOverride());
   const [reduceMotionOn, setReduceMotionOn] = useState<boolean>(() => getReduceMotion());
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
@@ -2318,6 +2321,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {isDemoModeActive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 <span>{isDemoModeActive ? 'Désactiver' : 'Activer'}</span>
               </button>
+            </div>
+
+            {/* Mode PC forcé : réservé au Fondateur — normalement auto (taille d'écran) */}
+            <div className="p-3 rounded-xl bg-black/60 light:bg-white border border-gray-800/80 light:border-[#E5E0D5] space-y-2" data-testid="founder-pc-mode-override">
+              <div className="min-w-0">
+                <span className="text-[10px] uppercase font-mono text-gray-400 light:text-[#57524D] flex items-center gap-1.5">
+                  <Monitor className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Mode PC (forcer)</span>
+                </span>
+                <span className="text-xs font-bold text-[#171513] dark:text-white block mt-0.5">
+                  {pcModeOverrideState === 'on' && 'Forcé activé (même sur petit écran)'}
+                  {pcModeOverrideState === 'off' && 'Forcé désactivé (même sur grand écran)'}
+                  {pcModeOverrideState === 'auto' && 'Auto (selon la taille de l\'écran)'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['auto', 'on', 'off'] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    onClick={() => {
+                      setPcModeOverride(opt);
+                      setPcModeOverrideState(opt);
+                      window.location.reload();
+                    }}
+                    className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold transition-colors min-h-[36px] cursor-pointer ${
+                      pcModeOverrideState === opt
+                        ? 'bg-[#D4AF37]/20 border-[#D4AF37]/50 text-[#D4AF37]'
+                        : 'bg-gray-100 dark:bg-black/40 border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'
+                    }`}
+                  >
+                    {opt === 'auto' ? 'Auto' : opt === 'on' ? 'Activé' : 'Désactivé'}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10px] text-gray-500 light:text-[#857F76]">La page se recharge pour appliquer le choix.</p>
             </div>
 
             {/* Outil technique : Hôte vérifié Firebase réservé au Fondateur */}

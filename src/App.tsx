@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ProtectedTripRepository } from './repositories/ProtectedTripRepository';
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
+import { getPcModeOverride } from './utils/pcModeOverride';
 import { loadSavedCity, saveCityLocally, syncHomeZone } from './utils/homeZone';
 import { X, ShieldCheck } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
@@ -523,9 +524,16 @@ function MainAppContent() {
     }
   }, [isSuperFounder, isFounderRoute, secondaryView]);
 
-  const isPcMode = () => typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+  // Détection Mode PC : taille d'écran par défaut, sauf préférence Fondateur forcée (Paramètres → Console Souveraine).
+  const computePcMode = () => {
+    const override = getPcModeOverride();
+    if (override === 'on') return true;
+    if (override === 'off') return false;
+    return typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+  };
+  const isPcMode = computePcMode;
 
-  const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600);
+  const [isDesktop, setIsDesktop] = useState(() => computePcMode());
 
   const openDrawer = () => {
     if (isDesktop) {
@@ -540,7 +548,7 @@ function MainAppContent() {
   // Fermeture automatique du tiroir et actualisation si l'écran passe en mode PC (largeur >= 900 px ET hauteur >= 600 px)
   useEffect(() => {
     const handleResize = () => {
-      const pc = typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+      const pc = computePcMode();
       setIsDesktop(pc);
       if (pc) {
         setIsDrawerOpen((prev) => {
@@ -1038,6 +1046,9 @@ function MainAppContent() {
         setSecondaryView('scam-report');
       }
 
+      if (/^\/notifications\/?$/i.test(path)) {
+        window.history.replaceState({}, '', '/?route=notifications');
+      }
       const urlParams = new URLSearchParams(window.location.search);
       const targetRoute = (urlParams.get('route') || urlParams.get('notification') || urlParams.get('tab') || urlParams.get('view') || '').toLowerCase();
       if (targetRoute === 'notifications' && (urlParams.get('filter') || '').toLowerCase() === 'family') {
@@ -1079,6 +1090,17 @@ function MainAppContent() {
         } else if (targetRoute === 'founder_support') {
           setFounderInitialTab('support');
           setSecondaryView('founder');
+        } else if (targetRoute === 'founder_overview') {
+          setFounderInitialTab('overview');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'founder_security') {
+          setFounderInitialTab('alerts');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'sos_monitoring') {
+          setFounderInitialTab('emergency');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'wallet' || targetRoute === 'tokens' || targetRoute === 'jetons') {
+          setSecondaryView('wallet');
         } else if (targetRoute === 'founder_partners') {
           setFounderInitialTab('services');
           setSecondaryView('founder');
@@ -1166,6 +1188,17 @@ function MainAppContent() {
           } else if (route === 'founder_support') {
             setFounderInitialTab('support');
             setSecondaryView('founder');
+          } else if (route === 'founder_overview') {
+            setFounderInitialTab('overview');
+            setSecondaryView('founder');
+          } else if (route === 'founder_security') {
+            setFounderInitialTab('alerts');
+            setSecondaryView('founder');
+          } else if (route === 'sos_monitoring') {
+            setFounderInitialTab('emergency');
+            setSecondaryView('founder');
+          } else if (route === 'wallet' || route === 'tokens' || route === 'jetons') {
+            setSecondaryView('wallet');
           } else if (route === 'founder_partners') {
             setFounderInitialTab('services');
             setSecondaryView('founder');
@@ -1960,6 +1993,12 @@ function MainAppContent() {
           Masqué sur Signaler ('report'), Profil ('profile'), et toutes les vues secondaires. */}
       <AndroidPageLayout
         wideContent={isFounderActiveInPc}
+        // PC : un clic dans le menu latéral ferme l'Abonnement / les Paramètres ouverts par-dessus, pour aller directement à la page cliquée.
+        onSidebarInteract={() => {
+          setIsMonetizationOpen(false);
+          setIsSettingsOpen(false);
+          monetizationFromDrawerRef.current = false;
+        }}
         backdrop={wallpaperBackdrop}
         sidebar={
           isFounderActiveInPc || isFounderRoute || secondaryView === 'founder' ? undefined : (
@@ -2021,6 +2060,31 @@ function MainAppContent() {
               alerts={alerts}
               incidents={incidents}
               selectedCity={selectedCity}
+              mapInCenter={activeTab === 'map' && secondaryView === 'none'}
+              mapSlot={(isModuleCitizenVisible('map') || isSuperFounder) ? (
+                <ErrorBoundary fallbackTitle="Carte">
+                  <MapView
+                    incidents={incidents}
+                    selectedCity={selectedCity}
+                    user={user}
+                    focusedLocation={focusedMapLocation}
+                    focusedPublicationId={focusedPublicationId}
+                    onVoteIncident={handleVoteIncident}
+                    onShareIncident={(incident) => {
+                      window.history.pushState({ modal: 'share' }, '');
+                      setSharedIncident(incident);
+                    }}
+                    onOpenReport={openReportModal}
+                    onOpenPublication={handleOpenPublicationFromMap}
+                    onClearFocusedLocation={() => {
+                      setFocusedMapLocation(null);
+                      setFocusedPublicationId(null);
+                    }}
+                    isActive={true}
+                    isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
+                  />
+                </ErrorBoundary>
+              ) : undefined}
               onOpenMap={() => {
                 if (secondaryView !== 'none') setSecondaryView('none');
                 changeTab('map');
