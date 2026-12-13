@@ -1776,3 +1776,14 @@ describe('Tableau fondateur : bouton Quitter (déconnexion) (13 déc)', () => {
     expect(read('src/components/founder/FounderCenter.tsx')).toContain('signOutUser(onBack)');
   });
 });
+
+describe('Adresse fondateur : Google, code masqué, énigmes (13 déc)', () => {
+  it('le code est demandé avant les énigmes, masqué', () => {
+    const app = read('src/App.tsx');
+    expect(app.indexOf('<FounderHostPasscodeGate')).toBeGreaterThan(0);
+    expect(app.indexOf('<FounderHostPasscodeGate')).toBeLessThan(app.indexOf('<FounderRiddleGate'));
+    const g = read('src/components/founder/FounderHostPasscodeGate.tsx');
+    expect(g.match(/type="password"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(g).toContain('verifyFounderPasscode');
+  });
+});
