@@ -19,10 +19,12 @@ import {
   Crown,
   ListChecks,
   ToggleRight,
+  Settings,
   X, LogOut } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { EnvCheckCard } from './EnvCheckCard';
 import { FounderSwitchesModal } from './FounderSwitchesModal';
+import { FounderSettingsPanel } from './FounderSettingsPanel';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
 import { SmsCounterButton } from './SmsCounter';
@@ -58,6 +60,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [isEnvOpen, setIsEnvOpen] = useState(false);
   const [isSwitchesOpen, setIsSwitchesOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const { counts } = useFounderPendingCounts();
 
@@ -221,11 +224,12 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
             data-testid="founder-signout-btn"
             onClick={onSignOut}
             aria-label="Se déconnecter"
-            className="flex items-center gap-1.5 px-2.5 min-h-[44px] rounded-lg border font-mono font-bold text-[12px]"
-            style={{ background: 'rgba(55,65,81,0.15)', color: '#4b5563', borderColor: '#9ca3af' }}
+            title="Se déconnecter"
+            className="w-9 h-10 min-w-[36px] flex items-center justify-center cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
-            <span>Quitter</span>
+            <span className="w-8 h-8 rounded-lg border flex items-center justify-center" style={{ background: 'rgba(55,65,81,0.15)', color: '#4b5563', borderColor: '#9ca3af' }}>
+              <LogOut className="w-4 h-4" />
+            </span>
           </button>
         )}
 
@@ -457,6 +461,38 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
             </div>
           )}
         </div>
+
+        {/* Paramètres Fondateur : tout à droite de l'en-tête (thème, déconnexion, infos système) */}
+        <button
+          type="button"
+          onClick={() => setIsSettingsOpen(true)}
+          data-testid="founder-settings-btn"
+          className="min-w-[36px] min-h-[40px] w-9 h-10 flex items-center justify-center cursor-pointer group focus:outline-none"
+          title="Paramètres Fondateur"
+          aria-label="Paramètres"
+        >
+          <span
+            data-testid="founder-settings-btn-box"
+            className={`w-8 h-8 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
+              isDark
+                ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
+                : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
+            }`}
+          >
+            <Settings className={`w-4 h-4 ${isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`} />
+          </span>
+        </button>
+        {isSettingsOpen && (
+          <FounderSettingsPanel
+            onClose={() => setIsSettingsOpen(false)}
+            founderTheme={founderTheme}
+            toggleFounderTheme={toggleFounderTheme}
+            onSignOut={() => {
+              setIsSettingsOpen(false);
+              onSignOut?.();
+            }}
+          />
+        )}
       </div>
     </header>
   );

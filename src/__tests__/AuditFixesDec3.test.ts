@@ -1807,3 +1807,51 @@ describe('Adresse fondateur : nom/icône dans la page d\'accueil, pas d\'éclair
     expect(read('src/App.tsx')).toContain('!(isFounderHostKnown() && !isSuperFounder)');
   });
 });
+
+describe('PWA fondateur : manifeste jamais périmé (13 déc)', () => {
+  it('founder-manifest.json : jamais en cache, réseau d\'abord', () => {
+    expect(read('server.ts')).toContain("filePath.endsWith('founder-manifest.json')");
+    expect(read('public/sw.js')).toContain("url.pathname.endsWith('manifest.json') ||");
+  });
+});
+
+describe('Déconnexion fondateur : la confirmation existe sur les pages Fondateur (13 déc)', () => {
+  it('la fenêtre de confirmation est rendue avec la page Fondateur, le code et l\'écran Google', () => {
+    const app = read('src/App.tsx');
+    expect((app.match(/<SignOutConfirmationModal \/>/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+  it('bouton de déconnexion de l\'en-tête : petite icône sans texte', () => {
+    const h = read('src/components/founder/FounderHeader.tsx');
+    expect(h).toContain('data-testid="founder-signout-btn"');
+    expect(h).not.toContain('<span>Quitter</span>');
+  });
+});
+
+describe('Porte fondateur : les 4 modes de connexion visibles pour le Fondateur (13 déc)', () => {
+  it('Google, e-mail, téléphone et Apple (bientôt)', () => {
+    const l = read('src/components/founder/FounderHostLock.tsx');
+    expect(l).toContain('Continuer avec Google');
+    expect(l).toContain('Continuer avec e-mail');
+    expect(l).toContain('Continuer avec un numéro de téléphone');
+    expect(l).toContain('Apple (Bientôt disponible)');
+    expect(l).toContain('signInWithEmail');
+    expect(l).toContain('sendPhoneOtp');
+    expect(l).toContain('confirmPhoneOtp');
+  });
+});
+
+describe('Porte fondateur : le code personnel est redemandé après chaque connexion (13 déc)', () => {
+  it("l'écran de connexion efface la validation du code", () => {
+    expect(read('src/components/founder/FounderHostLock.tsx')).toContain('setSession2FAAuthenticated(false)');
+  });
+});
+
+describe('Fondateur : lier e-mail + mot de passe et téléphone au compte (13 déc)', () => {
+  it('composant branché dans les Paramètres Fondateur, sans stocker de secret', () => {
+    expect(read('src/components/founder/FounderSettingsPanel.tsx')).toContain('<FounderLinkLogin />');
+    const l = read('src/components/founder/FounderLinkLogin.tsx');
+    expect(l).toContain('linkWithCredential');
+    expect(l).toContain('linkWithPhoneNumber');
+    expect(l).not.toMatch(/localStorage|sessionStorage|console\.log/);
+  });
+});

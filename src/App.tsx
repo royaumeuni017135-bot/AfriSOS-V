@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import { ProtectedTripRepository } from './repositories/ProtectedTripRepository';
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
 import { getPcModeOverride } from './utils/pcModeOverride';
@@ -42,6 +42,7 @@ import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { OfflineBanner } from './components/OfflineBanner';
 import { SplashScreen } from './components/auth/SplashScreen';
+import { FounderSplashScreen } from './components/founder/FounderSplashScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { AccountNoticeOverlay } from './components/AccountNoticeOverlay';
 import { SignOutConfirmationModal } from './components/auth/SignOutConfirmationModal';
@@ -1320,7 +1321,9 @@ function MainAppContent() {
   };
 
   // Adresse Fondateur : on ne quitte JAMAIS vers l'application des utilisateurs (retour, bouton arrière, lien…)
-  useEffect(() => {
+  // useLayoutEffect (et non useEffect) : la correction se fait AVANT que le navigateur peigne la frame,
+  // pour éviter un flash d'une fraction de seconde de l'application des utilisateurs au clic sur « retour ».
+  useLayoutEffect(() => {
     if (!isFounderHostKnown() || isFounderRoute) return;
     window.history.replaceState({}, '', '/The_Throne_Of_Sylvester_Founder');
     setIsFounderRoute(true);
@@ -1484,7 +1487,12 @@ function MainAppContent() {
 
   // Adresse Fondateur : après Google, code personnel masqué, AVANT les énigmes
   if (isFounderHostKnown() && founderViewActive && !FounderSecurityService.isSession2FAAuthenticated()) {
-    return <FounderHostPasscodeGate onOk={() => setHostCodeTick((t) => t + 1)} onSignOut={() => signOutUser()} />;
+    return (
+      <>
+        <FounderHostPasscodeGate onOk={() => setHostCodeTick((t) => t + 1)} onSignOut={() => signOutUser()} />
+        <SignOutConfirmationModal />
+      </>
+    );
   }
 
   // PORTE FONDATEUR : tant que l'énigme n'est pas passée, aucun écran du tableau n'est affiché
@@ -1516,6 +1524,7 @@ function MainAppContent() {
   // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE (MOBILE ONLY)
   if (isFounderRoute && (!isDesktop || isFounderHostKnown()) && !(isFounderHostKnown() && !isSuperFounder)) {
     return (
+      <>
       <FounderStandalonePage 
         onBack={closeFounderDashboard}
         initialTab={founderInitialTab}
@@ -1525,6 +1534,9 @@ function MainAppContent() {
         appOnly={founderAppOnlyMode}
         skipLocalPasscode={isFounderHostKnown() && isSuperFounder}
       />
+      {/* La confirmation de déconnexion doit exister aussi sur la page Fondateur (sinon le bouton ne fait rien) */}
+      <SignOutConfirmationModal />
+      </>
     );
   }
 
@@ -1767,18 +1779,27 @@ function MainAppContent() {
   }
 
   // Écran d'accueil de marque synchronisé : attend l'authentification ET le registre des modules
+  // Adresse Fondateur : écran d'ouverture totalement différent de celui des utilisateurs (jamais le bouclier/skyline citoyen).
   if (!splashDone) {
+    const onFounderAddress =
+      isFounderHostKnown() || window.location.pathname === '/The_Throne_Of_Sylvester_Founder';
+    if (onFounderAddress) {
+      return <FounderSplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
+    }
     return <SplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
   }
 
   // Adresse Fondateur : si ce n'est pas le Fondateur, un seul écran de connexion, jamais l'application des utilisateurs
   if (isFounderHostKnown() && !isSuperFounder) {
     return (
-      <FounderHostLock
-        signedIn={Boolean(firebaseUser) && !isGuest}
-        onSignIn={signInWithGoogle}
-        onSignOut={() => signOutUser()}
-      />
+      <>
+        <FounderHostLock
+          signedIn={Boolean(firebaseUser) && !isGuest}
+          onSignIn={signInWithGoogle}
+          onSignOut={() => signOutUser()}
+        />
+        <SignOutConfirmationModal />
+      </>
     );
   }
   if (isFounderHostKnown() && isSuperFounder && !isFounderRoute) {

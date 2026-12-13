@@ -28381,6 +28381,8 @@ async function startServer() {
           res.setHeader('Cache-Control', 'public, max-age=604800'); // 7 jours : logos et images qui changent rarement
         } else if (filePath.includes('/icons/') || filePath.endsWith('.png') || filePath.endsWith('.svg')) {
           res.setHeader('Cache-Control', 'public, max-age=86400'); // 24h cache for icons
+        } else if (filePath.endsWith('founder-manifest.json')) {
+          res.setHeader('Cache-Control', 'no-store');
         } else if (filePath.endsWith('manifest.json')) {
           res.setHeader('Cache-Control', 'public, max-age=3600');
         }
