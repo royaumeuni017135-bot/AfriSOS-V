@@ -180,13 +180,13 @@ function MainAppContent() {
       }
       const appleTouchIcon = document.querySelector('link[rel="apple-touch-icon"]');
       if (appleTouchIcon) {
-        appleTouchIcon.setAttribute('href', '/icons/founder-admin-192.png');
+        appleTouchIcon.setAttribute('href', '/icons/founder-portal-192.png');
       }
       const themeColorMeta = document.querySelector('meta[name="theme-color"]');
       if (themeColorMeta) {
         themeColorMeta.setAttribute('content', '#070A0F');
       }
-      document.title = "AfriSOS — Sentinel Admin";
+      document.title = "AfriSOS FoundPort";
     } else {
       const manifestLink = document.querySelector('link[rel="manifest"]');
       if (manifestLink) {

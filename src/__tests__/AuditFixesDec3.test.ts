@@ -1692,3 +1692,13 @@ describe('Adresse fondateur : mode fondateur automatique (13 déc)', () => {
     expect(read('src/hooks/useFounderMode.ts')).not.toContain('isFounderHostKnown');
   });
 });
+
+describe('PWA fondateur : nom et icône FoundPort (13 déc)', () => {
+  it('manifeste fondateur', () => {
+    const m = JSON.parse(read('public/founder-manifest.json'));
+    expect(m.name).toBe('AfriSOS FoundPort');
+    expect(m.short_name).toBe('FoundPort');
+    expect(JSON.stringify(m.icons)).toContain('founder-portal-512.png');
+    expect(read('public/founder-sw.js')).toContain('founder-portal-512.png');
+  });
+});
