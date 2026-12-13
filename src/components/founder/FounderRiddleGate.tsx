@@ -1,18 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, KeyRound, ArrowLeft, Copy, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { Lock, KeyRound, Copy, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { FounderGateService, GateRiddle, GateStatus, CodeStep } from '../../services/FounderGateService';
 
 interface Props {
   status: GateStatus;
   onPassed: () => void;
   onTrap: () => void;
-  onBack: () => void;
+  onBack?: () => void;
 }
 
 type Mode = 'choose' | 'answer' | 'code' | 'setup' | 'recoveryShown' | 'recover';
 
 /** Porte d'entrée du tableau Fondateur : choisir une énigme, répondre. Tout est vérifié par le serveur. */
-export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, onBack }) => {
+export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap }) => {
   // Énigme déjà choisie (choix définitif) : on repart directement sur elle
   const alreadyChosen = status.chosenId ? status.riddles.find((r) => r.id === status.chosenId) || null : null;
   const [mode, setMode] = useState<Mode>(status.setupOpen ? 'setup' : status.codeStep ? 'code' : alreadyChosen ? 'answer' : 'choose');
@@ -96,10 +96,6 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
   return (
     <div className="fixed inset-0 z-[500] overflow-y-auto bg-gradient-to-b from-[#FFFDF7] via-[#FAF5E6] to-[#FFFDF7] text-gray-900 dark:from-[#0B0B10] dark:via-[#14110A] dark:to-[#0B0B10] dark:text-white">
       <div className="min-h-full max-w-lg mx-auto px-5 py-8 flex flex-col gap-5">
-        <button type="button" onClick={onBack} className="self-start flex items-center gap-1.5 text-xs text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white cursor-pointer">
-          <ArrowLeft className="w-4 h-4" /> Retour
-        </button>
-
         <div className="text-center">
           <div className="mx-auto h-14 w-14 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center">
             <Lock className="w-6 h-6 text-[#8A6A12] dark:text-[#D4AF37]" />
