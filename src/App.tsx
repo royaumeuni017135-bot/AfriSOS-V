@@ -1046,6 +1046,9 @@ function MainAppContent() {
         setSecondaryView('scam-report');
       }
 
+      if (/^\/notifications\/?$/i.test(path)) {
+        window.history.replaceState({}, '', '/?route=notifications');
+      }
       const urlParams = new URLSearchParams(window.location.search);
       const targetRoute = (urlParams.get('route') || urlParams.get('notification') || urlParams.get('tab') || urlParams.get('view') || '').toLowerCase();
       if (targetRoute === 'notifications' && (urlParams.get('filter') || '').toLowerCase() === 'family') {
@@ -1087,6 +1090,17 @@ function MainAppContent() {
         } else if (targetRoute === 'founder_support') {
           setFounderInitialTab('support');
           setSecondaryView('founder');
+        } else if (targetRoute === 'founder_overview') {
+          setFounderInitialTab('overview');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'founder_security') {
+          setFounderInitialTab('alerts');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'sos_monitoring') {
+          setFounderInitialTab('emergency');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'wallet' || targetRoute === 'tokens' || targetRoute === 'jetons') {
+          setSecondaryView('wallet');
         } else if (targetRoute === 'founder_partners') {
           setFounderInitialTab('services');
           setSecondaryView('founder');
@@ -1174,6 +1188,17 @@ function MainAppContent() {
           } else if (route === 'founder_support') {
             setFounderInitialTab('support');
             setSecondaryView('founder');
+          } else if (route === 'founder_overview') {
+            setFounderInitialTab('overview');
+            setSecondaryView('founder');
+          } else if (route === 'founder_security') {
+            setFounderInitialTab('alerts');
+            setSecondaryView('founder');
+          } else if (route === 'sos_monitoring') {
+            setFounderInitialTab('emergency');
+            setSecondaryView('founder');
+          } else if (route === 'wallet' || route === 'tokens' || route === 'jetons') {
+            setSecondaryView('wallet');
           } else if (route === 'founder_partners') {
             setFounderInitialTab('services');
             setSecondaryView('founder');

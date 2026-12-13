@@ -150,7 +150,9 @@ self.addEventListener('notificationclick', (event) => {
   const notifData = event.notification.data || {};
   const targetId = notifData.targetId || notifData.incidentId || notifData.publicationId || null;
   const targetRoute = notifData.route || (targetId ? 'publication' : 'notifications');
-  const targetUrl = notifData.url || (targetId ? `/?route=${targetRoute}&targetId=${encodeURIComponent(targetId)}` : `/?route=${targetRoute}`);
+  const hasRouteInUrl = typeof notifData.url === 'string' && /[?&](route|tab|view|notification)=/.test(notifData.url);
+  const routeUrl = targetId ? `/?route=${targetRoute}&targetId=${encodeURIComponent(targetId)}` : `/?route=${targetRoute}`;
+  const targetUrl = hasRouteInUrl ? notifData.url : routeUrl;
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {

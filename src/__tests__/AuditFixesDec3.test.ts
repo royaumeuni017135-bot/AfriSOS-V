@@ -1601,3 +1601,23 @@ describe('Faux tableau de bord : même allure PC que le vrai (menu à gauche, co
     expect(t).toContain('desktop:grid-cols-4');
   });
 });
+
+describe('Notifications : ouvrent la bonne page (13 déc)', () => {
+  it('le service worker construit une URL avec ?route= même si url est un simple chemin', () => {
+    const sw = read('public/push-handlers.js');
+    expect(sw).toContain('hasRouteInUrl');
+    expect(sw).toContain('hasRouteInUrl ? notifData.url : routeUrl');
+  });
+  it("le serveur n'envoie plus le chemin /notifications (qui ouvrait la carte)", () => {
+    const srv = read('server.ts');
+    expect(srv).not.toContain('|| "/notifications")');
+    expect(srv).toContain('/?route=notifications');
+  });
+  it('App gère wallet, founder_security, founder_overview, sos_monitoring et /notifications', () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain("targetRoute === 'founder_security'");
+    expect(app).toContain("route === 'sos_monitoring'");
+    expect(app).toContain("route === 'wallet'");
+    expect(app).toContain('/^\\/notifications\\/?$/i');
+  });
+});

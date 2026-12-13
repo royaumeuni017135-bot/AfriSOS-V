@@ -23035,7 +23035,7 @@ async function startServer() {
             const targetContentId = notification.metadata?.targetId || notification.metadata?.publicationId || notification.metadata?.incidentId;
             const targetUrl = targetContentId
               ? `/?route=publication&targetId=${encodeURIComponent(targetContentId)}`
-              : (notification.metadata?.url || "/notifications");
+              : (notification.metadata?.url || "/?route=notifications");
             const pushPayload = JSON.stringify({
               title: notification.title,
               body: notification.message,
