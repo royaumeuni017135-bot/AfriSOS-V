@@ -224,11 +224,12 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
             data-testid="founder-signout-btn"
             onClick={onSignOut}
             aria-label="Se déconnecter"
-            className="flex items-center gap-1.5 px-2.5 min-h-[44px] rounded-lg border font-mono font-bold text-[12px]"
-            style={{ background: 'rgba(55,65,81,0.15)', color: '#4b5563', borderColor: '#9ca3af' }}
+            title="Se déconnecter"
+            className="w-9 h-10 min-w-[36px] flex items-center justify-center cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
-            <span>Quitter</span>
+            <span className="w-8 h-8 rounded-lg border flex items-center justify-center" style={{ background: 'rgba(55,65,81,0.15)', color: '#4b5563', borderColor: '#9ca3af' }}>
+              <LogOut className="w-4 h-4" />
+            </span>
           </button>
         )}
 
