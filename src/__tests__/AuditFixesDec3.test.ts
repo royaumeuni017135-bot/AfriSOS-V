@@ -1738,3 +1738,32 @@ describe('Adresse fondateur : jamais de retour vers l\'application des utilisate
     expect(app).toContain('isFounderRoute && (!isDesktop || isFounderHostKnown())');
   });
 });
+
+describe('Énigmes sans bouton retour, en-tête « Verrou » (13 déc)', () => {
+  it('page des énigmes : plus de bouton Retour', () => {
+    const g = read('src/components/founder/FounderRiddleGate.tsx');
+    expect(g).not.toContain('onClick={onBack}');
+    expect(g).not.toContain('> Retour');
+  });
+  it('en-tête : cadenas rouge avec le mot simple Verrou', () => {
+    const b = read('src/components/founder/FounderLockdownButton.tsx');
+    expect(b).toContain('<span>Verrou</span>');
+    expect(b).not.toContain('VERROUILLAGE</span>');
+  });
+});
+
+describe('Entrée du Trône retirée de l\'appli utilisateurs en Production seulement (13 déc)', () => {
+  it('le Mode Fondateur reste, seule l\'entrée du tableau disparaît', () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain('useFounderModeActive() || isFounderHostKnown()');
+    expect(app).toContain('const canEnterThrone = isSuperFounder && !isFounderSeparatedOffHost();');
+    expect(app).toContain('canEnterThrone ? openFounderDashboard : undefined');
+    expect(app).not.toContain('isSuperFounder ? openFounderDashboard');
+    expect(app).toContain('const founderViewActive = Boolean(canEnterThrone');
+  });
+  it('fichiers protégés intacts', () => {
+    expect(read('src/utils/founderMode.ts')).not.toContain('isFounderSeparatedOffHost');
+    expect(read('src/hooks/useFounderMode.ts')).not.toContain('isFounderSeparatedOffHost');
+    expect(read('src/components/founder/FounderModeSwitch.tsx')).not.toContain('isFounderSeparatedOffHost');
+  });
+});
