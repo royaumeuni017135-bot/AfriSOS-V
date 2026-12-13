@@ -1669,3 +1669,13 @@ describe('FOUNDER_HOST tolérant + diagnostic (13 déc)', () => {
     expect(srv).toContain('app.get("/api/host-mode"');
   });
 });
+
+describe('Adresse fondateur : toujours la page fondateur (13 déc)', () => {
+  it('main.tsx lance la redirection et elle ne bloque jamais', () => {
+    expect(read('src/main.tsx')).toContain('initFounderHostRedirect();');
+    const u = read('src/utils/founderHostRedirect.ts');
+    expect(u).toContain('/api/host-mode');
+    expect(u).toContain('window.location.replace(FOUNDER_PATH)');
+    expect(u).toContain("startsWith('/auth/action')");
+  });
+});
