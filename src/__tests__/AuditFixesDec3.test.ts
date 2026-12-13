@@ -1621,3 +1621,21 @@ describe('Notifications : ouvrent la bonne page (13 déc)', () => {
     expect(app).toContain('/^\\/notifications\\/?$/i');
   });
 });
+
+describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
+  it('Code Rouge n\'envoie aucune notification', () => {
+    const c = read('src/components/founder/FounderCenter.tsx');
+    expect(c).not.toContain('ALERTE ROUGE - DÉCRET DU FONDATEUR');
+  });
+  it('route verrouillage réservée au Fondateur Suprême, sans notification', () => {
+    const srv = read('server.ts');
+    const i = srv.indexOf('app.post("/api/founder/lockdown"');
+    const block = srv.slice(i, i + 2500);
+    expect(block).toContain('verifySupremeFounder');
+    expect(block).not.toMatch(/sendFounderPushNotification|sendEmail|sendSms/i);
+    expect(srv).toContain('code: "LOCKDOWN"');
+  });
+  it('le bouton est dans l\'en-tête fondateur', () => {
+    expect(read('src/components/founder/FounderHeader.tsx')).toContain('<FounderLockdownButton />');
+  });
+});
