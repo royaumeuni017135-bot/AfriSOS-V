@@ -1902,7 +1902,9 @@ describe('Page des énigmes : animations 3D / motion design', () => {
   it('décor animé, cadenas en orbite, respect de la réduction des animations', () => {
     const r = read('src/components/founder/FounderRiddleGate.tsx');
     expect(r).toContain('rg-orbit-a');
-    expect(r).toContain('rg-grid');
+    expect(r).toContain('rg-hex');
+    expect(r).toContain('rg-hud-a');
+    expect(r).not.toContain('rg-scan');
     expect(r).toContain('prefers-reduced-motion');
     expect(r).toContain('pointer-events-none');
   });
