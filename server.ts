@@ -28395,6 +28395,20 @@ async function startServer() {
       if (!isKnownSpaPath(_req.path, FOUNDER_PAGE_PATH)) {
         return res.status(404).type('text/html; charset=utf-8').send(renderNotFoundPage());
       }
+      // Adresse Fondateur : page d'accueil avec le nom et l'icône FoundPort (écran d'accueil, onglet, raccourci)
+      if (FOUNDER_HOSTS.has(String(_req.hostname || '').toLowerCase())) {
+        try {
+          let html = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
+          html = html
+            .replace(/<title>[\s\S]*?<\/title>/, '<title>AfriSOS FoundPort</title>')
+            .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, '$1FoundPort$2')
+            .replace(/<link rel="icon"[^>]*>\s*/g, '')
+            .replace(/(<link rel="apple-touch-icon"[^>]*href=")[^"]*(")/, '$1/icons/founder-portal-192.png$2')
+            .replace('</head>', '    <link rel="icon" type="image/png" sizes="192x192" href="/icons/founder-portal-192.png" />\n  </head>');
+          res.setHeader('Cache-Control', 'no-store');
+          return res.type('text/html; charset=utf-8').send(html);
+        } catch { /* repli : page normale */ }
+      }
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

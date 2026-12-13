@@ -1795,3 +1795,15 @@ describe('Espace Pro : page non coupée (13 déc)', () => {
     expect(v).not.toContain('px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513]');
   });
 });
+
+describe('Adresse fondateur : nom/icône dans la page d\'accueil, pas d\'éclair de l\'ancienne page (13 déc)', () => {
+  it('le serveur réécrit titre et icônes pour FoundPort', () => {
+    const srv = read('server.ts');
+    expect(srv).toContain('<title>AfriSOS FoundPort</title>');
+    expect(srv).toContain('/icons/founder-portal-192.png');
+    expect(srv).toContain("FOUNDER_HOSTS.has(String(_req.hostname || '').toLowerCase())");
+  });
+  it("la page « étape 1/3 » n'est plus affichée avant la connexion sur l'adresse fondateur", () => {
+    expect(read('src/App.tsx')).toContain('!(isFounderHostKnown() && !isSuperFounder)');
+  });
+});
