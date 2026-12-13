@@ -1738,3 +1738,16 @@ describe('Adresse fondateur : jamais de retour vers l\'application des utilisate
     expect(app).toContain('isFounderRoute && (!isDesktop || isFounderHostKnown())');
   });
 });
+
+describe('Énigmes sans bouton retour, en-tête « Verrou » (13 déc)', () => {
+  it('page des énigmes : plus de bouton Retour', () => {
+    const g = read('src/components/founder/FounderRiddleGate.tsx');
+    expect(g).not.toContain('onClick={onBack}');
+    expect(g).not.toContain('> Retour');
+  });
+  it('en-tête : cadenas rouge avec le mot simple Verrou', () => {
+    const b = read('src/components/founder/FounderLockdownButton.tsx');
+    expect(b).toContain('<span>Verrou</span>');
+    expect(b).not.toContain('VERROUILLAGE</span>');
+  });
+});
