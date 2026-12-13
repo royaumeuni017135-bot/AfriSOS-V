@@ -1907,3 +1907,13 @@ describe('Page des énigmes : animations 3D / motion design', () => {
     expect(r).toContain('pointer-events-none');
   });
 });
+
+describe('Tableau fondateur : modules classés par familles', () => {
+  it('liste « Tous » groupée par pôle, aucun module perdu (groupe Autres)', () => {
+    const m = read('src/components/founder/FounderModules.tsx');
+    expect(m).toContain('drawerGroups');
+    expect(m).toContain('data-testid="founder-modules-grouped"');
+    expect(m).toContain("key: 'autres'");
+    expect(m).toContain('setActiveTab(item.id)');
+  });
+});
