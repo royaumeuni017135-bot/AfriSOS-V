@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { FounderLockdownButton } from './FounderLockdownButton';
 import { 
   Bell, 
   AlertOctagon, 
@@ -212,6 +213,8 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 
       {/* Action Controls — Visual 36px (w-9 h-9), Touch Target 44px (min-w-[44px] min-h-[44px]), right-aligned */}
       <div data-testid="founder-header-actions" className="flex items-center justify-between sm:justify-end gap-0.5 sm:gap-1.5 w-full sm:w-auto shrink-0 sm:ml-auto rounded-xl bg-[#D4AF37]/[0.07] sm:bg-transparent px-1 sm:px-0">
+
+        <FounderLockdownButton />
 
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button

@@ -278,12 +278,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     const nextState = !globalCrisisMode;
     setGlobalCrisisMode(nextState);
     if (nextState) {
-      addNotification({
-        title: `🚨 ALERTE ROUGE - DÉCRET DU FONDATEUR`,
-        message: `Le Fondateur Suprême a activé le mode de Crise Régionale. Toutes les Sentinelles sont priées de rester en haute vigilance.`,
-        type: 'alert',
-        iconName: 'AlertOctagon'
-      });
+      // Code Rouge silencieux : aucune notification envoyée à personne.
       addAuditLog('ACTIVATION DU MODE DE CRISE GLOBALE ("CODE ROUGE")', 'security');
       triggerQuickAction('MODE DE CRISE GLOBALE ACTIVÉ SUR TOUT LE RÉSEAU !');
     } else {

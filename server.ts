@@ -757,6 +757,83 @@ app.use(
   })
 );
 
+// ── VERROUILLAGE TOTAL (Fondateur Suprême uniquement) ─────────────────────────────────
+// Silencieux : aucune notification, aucun email, aucun SMS, aucun message à qui que ce soit.
+// Effet : l'appli passe en maintenance et tout appel API d'un non-Fondateur est refusé.
+let lockdownCache = { active: false, at: 0 };
+async function isLockdownActive(): Promise<boolean> {
+  if (Date.now() - lockdownCache.at < 5000) return lockdownCache.active;
+  try {
+    if (!adminDb) return lockdownCache.active;
+    const snap = await adminDb.collection("publicConfig").doc("system").get();
+    lockdownCache = { active: snap.exists && snap.data()?.lockdownActive === true, at: Date.now() };
+  } catch { /* on garde la dernière valeur connue */ }
+  return lockdownCache.active;
+}
+app.use("/api", async (req, res, next) => {
+  try {
+    if (!(await isLockdownActive())) return next();
+    const p = req.path || "";
+    if (p === "/health" || p.startsWith("/founder") || p.startsWith("/admin")) return next();
+    const who = await authenticateFirebaseRequest(req);
+    if (who && who.supremeFounder === true) return next();
+    return res.status(503).json({ success: false, code: "LOCKDOWN", error: "Service en maintenance." });
+  } catch {
+    return res.status(503).json({ success: false, code: "LOCKDOWN", error: "Service en maintenance." });
+  }
+});
+app.post("/api/founder/lockdown", async (req, res) => {
+  const f = await verifySupremeFounder(req);
+  if (!f.authorized || !adminDb || !adminAuth) return res.status(401).json({ success: false, error: "Accès Fondateur Suprême requis." });
+  try {
+    const active = req.body?.active === true;
+    const now = new Date().toISOString();
+    await adminDb.collection("publicConfig").doc("system").set(
+      active
+        ? { lockdownActive: true, maintenanceMode: true, lockdownAt: now, updatedAt: now }
+        : { lockdownActive: false, maintenanceMode: false, updatedAt: now },
+      { merge: true }
+    );
+    lockdownCache = { active, at: Date.now() };
+    let revoking = false;
+    if (active && req.body?.revokeSessions !== false) {
+      revoking = true;
+      const keep = new Set<string>(Array.from(await getFounderUids({ uid: f.uid, supremeFounder: true })));
+      if (f.uid) keep.add(f.uid);
+      // En arrière-plan : on déconnecte tous les autres appareils sans faire attendre le Fondateur.
+      (async () => {
+        let token: string | undefined;
+        try {
+          do {
+            const page = await adminAuth.listUsers(1000, token);
+            for (const u of page.users) {
+              if (keep.has(u.uid)) continue;
+              try { await adminAuth.revokeRefreshTokens(u.uid); } catch { /* suivant */ }
+            }
+            token = page.pageToken;
+          } while (token);
+        } catch (e: any) { console.error("[lockdown] revoke", e?.message || e); }
+      })();
+    }
+    try {
+      await adminDb.collection("deploymentAuditLogs").add({
+        targetType: "SYSTEM", targetId: "lockdown", targetName: "Verrouillage total",
+        action: active ? "Verrouillage total ACTIVÉ" : "Verrouillage total levé",
+        founderEmail: f.uid || "", timestamp: now
+      });
+    } catch { /* journal facultatif */ }
+    return res.json({ success: true, active, revoking });
+  } catch (e: any) {
+    console.error("[lockdown]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+app.get("/api/founder/lockdown", async (req, res) => {
+  const f = await verifySupremeFounder(req);
+  if (!f.authorized) return res.status(401).json({ success: false });
+  return res.json({ success: true, active: await isLockdownActive() });
+});
+
 // ==================== HEALTH & ENVIRONMENT DIAGNOSTIC ====================
 app.get("/api/health", async (req, res) => {
   // Public : seulement « le serveur répond ». L'état des variables (envStatus) est réservé au Fondateur (jeton Bearer).
