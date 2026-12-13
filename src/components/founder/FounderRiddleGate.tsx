@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, KeyRound, Copy, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { Lock, KeyRound, ArrowLeft, Copy, ShieldCheck, Eye, EyeOff } from 'lucide-react';
+import { isFounderHostKnown } from '../../utils/founderHostRedirect';
 import { FounderGateService, GateRiddle, GateStatus, CodeStep } from '../../services/FounderGateService';
 
 interface Props {
@@ -12,7 +13,7 @@ interface Props {
 type Mode = 'choose' | 'answer' | 'code' | 'setup' | 'recoveryShown' | 'recover';
 
 /** Porte d'entrée du tableau Fondateur : choisir une énigme, répondre. Tout est vérifié par le serveur. */
-export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap }) => {
+export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, onBack }) => {
   // Énigme déjà choisie (choix définitif) : on repart directement sur elle
   const alreadyChosen = status.chosenId ? status.riddles.find((r) => r.id === status.chosenId) || null : null;
   const [mode, setMode] = useState<Mode>(status.setupOpen ? 'setup' : status.codeStep ? 'code' : alreadyChosen ? 'answer' : 'choose');
@@ -173,6 +174,13 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap })
         </svg>
       </div>
       <div className="relative min-h-full max-w-lg mx-auto px-5 py-8 flex flex-col gap-5 rg-stagger">
+        {/* Retour : seulement hors adresse fondateur séparée (site de test) ; jamais sur l'adresse secrète de Production */}
+        {onBack && !isFounderHostKnown() && (
+          <button type="button" data-testid="riddle-back-btn" onClick={onBack} className="self-start min-h-[44px] flex items-center gap-1.5 text-xs text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white cursor-pointer">
+            <ArrowLeft className="w-4 h-4" /> Retour
+          </button>
+        )}
+
         <div className="text-center">
           <div className="relative mx-auto h-14 w-14" style={{ perspective: '400px' }}>
             <div aria-hidden="true" className="absolute -inset-3 rounded-full rg-orbit-a" style={{ border: '1.5px solid rgba(212,175,55,.8)' }} />
