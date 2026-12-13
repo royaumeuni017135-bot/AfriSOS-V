@@ -1591,3 +1591,13 @@ describe('Mode PC forcé : le téléphone affiche vraiment la page comme sur un 
     expect(s.slice(i, i + 400)).toContain('applyPcViewport();');
   });
 });
+
+describe('Faux tableau de bord : même allure PC que le vrai (menu à gauche, contenu large)', () => {
+  it('sur PC, le faux tableau a un menu vertical à gauche et un contenu large', () => {
+    const t = read('src/components/founder/FounderTrapView.tsx');
+    expect(t).toContain('desktop:max-w-6xl');
+    expect(t).toContain('desktop:grid-cols-[230px_minmax(0,1fr)]');
+    expect(t).toContain('desktop:flex-col');
+    expect(t).toContain('desktop:grid-cols-4');
+  });
+});
