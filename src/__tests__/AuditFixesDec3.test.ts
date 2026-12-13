@@ -1767,3 +1767,31 @@ describe('Entrée du Trône retirée de l\'appli utilisateurs en Production seul
     expect(read('src/components/founder/FounderModeSwitch.tsx')).not.toContain('isFounderSeparatedOffHost');
   });
 });
+
+describe('Tableau fondateur : bouton Quitter (déconnexion) (13 déc)', () => {
+  it('bouton présent et branché', () => {
+    const h = read('src/components/founder/FounderHeader.tsx');
+    expect(h).toContain('data-testid="founder-signout-btn"');
+    expect(h).toMatch(/toggleFounderTheme,\s+onSignOut,/);
+    expect(read('src/components/founder/FounderCenter.tsx')).toContain('signOutUser(onBack)');
+  });
+});
+
+describe('Adresse fondateur : Google, code masqué, énigmes (13 déc)', () => {
+  it('le code est demandé avant les énigmes, masqué', () => {
+    const app = read('src/App.tsx');
+    expect(app.indexOf('<FounderHostPasscodeGate')).toBeGreaterThan(0);
+    expect(app.indexOf('<FounderHostPasscodeGate')).toBeLessThan(app.indexOf('<FounderRiddleGate'));
+    const g = read('src/components/founder/FounderHostPasscodeGate.tsx');
+    expect(g.match(/type="password"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(g).toContain('verifyFounderPasscode');
+  });
+});
+
+describe('Espace Pro : page non coupée (13 déc)', () => {
+  it('plus de marge ni de fond en plus autour de la page (comme la Boutique)', () => {
+    const v = read('src/components/Views/ProDashboardView.tsx');
+    expect(v).toContain('className="w-full max-w-xl mx-auto pb-36 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200"');
+    expect(v).not.toContain('px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513]');
+  });
+});

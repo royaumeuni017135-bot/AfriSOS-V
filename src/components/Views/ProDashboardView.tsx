@@ -523,7 +523,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
       data-testid="pro-dashboard-root"
       data-text-scale={proTextScale}
       style={proTextScale !== 'normal' ? ({ zoom: proTextZoom(proTextScale) } as React.CSSProperties) : undefined}
-      className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513] dark:text-white animate-in fade-in duration-200"
+      className="w-full max-w-xl mx-auto pb-36 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200"
     >
       
       {/* (a) En-tête commun PageHeader : titre en or + petit bouton retour flèche seule */}

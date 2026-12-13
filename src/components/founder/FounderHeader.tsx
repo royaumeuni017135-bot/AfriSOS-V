@@ -19,8 +19,7 @@ import {
   Crown,
   ListChecks,
   ToggleRight,
-  X
-} from 'lucide-react';
+  X, LogOut } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { EnvCheckCard } from './EnvCheckCard';
 import { FounderSwitchesModal } from './FounderSwitchesModal';
@@ -51,6 +50,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   toggleGlobalCrisis,
   founderTheme,
   toggleFounderTheme,
+  onSignOut,
   onBack,
   onOpenSecurity,
   hideBackButton = false
@@ -215,6 +215,19 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
       <div data-testid="founder-header-actions" className="flex items-center justify-between sm:justify-end gap-0.5 sm:gap-1.5 w-full sm:w-auto shrink-0 sm:ml-auto rounded-xl bg-[#D4AF37]/[0.07] sm:bg-transparent px-1 sm:px-0">
 
         <FounderLockdownButton />
+        {onSignOut && (
+          <button
+            type="button"
+            data-testid="founder-signout-btn"
+            onClick={onSignOut}
+            aria-label="Se déconnecter"
+            className="flex items-center gap-1.5 px-2.5 min-h-[44px] rounded-lg border font-mono font-bold text-[12px]"
+            style={{ background: 'rgba(55,65,81,0.15)', color: '#4b5563', borderColor: '#9ca3af' }}
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Quitter</span>
+          </button>
+        )}
 
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button

@@ -120,6 +120,7 @@ import { lazyView } from './utils/lazyView';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isFounderHostKnown, isFounderSeparatedOffHost } from './utils/founderHostRedirect';
 import { FounderHostLock } from './components/founder/FounderHostLock';
+import { FounderHostPasscodeGate } from './components/founder/FounderHostPasscodeGate';
 import { isMaintenanceActive, nextBoundary, getSchedule } from './utils/maintenance';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
@@ -351,6 +352,7 @@ function MainAppContent() {
     if (!loading && activeTab === 'sentinel' && !sentinelAccessApp) { setActiveTab('home'); setSecondaryView('none'); }
   }, [loading, activeTab, sentinelAccessApp]);
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
+  const [, setHostCodeTick] = useState(0);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
   );
@@ -1479,6 +1481,11 @@ function MainAppContent() {
       unsubscribeAlerts();
     };
   }, [firebaseUser?.uid]);
+
+  // Adresse Fondateur : après Google, code personnel masqué, AVANT les énigmes
+  if (isFounderHostKnown() && founderViewActive && !FounderSecurityService.isSession2FAAuthenticated()) {
+    return <FounderHostPasscodeGate onOk={() => setHostCodeTick((t) => t + 1)} onSignOut={() => signOutUser()} />;
+  }
 
   // PORTE FONDATEUR : tant que l'énigme n'est pas passée, aucun écran du tableau n'est affiché
   if (founderViewActive && founderGateState !== 'open') {
