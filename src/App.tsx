@@ -1315,6 +1315,13 @@ function MainAppContent() {
     pushNavigation(activeTab, 'founder', true);
   };
 
+  // Adresse Fondateur : on ne quitte JAMAIS vers l'application des utilisateurs (retour, bouton arrière, lien…)
+  useEffect(() => {
+    if (!isFounderHostKnown() || isFounderRoute) return;
+    window.history.replaceState({}, '', '/The_Throne_Of_Sylvester_Founder');
+    setIsFounderRoute(true);
+  }, [isFounderRoute]);
+
   const closeFounderDashboard = () => {
     setIsFounderRoute(false);
     window.history.pushState({}, '', '/');
@@ -1498,7 +1505,7 @@ function MainAppContent() {
   }
 
   // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE (MOBILE ONLY)
-  if (isFounderRoute && !isDesktop) {
+  if (isFounderRoute && (!isDesktop || isFounderHostKnown())) {
     return (
       <FounderStandalonePage 
         onBack={closeFounderDashboard}
@@ -1764,6 +1771,9 @@ function MainAppContent() {
         onSignOut={() => signOutUser()}
       />
     );
+  }
+  if (isFounderHostKnown() && isSuperFounder && !isFounderRoute) {
+    return <div className="fixed inset-0 z-[500] bg-[#0B0B10]" />;
   }
 
   // Page favorite = onglet (ex. Profil) : on garde l'en-tête de l'application ; sinon vue secondaire
