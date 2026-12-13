@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, LogOut, Moon, RefreshCw, Sun, X } from 'lucide-react';
 import { auth } from '../../config/firebase';
+import { FounderLinkLogin } from './FounderLinkLogin';
 
 interface SystemInfo {
   version: string | null;
@@ -126,6 +127,9 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
             </div>
           )}
         </div>
+
+        {/* Lier e-mail + mot de passe et téléphone au compte Fondateur */}
+        <FounderLinkLogin />
 
         {/* Déconnexion */}
         <button
