@@ -1729,3 +1729,12 @@ describe('Adresse fondateur : Google, puis énigmes, puis tableau (13 déc)', ()
     expect(f).toContain("if (skipLocalPasscode) {");
   });
 });
+
+describe('Adresse fondateur : jamais de retour vers l\'application des utilisateurs (13 déc)', () => {
+  it('garde-fous', () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain('if (!isFounderHostKnown() || isFounderRoute) return;');
+    expect(app).toContain('isFounderHostKnown() && isSuperFounder && !isFounderRoute');
+    expect(app).toContain('isFounderRoute && (!isDesktop || isFounderHostKnown())');
+  });
+});
