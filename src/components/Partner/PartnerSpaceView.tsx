@@ -183,6 +183,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
         subtitle={subtitle}
         icon={Briefcase}
         onBack={onBack}
+        keepBackOnDesktop
         className="mx-0 mt-0 rounded-none mb-0"
         rightAction={isFounderUser ? <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span> : undefined}
       />

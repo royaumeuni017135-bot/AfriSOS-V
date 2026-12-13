@@ -42,6 +42,8 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
 }) => {
   // Cliquer sur la carte l'agrandit sur la moitié de l'écran : la page reste visible derrière, jamais remplacée.
   const handleMap = onToggleExpand ? onToggleExpand : onOpenMap;
+  // Vraie carte dans le tiroir : la carte occupe tout le tiroir, sans défilement et sans rien en dessous.
+  const realMapMode = Boolean(mapSlot) || mapInCenter;
   const [mapHovered, setMapHovered] = useState(false);
 
   // Filtrer les alertes récentes ou incidents de la ville sélectionnée
@@ -81,10 +83,10 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
       aria-label="Panneau latéral d'alerte et de carte"
       className="w-full h-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] max-xl:border-l xl:border-l-0 border-r border-gray-800/80 light:border-[#E5E0D5] p-4 select-none overflow-hidden"
     >
-      <div className="space-y-5 overflow-y-auto pr-1 flex-1">
+      <div className={realMapMode ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'space-y-5 overflow-y-auto pr-1 flex-1'}>
         
         {/* 1. SECTION : CARTE EN DIRECT */}
-        <section aria-labelledby="section-live-map">
+        <section aria-labelledby="section-live-map" className={realMapMode ? 'flex-1 min-h-0 flex flex-col' : undefined}>
           <div className="flex items-center justify-between gap-1.5 mb-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <span className="relative flex h-2 w-2 shrink-0">
@@ -130,7 +132,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
           ) : mapSlot ? (
             <div
               data-testid="desktop-real-map"
-              className={`relative w-full ${isExpanded ? 'h-[calc(100dvh-190px)]' : 'h-[52vh]'} min-h-[260px] rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7]`}
+              className={`relative w-full flex-1 min-h-[260px] rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7]`}
             >
               {mapSlot}
             </div>
@@ -185,20 +187,10 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             </div>
           </div>
           )}
-          {isExpanded && (
-            <button
-              type="button"
-              data-testid="desktop-map-open-page"
-              onClick={() => { onToggleExpand?.(); onOpenMap(); }}
-              className="mt-2 w-full py-2 rounded-xl text-xs font-black cursor-pointer"
-              style={{ background: '#D4AF37', color: '#000000' }}
-            >
-              Ouvrir la page Carte (au milieu)
-            </button>
-          )}
         </section>
 
-        {/* 2. SECTION : DERNIÈRES ALERTES */}
+        {/* 2. SECTION : DERNIÈRES ALERTES (repli seulement : avec la vraie carte, rien sous la carte) */}
+        {!realMapMode && (
         <section aria-labelledby="section-recent-alerts" className="space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
@@ -288,6 +280,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             </div>
           )}
         </section>
+        )}
 
       </div>
     </aside>
