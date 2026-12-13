@@ -34,6 +34,8 @@ interface FounderStandalonePageProps {
   targetFeedbackId?: string | null;
   skipAnimation?: boolean;
   appOnly?: boolean;
+  /** Adresse Fondateur : Google + énigmes sont déjà passés dans l'application, on ne redemande pas un code local. */
+  skipLocalPasscode?: boolean;
 }
 
 type AuthStage = 
@@ -52,7 +54,8 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   initialDeploymentTab = 'preview',
   targetFeedbackId,
   skipAnimation = false,
-  appOnly = false
+  appOnly = false,
+  skipLocalPasscode = false
 }) => {
   const { user, firebaseUser, loading: authLoading, signInWithGoogle, signOutUser, authError } = useAuth();
   
@@ -113,6 +116,10 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
 
   // Initial Security Check: Déterminer si un code existe déjà
   useEffect(() => {
+    if (skipLocalPasscode) {
+      setStage(skipAnimation ? 'dashboard' : 'transition_animation');
+      return;
+    }
     const hasCode = FounderSecurityService.hasFounderPasscode();
     FounderSecurityService.isBiometricsSupported().then(supported => {
       setBioSupported(supported);
