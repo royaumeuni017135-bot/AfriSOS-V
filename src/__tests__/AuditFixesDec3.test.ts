@@ -1826,3 +1826,16 @@ describe('Déconnexion fondateur : la confirmation existe sur les pages Fondateu
     expect(h).not.toContain('<span>Quitter</span>');
   });
 });
+
+describe('Porte fondateur : les 4 modes de connexion visibles pour le Fondateur (13 déc)', () => {
+  it('Google, e-mail, téléphone et Apple (bientôt)', () => {
+    const l = read('src/components/founder/FounderHostLock.tsx');
+    expect(l).toContain('Continuer avec Google');
+    expect(l).toContain('Continuer avec e-mail');
+    expect(l).toContain('Continuer avec un numéro de téléphone');
+    expect(l).toContain('Apple (Bientôt disponible)');
+    expect(l).toContain('signInWithEmail');
+    expect(l).toContain('sendPhoneOtp');
+    expect(l).toContain('confirmPhoneOtp');
+  });
+});
