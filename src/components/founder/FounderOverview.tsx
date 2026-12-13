@@ -39,6 +39,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { FounderTab } from './founderTypes';
+import { FounderFamilyShortcuts } from './FounderFamilyShortcuts';
 import { useSupremeFounderClaim, isSupremeFounder } from '../../config/founder';
 
 interface FounderOverviewProps {
@@ -541,6 +542,8 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
 
         </div>
       </div>
+
+      <FounderFamilyShortcuts onNavigateTab={onNavigateTab} />
 
       {/* ========================================================================= */}
       {/* 2. ÉTAT VITAL GLOBAL DU SYSTÈME (8 INDICATEURS EN DIRECT) */}
