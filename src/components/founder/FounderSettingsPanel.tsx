@@ -3,42 +3,25 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Info, Loader2, LogOut, Moon, Palette, RefreshCw, ShieldCheck, Sun, Type, UserCog, X } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { FounderLinkLogin } from './FounderLinkLogin';
-import { getStoredFontFamily, saveFontFamily, type FontFamily } from '../../utils/storage';
+import { getDisabledFonts, getStoredFontFamily, getStoredTextSize, saveFontFamily, saveTextSize, type FontFamily, type TextSize } from '../../utils/storage';
 
-const FONT_OPTIONS: { id: FontFamily; label: string }[] = [
-  { id: 'system', label: 'Système' },
-  { id: 'inter', label: 'Inter' },
-  { id: 'roboto', label: 'Roboto' },
-  { id: 'jakarta', label: 'Plus Jakarta Sans' },
-  { id: 'playfair', label: 'Playfair Display (Serif)' },
-  { id: 'barlow', label: 'Barlow Condensed (Compacte)' },
-  { id: 'caveat', label: 'Caveat (Manuscrite)' },
-  { id: 'dancing', label: 'Dancing Script (Cursive)' },
-  { id: 'marck', label: 'Marck Script (Script)' },
-  { id: 'pacifico', label: 'Pacifico (Cursive Douce)' },
-  { id: 'satisfy', label: 'Satisfy (Cursive Élégante)' },
-  { id: 'greatvibes', label: 'Great Vibes (Calligraphie)' },
-  { id: 'kalam', label: 'Kalam (Scribe Africain)' },
-  { id: 'sacramento', label: 'Sacramento (Script Fine)' }
+// Mêmes polices, mêmes noms et mêmes exemples que dans les Paramètres de l'application normale.
+const FONT_OPTIONS: { id: FontFamily; label: string; sample: string }[] = [
+  { id: 'inter', label: 'Inter', sample: 'Le SOS à portée de main. Lisibilité moderne.' },
+  { id: 'roboto', label: 'Roboto', sample: 'Le SOS à portée de main. Standard Android.' },
+  { id: 'jakarta', label: 'Plus Jakarta Sans', sample: 'Le SOS à portée de main. Clarté géométrique.' },
+  { id: 'caveat', label: 'Caveat (Manuscrite)', sample: 'Le SOS à portée de main. Tracé manuscrit vivant.' },
+  { id: 'dancing', label: 'Dancing Script (Cursive)', sample: 'Le SOS à portée de main. Écriture cursive fluide.' },
+  { id: 'marck', label: 'Marck Script (Script)', sample: 'Le SOS à portée de main. Style calligraphique.' },
+  { id: 'pacifico', label: 'Pacifico (Cursive Douce)', sample: 'Le SOS à portée de main. Style chaleureux.' },
+  { id: 'satisfy', label: 'Satisfy (Cursive Élégante)', sample: 'Le SOS à portée de main. Écriture fluide.' },
+  { id: 'greatvibes', label: 'Great Vibes (Calligraphie Royale)', sample: 'Le SOS à portée de main. Prestige et distinction.' },
+  { id: 'kalam', label: 'Kalam (Scribe Africain / Main)', sample: 'Le SOS à portée de main. Tracé authentique.' },
+  { id: 'sacramento', label: 'Sacramento (Script Fine)', sample: 'Le SOS à portée de main. Légèreté élégante.' },
+  { id: 'playfair', label: 'Playfair Display (Serif)', sample: 'Le SOS à portée de main. Serif haute distinction.' },
+  { id: 'barlow', label: 'Barlow Condensed (Compacte)', sample: 'Le SOS à portée de main. Densité optimisée.' },
+  { id: 'system', label: 'Système', sample: 'Le SOS à portée de main. Typographie native.' }
 ];
-
-// Aperçu : chaque choix s'affiche dans sa propre police, sans suivre la police choisie pour l'appli.
-const FONT_STACKS: Record<FontFamily, string> = {
-  system: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
-  inter: "'Inter', system-ui, sans-serif",
-  roboto: "'Roboto', 'Helvetica Neue', Arial, sans-serif",
-  jakarta: "'Plus Jakarta Sans', system-ui, sans-serif",
-  playfair: "'Playfair Display', Georgia, serif",
-  barlow: "'Barlow Condensed', sans-serif",
-  caveat: "'Caveat', cursive",
-  dancing: "'Dancing Script', cursive",
-  marck: "'Marck Script', cursive",
-  pacifico: "'Pacifico', cursive",
-  satisfy: "'Satisfy', cursive",
-  greatvibes: "'Great Vibes', cursive",
-  kalam: "'Kalam', cursive",
-  sacramento: "'Sacramento', cursive"
-};
 
 function applyFontFamily(font: FontFamily) {
   const root = document.documentElement;
@@ -115,6 +98,15 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   const [openSection, setOpenSection] = useState<string | null>(null);
   const toggleSection = useCallback((id: string) => setOpenSection((cur) => (cur === id ? null : id)), []);
   const [font, setFont] = useState<FontFamily>(() => getStoredFontFamily());
+  const [disabledFonts] = useState<string[]>(() => { try { return getDisabledFonts(); } catch { return []; } });
+  const [textSize, setTextSize] = useState<TextSize>(() => getStoredTextSize());
+  const handleTextSize = useCallback((t: TextSize) => {
+    setTextSize(t);
+    const root = document.documentElement;
+    root.classList.remove('text-size-compact', 'text-size-standard', 'text-size-grand');
+    root.classList.add(`text-size-${t}`);
+    saveTextSize(t);
+  }, []);
 
   const handleSelectFont = useCallback((f: FontFamily) => {
     setFont(f);
@@ -184,24 +176,44 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
             <span className="text-[12px] text-gray-300 font-medium">Police de caractères</span>
           </div>
           <div className="max-h-64 overflow-y-auto rounded-xl border border-white/10 divide-y divide-white/5" data-testid="founder-settings-font-list">
-            {FONT_OPTIONS.map((f) => (
+            {FONT_OPTIONS.filter((f) => !disabledFonts.includes(f.id)).map((f) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => handleSelectFont(f.id)}
                 data-testid={`founder-settings-font-${f.id}`}
                 aria-pressed={font === f.id}
-                className={`w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-left text-[16px] cursor-pointer transition-colors ${
-                  font === f.id ? 'bg-[#D4AF37]/15 text-[#D4AF37]' : 'text-gray-200 hover:bg-white/5'
+                className={`w-full min-h-[56px] px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${
+                  font === f.id ? 'bg-[#D4AF37]/15' : 'hover:bg-white/5'
                 }`}
               >
-                <span className="truncate" ref={(el) => { if (el) el.style.setProperty('font-family', FONT_STACKS[f.id], 'important'); }}>{f.label.replace(/ \(.*\)$/, '')} — Aa 123</span>
-                {font === f.id && <Check className="w-4 h-4 shrink-0" />}
+                <span className="min-w-0">
+                  <span className={`block text-[15px] font-bold truncate ${font === f.id ? 'text-[#D4AF37]' : 'text-gray-100'} font-preview-${f.id}`}>{f.label}</span>
+                  <span className={`block text-[13px] text-gray-400 break-words font-preview-${f.id}`}>{f.sample}</span>
+                </span>
+                {font === f.id && <Check className="w-4 h-4 shrink-0 text-[#D4AF37]" />}
               </button>
             ))}
           </div>
         </div>
 
+        <div className="py-2" data-testid="founder-settings-textsize">
+          <span className="text-[12px] text-gray-300 font-medium block mb-2">Taille du texte</span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {([['compact', 'Petit'], ['standard', 'Normal'], ['grand', 'Grand']] as [TextSize, string][]).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleTextSize(id)}
+                aria-pressed={textSize === id}
+                data-testid={`founder-settings-textsize-${id}`}
+                className={`min-h-[44px] rounded-lg border text-[12px] font-bold cursor-pointer ${textSize === id ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         </Section>
 
         <Section id="compte" openId={openSection} onToggle={toggleSection} title="Compte et connexion" icon={<UserCog className="w-4 h-4" />}>

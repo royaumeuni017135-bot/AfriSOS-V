@@ -1954,8 +1954,9 @@ describe('Paramètres fondateur : sections pliées, une seule ouverte ; aperçu 
   });
   it('chaque police s\'affiche dans sa propre police', () => {
     const p = read('src/components/founder/FounderSettingsPanel.tsx');
-    expect(p).toContain('FONT_STACKS');
-    expect(p).toContain("setProperty('font-family'");
-    expect(p).toContain("'important'");
+    expect(p).toContain('font-preview-${f.id}');
+    expect(p).toContain('Great Vibes (Calligraphie Royale)');
+    expect(p).toContain('getDisabledFonts');
+    expect(p).toContain('founder-settings-textsize');
   });
 });
