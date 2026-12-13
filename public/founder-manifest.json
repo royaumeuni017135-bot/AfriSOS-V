@@ -1,7 +1,7 @@
 {
-  "name": "AfriSOS — Sentinel Admin",
-  "short_name": "Admin Portal",
-  "description": "Portail d'Administration Souverain & Contrôle Système AfriSOS.",
+  "name": "AfriSOS FoundPort",
+  "short_name": "FoundPort",
+  "description": "AfriSOS FoundPort : portail privé du Fondateur.",
   "id": "/The_Throne_Of_Sylvester_Founder",
   "start_url": "/The_Throne_Of_Sylvester_Founder",
   "scope": "/The_Throne_Of_Sylvester_Founder",
@@ -11,29 +11,32 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/icons/founder-admin-192.png",
+      "src": "/icons/founder-portal-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/icons/founder-admin-512.png",
+      "src": "/icons/founder-portal-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/icons/founder-admin-maskable-192.png",
+      "src": "/icons/founder-portal-maskable-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icons/founder-admin-maskable-512.png",
+      "src": "/icons/founder-portal-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
   ],
-  "categories": ["utilities", "business"]
+  "categories": [
+    "utilities",
+    "business"
+  ]
 }
