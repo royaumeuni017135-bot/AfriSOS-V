@@ -1855,3 +1855,17 @@ describe('Fondateur : lier e-mail + mot de passe et téléphone au compte (13 d�
     expect(l).not.toMatch(/localStorage|sessionStorage|console\.log/);
   });
 });
+
+describe('Animation fondateur 2 scènes + adresse Google propre', () => {
+  it('animation ~5 s en 2 scènes', () => {
+    const a = read('src/components/founder/FounderEntryAnimation.tsx');
+    expect(a).toContain('setScene(2)');
+    expect(a).toContain('}, 5000)');
+    expect(a).toContain('prefers-reduced-motion');
+  });
+  it('authDomain suit le domaine fondateur', () => {
+    const f = read('src/config/firebase.ts');
+    expect(f).toContain('window.location.hostname');
+    expect(f).toContain('afrisos\\.online');
+  });
+});
