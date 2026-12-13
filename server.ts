@@ -407,6 +407,29 @@ app.use((req, res, next) => {
   }
   next();
 });
+// ── ADRESSE FONDATEUR SÉPARÉE (interrupteur : variable FOUNDER_HOST, éteint par défaut) ──
+// Sans la variable : aucun changement. Avec : l'adresse secrète sert le tableau Fondateur,
+// et toutes les autres adresses (afrisos.online, onrender.com…) refusent la page et les commandes Fondateur.
+const FOUNDER_HOSTS = new Set(
+  String(process.env.FOUNDER_HOST || "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean)
+);
+app.use((req, res, next) => {
+  if (FOUNDER_HOSTS.size === 0) return next();
+  const host = String(req.hostname || "").toLowerCase();
+  if (host === "localhost" || host === "127.0.0.1") return next();
+  const p = req.path || "";
+  if (FOUNDER_HOSTS.has(host)) {
+    if ((req.method === "GET" || req.method === "HEAD") && (p === "/" || p === "")) {
+      return res.redirect(302, FOUNDER_PAGE_PATH);
+    }
+    return next();
+  }
+  const isFounderPage = p.toLowerCase() === FOUNDER_PAGE_PATH.toLowerCase() || p.toLowerCase().startsWith(FOUNDER_PAGE_PATH.toLowerCase() + "/");
+  const isFounderApi = p.startsWith("/api/founder/") || p.startsWith("/api/admin/") || p === "/api/founder" || p === "/api/admin";
+  if (isFounderPage) return res.status(404).type("text/plain").send("Not found");
+  if (isFounderApi) return res.status(404).json({ success: false, error: "Not found" });
+  next();
+});
 // Pages privées ou techniques, et tout le site de test : jamais indexés.
 app.use((req, res, next) => {
   if (isNonProductionHost(req.headers.host) || isPrivatePath(req.path, FOUNDER_PAGE_PATH)) {
