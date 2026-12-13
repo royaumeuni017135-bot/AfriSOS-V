@@ -79,8 +79,8 @@ function resolveConfigValue(envKey: string, configKey: keyof typeof PUBLIC_FIREB
 const firebaseConfig = {
   apiKey: resolveConfigValue('VITE_FIREBASE_API_KEY', 'apiKey'),
   // Sur le site officiel, la connexion Google affiche « afrisos.online » (les pages de connexion Firebase passent par notre serveur).
-  authDomain: (typeof window !== 'undefined' && /^afrisos\.online$/.test(window.location.hostname))
-    ? 'afrisos.online'
+  authDomain: (typeof window !== 'undefined' && /^([a-z0-9-]+\.)?afrisos\.online$/.test(window.location.hostname))
+    ? window.location.hostname
     : resolveConfigValue('VITE_FIREBASE_AUTH_DOMAIN', 'authDomain'),
   projectId: resolveConfigValue('VITE_FIREBASE_PROJECT_ID', 'projectId'),
   storageBucket: resolveConfigValue('VITE_FIREBASE_STORAGE_BUCKET', 'storageBucket'),

@@ -7,6 +7,7 @@ interface FounderEntryAnimationProps {
 
 export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ onComplete }) => {
   const [stage, setStage] = useState<number>(0);
+  const [scene, setScene] = useState<1 | 2>(1);
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
 
   useEffect(() => {
@@ -16,7 +17,7 @@ export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ on
       return;
     }
 
-    // 2. Choregraphed Vector/CSS sequence (total duration: ~2600ms)
+    // 2. Choregraphed Vector/CSS sequence (total duration: ~5000ms, 2 scènes de ~2,5 s)
     // Stage 1 (100ms): Backdrop dims, golden vector ring appears
     const timer1 = setTimeout(() => setStage(1), 100);
     // Stage 2 (600ms): Ring expansion & golden luminous line
@@ -25,12 +26,13 @@ export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ on
     const timer3 = setTimeout(() => setStage(3), 1200);
     // Stage 4 (1800ms): "CENTRE DE PILOTAGE FONDATEUR" appears
     const timer4 = setTimeout(() => setStage(4), 1800);
-    // Fadeout (2300ms) -> Transition to Founder Center
-    const timer5 = setTimeout(() => setIsFadingOut(true), 2300);
-    // Completion callback (2600ms)
+    // Scène 2 (2500ms) : anneaux 3D en orbite + couronne, puis fondu et entrée au tableau
+    const timer5 = setTimeout(() => setScene(2), 2500);
+    const timer6 = setTimeout(() => setIsFadingOut(true), 4700);
+    // Completion callback (5000ms)
     const timerEnd = setTimeout(() => {
       onComplete?.();
-    }, 2600);
+    }, 5000);
 
     return () => {
       clearTimeout(timer1);
@@ -38,6 +40,7 @@ export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ on
       clearTimeout(timer3);
       clearTimeout(timer4);
       clearTimeout(timer5);
+      clearTimeout(timer6);
       clearTimeout(timerEnd);
     };
   }, [onComplete]);
@@ -56,6 +59,21 @@ export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ on
         isFadingOut ? 'opacity-0' : 'opacity-100'
       }`}
     >
+      <style>{`
+        @keyframes founderOrbitA { from { transform: rotateX(70deg) rotateZ(0deg); } to { transform: rotateX(70deg) rotateZ(360deg); } }
+        @keyframes founderOrbitB { from { transform: rotateY(70deg) rotateZ(0deg); } to { transform: rotateY(70deg) rotateZ(-360deg); } }
+        @keyframes founderOrbitC { from { transform: rotateX(25deg) rotateY(25deg) rotateZ(0deg); } to { transform: rotateX(25deg) rotateY(25deg) rotateZ(360deg); } }
+        @keyframes founderCrownRise { 0% { opacity: 0; transform: translateY(14px) scale(0.85); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+        @keyframes founderSparkle { 0%,100% { opacity: 0.25; } 50% { opacity: 1; } }
+        .founder-orbit-a { animation: founderOrbitA 3.2s linear infinite; }
+        .founder-orbit-b { animation: founderOrbitB 4s linear infinite; }
+        .founder-orbit-c { animation: founderOrbitC 5s linear infinite; }
+        .founder-crown-rise { animation: founderCrownRise 0.9s ease-out both; }
+        .founder-sparkle { animation: founderSparkle 1.4s ease-in-out infinite; }
+      `}</style>
+
+      {/* SCÈNE 1 : anneau doré et titre */}
+      <div className={`absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-500 ${scene === 1 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
       {/* 1. Deep Sovereign Aura */}
       <div 
         className={`absolute inset-0 bg-radial from-[#D4AF37]/15 via-[#0A0D14]/80 to-[#050505] transition-opacity duration-500 pointer-events-none ${
@@ -156,6 +174,32 @@ export const FounderEntryAnimation: React.FC<FounderEntryAnimationProps> = ({ on
           <span className="text-[9px] font-mono tracking-wider text-emerald-400/90 font-bold uppercase">
             ACCÈS SOUVERAIN AU TRÔNE
           </span>
+        </div>
+      </div>
+
+      </div>
+
+      {/* SCÈNE 2 : anneaux 3D en orbite autour de la couronne */}
+      <div className={`absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-700 ${scene === 2 ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} aria-hidden={scene !== 2}>
+        <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(circle at 50% 45%, rgba(124,58,237,0.22) 0%, rgba(212,175,55,0.08) 40%, transparent 70%)' }} />
+        <div className="relative w-56 h-56 flex items-center justify-center" style={{ perspective: '700px', transformStyle: 'preserve-3d' }}>
+          {scene === 2 && (
+            <>
+              <div className="absolute inset-0 rounded-full founder-orbit-a" style={{ border: '2px solid rgba(212,175,55,0.85)', boxShadow: '0 0 18px rgba(212,175,55,0.45)' }} />
+              <div className="absolute inset-3 rounded-full founder-orbit-b" style={{ border: '2px solid rgba(124,58,237,0.85)', boxShadow: '0 0 18px rgba(124,58,237,0.45)' }} />
+              <div className="absolute inset-7 rounded-full founder-orbit-c" style={{ border: '1.5px dashed rgba(250,247,240,0.7)' }} />
+              <span className="absolute top-3 left-8 w-1.5 h-1.5 rounded-full founder-sparkle" style={{ background: '#D4AF37' }} />
+              <span className="absolute bottom-6 right-7 w-1.5 h-1.5 rounded-full founder-sparkle" style={{ background: '#7C3AED', animationDelay: '0.5s' }} />
+              <span className="absolute top-1/2 right-2 w-1 h-1 rounded-full founder-sparkle" style={{ background: '#FAF7F0', animationDelay: '0.9s' }} />
+              <svg viewBox="0 0 24 24" className="w-20 h-20 founder-crown-rise" fill="none" style={{ filter: 'drop-shadow(0 0 14px rgba(212,175,55,0.7))' }}>
+                <path d="M3 18h18M4 18l1.2-8.4a.6.6 0 0 1 1.1-.2L8 13l3.3-5.2a.8.8 0 0 1 1.4 0L16 13l1.7-3.6a.6.6 0 0 1 1.1.2L20 18" stroke="#D4AF37" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </>
+          )}
+        </div>
+        <div className="mt-8 text-center z-10 px-4">
+          <h2 className="text-2xl sm:text-3xl font-black font-serif tracking-[0.2em] text-[#D4AF37] uppercase founder-crown-rise">Trône Fondateur</h2>
+          <p className="mt-2 text-[11px] font-mono tracking-[0.25em] text-white/80 uppercase founder-crown-rise" style={{ animationDelay: '0.5s' }}>Bienvenue, Fondateur</p>
         </div>
       </div>
 
