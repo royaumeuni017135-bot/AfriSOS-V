@@ -1767,3 +1767,12 @@ describe('Entrée du Trône retirée de l\'appli utilisateurs en Production seul
     expect(read('src/components/founder/FounderModeSwitch.tsx')).not.toContain('isFounderSeparatedOffHost');
   });
 });
+
+describe('Tableau fondateur : bouton Quitter (déconnexion) (13 déc)', () => {
+  it('bouton présent et branché', () => {
+    const h = read('src/components/founder/FounderHeader.tsx');
+    expect(h).toContain('data-testid="founder-signout-btn"');
+    expect(h).toMatch(/toggleFounderTheme,\s+onSignOut,/);
+    expect(read('src/components/founder/FounderCenter.tsx')).toContain('signOutUser(onBack)');
+  });
+});
