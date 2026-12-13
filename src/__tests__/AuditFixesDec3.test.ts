@@ -1720,3 +1720,12 @@ describe('Adresse fondateur : manifeste FoundPort servi par le serveur (13 déc)
     expect(srv).toContain('"founder-manifest.json"');
   });
 });
+
+describe('Adresse fondateur : Google, puis énigmes, puis tableau (13 déc)', () => {
+  it('pas de code local redemandé sur l\'adresse fondateur', () => {
+    expect(read('src/App.tsx')).toContain('skipLocalPasscode={isFounderHostKnown() && isSuperFounder}');
+    const f = read('src/components/founder/FounderStandalonePage.tsx');
+    expect(f).toContain('skipLocalPasscode = false');
+    expect(f).toContain("if (skipLocalPasscode) {");
+  });
+});

@@ -1507,6 +1507,7 @@ function MainAppContent() {
         targetFeedbackId={founderTargetFeedbackId}
         skipAnimation={false}
         appOnly={founderAppOnlyMode}
+        skipLocalPasscode={isFounderHostKnown() && isSuperFounder}
       />
     );
   }
