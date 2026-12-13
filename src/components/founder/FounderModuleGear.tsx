@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -76,6 +76,21 @@ export const FounderModuleGear: React.FC<Props> = ({ tab, ids, note, positionCla
   const [pending, setPending] = useState<{ id: string; status: ModuleStatus } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
+  // Bouton déplaçable (il cachait parfois l'écran) : la position est retenue sur cet appareil.
+  const GEAR_KEY = 'afrisos_founder_gear_pos';
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(GEAR_KEY) || 'null');
+      if (v && typeof v.x === 'number' && typeof v.y === 'number') return v;
+    } catch { /* stockage indisponible : position par défaut */ }
+    return null;
+  });
+  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const clamp = (x: number, y: number) => ({
+    x: Math.min(Math.max(4, x), Math.max(4, window.innerWidth - 52)),
+    y: Math.min(Math.max(4, y), Math.max(4, window.innerHeight - 52))
+  });
+
   if (!cfg || !isSuperFounder) return null;
 
   const apply = async (id: string, status: ModuleStatus) => {
@@ -118,10 +133,33 @@ export const FounderModuleGear: React.FC<Props> = ({ tab, ids, note, positionCla
     <>
       <button
         type="button"
-        onClick={() => { setOpen(true); setMessage(null); setPending(null); }}
-        className={`fixed left-4 ${positionClass || 'bottom-24 desktop:bottom-8'} z-40 w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform`}
-        aria-label="Réglages rapides de cette page"
-        title="Réglages rapides de cette page"
+        data-testid="founder-module-gear"
+        onPointerDown={(e) => {
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
+          try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignoré */ }
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          if (!d.moved && Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) < 8) return;
+          d.moved = true;
+          setPos(clamp(e.clientX - d.dx, e.clientY - d.dy));
+        }}
+        onPointerUp={() => {
+          const d = drag.current;
+          drag.current = null;
+          if (d?.moved) {
+            try { if (pos) localStorage.setItem(GEAR_KEY, JSON.stringify(pos)); } catch { /* ignoré */ }
+            return;
+          }
+          setOpen(true); setMessage(null); setPending(null);
+        }}
+        onPointerCancel={() => { drag.current = null; }}
+        style={pos ? { left: pos.x, top: pos.y, touchAction: 'none' } : { touchAction: 'none' }}
+        className={`fixed ${pos ? '' : `left-4 ${positionClass || 'bottom-24 desktop:bottom-8'}`} z-40 w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform cursor-grab`}
+        aria-label="Réglages rapides de cette page (déplaçable)"
+        title="Réglages rapides — glisse pour déplacer"
       >
         <Settings className="w-6 h-6" />
       </button>

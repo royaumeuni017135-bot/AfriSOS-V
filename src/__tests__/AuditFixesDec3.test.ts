@@ -1769,10 +1769,10 @@ describe('Entrée du Trône retirée de l\'appli utilisateurs en Production seul
 });
 
 describe('Tableau fondateur : bouton Quitter (déconnexion) (13 déc)', () => {
-  it('bouton présent et branché', () => {
+  it('la déconnexion est branchée jusqu\'au panneau Paramètres (plus de bouton autonome dans l\'en-tête)', () => {
     const h = read('src/components/founder/FounderHeader.tsx');
-    expect(h).toContain('data-testid="founder-signout-btn"');
     expect(h).toMatch(/toggleFounderTheme,\s+onSignOut,/);
+    expect(h).not.toContain('data-testid="founder-signout-btn"');
     expect(read('src/components/founder/FounderCenter.tsx')).toContain('signOutUser(onBack)');
   });
 });
@@ -1820,10 +1820,12 @@ describe('Déconnexion fondateur : la confirmation existe sur les pages Fondateu
     const app = read('src/App.tsx');
     expect((app.match(/<SignOutConfirmationModal \/>/g) || []).length).toBeGreaterThanOrEqual(4);
   });
-  it('bouton de déconnexion de l\'en-tête : petite icône sans texte', () => {
+  it('plus de bouton de déconnexion autonome dans l\'en-tête : seul le panneau Paramètres en propose un', () => {
     const h = read('src/components/founder/FounderHeader.tsx');
-    expect(h).toContain('data-testid="founder-signout-btn"');
+    expect(h).not.toContain('data-testid="founder-signout-btn"');
     expect(h).not.toContain('<span>Quitter</span>');
+    const panel = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(panel).toContain('data-testid="founder-settings-signout-btn"');
   });
 });
 
@@ -1853,5 +1855,45 @@ describe('Fondateur : lier e-mail + mot de passe et téléphone au compte (13 d�
     expect(l).toContain('linkWithCredential');
     expect(l).toContain('linkWithPhoneNumber');
     expect(l).not.toMatch(/localStorage|sessionStorage|console\.log/);
+  });
+});
+
+describe('Animation fondateur 2 scènes + adresse Google propre', () => {
+  it('animation ~5 s en 2 scènes', () => {
+    const a = read('src/components/founder/FounderEntryAnimation.tsx');
+    expect(a).toContain('setScene(2)');
+    expect(a).toContain('}, 5000)');
+    expect(a).toContain('prefers-reduced-motion');
+  });
+  it('authDomain suit le domaine fondateur', () => {
+    const f = read('src/config/firebase.ts');
+    expect(f).toContain('window.location.hostname');
+    expect(f).toContain('afrisos\\.online');
+  });
+});
+
+describe('Fondateur : Paramètres en sections, barre plus basse, engrenage déplaçable', () => {
+  it('Paramètres rangés en 4 sections', () => {
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    for (const id of ['apparence', 'compte', 'systeme', 'securite']) expect(p).toContain(`id="${id}"`);
+    expect(p).toContain('data-testid="founder-settings-signout-btn"');
+    expect(p).toContain('data-testid="founder-settings-theme-btn"');
+  });
+  it('barre de navigation du bas plus basse', () => {
+    expect(read('src/components/founder/FounderModules.tsx')).toContain('md:hidden fixed bottom-0 left-0 right-0');
+  });
+  it('engrenage flottant déplaçable, position retenue', () => {
+    const g = read('src/components/founder/FounderModuleGear.tsx');
+    expect(g).toContain('onPointerMove');
+    expect(g).toContain('afrisos_founder_gear_pos');
+    expect(g).toContain("touchAction: 'none'");
+  });
+});
+
+describe('FoundPort : réglages isolés de l\'appli normale', () => {
+  it('aucune synchro des préférences avec le compte sur l\'adresse fondateur', () => {
+    const s = read('src/utils/storage.ts');
+    expect(s).toContain('isFounderPortalIsolated');
+    expect((s.match(/isFounderPortalIsolated\(\)/g) || []).length).toBeGreaterThanOrEqual(4);
   });
 });

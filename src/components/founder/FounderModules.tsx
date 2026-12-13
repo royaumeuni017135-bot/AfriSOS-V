@@ -507,7 +507,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
       </div>
 
       {/* MOBILE ANDROID-FIRST FLOATING BOTTOM NAVIGATION BAR (< md) */}
-      <div className={`md:hidden fixed bottom-2 left-0 right-0 z-40 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-6' : 'pb-2'}`}>
+      <div className={`md:hidden fixed bottom-0 left-0 right-0 z-40 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-4' : 'pb-1'}`}>
         
         {/* Navigation Bar wrapper */}
         <nav className={`w-[calc(100%-1.5rem)] max-w-sm bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/30 rounded-full py-1 px-4 shadow-lg dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)] transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex items-center justify-around h-14'}`}>
