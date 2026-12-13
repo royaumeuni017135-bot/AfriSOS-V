@@ -1769,10 +1769,10 @@ describe('Entrée du Trône retirée de l\'appli utilisateurs en Production seul
 });
 
 describe('Tableau fondateur : bouton Quitter (déconnexion) (13 déc)', () => {
-  it('bouton présent et branché', () => {
+  it('la déconnexion est branchée jusqu\'au panneau Paramètres (plus de bouton autonome dans l\'en-tête)', () => {
     const h = read('src/components/founder/FounderHeader.tsx');
-    expect(h).toContain('data-testid="founder-signout-btn"');
     expect(h).toMatch(/toggleFounderTheme,\s+onSignOut,/);
+    expect(h).not.toContain('data-testid="founder-signout-btn"');
     expect(read('src/components/founder/FounderCenter.tsx')).toContain('signOutUser(onBack)');
   });
 });
@@ -1820,10 +1820,12 @@ describe('Déconnexion fondateur : la confirmation existe sur les pages Fondateu
     const app = read('src/App.tsx');
     expect((app.match(/<SignOutConfirmationModal \/>/g) || []).length).toBeGreaterThanOrEqual(4);
   });
-  it('bouton de déconnexion de l\'en-tête : petite icône sans texte', () => {
+  it('plus de bouton de déconnexion autonome dans l\'en-tête : seul le panneau Paramètres en propose un', () => {
     const h = read('src/components/founder/FounderHeader.tsx');
-    expect(h).toContain('data-testid="founder-signout-btn"');
+    expect(h).not.toContain('data-testid="founder-signout-btn"');
     expect(h).not.toContain('<span>Quitter</span>');
+    const panel = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(panel).toContain('data-testid="founder-settings-signout-btn"');
   });
 });
 

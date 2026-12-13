@@ -1,8 +1,33 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, LogOut, Moon, RefreshCw, Sun, X } from 'lucide-react';
+import { Loader2, LogOut, Moon, RefreshCw, Sun, Type, X } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { FounderLinkLogin } from './FounderLinkLogin';
+import { getStoredFontFamily, saveFontFamily, type FontFamily } from '../../utils/storage';
+
+const FONT_OPTIONS: { id: FontFamily; label: string }[] = [
+  { id: 'system', label: 'Système' },
+  { id: 'inter', label: 'Inter' },
+  { id: 'roboto', label: 'Roboto' },
+  { id: 'jakarta', label: 'Plus Jakarta Sans' },
+  { id: 'playfair', label: 'Playfair Display (Serif)' },
+  { id: 'barlow', label: 'Barlow Condensed (Compacte)' },
+  { id: 'caveat', label: 'Caveat (Manuscrite)' },
+  { id: 'dancing', label: 'Dancing Script (Cursive)' },
+  { id: 'marck', label: 'Marck Script (Script)' },
+  { id: 'pacifico', label: 'Pacifico (Cursive Douce)' },
+  { id: 'satisfy', label: 'Satisfy (Cursive Élégante)' },
+  { id: 'greatvibes', label: 'Great Vibes (Calligraphie)' },
+  { id: 'kalam', label: 'Kalam (Scribe Africain)' },
+  { id: 'sacramento', label: 'Sacramento (Script Fine)' }
+];
+
+function applyFontFamily(font: FontFamily) {
+  const root = document.documentElement;
+  FONT_OPTIONS.forEach((f) => root.classList.remove(`font-family-${f.id}`));
+  root.classList.add(`font-family-${font}`);
+  saveFontFamily(font);
+}
 
 interface SystemInfo {
   version: string | null;
@@ -49,6 +74,12 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [font, setFont] = useState<FontFamily>(() => getStoredFontFamily());
+
+  const handleSelectFont = useCallback((f: FontFamily) => {
+    setFont(f);
+    applyFontFamily(f);
+  }, []);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -103,6 +134,31 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
             {founderTheme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
             {founderTheme === 'light' ? 'Clair' : 'Sombre'}
           </button>
+        </div>
+
+        {/* Choix des caractères (police) */}
+        <div className="py-2 border-b border-white/10">
+          <div className="flex items-center gap-1.5 mb-2">
+            <Type className="w-3.5 h-3.5 text-gray-400" />
+            <span className="text-[12px] text-gray-300 font-medium">Police de caractères</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5" data-testid="founder-settings-font-list">
+            {FONT_OPTIONS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => handleSelectFont(f.id)}
+                data-testid={`founder-settings-font-${f.id}`}
+                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                  font === f.id
+                    ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]'
+                    : 'border-white/15 text-gray-300 hover:border-white/30'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Informations système : date & dernier commit déployé */}
