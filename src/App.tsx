@@ -118,6 +118,7 @@ import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
+import { isFounderHostKnown } from './utils/founderHostRedirect';
 import { isMaintenanceActive, nextBoundary, getSchedule } from './utils/maintenance';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
@@ -276,7 +277,7 @@ function MainAppContent() {
 
   // Check if current authenticated user is the Super Founder or accredited Co-Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-  const founderModeActive = useFounderModeActive();
+  const founderModeActive = useFounderModeActive() || isFounderHostKnown();
   const isSuperFounder = Boolean(
     founderModeActive &&
     !isGuest &&
