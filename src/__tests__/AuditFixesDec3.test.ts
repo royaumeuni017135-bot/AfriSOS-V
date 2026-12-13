@@ -1939,3 +1939,18 @@ describe('Énigmes : décor figé (clavier) ; tableau : mouvements légers', () 
     expect(c).toContain('prefers-reduced-motion');
   });
 });
+
+describe('Paramètres fondateur : sections pliées, une seule ouverte ; aperçu des polices', () => {
+  it('pliées par défaut, une à la fois', () => {
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(p).toContain('useState<string | null>(null)');
+    expect(p).toContain('cur === id ? null : id');
+    expect(p).not.toContain('defaultOpen');
+  });
+  it('chaque police s\'affiche dans sa propre police', () => {
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(p).toContain('FONT_STACKS');
+    expect(p).toContain("setProperty('font-family'");
+    expect(p).toContain("'important'");
+  });
+});
