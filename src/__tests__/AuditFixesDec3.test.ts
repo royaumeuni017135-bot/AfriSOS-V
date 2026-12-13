@@ -1933,10 +1933,15 @@ describe('Énigmes : décor figé (clavier) ; tableau : mouvements légers', () 
     expect(r).toContain('decorSize');
     expect(r).toContain('Math.abs(window.innerWidth - prev.w) < 40');
   });
-  it('tableau fondateur : filet doré animé léger, respect de la réduction des animations', () => {
+  it('tableau fondateur : plus de filet blanc qui passe en haut', () => {
     const c = read('src/components/founder/FounderCenter.tsx');
-    expect(c).toContain('fc-shimmer');
-    expect(c).toContain('prefers-reduced-motion');
+    expect(c).not.toContain('fc-shimmer');
+  });
+  it('Vue : accès rangés par familles, pliés par défaut', () => {
+    expect(read('src/components/founder/FounderOverview.tsx')).toContain('<FounderFamilyShortcuts');
+    const f = read('src/components/founder/FounderFamilyShortcuts.tsx');
+    expect(f).toContain('useState<string | null>(null)');
+    expect(f).toContain('onNavigateTab(m.id as FounderTab)');
   });
 });
 
