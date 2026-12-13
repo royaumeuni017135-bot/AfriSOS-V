@@ -1,7 +1,7 @@
 importScripts('/push-handlers.js');
 
 const CACHE_NAME = 'afrisos-v1.0.1';
-const SW_VERSION = 'v1.4.11';
+const SW_VERSION = 'v1.4.12';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const OFFLINE_FALLBACK_URL = '/offline.html';
 const ASSETS_TO_CACHE = [
@@ -148,7 +148,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 2b. Network-first for dynamic files (manifest, assetlinks)
-  if (url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/')) {
+  if (url.pathname.endsWith('manifest.json') || url.pathname.includes('/.well-known/')) {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
