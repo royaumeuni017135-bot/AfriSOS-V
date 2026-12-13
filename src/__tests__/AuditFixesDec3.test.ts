@@ -1575,3 +1575,19 @@ describe('Mode PC : plus de bouton retour sur les pages, tiroir de la carte sans
     expect(r).not.toContain('desktop-map-open-page');
   });
 });
+
+describe('Mode PC forcé : le téléphone affiche vraiment la page comme sur un écran de 1024 px', () => {
+  it('« Activé » change la balise viewport, les autres choix la remettent telle quelle', () => {
+    const s = read('src/utils/pcModeOverride.ts');
+    expect(s).toContain("const PC_VIEWPORT = 'width=1024, user-scalable=yes");
+    expect(s).toContain("getPcModeOverride() === 'on' ? PC_VIEWPORT : original");
+    expect(s).toContain('data-afrisos-original');
+    expect(s).toContain('initPcModeOverride');
+    expect(s).toContain("get('pc')");
+  });
+  it('choisir un réglage applique tout de suite le viewport', () => {
+    const s = read('src/utils/pcModeOverride.ts');
+    const i = s.indexOf('export function setPcModeOverride');
+    expect(s.slice(i, i + 400)).toContain('applyPcViewport();');
+  });
+});
