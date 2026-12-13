@@ -1639,3 +1639,25 @@ describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
     expect(read('src/components/founder/FounderHeader.tsx')).toContain('<FounderLockdownButton />');
   });
 });
+
+describe('Adresse fondateur séparée (13 déc)', () => {
+  const srv = read('server.ts');
+  it('interrupteur FOUNDER_HOST : éteint par défaut', () => {
+    expect(srv).toContain('process.env.FOUNDER_HOST');
+    expect(srv).toContain('if (FOUNDER_HOSTS.size === 0) return next();');
+  });
+  it('les autres adresses refusent la page et les commandes Fondateur (404)', () => {
+    expect(srv).toContain('p.startsWith("/api/founder/")');
+    expect(srv).toContain('p.startsWith("/api/admin/")');
+    expect(srv).toContain('res.status(404)');
+  });
+  it('ne bloque pas la porte /api/founder-gate', () => {
+    const i = srv.indexOf('const FOUNDER_HOSTS');
+    const block = srv.slice(i, i + 1800);
+    expect(block).not.toContain('startsWith("/api/founder-gate');
+    expect(block).not.toContain("startsWith('/founder");
+  });
+  it("l'adresse fondateur redirige / vers la page fondateur", () => {
+    expect(srv).toContain('res.redirect(302, FOUNDER_PAGE_PATH)');
+  });
+});
