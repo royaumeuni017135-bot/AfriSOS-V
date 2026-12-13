@@ -1,0 +1,34 @@
+/**
+ * Adresse Fondateur séparée : si le serveur dit « cette adresse est l'adresse Fondateur »,
+ * on renvoie toujours vers la page Fondateur (jamais vers l'application des utilisateurs).
+ * Sans effet sur toutes les autres adresses.
+ */
+const FOUNDER_PATH = '/The_Throne_Of_Sylvester_Founder';
+const KEY = 'afrisos_is_founder_host';
+
+function shouldStay(path: string): boolean {
+  const p = path.toLowerCase();
+  return p === FOUNDER_PATH.toLowerCase() || p.startsWith(FOUNDER_PATH.toLowerCase() + '/') || p.startsWith('/auth/action');
+}
+
+export function initFounderHostRedirect(): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const path = window.location.pathname || '/';
+    if (shouldStay(path)) return;
+    let known = false;
+    try { known = window.localStorage.getItem(KEY) === '1'; } catch { /* ignoré */ }
+    if (known) { window.location.replace(FOUNDER_PATH); return; }
+    fetch('/api/host-mode', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && d.founderHost === true) {
+          try { window.localStorage.setItem(KEY, '1'); } catch { /* ignoré */ }
+          window.location.replace(FOUNDER_PATH);
+        } else {
+          try { window.localStorage.removeItem(KEY); } catch { /* ignoré */ }
+        }
+      })
+      .catch(() => { /* hors ligne : on ne fait rien */ });
+  } catch { /* jamais bloquant */ }
+}

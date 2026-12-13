@@ -7,7 +7,9 @@ import './index.css';
 import { initReduceMotion } from './utils/reduceMotion.ts';
 import { loadDeferredStyles } from './utils/deferredStyles.ts';
 import { installFriendlyFetchErrors } from './utils/networkErrors.ts';
+import { initFounderHostRedirect } from './utils/founderHostRedirect.ts';
 installFriendlyFetchErrors();
+initFounderHostRedirect();
 initReduceMotion();
 loadDeferredStyles();
 
