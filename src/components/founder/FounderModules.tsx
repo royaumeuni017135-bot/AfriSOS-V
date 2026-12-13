@@ -795,7 +795,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                           setActiveTab(item.id);
                           setIsPlusMenuOpen(false);
                         }}
-                        className={`p-3 rounded-2xl border text-left space-y-1.5 transition-all min-h-[64px] cursor-pointer ${
+                        className={`p-3 rounded-2xl border text-left space-y-1.5 transition-all min-h-[64px] overflow-hidden min-w-0 cursor-pointer ${
                           isItemActive
                             ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-sm'
                             : 'bg-white dark:bg-gray-900/80 border-[#E2DCD2] dark:border-gray-800 text-[#171513] dark:text-gray-200 hover:border-[#D4AF37]/60'
@@ -816,9 +816,9 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center justify-between gap-1 pt-0.5">
-                          <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono line-clamp-1">{item.desc}</span>
-                          <span className={`text-[8px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border shrink-0 ${stateBadge.className}`}>
+                        <div className="flex flex-col gap-1 pt-0.5 min-w-0">
+                          <span className="text-[11px] leading-snug text-[#57524D] dark:text-gray-400 block font-mono line-clamp-2 break-words min-w-0">{item.desc}</span>
+                          <span className={`self-start text-[9px] font-mono font-bold px-1.5 py-0.5 rounded uppercase border shrink-0 ${stateBadge.className}`}>
                             {stateBadge.label}
                           </span>
                         </div>
