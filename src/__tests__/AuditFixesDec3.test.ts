@@ -1807,3 +1807,10 @@ describe('Adresse fondateur : nom/icône dans la page d\'accueil, pas d\'éclair
     expect(read('src/App.tsx')).toContain('!(isFounderHostKnown() && !isSuperFounder)');
   });
 });
+
+describe('PWA fondateur : manifeste jamais périmé (13 déc)', () => {
+  it('founder-manifest.json : jamais en cache, réseau d\'abord', () => {
+    expect(read('server.ts')).toContain("filePath.endsWith('founder-manifest.json')");
+    expect(read('public/sw.js')).toContain("url.pathname.endsWith('manifest.json') ||");
+  });
+});
