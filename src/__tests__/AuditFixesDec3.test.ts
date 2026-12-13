@@ -1917,3 +1917,11 @@ describe('Tableau fondateur : modules classés par familles', () => {
     expect(m).toContain('setActiveTab(item.id)');
   });
 });
+
+describe('Modules fondateur : le texte ne déborde plus des rectangles', () => {
+  it('cartes avec overflow-hidden, description sur 2 lignes max et coupée proprement', () => {
+    const m = read('src/components/founder/FounderModules.tsx');
+    expect(m).toContain('min-h-[64px] overflow-hidden min-w-0');
+    expect(m).toContain('line-clamp-2 break-words min-w-0');
+  });
+});
