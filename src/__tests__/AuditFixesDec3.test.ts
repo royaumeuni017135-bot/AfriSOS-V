@@ -1661,3 +1661,11 @@ describe('Adresse fondateur séparée (13 déc)', () => {
     expect(srv).toContain('res.redirect(302, FOUNDER_PAGE_PATH)');
   });
 });
+
+describe('FOUNDER_HOST tolérant + diagnostic (13 déc)', () => {
+  it('nettoie https://, chemin et espaces', () => {
+    const srv = read('server.ts');
+    expect(srv).toContain('replace(/^https?:\\/\\//, "")');
+    expect(srv).toContain('app.get("/api/host-mode"');
+  });
+});

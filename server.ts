@@ -411,7 +411,7 @@ app.use((req, res, next) => {
 // Sans la variable : aucun changement. Avec : l'adresse secrète sert le tableau Fondateur,
 // et toutes les autres adresses (afrisos.online, onrender.com…) refusent la page et les commandes Fondateur.
 const FOUNDER_HOSTS = new Set(
-  String(process.env.FOUNDER_HOST || "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean)
+  String(process.env.FOUNDER_HOST || "").split(",").map((h) => h.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[\/:?#].*$/, "").replace(/\s+/g, "")).filter(Boolean)
 );
 app.use((req, res, next) => {
   if (FOUNDER_HOSTS.size === 0) return next();
@@ -429,6 +429,12 @@ app.use((req, res, next) => {
   if (isFounderPage) return res.status(404).type("text/plain").send("Not found");
   if (isFounderApi) return res.status(404).json({ success: false, error: "Not found" });
   next();
+});
+// Diagnostic public minimal : cette adresse est-elle l'adresse Fondateur ? (ne révèle aucun nom)
+app.get("/api/host-mode", (req, res) => {
+  const host = String(req.hostname || "").toLowerCase();
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ separated: FOUNDER_HOSTS.size > 0, founderHost: FOUNDER_HOSTS.has(host) });
 });
 // Pages privées ou techniques, et tout le site de test : jamais indexés.
 app.use((req, res, next) => {
