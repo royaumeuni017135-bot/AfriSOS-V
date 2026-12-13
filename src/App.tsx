@@ -278,7 +278,7 @@ function MainAppContent() {
 
   // Check if current authenticated user is the Super Founder or accredited Co-Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
-  const founderModeActive = (useFounderModeActive() && !isFounderSeparatedOffHost()) || isFounderHostKnown();
+  const founderModeActive = useFounderModeActive() || isFounderHostKnown();
   const isSuperFounder = Boolean(
     founderModeActive &&
     !isGuest &&
@@ -286,6 +286,8 @@ function MainAppContent() {
     (isSovereignFounder ||
      PublicationService.isFounder(currentUserEmail, firebaseUser || user))
   );
+  // Entrée du Trône : retirée de l'application des utilisateurs quand la séparation est active (Production). Le Mode Fondateur et ses privilèges restent.
+  const canEnterThrone = isSuperFounder && !isFounderSeparatedOffHost();
 
   // Clic sur une notification de retour Fondateur : les écouteurs de démarrage (sans dépendances)
   // lisent ces références pour avoir TOUJOURS la valeur à jour, et non celle du premier rendu
@@ -518,7 +520,7 @@ function MainAppContent() {
 
   useEffect(() => {
     if (isFounderHostKnown()) return; // adresse Fondateur : jamais renvoyé vers l'application des utilisateurs
-    if (!isSuperFounder && (isFounderRoute || secondaryView === 'founder')) {
+    if (!canEnterThrone && (isFounderRoute || secondaryView === 'founder')) {
       window.history.pushState({}, '', '/');
       setIsFounderRoute(false);
       setSecondaryView('none');
@@ -1230,7 +1232,7 @@ function MainAppContent() {
   // Porte d'entrée du tableau Fondateur (énigmes + mot secret, vérifiés par le serveur)
   const [founderGateState, setFounderGateState] = useState<'idle' | 'checking' | 'locked' | 'trap' | 'pin' | 'open'>('idle');
   const [founderGateStatus, setFounderGateStatus] = useState<GateStatus | null>(null);
-  const founderViewActive = Boolean(isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
+  const founderViewActive = Boolean(canEnterThrone && (isFounderRoute || secondaryView === 'founder'));
   const founderLockPromiseRef = React.useRef<Promise<void> | null>(null);
   const founderGateWasOpenRef = React.useRef<boolean>(false);
   const founderPinOnReturnRef = React.useRef<boolean>(false);
@@ -1285,7 +1287,7 @@ function MainAppContent() {
   }, [founderViewActive, founderGateState]);
 
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
-    if (!isSuperFounder) return;
+    if (!canEnterThrone) return;
     setFounderAppOnlyMode(false);
     setFounderInitialTab(initialTab);
     setFounderInitialDeploymentTab('preview');
@@ -1295,7 +1297,7 @@ function MainAppContent() {
   };
 
   const openFounderApp = () => {
-    if (!isSuperFounder) return;
+    if (!canEnterThrone) return;
     setFounderAppOnlyMode(true);
     setFounderInitialTab('deployment');
     setFounderInitialDeploymentTab('preview');
@@ -2071,7 +2073,7 @@ function MainAppContent() {
               onOpenPwaDiagnostic={() => {
                 window.location.href = '/pwa-diagnostic';
               }}
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
               isSuperFounder={isSuperFounder}
               onOpenScamReport={() => changeView('scam-report')}
               isScamHunterActive={isScamHunterActive}
@@ -2150,8 +2152,8 @@ function MainAppContent() {
               }}
               onOpenSentinelHub={() => changeView('sentinel')}
               onOpenIntelligence={() => changeView('intelligence')}
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-              onOpenFounderApp={isSuperFounder ? openFounderApp : undefined}
+              onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
+              onOpenFounderApp={canEnterThrone ? openFounderApp : undefined}
               isSuperFounder={isSuperFounder}
               onOpenSettings={() => {
                 changeView('settings');
@@ -2350,7 +2352,7 @@ function MainAppContent() {
           <ViewScrollContainer viewKey="sec_sentinel" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="sentinel" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <SentinelView 
-                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
                 onBack={navigateBack}
               />
             </ModuleStatusGuard>
@@ -2365,7 +2367,7 @@ function MainAppContent() {
                 <IntelligenceView
                   incidents={incidents}
                   selectedCity={selectedCity}
-                  onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                  onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
                   onBack={navigateBack}
                 />
               </ModuleStatusGuard>
@@ -2806,7 +2808,7 @@ function MainAppContent() {
               />
             )}
             <SentinelView 
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
               onBack={() => changeTab('home')}
             />
           </ModuleStatusGuard>
@@ -2871,7 +2873,7 @@ function MainAppContent() {
               <ProfileView 
                 user={user} 
                 onUserDataChanged={refreshAppData} 
-                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
                 onOpenSentinelHub={() => changeView('sentinel')}
                 onOpenProDashboard={() => changeView('pro')}
                 onOpenWallet={() => changeView('wallet')}
@@ -3000,7 +3002,7 @@ function MainAppContent() {
         onOpenPwaDiagnostic={() => {
           window.location.href = '/pwa-diagnostic';
         }}
-        onOpenFounderDashboard={isSuperFounder ? openFounderDashboardFromDrawer : undefined}
+        onOpenFounderDashboard={canEnterThrone ? openFounderDashboardFromDrawer : undefined}
         isSuperFounder={isSuperFounder}
         onOpenScamReport={() => openViewFromDrawer('scam-report')}
         isScamHunterActive={isScamHunterActive}
