@@ -20,7 +20,7 @@ import {
   ListChecks,
   ToggleRight,
   Settings,
-  X, LogOut } from 'lucide-react';
+  X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { EnvCheckCard } from './EnvCheckCard';
 import { FounderSwitchesModal } from './FounderSwitchesModal';
@@ -218,20 +218,8 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
       <div data-testid="founder-header-actions" className="flex items-center justify-between sm:justify-end gap-0.5 sm:gap-1.5 w-full sm:w-auto shrink-0 sm:ml-auto rounded-xl bg-[#D4AF37]/[0.07] sm:bg-transparent px-1 sm:px-0">
 
         <FounderLockdownButton />
-        {onSignOut && (
-          <button
-            type="button"
-            data-testid="founder-signout-btn"
-            onClick={onSignOut}
-            aria-label="Se déconnecter"
-            title="Se déconnecter"
-            className="w-9 h-10 min-w-[36px] flex items-center justify-center cursor-pointer"
-          >
-            <span className="w-8 h-8 rounded-lg border flex items-center justify-center" style={{ background: 'rgba(55,65,81,0.15)', color: '#4b5563', borderColor: '#9ca3af' }}>
-              <LogOut className="w-4 h-4" />
-            </span>
-          </button>
-        )}
+        {/* Le bouton "Quitter" autonome a été retiré : la déconnexion se fait désormais
+            uniquement depuis le panneau Paramètres (bouton engrenage, tout à droite). */}
 
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button
