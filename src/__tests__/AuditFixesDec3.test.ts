@@ -1845,3 +1845,13 @@ describe('Porte fondateur : le code personnel est redemandé après chaque conne
     expect(read('src/components/founder/FounderHostLock.tsx')).toContain('setSession2FAAuthenticated(false)');
   });
 });
+
+describe('Fondateur : lier e-mail + mot de passe et téléphone au compte (13 déc)', () => {
+  it('composant branché dans les Paramètres Fondateur, sans stocker de secret', () => {
+    expect(read('src/components/founder/FounderSettingsPanel.tsx')).toContain('<FounderLinkLogin />');
+    const l = read('src/components/founder/FounderLinkLogin.tsx');
+    expect(l).toContain('linkWithCredential');
+    expect(l).toContain('linkWithPhoneNumber');
+    expect(l).not.toMatch(/localStorage|sessionStorage|console\.log/);
+  });
+});
