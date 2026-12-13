@@ -1679,3 +1679,16 @@ describe('Adresse fondateur : toujours la page fondateur (13 déc)', () => {
     expect(u).toContain("startsWith('/auth/action')");
   });
 });
+
+describe('Adresse fondateur : mode fondateur automatique (13 déc)', () => {
+  it("App active le mode seulement sur l'adresse fondateur, l'identité reste exigée", () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain('useFounderModeActive() || isFounderHostKnown()');
+    expect(app).toMatch(/founderModeActive &&\s+!isGuest/);
+    expect(read('src/utils/founderHostRedirect.ts')).toContain('export function isFounderHostKnown');
+  });
+  it('les fichiers protégés ne sont pas modifiés', () => {
+    expect(read('src/utils/founderMode.ts')).not.toContain('isFounderHostKnown');
+    expect(read('src/hooks/useFounderMode.ts')).not.toContain('isFounderHostKnown');
+  });
+});

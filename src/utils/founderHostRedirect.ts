@@ -11,20 +11,25 @@ function shouldStay(path: string): boolean {
   return p === FOUNDER_PATH.toLowerCase() || p.startsWith(FOUNDER_PATH.toLowerCase() + '/') || p.startsWith('/auth/action');
 }
 
+/** Vrai seulement sur l'adresse Fondateur (mémorisé après la réponse du serveur). L'identité et l'énigme restent exigées. */
+export function isFounderHostKnown(): boolean {
+  try { return typeof window !== 'undefined' && window.localStorage.getItem(KEY) === '1'; } catch { return false; }
+}
+
 export function initFounderHostRedirect(): void {
   try {
     if (typeof window === 'undefined') return;
     const path = window.location.pathname || '/';
-    if (shouldStay(path)) return;
+    const onFounderPath = shouldStay(path);
     let known = false;
     try { known = window.localStorage.getItem(KEY) === '1'; } catch { /* ignoré */ }
-    if (known) { window.location.replace(FOUNDER_PATH); return; }
+    if (known && !onFounderPath) { window.location.replace(FOUNDER_PATH); return; }
     fetch('/api/host-mode', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d && d.founderHost === true) {
           try { window.localStorage.setItem(KEY, '1'); } catch { /* ignoré */ }
-          window.location.replace(FOUNDER_PATH);
+          if (!onFounderPath) window.location.replace(FOUNDER_PATH);
         } else {
           try { window.localStorage.removeItem(KEY); } catch { /* ignoré */ }
         }
