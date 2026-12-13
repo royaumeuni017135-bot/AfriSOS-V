@@ -224,7 +224,7 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
 
   return (
     <div className="fixed inset-0 z-[500] overflow-y-auto bg-[radial-gradient(ellipse_at_top,#1a1405_0%,#07080c_45%,#050505_100%)] text-white antialiased">
-      <div className="max-w-3xl mx-auto px-4 py-5 flex flex-col gap-5 pb-24">
+      <div className="max-w-3xl desktop:max-w-6xl mx-auto px-4 desktop:px-8 py-5 flex flex-col gap-5 pb-24">
         <div className="flex items-center justify-between">
           <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-xs font-semibold text-gray-300 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 cursor-pointer"><ArrowLeft className="w-4 h-4" /> Retour</button>
           <div className="relative h-9 w-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center"><Bell className="w-4 h-4 text-[#D4AF37]" /><span className="absolute -top-1 -right-1 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-[9px] font-black flex items-center justify-center">3</span></div>
@@ -247,12 +247,14 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
           </div>
         </div>
 
-        <div className="flex gap-2 overflow-x-auto no-scrollbar p-1.5 rounded-full bg-white/[0.04] border border-white/10 sticky top-2 z-10 backdrop-blur">
+        <div className="flex flex-col gap-5 desktop:grid desktop:grid-cols-[230px_minmax(0,1fr)] desktop:items-start desktop:gap-6">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar p-1.5 rounded-full bg-white/[0.04] border border-white/10 sticky top-2 z-10 backdrop-blur desktop:flex-col desktop:overflow-visible desktop:rounded-3xl desktop:p-2 desktop:top-4">
           {TABS.map((t) => (
-            <button key={t.id} type="button" onClick={() => goTab(t.id)} className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${tab === t.id ? 'bg-gradient-to-b from-[#E6C75A] to-[#D4AF37] text-black border-[#D4AF37] shadow-md shadow-[#D4AF37]/30' : 'bg-transparent text-gray-300 border-transparent hover:bg-white/5'}`}>{t.label}</button>
+            <button key={t.id} type="button" onClick={() => goTab(t.id)} className={`shrink-0 px-3.5 py-2 rounded-full desktop:rounded-2xl desktop:w-full desktop:text-left desktop:py-3 text-xs font-bold border transition-colors cursor-pointer ${tab === t.id ? 'bg-gradient-to-b from-[#E6C75A] to-[#D4AF37] text-black border-[#D4AF37] shadow-md shadow-[#D4AF37]/30' : 'bg-transparent text-gray-300 border-transparent hover:bg-white/5'}`}>{t.label}</button>
           ))}
         </div>
 
+        <div className="flex flex-col gap-5 min-w-0">
         {notice && <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 leading-relaxed">{notice}</div>}
         {busy && <Spin text={`${busy}…`} />}
 
@@ -260,7 +262,7 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
           <>
             {tab === 'apercu' && (
               <div className="flex flex-col gap-4">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 desktop:grid-cols-4 gap-3">
                   {[['En ligne maintenant', fmt(online), 11, '+4 %'], ['Incidents du jour', fmt(incidents), 12, '+12 %'], ['SOS actifs', fmt(sos), 13, '−1'], ['Revenus du mois', `${fmt(revenue)} F`, 14, '+8 %']].map(([l, v, s, tr]) => (
                     <div key={l as string} className="p-4 rounded-2xl bg-gradient-to-b from-[#111725] to-[#0A0D14] border border-white/10 shadow-lg shadow-black/30">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{l}</div>
@@ -379,6 +381,8 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
             )}
           </>
         )}
+        </div>
+        </div>
       </div>
 
       {profile && (
