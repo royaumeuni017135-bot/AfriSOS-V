@@ -1889,3 +1889,11 @@ describe('Fondateur : Paramètres en sections, barre plus basse, engrenage dépl
     expect(g).toContain("touchAction: 'none'");
   });
 });
+
+describe('FoundPort : réglages isolés de l\'appli normale', () => {
+  it('aucune synchro des préférences avec le compte sur l\'adresse fondateur', () => {
+    const s = read('src/utils/storage.ts');
+    expect(s).toContain('isFounderPortalIsolated');
+    expect((s.match(/isFounderPortalIsolated\(\)/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+});

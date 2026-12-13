@@ -142,6 +142,18 @@ export function buildCurrentUserPreferences() {
   }));
 }
 
+/**
+ * Sur l'adresse secrète du fondateur (FoundPort), les réglages restent propres à cet appareil/adresse :
+ * rien n'est envoyé au compte et rien n'est repris du compte, donc l'appli normale n'est pas influencée.
+ */
+function isFounderPortalIsolated(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('afrisos_is_founder_host') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function setCloudSettingsReady(ready: boolean): void {
   cloudSettingsReady = ready;
   if (!ready && cloudSyncTimer) {
@@ -155,7 +167,7 @@ export async function flushCloudSettingsSync(explicitUid?: string): Promise<void
     clearTimeout(cloudSyncTimer);
     cloudSyncTimer = null;
   }
-  if (isRestoringFromCloud) return;
+  if (isRestoringFromCloud || isFounderPortalIsolated()) return;
 
   const currentUid = explicitUid || auth?.currentUser?.uid || UserRepository.get()?.id;
   if (!currentUid || currentUid === 'guest_user_id') return;
@@ -178,7 +190,7 @@ export async function flushCloudSettingsSync(explicitUid?: string): Promise<void
 }
 
 export function scheduleCloudSettingsSync(): void {
-  if (isRestoringFromCloud) return;
+  if (isRestoringFromCloud || isFounderPortalIsolated()) return;
   const uid = auth?.currentUser?.uid || UserRepository.get()?.id;
   if (!uid || uid === 'guest_user_id') return;
 
@@ -217,7 +229,7 @@ if (typeof window !== 'undefined' && !(window as any).__afrisosNotifPrefsListene
 }
 
 export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
-  if (!uid || uid === 'guest_user_id') return;
+  if (!uid || uid === 'guest_user_id' || isFounderPortalIsolated()) return;
 
   let effectivePrefs = (cloudPrefs && typeof cloudPrefs === 'object') ? cloudPrefs : null;
   if (!effectivePrefs && typeof localStorage !== 'undefined') {
