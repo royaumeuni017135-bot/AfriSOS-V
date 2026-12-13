@@ -1926,3 +1926,16 @@ describe('Modules fondateur : le texte ne déborde plus des rectangles', () => {
     expect(m).toContain('line-clamp-2 break-words min-w-0');
   });
 });
+
+describe('Énigmes : décor figé (clavier) ; tableau : mouvements légers', () => {
+  it('le décor garde sa taille quand le clavier s\'ouvre', () => {
+    const r = read('src/components/founder/FounderRiddleGate.tsx');
+    expect(r).toContain('decorSize');
+    expect(r).toContain('Math.abs(window.innerWidth - prev.w) < 40');
+  });
+  it('tableau fondateur : filet doré animé léger, respect de la réduction des animations', () => {
+    const c = read('src/components/founder/FounderCenter.tsx');
+    expect(c).toContain('fc-shimmer');
+    expect(c).toContain('prefers-reduced-motion');
+  });
+});

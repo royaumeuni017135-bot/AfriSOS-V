@@ -94,6 +94,20 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
   const inputCls = 'w-full px-3.5 py-3 rounded-xl bg-white dark:bg-[#14110A] border border-[#8A6A12]/40 dark:border-[#D4AF37]/30 text-gray-900 dark:text-white text-sm focus:outline-none focus:border-[#D4AF37]';
   const btnCls = 'w-full h-12 rounded-xl bg-[#D4AF37] text-black font-extrabold text-sm disabled:opacity-40 active:scale-95 transition cursor-pointer';
 
+  // Décor figé : sa taille est mémorisée à l'ouverture et ne rétrécit pas quand le clavier du téléphone s'ouvre
+  // (sinon le décor remonte). Il ne change que si l'écran tourne (largeur différente).
+  const [decorSize, setDecorSize] = useState(() => ({ w: window.innerWidth, h: Math.max(window.innerHeight, window.screen?.height || 0) }));
+  useEffect(() => {
+    const onResize = () => {
+      setDecorSize((prev) => {
+        if (Math.abs(window.innerWidth - prev.w) < 40) return prev; // clavier : on ne touche à rien
+        return { w: window.innerWidth, h: Math.max(window.innerHeight, window.screen?.height || 0) };
+      });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   return (
     <div className="fixed inset-0 z-[500] overflow-y-auto bg-gradient-to-b from-[#FFFDF7] via-[#FAF5E6] to-[#FFFDF7] text-gray-900 dark:from-[#0B0B10] dark:via-[#14110A] dark:to-[#0B0B10] dark:text-white">
       <style>{`
@@ -123,7 +137,7 @@ export const FounderRiddleGate: React.FC<Props> = ({ status, onPassed, onTrap, o
         @media (prefers-reduced-motion: reduce) { .rg-hex, .rg-trace, .rg-node, .rg-hud-a, .rg-hud-b, .rg-float, .rg-orbit-a, .rg-orbit-b, .rg-glow, .rg-stagger > * { animation: none !important; } }
       `}</style>
       {/* Décor high-tech « vibranium » : réseau hexagonal, circuits qui se tracent, cadran HUD en rotation, runes géométriques, noyaux qui pulsent (purement visuel) */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
+      <div aria-hidden="true" data-testid="riddle-decor" className="pointer-events-none fixed left-0 top-0 overflow-hidden" style={{ width: decorSize.w, height: decorSize.h }}>
         <svg className="absolute inset-0 w-full h-full" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" fill="none">
           <defs>
             <pattern id="rgHex" width="56" height="97" patternUnits="userSpaceOnUse" patternTransform="scale(0.9)">
