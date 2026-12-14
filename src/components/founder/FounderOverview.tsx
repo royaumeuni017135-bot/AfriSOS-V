@@ -543,7 +543,68 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         </div>
       </div>
 
-      <FounderFamilyShortcuts onNavigateTab={onNavigateTab} />
+      {/* ========================================================================= */}
+      {/* 4. VIGILANCE / INCIDENTS — ÉTAT RÉEL */}
+      {/* ========================================================================= */}
+      <div 
+        id="founder-incidents-summary"
+        className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-sm transition-colors"
+      >
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
+          <div>
+            <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
+              <AlertOctagon className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+              <span>Vigilance & Incidents Réseau</span>
+            </h3>
+            <p className="text-[11px] text-[#57524D] dark:text-gray-400">
+              Synthèse opérationnelle des déclarations et de la criticité du réseau.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('emergency')}
+            className="text-xs font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] hover:underline flex items-center gap-1 min-h-[44px] cursor-pointer"
+          >
+            <span>Ouvrir Incidents & SOS ({incidents.length})</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {incidents.length === 0 ? (
+          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-[#0E0E12] border border-[#E5E0D5] dark:border-gray-800 flex items-start gap-3">
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+              <Check className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <h4 className="text-xs font-bold text-[#171513] dark:text-white">
+                Aucun incident actif en base
+              </h4>
+              <p className="text-[11px] text-[#57524D] dark:text-gray-400">
+                Le réseau ne signale aucun incident critique actuellement.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-between">
+                <span className="text-xs font-mono font-bold text-red-700 dark:text-red-400">Critiques :</span>
+                <span className="text-sm font-mono font-black text-red-800 dark:text-red-300">{criticalIncidentsCount}</span>
+              </div>
+              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between">
+                <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">Majeurs / Modérés :</span>
+                <span className="text-sm font-mono font-black text-amber-800 dark:text-amber-300">
+                  {incidents.filter(i => i.severity === 'eleve' || i.severity === 'modere').length}
+                </span>
+              </div>
+              <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between">
+                <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400">Total signalements :</span>
+                <span className="text-sm font-mono font-black text-blue-800 dark:text-blue-300">{incidents.length}</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* ========================================================================= */}
       {/* 2. ÉTAT VITAL GLOBAL DU SYSTÈME (8 INDICATEURS EN DIRECT) */}
@@ -651,68 +712,7 @@ export const FounderOverview: React.FC<FounderOverviewProps> = ({
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 4. VIGILANCE / INCIDENTS — ÉTAT RÉEL */}
-      {/* ========================================================================= */}
-      <div 
-        id="founder-incidents-summary"
-        className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#E5E0D5] dark:border-gray-800 space-y-3 shadow-sm transition-colors"
-      >
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
-          <div>
-            <h3 className="text-xs sm:text-sm font-black text-[#171513] dark:text-white font-serif flex items-center gap-2">
-              <AlertOctagon className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
-              <span>Vigilance & Incidents Réseau</span>
-            </h3>
-            <p className="text-[11px] text-[#57524D] dark:text-gray-400">
-              Synthèse opérationnelle des déclarations et de la criticité du réseau.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('emergency')}
-            className="text-xs font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37] hover:underline flex items-center gap-1 min-h-[44px] cursor-pointer"
-          >
-            <span>Ouvrir Incidents & SOS ({incidents.length})</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {incidents.length === 0 ? (
-          <div className="p-4 rounded-2xl bg-[#FAF7F0] dark:bg-[#0E0E12] border border-[#E5E0D5] dark:border-gray-800 flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
-              <Check className="w-4 h-4" />
-            </div>
-            <div className="space-y-0.5">
-              <h4 className="text-xs font-bold text-[#171513] dark:text-white">
-                Aucun incident actif en base
-              </h4>
-              <p className="text-[11px] text-[#57524D] dark:text-gray-400">
-                Le réseau ne signale aucun incident critique actuellement.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div className="p-3 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-red-700 dark:text-red-400">Critiques :</span>
-                <span className="text-sm font-mono font-black text-red-800 dark:text-red-300">{criticalIncidentsCount}</span>
-              </div>
-              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400">Majeurs / Modérés :</span>
-                <span className="text-sm font-mono font-black text-amber-800 dark:text-amber-300">
-                  {incidents.filter(i => i.severity === 'eleve' || i.severity === 'modere').length}
-                </span>
-              </div>
-              <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-blue-700 dark:text-blue-400">Total signalements :</span>
-                <span className="text-sm font-mono font-black text-blue-800 dark:text-blue-300">{incidents.length}</span>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      <FounderFamilyShortcuts onNavigateTab={onNavigateTab} />
 
       {/* ========================================================================= */}
       {/* 5. SYNCHRONISATION SYSTÈME & COMMANDE ALERTE */}

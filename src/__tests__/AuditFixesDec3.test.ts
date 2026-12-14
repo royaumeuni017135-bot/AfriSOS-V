@@ -1983,3 +1983,13 @@ describe('Paramètres fondateur : changer le code et page d\'ouverture', () => {
     expect(read('src/components/founder/FounderCenter.tsx')).toContain('afrisos_founder_start_tab');
   });
 });
+
+describe('Vue fondateur : blocs réordonnés, rien supprimé', () => {
+  it('ordre : en-tête, vigilance, état vital, accès par familles, synchro', () => {
+    const o = read('src/components/founder/FounderOverview.tsx');
+    const pos = ['1. EN-TÊTE DU COCKPIT', '4. VIGILANCE', '2. ÉTAT VITAL', '<FounderFamilyShortcuts', '5. SYNCHRONISATION'].map((k) => o.indexOf(k));
+    expect(pos.every((x) => x > 0)).toBe(true);
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+    expect(o).toContain('id="founder-sync-and-crisis"');
+  });
+});
