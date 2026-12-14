@@ -1506,6 +1506,8 @@ export const MapView: React.FC<MapViewProps> = ({
       <div className={`absolute top-16 left-3 z-[420] ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
         <NeighborhoodVibeWidget
           incidents={cityIncidents}
+          userPosition={locationStatus === 'AVAILABLE' && coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number' ? { lat: coords.latitude, lng: coords.longitude } : null}
+          radiusKm={5}
           cityName={selectedCity.name}
           onSelectIncidentFilter={(cat) => {
             setActiveFilter(cat as any);
