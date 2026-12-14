@@ -2101,3 +2101,12 @@ describe('Ouvrir Contexte : alerte précise', () => {
     expect(read('src/components/Views/InboxView.tsx')).toContain('alertId: notif.alertId || targetPubOrIncidentId');
   });
 });
+
+describe('Carte : barre pliable et recherche de lieux', () => {
+  it('barre pliable vers le haut + recherche + préremplissage du trajet', () => {
+    const m = read('src/components/Views/MapView.tsx');
+    for (const id of ['map-header-collapse', 'map-header-expand', 'map-place-search-toggle', 'map-place-go', 'map-place-from']) expect(m).toContain(id);
+    expect(m).toContain('afrisos_trip_prefill');
+    expect(read('src/components/Views/TripProtectionView.tsx')).toContain('afrisos_trip_prefill');
+  });
+});
