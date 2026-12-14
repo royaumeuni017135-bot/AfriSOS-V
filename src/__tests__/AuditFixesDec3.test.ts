@@ -2110,3 +2110,9 @@ describe('Carte : barre pliable et recherche de lieux', () => {
     expect(read('src/components/Views/TripProtectionView.tsx')).toContain('afrisos_trip_prefill');
   });
 });
+
+describe('Carte : repère du lieu cherché', () => {
+  it('un repère est posé sur le lieu choisi', () => {
+    expect(read('src/components/Views/MapView.tsx')).toContain('placeMarkerRef');
+  });
+});
