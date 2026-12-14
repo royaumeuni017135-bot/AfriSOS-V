@@ -42,8 +42,7 @@ import {
   ArrowLeft,
   Bot,
   Plus,
-  Minus,
-  Route
+  Minus
 } from 'lucide-react';
 import { 
   Incident, 
@@ -67,7 +66,6 @@ import { formatTimeAgo } from '../../utils/storage';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
-import { MapTripShortcut } from './MapTripShortcut';
 import { FamilyTripAlertService } from '../../services/FamilyTripAlertService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
@@ -98,7 +96,6 @@ interface MapViewProps {
   isActive?: boolean;
   onBack?: () => void;
   /** Ouvre la page « Mon trajet » (raccourci rond sur la carte). */
-  onOpenMyTrip?: () => void;
   isReportOpen?: boolean;
 }
 
@@ -129,7 +126,6 @@ export const MapView: React.FC<MapViewProps> = ({
   onClearFocusedLocation,
   isActive = true,
   onBack,
-  onOpenMyTrip,
   isReportOpen = false
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -272,7 +268,6 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [mapStyle, displayMode]);
   const [gpsNotification, setGpsNotification] = useState<string | null>(null);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
-  const [tripShortcutOpen, setTripShortcutOpen] = useState(false);
   const [activeTrip, setActiveTrip] = useState<ProtectedTrip | null>(() => ProtectedTripRepository.getActiveTrip());
 
   // Rafraîchissement automatique de l'état du trajet protégé actif
@@ -1474,20 +1469,6 @@ export const MapView: React.FC<MapViewProps> = ({
                   <Layers className="w-3.5 h-3.5" />
                   <span>Calques</span>
                 </button>
-
-                {/* Trajet : rangé dans la boîte à outils (retour à Mon trajet, annuler, où vas-tu ?) */}
-                {onOpenMyTrip && (
-                  <button
-                    type="button"
-                    data-testid="map-toolbox-trip"
-                    onClick={() => { setTripShortcutOpen(true); setIsMapControlsExpanded(false); setShowLayersMenu(false); }}
-                    className="p-1.5 rounded-xl border bg-black/40 light:bg-gray-100 text-[#171513] dark:text-white border-gray-700 hover:text-[#D4AF37] transition-all flex items-center justify-center cursor-pointer gap-1 text-[11px] font-bold px-2 min-h-[36px]"
-                    title="Trajet"
-                  >
-                    <Route className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>Trajet</span>
-                  </button>
-                )}
               </div>
             )}
           </div>
@@ -2629,21 +2610,6 @@ export const MapView: React.FC<MapViewProps> = ({
         }}
       />
       , document.body)}
-
-      {/* RACCOURCI TRAJET : petit rond doré qui se déplie (retour à Mon trajet / annuler / où vas-tu ?) */}
-      {onOpenMyTrip && !isFormActive && (
-        <MapTripShortcut
-          open={tripShortcutOpen}
-          onClose={() => setTripShortcutOpen(false)}
-          activeDestination={activeTrip && activeTrip.status !== 'ARRIVED' && activeTrip.status !== 'CANCELLED' ? (activeTrip.destination?.name || 'ta destination') : null}
-          onOpenMyTrip={onOpenMyTrip}
-          onCancelTrip={() => {
-            ProtectedTripRepository.finishActiveTrip('CANCELLED');
-            void FamilyTripAlertService.end('CANCELLED');
-            setActiveTrip(null);
-          }}
-        />
-      )}
 
       {/* ACTIVE TRIP FLOATING BANNER */}
       {!isFormActive && activeTrip && activeTrip.status !== 'ARRIVED' && activeTrip.status !== 'CANCELLED' && activeTrip.destination?.lat && (
