@@ -130,11 +130,22 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const [favoritePlaces, setFavoritePlaces] = useState<FavoritePlace[]>(() => ProtectedTripRepository.getFavoritePlaces());
 
   // Search Inputs
-  const [originQuery, setOriginQuery] = useState(() => activeTrip?.origin?.name || '');
-  const [destQuery, setDestQuery] = useState(() => activeTrip?.destination?.name || '');
+  // Lieu choisi depuis la barre de recherche de la carte (« Y aller » / « Partir d'ici »), lu une seule fois.
+  const [mapPrefill] = useState<{ role: 'dest' | 'origin'; point: GeographicPoint } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('afrisos_trip_prefill');
+      if (!raw) return null;
+      sessionStorage.removeItem('afrisos_trip_prefill');
+      const v = JSON.parse(raw);
+      if (v?.point && Number.isFinite(v.point.lat) && Number.isFinite(v.point.lng) && (v.role === 'dest' || v.role === 'origin')) return v;
+    } catch { /* ignoré */ }
+    return null;
+  });
+  const [originQuery, setOriginQuery] = useState(() => (mapPrefill?.role === 'origin' ? mapPrefill.point.name : activeTrip?.origin?.name || ''));
+  const [destQuery, setDestQuery] = useState(() => (mapPrefill?.role === 'dest' ? mapPrefill.point.name : activeTrip?.destination?.name || ''));
   
-  const [selectedOrigin, setSelectedOrigin] = useState<GeographicPoint | null>(() => activeTrip?.origin || null);
-  const [selectedDest, setSelectedDest] = useState<GeographicPoint | null>(() => activeTrip?.destination || null);
+  const [selectedOrigin, setSelectedOrigin] = useState<GeographicPoint | null>(() => (mapPrefill?.role === 'origin' ? mapPrefill.point : activeTrip?.origin || null));
+  const [selectedDest, setSelectedDest] = useState<GeographicPoint | null>(() => (mapPrefill?.role === 'dest' ? mapPrefill.point : activeTrip?.destination || null));
 
   const [showOriginDropdown, setShowOriginDropdown] = useState(false);
   const [showDestDropdown, setShowDestDropdown] = useState(false);

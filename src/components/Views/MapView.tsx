@@ -43,7 +43,10 @@ import {
   Bot,
   Plus,
   Minus,
-  Route
+  Route,
+  Search,
+  ChevronUp,
+  ChevronDown
 } from 'lucide-react';
 import { 
   Incident, 
@@ -68,6 +71,7 @@ import { AlertRepository } from '../../repositories/AlertRepository';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
 import { MapTripShortcut } from './MapTripShortcut';
+import { GeographicSearchService } from '../../services/GeographicSearchService';
 import { FamilyTripAlertService } from '../../services/FamilyTripAlertService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
@@ -233,6 +237,40 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showTerritoryLayer, setShowTerritoryLayer] = useState(effectiveMode === 'FOUNDER');
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
+  // Barre du haut pliable + recherche de lieux (départ / arrivée du trajet)
+  const [headerCollapsed, setHeaderCollapsed] = useState(false);
+  const [showPlaceSearch, setShowPlaceSearch] = useState(false);
+  const [placeQuery, setPlaceQuery] = useState('');
+  const [placeResults, setPlaceResults] = useState<Array<{ name: string; city: string; district?: string; lat: number; lng: number }>>([]);
+  const [pickedPlace, setPickedPlace] = useState<{ name: string; city: string; district?: string; lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    const q = placeQuery.trim();
+    if (!showPlaceSearch || q.length < 2) { setPlaceResults([]); return; }
+    setPlaceResults(GeographicSearchService.searchPlaces(q, selectedCity).slice(0, 6));
+    let cancelled = false;
+    const t = setTimeout(() => {
+      GeographicSearchService.searchPlacesAsync(q, selectedCity, GeographicSearchService.getLastKnownGps())
+        .then((res) => { if (!cancelled && res) setPlaceResults(res.slice(0, 6)); })
+        .catch(() => {});
+    }, 500);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [placeQuery, showPlaceSearch, selectedCity]);
+
+  const pickPlace = (pt: { name: string; city: string; district?: string; lat: number; lng: number }) => {
+    setPickedPlace(pt);
+    setPlaceResults([]);
+    setPlaceQuery(pt.name);
+    try { mapInstanceRef.current?.flyTo([pt.lat, pt.lng], 16, { duration: 1 }); } catch { /* carte non prête */ }
+  };
+
+  /** « Y aller » / « Partir d'ici » : ouvre Mon trajet avec le lieu déjà rempli. */
+  const useAsTripPoint = (role: 'dest' | 'origin') => {
+    if (!pickedPlace || !onOpenMyTrip) return;
+    try { sessionStorage.setItem('afrisos_trip_prefill', JSON.stringify({ role, point: pickedPlace })); } catch { /* stockage indisponible */ }
+    setShowPlaceSearch(false);
+    onOpenMyTrip();
+  };
   const [showLayersMenu, setShowLayersMenu] = useState(false);
   const [isMapControlsExpanded, setIsMapControlsExpanded] = useState(false);
   const [showTerritoryDetails, setShowTerritoryDetails] = useState(false);
@@ -1248,7 +1286,18 @@ export const MapView: React.FC<MapViewProps> = ({
 
 
       {/* BARRE SUPÉRIEURE : COMPACTE & FLUIDE (Masquée si le formulaire de signalement est ouvert) */}
-      {!isFormActive && (
+      {!isFormActive && headerCollapsed && (
+        <button
+          type="button"
+          data-testid="map-header-expand"
+          onClick={() => setHeaderCollapsed(false)}
+          className="absolute top-0 left-1/2 -translate-x-1/2 z-[400] min-h-[32px] px-5 rounded-b-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 border border-t-0 border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center cursor-pointer shadow-lg"
+          title="Déplier la barre"
+        >
+          <ChevronDown className="w-5 h-5" />
+        </button>
+      )}
+      {!isFormActive && !headerCollapsed && (
         <div data-testid="map-header-bar" className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] shadow-lg">
           {/* Bouton retour si fourni */}
           {onBack && (
@@ -1302,6 +1351,17 @@ export const MapView: React.FC<MapViewProps> = ({
             </button>
           )}
 
+          {/* Recherche d'un lieu (départ / arrivée du trajet) */}
+          <button
+            type="button"
+            data-testid="map-place-search-toggle"
+            onClick={() => { setShowPlaceSearch(v => !v); setShowFilterMenu(false); setShowLayersMenu(false); }}
+            className={`shrink-0 min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center cursor-pointer ${showPlaceSearch ? 'bg-[#D4AF37] text-black' : 'bg-gray-800/80 light:bg-[#EAE6DD] text-[#D4AF37]'}`}
+            title="Rechercher un lieu"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+
           {/* Commutateur Mode Carte / Liste */}
           <div className="flex items-center gap-1 bg-black/40 light:bg-[#EAE6DD] p-1 rounded-xl shrink-0">
             <button
@@ -1323,6 +1383,59 @@ export const MapView: React.FC<MapViewProps> = ({
               <List className="w-4 h-4" />
             </button>
           </div>
+
+          <button
+            type="button"
+            data-testid="map-header-collapse"
+            onClick={() => { setHeaderCollapsed(true); setShowFilterMenu(false); setShowPlaceSearch(false); }}
+            className="shrink-0 min-h-[40px] min-w-[36px] rounded-xl bg-gray-800/80 light:bg-[#EAE6DD] text-[#D4AF37] flex items-center justify-center cursor-pointer"
+            title="Plier la barre vers le haut"
+          >
+            <ChevronUp className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* RECHERCHE DE LIEUX */}
+      {showPlaceSearch && !headerCollapsed && !isFormActive && (
+        <div data-testid="map-place-search-panel" className="absolute top-16 left-3 right-3 z-[450] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 text-[#171513] dark:text-white shadow-2xl backdrop-blur-md space-y-2">
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              autoFocus
+              value={placeQuery}
+              onChange={(e) => { setPlaceQuery(e.target.value); setPickedPlace(null); }}
+              placeholder="Rechercher un lieu (quartier, rue, site)…"
+              className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/40 light:bg-white border border-gray-700 light:border-[#E5E0D5] text-[14px]"
+            />
+            <button type="button" onClick={() => setShowPlaceSearch(false)} className="shrink-0 min-h-[44px] min-w-[44px] rounded-xl text-gray-400 flex items-center justify-center cursor-pointer" title="Fermer la recherche">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {!pickedPlace && placeResults.length > 0 && (
+            <div className="max-h-52 overflow-y-auto overscroll-contain rounded-xl border border-gray-800 light:border-[#E5E0D5]">
+              {placeResults.map((pt, i) => (
+                <button key={`${pt.name}-${pt.lat}-${pt.lng}-${i}`} type="button" onClick={() => pickPlace(pt)} className="w-full min-h-[44px] px-3 py-2 text-left text-[13px] border-b last:border-b-0 border-gray-800/60 light:border-[#E5E0D5] hover:bg-[#D4AF37]/15 cursor-pointer">
+                  <span className="font-bold block truncate">{pt.name}</span>
+                  {pt.district && <span className="text-[12px] text-gray-400 light:text-[#57524D] block truncate">{pt.district}, {pt.city}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+          {!pickedPlace && placeQuery.trim().length >= 2 && placeResults.length === 0 && (
+            <p className="text-[12px] text-gray-400 light:text-[#57524D]">Aucun lieu trouvé. Essaie un autre nom.</p>
+          )}
+          {pickedPlace && (
+            <div className="space-y-1.5">
+              <p className="text-[12px] text-[#D4AF37] light:text-[#8A6A12] font-bold truncate">📍 {pickedPlace.name}</p>
+              {onOpenMyTrip && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" data-testid="map-place-go" onClick={() => useAsTripPoint('dest')} className="min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-[13px] font-black cursor-pointer">Y aller</button>
+                  <button type="button" data-testid="map-place-from" onClick={() => useAsTripPoint('origin')} className="min-h-[44px] rounded-xl border border-[#D4AF37]/60 text-[#D4AF37] light:text-[#8A6A12] text-[13px] font-bold cursor-pointer">Partir d'ici</button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
