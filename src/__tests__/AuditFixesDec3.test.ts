@@ -2030,3 +2030,12 @@ describe('Paramètres de l\'appli : réseaux par noms, avec Instagram et chaîne
     expect(s).not.toMatch(/\{contactSettings\.(facebookUrl|tiktokUrl|whatsappGroupUrl)\}<\/p>/);
   });
 });
+
+describe('Réseaux : pastilles reconnaissables sans lire', () => {
+  it('une pastille propre à chaque réseau, utilisée dans les deux Paramètres', () => {
+    const b = read('src/components/common/NetworkBadge.tsx');
+    for (const k of ['wa-contact', 'wa-group', 'wa-channel', 'facebook', 'instagram', 'tiktok']) expect(b).toContain(k);
+    expect(read('src/components/founder/FounderSettingsPanel.tsx')).toContain('<NetworkBadge');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('<NetworkBadge');
+  });
+});
