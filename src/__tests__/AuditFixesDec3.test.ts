@@ -2001,3 +2001,22 @@ describe('Fondateur : le panneau des notifications reste toujours au-dessus', ()
     expect(h).toContain('z-[9001]');
   });
 });
+
+describe('Assistance & Réseaux : noms seulement, liens https, textes 12 px, taille du texte retenue', () => {
+  it('le panneau n\'affiche que les noms et filtre les liens https', () => {
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    for (const l of ['Contact WhatsApp', 'Groupe WhatsApp', 'Chaîne WhatsApp', 'Facebook', 'Instagram', 'TikTok']) expect(p).toContain(`label: '${l}'`);
+    expect(p).toContain('safeHttps');
+    expect(p).not.toMatch(/text-\[1[01]px\]/);
+  });
+  it('Instagram et chaîne WhatsApp configurables et validés en https', () => {
+    const s = read('src/services/contactConfigService.ts');
+    expect(s).toContain('instagramUrl');
+    expect(s).toContain('whatsappChannelUrl');
+    expect(read('src/components/founder/ContactConfigCard.tsx')).toContain('whatsappChannelUrl');
+  });
+  it('taille du texte : l\'état de l\'appli reste aligné', () => {
+    expect(read('src/utils/storage.ts')).toContain('afrisos_text_size_updated');
+    expect(read('src/App.tsx')).toContain("addEventListener('afrisos_text_size_updated'");
+  });
+});

@@ -512,6 +512,7 @@ export function saveTextSize(size: TextSize): void {
   try {
     localStorage.setItem('afrisos_text_size', size);
     scheduleCloudSettingsSync();
+    window.dispatchEvent(new CustomEvent('afrisos_text_size_updated', { detail: size }));
   } catch (e) {
     console.error('Failed to save text size', e);
   }

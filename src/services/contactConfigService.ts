@@ -13,6 +13,8 @@ export interface AppContactSettings {
   availabilityMode?: AvailabilityMode;
   facebookUrl?: string;
   tiktokUrl?: string;
+  instagramUrl?: string;
+  whatsappChannelUrl?: string;
   updatedAt?: string;
 }
 
@@ -25,7 +27,9 @@ export const DEFAULT_CONTACT_SETTINGS: AppContactSettings = {
   supportHours: '',
   availabilityMode: 'ONLINE',
   facebookUrl: '',
-  tiktokUrl: ''
+  tiktokUrl: '',
+  instagramUrl: '',
+  whatsappChannelUrl: ''
 };
 
 export function getWhatsAppLink(whatsapp?: string, message?: string): string {
@@ -85,6 +89,18 @@ export function validateContactSettings(data: AppContactSettings): { valid: bool
   if (data.tiktokUrl && data.tiktokUrl.trim()) {
     if (!data.tiktokUrl.trim().startsWith('https://')) {
       errors.push("Le lien TikTok doit impérativement commencer par https://");
+    }
+  }
+
+  if (data.instagramUrl && data.instagramUrl.trim()) {
+    if (!data.instagramUrl.trim().startsWith('https://')) {
+      errors.push("Le lien Instagram doit impérativement commencer par https://");
+    }
+  }
+
+  if (data.whatsappChannelUrl && data.whatsappChannelUrl.trim()) {
+    if (!data.whatsappChannelUrl.trim().startsWith('https://')) {
+      errors.push("Le lien de la chaîne WhatsApp doit impérativement commencer par https://");
     }
   }
 
