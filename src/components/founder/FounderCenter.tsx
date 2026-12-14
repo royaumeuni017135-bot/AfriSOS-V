@@ -21,6 +21,7 @@ import { FOUNDER_EMAIL } from '../../config/founder';
 import { isFounderHostKnown } from '../../utils/founderHostRedirect';
 
 import { FounderOverview } from './FounderOverview';
+import { FOUNDER_MODULES } from './founderModules';
 import { FounderPolesView } from './FounderPolesView';
 import { SentinelCenter } from './SentinelCenter';
 import { UsersCenter } from './UsersCenter';
@@ -94,8 +95,18 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 }) => {
   const { user, firebaseUser, loading, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
 
+  // Page d'ouverture choisie par le fondateur (Paramètres > Raccourcis) : seulement quand on arrive sur la Vue par défaut.
+  const startTab: FounderTab = (() => {
+    if (initialTab !== 'overview') return initialTab;
+    try {
+      const v = localStorage.getItem('afrisos_founder_start_tab');
+      if (v && FOUNDER_MODULES.some((m) => m.id === v)) return v as FounderTab;
+    } catch { /* stockage indisponible */ }
+    return initialTab;
+  })();
+
   // Active Tab
-  const [activeTab, setActiveTab] = useState<FounderTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<FounderTab>(startTab);
   const [raphaelSubTab, setRaphaelSubTab] = useState<'engine' | 'dev' | 'ussd'>('engine');
   const [internalSecurityModalOpen, setInternalSecurityModalOpen] = useState(false);
 
@@ -106,7 +117,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 
   useEffect(() => {
     if (initialTab) {
-      setActiveTab(initialTab);
+      setActiveTab(startTab);
     }
   }, [initialTab]);
 

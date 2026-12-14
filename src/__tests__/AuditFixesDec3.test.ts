@@ -1971,3 +1971,15 @@ describe('Paramètres fondateur : sections pliées, une seule ouverte ; aperçu 
     expect(p).toContain('founder-settings-textsize');
   });
 });
+
+describe('Paramètres fondateur : changer le code et page d\'ouverture', () => {
+  it('changement de code, page d\'ouverture', () => {
+    const e = read('src/components/founder/FounderSettingsExtras.tsx');
+    expect(e).toContain('changeFounderPasscode');
+    expect(e).toContain('afrisos_founder_start_tab');
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(p).toContain('id="raccourcis"');
+    expect(p).toContain('<FounderPasscodeChange />');
+    expect(read('src/components/founder/FounderCenter.tsx')).toContain('afrisos_founder_start_tab');
+  });
+});
