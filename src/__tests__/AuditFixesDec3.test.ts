@@ -2085,6 +2085,6 @@ describe('Carte : raccourci rond « Trajet »', () => {
     expect(m).toContain('<MapTripShortcut');
     expect(m).toContain('map-toolbox-trip');
     expect(m).toContain("finishActiveTrip('CANCELLED')");
-    expect(read('src/App.tsx')).toContain("onOpenMyTrip={() => changeView('trip-protection')}");
+    expect(read('src/App.tsx').split("onOpenMyTrip={() => changeView('trip-protection')}").length - 1).toBeGreaterThanOrEqual(2);
   });
 });

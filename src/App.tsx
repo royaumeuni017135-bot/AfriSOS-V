@@ -2803,6 +2803,7 @@ function MainAppContent() {
                 }}
                 isActive={!isFounderActiveInPc && activeTab === 'map' && secondaryView === 'none'}
                 isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
+                onOpenMyTrip={() => changeView('trip-protection')}
               />
             </ModuleStatusGuard>
           )}
