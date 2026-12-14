@@ -2100,7 +2100,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* ==========================================
           RÉSEAUX OFFICIELS & COMMUNAUTÉ AFRI SOS
           ========================================== */}
-      {contactSettings && (contactSettings.facebookUrl || contactSettings.tiktokUrl || contactSettings.whatsappGroupUrl) && (
+      {contactSettings && (contactSettings.facebookUrl || contactSettings.tiktokUrl || contactSettings.whatsappGroupUrl || contactSettings.instagramUrl || contactSettings.whatsappChannelUrl) && (
         <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
           <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2">
             <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
@@ -2125,8 +2125,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <Share2 className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Page Facebook Officielle</p>
-                    <p className="text-[10px] text-gray-400 light:text-[#57524D] truncate">{contactSettings.facebookUrl}</p>
+                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Facebook</p>
                   </div>
                 </div>
                 <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
@@ -2145,8 +2144,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <Share2 className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Communauté TikTok</p>
-                    <p className="text-[10px] text-gray-400 light:text-[#57524D] truncate">{contactSettings.tiktokUrl}</p>
+                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">TikTok</p>
+                  </div>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
+              </a>
+            )}
+
+            {contactSettings.instagramUrl && (
+              <a
+                href={contactSettings.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-pink-600/20 text-pink-400 flex items-center justify-center shrink-0">
+                    <Share2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Instagram</p>
                   </div>
                 </div>
                 <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
@@ -2165,8 +2182,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <MessageCircle className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Rejoindre le Groupe WhatsApp Officiel</p>
-                    <p className="text-[10px] text-emerald-400 font-mono truncate">{contactSettings.whatsappGroupUrl}</p>
+                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Groupe WhatsApp</p>
+                  </div>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-emerald-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
+              </a>
+            )}
+
+            {contactSettings.whatsappChannelUrl && (
+              <a
+                href={contactSettings.whatsappChannelUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px] sm:col-span-2"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-600/20 text-emerald-400 flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Chaîne WhatsApp</p>
                   </div>
                 </div>
                 <ExternalLink className="w-3.5 h-3.5 text-emerald-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
