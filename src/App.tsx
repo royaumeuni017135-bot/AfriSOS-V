@@ -2149,6 +2149,7 @@ function MainAppContent() {
                       setFocusedPublicationId(null);
                     }}
                     isActive={true}
+                    onOpenMyTrip={() => changeView('trip-protection')}
                     isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
                   />
                 </ErrorBoundary>
