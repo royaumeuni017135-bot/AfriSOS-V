@@ -444,7 +444,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           <div className="space-y-1.5" data-testid="founder-settings-networks">
             {networkLinks.map((l) => (
               <a key={l.key} href={l.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl border border-white/10 text-[13px] font-bold text-gray-200 hover:text-[#D4AF37] hover:border-[#D4AF37]/40">
-                <NetworkBadge kind={l.key} size={32} /> {l.label}
+                <NetworkBadge kind={l.key} size={32} iconUrl={contact?.networkIcons?.[l.key]} /> {l.label}
               </a>
             ))}
             {networkLinks.length === 0 && (

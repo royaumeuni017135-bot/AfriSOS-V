@@ -3,6 +3,13 @@ import { db, isFirestore } from '../config/firebase';
 
 export type AvailabilityMode = 'ONLINE' | 'REPLY_WITHIN_24H' | 'OFFLINE';
 
+export type NetworkKind = 'wa-contact' | 'wa-group' | 'wa-channel' | 'facebook' | 'instagram' | 'tiktok';
+
+/** Seules les petites images (data:image/...) enregistrées par le fondateur sont acceptées comme logos. */
+export function safeNetworkIcon(v?: string): string {
+  return typeof v === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 60000 ? v : '';
+}
+
 export interface AppContactSettings {
   email?: string;
   phone?: string;
@@ -15,6 +22,7 @@ export interface AppContactSettings {
   tiktokUrl?: string;
   instagramUrl?: string;
   whatsappChannelUrl?: string;
+  networkIcons?: Partial<Record<NetworkKind, string>>;
   updatedAt?: string;
 }
 

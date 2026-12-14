@@ -2122,7 +2122,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="facebook" size={32} />
+                  <NetworkBadge kind="facebook" size={32} iconUrl={contactSettings.networkIcons?.['facebook']} />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Facebook</p>
                   </div>
@@ -2139,7 +2139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="tiktok" size={32} />
+                  <NetworkBadge kind="tiktok" size={32} iconUrl={contactSettings.networkIcons?.['tiktok']} />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">TikTok</p>
                   </div>
@@ -2156,7 +2156,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="instagram" size={32} />
+                  <NetworkBadge kind="instagram" size={32} iconUrl={contactSettings.networkIcons?.['instagram']} />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Instagram</p>
                   </div>
@@ -2173,7 +2173,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px] sm:col-span-2"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="wa-group" size={32} />
+                  <NetworkBadge kind="wa-group" size={32} iconUrl={contactSettings.networkIcons?.['wa-group']} />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Groupe WhatsApp</p>
                   </div>
@@ -2190,7 +2190,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px] sm:col-span-2"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="wa-channel" size={32} />
+                  <NetworkBadge kind="wa-channel" size={32} iconUrl={contactSettings.networkIcons?.['wa-channel']} />
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Chaîne WhatsApp</p>
                   </div>

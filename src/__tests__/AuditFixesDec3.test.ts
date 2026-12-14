@@ -2039,3 +2039,17 @@ describe('Réseaux : pastilles reconnaissables sans lire', () => {
     expect(read('src/components/Views/SettingsView.tsx')).toContain('<NetworkBadge');
   });
 });
+
+describe('Logos des réseaux choisis par le fondateur', () => {
+  it('sélecteur d\'image par champ, image réduite et vérifiée', () => {
+    const c = read('src/components/founder/ContactConfigCard.tsx');
+    for (const k of ['wa-contact', 'wa-group', 'wa-channel', 'facebook', 'instagram', 'tiktok']) expect(c).toContain(`kind="${k}"`);
+    expect(c).toContain("next[kind] = v || ''");
+    expect(read('src/components/founder/NetworkIconPicker.tsx')).toContain('toDataURL');
+    const s = read('src/services/contactConfigService.ts');
+    expect(s).toContain('safeNetworkIcon');
+    expect(s).toContain('networkIcons');
+    expect(read('src/components/common/NetworkBadge.tsx')).toContain('safeNetworkIcon(iconUrl)');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('iconUrl={contactSettings.networkIcons');
+  });
+});

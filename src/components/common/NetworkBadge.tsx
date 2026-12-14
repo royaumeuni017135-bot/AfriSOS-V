@@ -1,7 +1,9 @@
 import React from 'react';
+import type { NetworkKind } from '../../services/contactConfigService';
+import { safeNetworkIcon } from '../../services/contactConfigService';
 import { Camera, Megaphone, Music, Phone, ThumbsUp, Users } from 'lucide-react';
 
-export type NetworkKind = 'wa-contact' | 'wa-group' | 'wa-channel' | 'facebook' | 'instagram' | 'tiktok';
+export type { NetworkKind };
 
 /**
  * Pastille de réseau reconnaissable sans lire : une couleur + un pictogramme propres à chaque réseau.
@@ -16,8 +18,21 @@ const STYLES: Record<NetworkKind, { bg: string; Icon: React.ComponentType<{ clas
   tiktok: { bg: '#111111', Icon: Music, label: 'TikTok' }
 };
 
-export const NetworkBadge: React.FC<{ kind: NetworkKind; size?: number }> = ({ kind, size = 36 }) => {
+export const NetworkBadge: React.FC<{ kind: NetworkKind; size?: number; iconUrl?: string }> = ({ kind, size = 36, iconUrl }) => {
   const { bg, Icon } = STYLES[kind];
+  const custom = safeNetworkIcon(iconUrl);
+  if (custom) {
+    return (
+      <img
+        src={custom}
+        alt=""
+        aria-hidden="true"
+        data-testid={`network-logo-${kind}`}
+        className="shrink-0 rounded-xl object-contain bg-white"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   return (
     <span
       aria-hidden="true"
