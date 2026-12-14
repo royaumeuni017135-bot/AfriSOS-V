@@ -2020,3 +2020,13 @@ describe('Assistance & Réseaux : noms seulement, liens https, textes 12 px, tai
     expect(read('src/App.tsx')).toContain("addEventListener('afrisos_text_size_updated'");
   });
 });
+
+describe('Paramètres de l\'appli : réseaux par noms, avec Instagram et chaîne WhatsApp', () => {
+  it('plus de lien brut affiché, noms seulement', () => {
+    const s = read('src/components/Views/SettingsView.tsx');
+    expect(s).toContain('contactSettings.instagramUrl');
+    expect(s).toContain('contactSettings.whatsappChannelUrl');
+    expect(s).toContain('>Chaîne WhatsApp</p>');
+    expect(s).not.toMatch(/\{contactSettings\.(facebookUrl|tiktokUrl|whatsappGroupUrl)\}<\/p>/);
+  });
+});
