@@ -78,6 +78,7 @@ import { QUICK_PAGE_OPTIONS, QUICK_ORIGINAL_IDS } from '../../config/quickPages'
 import { NAV_SLOT_OPTIONS, normalizeNavSlot, DEFAULT_NAV_SLOT } from '../../config/navSlot';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
+import { NotificationSoundPicker } from '../settings/NotificationSoundPicker';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { FounderModeSwitch } from '../founder/FounderModeSwitch';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
@@ -257,7 +258,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
-  const { getModule, getModuleStatus, isModuleVisible } = useModuleRegistry();
+  const { getModule, getModuleStatus, isModuleVisible, isModuleOperationalForCitizen } = useModuleRegistry();
   const sentinelAccess = useSentinelAccess();
   const themeOff = useFeatureBlocked('settings_theme');
   const notifOff = useFeatureBlocked('settings_notifications');
@@ -1285,6 +1286,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Canaux actifs
           </span>
         </div>
+
+        {/* Son des notifications : verrouillé et masqué pour les citoyens tant que le Fondateur ne l'ouvre pas */}
+        {isModuleOperationalForCitizen('settings_notification_sounds') && <NotificationSoundPicker />}
 
         {/* Réponses de l'assistance */}
         <div className="flex items-center justify-between p-3 rounded-xl bg-gray-900/30 light:bg-[#FAF7F0] border border-gray-800/40 light:border-[#E5E0D5]/40">

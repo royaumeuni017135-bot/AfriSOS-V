@@ -106,6 +106,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { useBarSlot } from './hooks/useBarSlot';
 import { useSentinelAccess } from './hooks/useSentinelAccess';
 import { PageHeader } from './components/Navigation/PageHeader';
+import { setNotificationSoundsEnabled } from './services/notificationSoundService';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { AppWallpaper } from './components/shared/AppWallpaper';
 import { ReferralWelcomePrompt } from './components/profile/ReferralWelcomePrompt';
@@ -169,7 +170,9 @@ const MissingPersonsView = lazyView(() => import('./components/Views/MissingPers
 function MainAppContent() {
   useKeyboardInset();
   const { user, firebaseUser, isGuest, loading, signInWithGoogle, signOutUser, triggerAuthRequiredModal, systemConfig, systemConfigLoaded, updateSystemConfig, refreshUserProfile } = useAuth();
-  const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
+  const { isModuleCitizenVisible, isModuleOperationalForCitizen, loading: modulesLoading } = useModuleRegistry();
+  const notifSoundsOn = isModuleOperationalForCitizen('settings_notification_sounds');
+  useEffect(() => { setNotificationSoundsEnabled(notifSoundsOn); }, [notifSoundsOn]);
   const barSlot = useBarSlot();
   const sentinelAccessApp = useSentinelAccess();
 

@@ -2142,3 +2142,25 @@ describe('Ouvrir Contexte : cible logique, sans mot Sentinelle superflu', () => 
     expect(read('src/components/Views/AlertsView.tsx')).not.toMatch(/Sentinelle|Sentinel /);
   });
 });
+
+describe('Sons de notification : module verrouillé, vide, visible du Fondateur', () => {
+  it('module verrouillé et masqué par défaut pour les citoyens', () => {
+    const d = read('src/config/defaultModules.ts');
+    const i = d.indexOf("id: 'settings_notification_sounds'");
+    expect(i).toBeGreaterThan(0);
+    const block = d.slice(i, i + 900);
+    expect(block).toContain("status: 'COMING_SOON'");
+    expect(block).toContain('isCitizenVisible: false');
+  });
+  it('aucun son fourni, emplacements vides, taille limitée', () => {
+    const s = read('src/services/notificationSoundService.ts');
+    expect(s).toContain('MAX_SOUND_FILE_BYTES');
+    expect(s).not.toMatch(/data:audio\/[a-z-]+;base64,[A-Za-z0-9+/]{20}/);
+  });
+  it('fiche Fondateur et bloc Paramètres branchés au module', () => {
+    expect(read('src/components/founder/SystemCenter.tsx')).toContain('<NotificationSoundsCard');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain("isModuleOperationalForCitizen('settings_notification_sounds')");
+    expect(read('src/App.tsx')).toContain('setNotificationSoundsEnabled');
+    expect(read('src/services/NotificationService.ts')).toContain('playCustomNotificationSound');
+  });
+});
