@@ -257,6 +257,32 @@ export const MapView: React.FC<MapViewProps> = ({
     return () => { cancelled = true; clearTimeout(t); };
   }, [placeQuery, showPlaceSearch, selectedCity]);
 
+  // Repère doré sur le lieu cherché (retiré quand on efface la recherche)
+  const placeMarkerRef = useRef<L.Marker | null>(null);
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (placeMarkerRef.current) {
+      try { placeMarkerRef.current.remove(); } catch { /* déjà retiré */ }
+      placeMarkerRef.current = null;
+    }
+    if (!map || !pickedPlace) return;
+    try {
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%)"><div style="max-width:170px;padding:4px 10px;border-radius:12px;background:#0A0A0A;color:#D4AF37;border:2px solid #D4AF37;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 8px rgba(0,0,0,.5)">${escapeHtml(pickedPlace.name)}</div><div style="width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:12px solid #D4AF37"></div></div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0]
+      });
+      placeMarkerRef.current = L.marker([pickedPlace.lat, pickedPlace.lng], { icon, interactive: false, zIndexOffset: 1000 }).addTo(map);
+    } catch { /* carte non prête */ }
+    return () => {
+      if (placeMarkerRef.current) {
+        try { placeMarkerRef.current.remove(); } catch { /* déjà retiré */ }
+        placeMarkerRef.current = null;
+      }
+    };
+  }, [pickedPlace]);
+
   const pickPlace = (pt: { name: string; city: string; district?: string; lat: number; lng: number }) => {
     setPickedPlace(pt);
     setPlaceResults([]);
