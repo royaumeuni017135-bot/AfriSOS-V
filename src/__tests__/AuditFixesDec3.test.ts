@@ -2053,3 +2053,24 @@ describe('Logos des réseaux choisis par le fondateur', () => {
     expect(read('src/components/Views/SettingsView.tsx')).toContain('iconUrl={contactSettings.networkIcons');
   });
 });
+
+describe('Sécurité fondateur : coupure réelle des appareils, préférences privées, console propre', () => {
+  it('révocation = sessions invalidées côté serveur + reconnexion annoncée', () => {
+    const s = read('server.ts');
+    expect(s).toContain('reloginRequired: true');
+    expect((s.match(/revokeRefreshTokens\(f\.uid\)/g) || []).length).toBeGreaterThanOrEqual(2);
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect((p.match(/window\.confirm/g) || []).length).toBeGreaterThanOrEqual(2);
+    expect(p).toContain('auth?.signOut()');
+  });
+  it('préférences de notifications dans un espace privé (repli sur l\'ancien, puis suppression)', () => {
+    const s = read('server.ts');
+    expect(s).toContain('collection("founderPrivate").doc("notifPrefs")');
+    expect(s).toContain('readFounderNotifPrefs');
+    expect(s).toContain('collection("publicConfig").doc("founderNotifPrefs").delete()');
+    expect(read('firestore.rules')).not.toContain('founderPrivate');
+  });
+  it('plus de messages de diagnostic de connexion dans la console', () => {
+    expect(read('src/services/AuthService.ts')).not.toContain('[DIAGNOSTIC]');
+  });
+});
