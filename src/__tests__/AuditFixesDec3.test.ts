@@ -2088,3 +2088,9 @@ describe('Carte : raccourci rond « Trajet »', () => {
     expect(read('src/App.tsx').split("onOpenMyTrip={() => changeView('trip-protection')}").length - 1).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('Radar d\'alertes : bouton Retour', () => {
+  it('la page radar a un bouton Retour', () => {
+    expect(read('src/App.tsx')).toContain('radar-back-button');
+  });
+});

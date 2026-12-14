@@ -2292,6 +2292,14 @@ function MainAppContent() {
         {secondaryView === 'radar' && (
           <ViewScrollContainer viewKey="sec_radar" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="alerts" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <button
+                type="button"
+                data-testid="radar-back-button"
+                onClick={navigateBack}
+                className="mb-3 min-h-[44px] px-4 rounded-2xl border border-[#D4AF37]/50 bg-[#D4AF37]/10 text-[#8A6A12] dark:text-[#D4AF37] text-[14px] font-bold flex items-center gap-2 cursor-pointer"
+              >
+                <span aria-hidden="true">←</span> Retour
+              </button>
               <AlertsView 
                 selectedCity={selectedCity} 
                 focusedAlertId={focusedAlertId}
