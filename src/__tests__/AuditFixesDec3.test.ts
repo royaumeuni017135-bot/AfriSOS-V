@@ -1993,3 +1993,11 @@ describe('Vue fondateur : blocs réordonnés, rien supprimé', () => {
     expect(o).toContain('id="founder-sync-and-crisis"');
   });
 });
+
+describe('Fondateur : le panneau des notifications reste toujours au-dessus', () => {
+  it('l\'en-tête passe au-dessus de tout quand le panneau est ouvert', () => {
+    const h = read('src/components/founder/FounderHeader.tsx');
+    expect(h).toContain("isPanelOpen ? 'z-[9000]' : 'z-30'");
+    expect(h).toContain('z-[9001]');
+  });
+});
