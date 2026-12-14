@@ -1,9 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Info, Loader2, LogOut, Moon, Palette, RefreshCw, ShieldCheck, Sun, Type, UserCog, X } from 'lucide-react';
+import {
+  Bell, Check, ChevronDown, Facebook, HardDrive, Info, KeyRound, Loader2, LogOut, MessageCircle,
+  Moon, Palette, RefreshCw, ShieldCheck, Sun, Trash2, Type, UserCog, X, Zap
+} from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { FounderLinkLogin } from './FounderLinkLogin';
 import { getDisabledFonts, getStoredFontFamily, getStoredTextSize, saveFontFamily, saveTextSize, type FontFamily, type TextSize } from '../../utils/storage';
+import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
+import { PushNotificationService, type PushStatus } from '../../services/PushNotificationService';
+import { subscribeToContactSettings, type AppContactSettings } from '../../services/contactConfigService';
 
 // Mêmes polices, mêmes noms et mêmes exemples que dans les Paramètres de l'application normale.
 const FONT_OPTIONS: { id: FontFamily; label: string; sample: string }[] = [
@@ -78,6 +84,7 @@ interface FounderSettingsPanelProps {
   founderTheme: 'light' | 'dark';
   toggleFounderTheme: () => void;
   onSignOut: () => void;
+  onOpenSecurity?: () => void;
 }
 
 /**
@@ -89,7 +96,8 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   onClose,
   founderTheme,
   toggleFounderTheme,
-  onSignOut
+  onSignOut,
+  onOpenSecurity
 }) => {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [error, setError] = useState('');
@@ -111,6 +119,80 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   const handleSelectFont = useCallback((f: FontFamily) => {
     setFont(f);
     applyFontFamily(f);
+  }, []);
+
+  // Réduire les animations (identique au réglage de l'application normale)
+  const [reduceMotionOn, setReduceMotionOn] = useState<boolean>(() => getReduceMotion());
+  const handleToggleReduceMotion = useCallback(() => {
+    setReduceMotionOn((cur) => {
+      const next = !cur;
+      setReduceMotion(next);
+      return next;
+    });
+  }, []);
+
+  // Notifications push (même service que l'application normale)
+  const [pushStatus, setPushStatus] = useState<PushStatus | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  const refreshPushStatus = useCallback(async () => {
+    try { setPushStatus(await PushNotificationService.getPushStatus()); } catch { /* ignore */ }
+  }, []);
+  useEffect(() => { void refreshPushStatus(); }, [refreshPushStatus]);
+  const handleTogglePush = useCallback(async () => {
+    setPushBusy(true);
+    try {
+      if (pushStatus?.subscribed) {
+        await PushNotificationService.unsubscribeFromPush(auth?.currentUser?.uid || '');
+      } else {
+        const u = auth?.currentUser;
+        const token = u ? await u.getIdToken() : undefined;
+        await PushNotificationService.subscribeToPush(u?.uid || '', token);
+      }
+    } finally {
+      await refreshPushStatus();
+      setPushBusy(false);
+    }
+  }, [pushStatus, refreshPushStatus]);
+
+  // Application & Données : taille du cache + vider
+  const [storageSize, setStorageSize] = useState<string>('—');
+  const [cacheCleared, setCacheCleared] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const handlePrepareClearCache = useCallback(async () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+        const estimate = await navigator.storage.estimate();
+        const usageBytes = estimate.usage || 0;
+        setStorageSize(usageBytes > 1024 * 1024 ? `${(usageBytes / (1024 * 1024)).toFixed(1)} MB` : `${(usageBytes / 1024).toFixed(1)} KB`);
+      } else {
+        setStorageSize('Cache actif');
+      }
+    } catch {
+      setStorageSize('Cache actif');
+    }
+    setConfirmingClear(true);
+  }, []);
+  const handleConfirmClearCache = useCallback(async () => {
+    try {
+      if ('caches' in window) {
+        const names = await caches.keys();
+        await Promise.all(names.map((name) => caches.delete(name)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch { /* on continue : le rechargement reste utile */ }
+    setConfirmingClear(false);
+    setCacheCleared(true);
+    setTimeout(() => { try { window.location.reload(); } catch { setCacheCleared(false); } }, 900);
+  }, []);
+
+  // Assistance & Réseaux officiels (mêmes réglages que l'application normale)
+  const [contact, setContact] = useState<AppContactSettings | null>(null);
+  useEffect(() => {
+    const unsub = subscribeToContactSettings((s) => setContact(s));
+    return () => { if (unsub) unsub(); };
   }, []);
 
   const refresh = useCallback(async () => {
@@ -262,6 +344,105 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           <p className="text-[12px] text-gray-300 leading-relaxed">
             Le bouton rouge « Verrou » (en haut) coupe l'application pour tous les citoyens. Ton code personnel et tes énigmes protègent cette adresse. Pour changer de compte, utilise « Se déconnecter » dans « Compte et connexion ».
           </p>
+          {onOpenSecurity && (
+            <button
+              type="button"
+              onClick={onOpenSecurity}
+              data-testid="founder-settings-security-btn"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[#D4AF37]/40 text-[#D4AF37] font-mono font-bold text-[12px] cursor-pointer hover:bg-[#D4AF37]/10"
+            >
+              <KeyRound className="w-4 h-4" />
+              Code d'accès &amp; 2FA
+            </button>
+          )}
+        </Section>
+
+        <Section id="affichage" openId={openSection} onToggle={toggleSection} title="Affichage" icon={<Zap className="w-4 h-4" />}>
+          <div className="flex items-center justify-between py-1">
+            <span className="text-[12px] text-gray-300 font-medium pr-2">Réduire les animations<br /><span className="text-[11px] text-gray-500 font-normal">Plus rapide, économise la batterie</span></span>
+            <button
+              type="button"
+              onClick={handleToggleReduceMotion}
+              data-testid="founder-settings-reduce-motion-btn"
+              aria-pressed={reduceMotionOn}
+              className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${reduceMotionOn ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+            >
+              {reduceMotionOn ? 'Activé' : 'Désactivé'}
+            </button>
+          </div>
+        </Section>
+
+        <Section id="notifications" openId={openSection} onToggle={toggleSection} title="Notifications" icon={<Bell className="w-4 h-4" />}>
+          <div className="flex items-center justify-between py-1">
+            <span className="text-[12px] text-gray-300 font-medium pr-2">
+              {pushStatus?.permission === 'denied'
+                ? 'Bloquées dans ce navigateur'
+                : !pushStatus?.supported
+                ? 'Non supportées sur cet appareil'
+                : pushStatus?.subscribed ? 'Activées' : 'Désactivées'}
+            </span>
+            {pushStatus?.supported && pushStatus?.permission !== 'denied' && (
+              <button
+                type="button"
+                onClick={handleTogglePush}
+                disabled={pushBusy}
+                data-testid="founder-settings-push-btn"
+                className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${pushStatus?.subscribed ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+              >
+                {pushBusy ? '…' : pushStatus?.subscribed ? 'Activées' : 'Activer'}
+              </button>
+            )}
+          </div>
+          {pushStatus?.permission === 'denied' && (
+            <p className="text-[11px] text-gray-500">Autorise les notifications dans les réglages de ton navigateur pour ce site.</p>
+          )}
+        </Section>
+
+        <Section id="donnees" openId={openSection} onToggle={toggleSection} title="Application &amp; Données" icon={<HardDrive className="w-4 h-4" />}>
+          {!confirmingClear ? (
+            <button
+              type="button"
+              onClick={handlePrepareClearCache}
+              data-testid="founder-settings-clear-cache-btn"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-gray-600 text-gray-300 font-mono font-bold text-[12px] cursor-pointer hover:bg-white/5"
+            >
+              <Trash2 className="w-4 h-4" />
+              Vider le cache
+            </button>
+          ) : cacheCleared ? (
+            <p className="text-[12px] text-[#D4AF37] font-bold text-center py-1">Cache vidé, rechargement…</p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-[12px] text-gray-300">Cache actuel : <span className="font-mono font-bold text-white">{storageSize}</span>. La page va se recharger, la connexion n'est pas perdue.</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setConfirmingClear(false)} className="flex-1 px-3 py-2 rounded-lg border border-white/15 text-gray-300 text-[12px] font-bold cursor-pointer">Annuler</button>
+                <button type="button" onClick={handleConfirmClearCache} data-testid="founder-settings-clear-cache-confirm" className="flex-1 px-3 py-2 rounded-lg border border-red-500 text-red-400 text-[12px] font-bold cursor-pointer">Confirmer</button>
+              </div>
+            </div>
+          )}
+        </Section>
+
+        <Section id="assistance" openId={openSection} onToggle={toggleSection} title="Assistance &amp; Réseaux" icon={<MessageCircle className="w-4 h-4" />}>
+          <div className="space-y-2">
+            {contact?.whatsapp && (
+              <a href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[12px] text-gray-200 hover:text-[#D4AF37]">
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" /> WhatsApp support
+              </a>
+            )}
+            {contact?.facebookUrl && (
+              <a href={contact.facebookUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[12px] text-gray-200 hover:text-[#D4AF37]">
+                <Facebook className="w-3.5 h-3.5 shrink-0" /> Facebook AfriSOS
+              </a>
+            )}
+            {contact?.tiktokUrl && (
+              <a href={contact.tiktokUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[12px] text-gray-200 hover:text-[#D4AF37]">
+                <Zap className="w-3.5 h-3.5 shrink-0" /> TikTok AfriSOS
+              </a>
+            )}
+            {!contact?.whatsapp && !contact?.facebookUrl && !contact?.tiktokUrl && (
+              <p className="text-[12px] text-gray-500">Aucun contact configuré pour le moment.</p>
+            )}
+          </div>
         </Section>
 
       </div>

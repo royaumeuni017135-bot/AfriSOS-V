@@ -1744,10 +1744,21 @@ describe('Énigmes sans bouton retour, en-tête « Verrou » (13 déc)', () => {
     const g = read('src/components/founder/FounderRiddleGate.tsx');
     expect(g).toContain('onBack && !isFounderHostKnown()');
   });
-  it('en-tête : cadenas rouge avec le mot simple Verrou', () => {
+  it('en-tête : cadenas rouge seul, sans le mot Verrou (13 déc, suite)', () => {
     const b = read('src/components/founder/FounderLockdownButton.tsx');
-    expect(b).toContain('<span>Verrou</span>');
+    expect(b).not.toContain('<span>Verrou</span>');
     expect(b).not.toContain('VERROUILLAGE</span>');
+    expect(b).toContain("aria-label={active ? 'Verrou activé' : 'Verrou'}");
+  });
+});
+
+describe('Clé Sécurité & Code d\'Accès déplacée dans Paramètres (13 déc)', () => {
+  it('plus de bouton clé autonome dans l\'en-tête, le panneau Paramètres l\'ouvre à la place', () => {
+    const h = read('src/components/founder/FounderHeader.tsx');
+    expect(h).not.toContain('data-testid="founder-security-btn"');
+    expect(h).toContain('onOpenSecurity={onOpenSecurity ?');
+    const panel = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(panel).toContain('onOpenSecurity');
   });
 });
 
