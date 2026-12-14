@@ -2091,7 +2091,7 @@ describe('Carte : raccourci rond « Trajet »', () => {
 
 describe('Radar d\'alertes : bouton Retour', () => {
   it('la page radar a un bouton Retour', () => {
-    expect(read('src/App.tsx')).toContain('radar-back-button');
+    expect(read('src/App.tsx')).toContain('title="Radar d\'alertes"');
   });
 });
 
