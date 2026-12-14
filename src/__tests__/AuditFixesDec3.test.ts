@@ -2116,3 +2116,14 @@ describe('Carte : repère du lieu cherché', () => {
     expect(read('src/components/Views/MapView.tsx')).toContain('placeMarkerRef');
   });
 });
+
+describe('Baromètre Calme/Tendu : alertes proches, sans faux score', () => {
+  it('compte les signalements dans un rayon et n\'affiche plus de score', () => {
+    const w = read('src/components/NeighborhoodVibeWidget.tsx');
+    expect(w).toContain('radiusKm');
+    expect(w).toContain('distanceKm');
+    expect(w).not.toContain('/100');
+    expect(w).not.toContain('score: 98');
+    expect(read('src/components/Views/MapView.tsx')).toContain('radiusKm={5}');
+  });
+});

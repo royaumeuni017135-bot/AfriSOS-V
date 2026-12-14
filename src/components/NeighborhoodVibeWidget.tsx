@@ -18,6 +18,10 @@ import {
 
 interface NeighborhoodVibeWidgetProps {
   incidents: Incident[];
+  /** Position de l'utilisateur : si connue, seuls les signalements proches sont comptés. */
+  userPosition?: { lat: number; lng: number } | null;
+  /** Rayon (km) autour de l'utilisateur. 5 km par défaut. */
+  radiusKm?: number;
   cityName?: string;
   className?: string;
   onSelectIncidentFilter?: (category: string) => void;
@@ -40,8 +44,17 @@ export interface VibeStatusConfig {
   advice: string;
 }
 
+/** Distance à vol d'oiseau en km (formule de haversine). */
+function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
   incidents,
+  userPosition = null,
+  radiusKm = 5,
   cityName = 'Secteur Actuel',
   className = '',
   onSelectIncidentFilter
@@ -51,10 +64,16 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
   // Filtrer les incidents actifs (non résolus, non terminés)
   const activeIncidents = useMemo(() => {
     return (incidents || []).filter(inc => {
+      if (userPosition) {
+        const lat = inc.location?.lat;
+        const lng = inc.location?.lng;
+        if (typeof lat !== 'number' || typeof lng !== 'number') return false;
+        if (distanceKm(userPosition.lat, userPosition.lng, lat, lng) > radiusKm) return false;
+      }
       const status = (inc.status || inc.currentStatus || inc.intelligenceStatus || '').toString().toUpperCase();
       return status !== 'RESOLVED' && status !== 'EXPIRED' && status !== 'TERMINE' && status !== 'FINISH';
     });
-  }, [incidents]);
+  }, [incidents, userPosition, radiusKm]);
 
   // Compter les incidents critiques/élevés vs modérés/faibles
   const criticalCount = useMemo(() => {
@@ -80,7 +99,7 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
         shortLabel: 'Tendu',
         subtitle: criticalCount > 0 
           ? `${criticalCount} alerte(s) critique(s) en cours` 
-          : `${totalCount} incidents actifs signalés`,
+          : `${totalCount} incidents actifs${userPosition ? ` à moins de ${radiusKm} km` : ''}`,
         score: Math.max(15, 100 - (criticalCount * 30 + totalCount * 15)),
         badgeBg: 'bg-rose-500/15 light:bg-rose-100/90',
         badgeBorder: 'border-rose-500/40 light:border-rose-400',
@@ -96,7 +115,7 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
         level: 'attention',
         title: 'Fluide / Attention',
         shortLabel: 'Attention',
-        subtitle: `${totalCount} incident(s) modéré(s) à proximité`,
+        subtitle: `${totalCount} incident(s)${userPosition ? ` à moins de ${radiusKm} km` : ' à proximité'}`,
         score: Math.max(60, 95 - totalCount * 12),
         badgeBg: 'bg-amber-500/15 light:bg-amber-100/90',
         badgeBorder: 'border-amber-500/40 light:border-amber-400',
@@ -112,7 +131,7 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
         level: 'calme',
         title: 'Calme vert',
         shortLabel: 'Calme',
-        subtitle: '0 incident majeur — Secteur serein',
+        subtitle: userPosition ? `Aucun signalement actif à moins de ${radiusKm} km` : 'Aucun signalement actif dans la ville',
         score: 98,
         badgeBg: 'bg-emerald-500/15 light:bg-emerald-100/90',
         badgeBorder: 'border-emerald-500/40 light:border-emerald-400',
@@ -120,10 +139,10 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
         dotColor: 'bg-emerald-400',
         glowColor: 'shadow-emerald-500/20',
         IconComponent: ShieldCheck,
-        advice: 'Aucune perturbation notable recensée. L’ambiance sécuritaire du quartier est excellente.'
+        advice: 'Aucun signalement près de toi pour le moment. Cela ne garantit pas que tout est sûr : reste attentif.'
       };
     }
-  }, [activeIncidents, criticalCount]);
+  }, [activeIncidents, criticalCount, userPosition, radiusKm]);
 
   const { IconComponent } = vibeConfig;
 
@@ -199,19 +218,6 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
                 </span>
               </div>
 
-              <div className="text-right">
-                <span className="text-[10px] font-mono font-black text-[#D4AF37]">
-                  {vibeConfig.score}/100
-                </span>
-              </div>
-            </div>
-
-            {/* Barre de progression */}
-            <div className="w-full h-1 rounded-full bg-black/40 light:bg-black/10 overflow-hidden">
-              <div 
-                className={`h-full rounded-full transition-all duration-500 ${vibeConfig.dotColor}`}
-                style={{ width: `${vibeConfig.score}%` }}
-              />
             </div>
 
             <p className="text-[9.5px] text-gray-300 light:text-gray-700 font-medium leading-tight">
