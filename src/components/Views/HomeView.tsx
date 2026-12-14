@@ -329,7 +329,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const pubRepresentation: CitizenPublication = {
       id: inc.id,
       authorId: inc.authorId || user.id,
-      authorName: inc.authorName || 'Citoyen Sentinelle',
+      authorName: inc.authorName || 'Citoyen AfriSOS',
       authorAvatar: getSafePublicAvatar(inc as any, inc.authorAvatar),
       authorLevel: inc.authorLevel,
       caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
@@ -2003,7 +2003,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               : {
               id: inc?.id || item.id,
               authorId: inc?.authorId || user.id,
-              authorName: inc?.authorName || 'Citoyen Sentinelle',
+              authorName: inc?.authorName || 'Citoyen AfriSOS',
               authorPseudo: inc?.authorPseudo || 'Citoyen',
               authorAvatar: inc ? getSafePublicAvatar(inc as any, inc.authorAvatar) : undefined,
               authorLevel: inc?.authorLevel,

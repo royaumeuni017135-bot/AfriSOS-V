@@ -2874,7 +2874,9 @@ function MainAppContent() {
               selectedCity={selectedCity} 
               onBack={() => changeTab('home')} 
               onNavigate={(target, params) => {
-                if (target === 'sos') {
+                if (target === 'wallet') {
+                  changeView('wallet');
+                } else if (target === 'sos') {
                   window.history.pushState({ modal: 'sos' }, '');
                   setIsSOSOpen(true);
                 } else if (target === 'publication') {

@@ -39,7 +39,7 @@ import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification, isFam
 interface InboxViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications', params?: any) => void;
+  onNavigate?: (target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications', params?: any) => void;
 }
 
 export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
@@ -241,13 +241,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     setSelectedNotif(notif);
   };
 
-  const handleOpenContext = (notif: NotificationItem) => {
-    setSelectedNotif(null);
-    if (!onNavigate) {
-      onBack();
-      return;
-    }
-    
+  /** Où mène « Ouvrir Contexte » pour cette notification ? null = nulle part de logique (le bouton est alors caché). */
+  const resolveContext = (notif: NotificationItem): { target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications'; params?: any } | null => {
     const titleUpper = (notif.title || '').toUpperCase();
     const msgUpper = (notif.message || '').toUpperCase();
     const targetPubOrIncidentId =
@@ -257,7 +252,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       notif.incidentId ||
       (notif as any).targetId ||
       (notif as any).publicationId;
-    
+
     const contentNotifTypes = [
       'community',
       'confirmation',
@@ -270,10 +265,20 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     ];
 
     if (notif.metadata?.view === 'communications') {
-      onNavigate('communications');
-    } else if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
-      onNavigate('sos');
-    } else if (
+      return { target: 'communications' };
+    }
+    // Paiements, reçus, achats, jetons : la page Portefeuille
+    if (
+      notif.type === 'wallet' ||
+      /REÇU|RECU|ACHAT|BOUTIQUE|PAIEMENT|JETON|TICKET/.test(titleUpper) ||
+      /REÇU|RECU|ACHAT|BOUTIQUE|PAIEMENT|JETON|TICKET/.test(msgUpper)
+    ) {
+      return { target: 'wallet' };
+    }
+    if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
+      return { target: 'sos' };
+    }
+    if (
       targetPubOrIncidentId ||
       notif.metadata?.isAuthorReactionNotification ||
       notif.metadata?.isAuthorCommentNotification ||
@@ -282,23 +287,39 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       const shouldOpenComments =
         notif.type === 'comment' ||
         Boolean(notif.metadata?.isAuthorCommentNotification || notif.metadata?.openComments);
-      onNavigate('publication', {
-        notifId: notif.id,
-        targetId: targetPubOrIncidentId,
-        publicationId: targetPubOrIncidentId,
-        incidentId: targetPubOrIncidentId,
-        openComments: shouldOpenComments,
-        openCommentsSheet: shouldOpenComments
-      });
-    } else if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
-      onNavigate('alerts', { alertId: notif.alertId || targetPubOrIncidentId, incidentId: notif.incidentId });
-    } else if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
-      onNavigate('trip-protection');
-    } else if (titleUpper.includes('CERCLE') || msgUpper.includes('CERCLE') || titleUpper.includes('FAMILIAL') || msgUpper.includes('FAMILIAL') || titleUpper.includes('FAMILLE')) {
-      onNavigate('family');
-    } else {
-      onNavigate('map');
+      return {
+        target: 'publication',
+        params: {
+          notifId: notif.id,
+          targetId: targetPubOrIncidentId,
+          publicationId: targetPubOrIncidentId,
+          incidentId: targetPubOrIncidentId,
+          openComments: shouldOpenComments,
+          openCommentsSheet: shouldOpenComments
+        }
+      };
     }
+    if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
+      return { target: 'alerts', params: { alertId: notif.alertId || targetPubOrIncidentId, incidentId: notif.incidentId } };
+    }
+    if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
+      return { target: 'trip-protection' };
+    }
+    if (titleUpper.includes('CERCLE') || msgUpper.includes('CERCLE') || titleUpper.includes('FAMILIAL') || msgUpper.includes('FAMILIAL') || titleUpper.includes('FAMILLE')) {
+      return { target: 'family' };
+    }
+    return null;
+  };
+
+  const handleOpenContext = (notif: NotificationItem) => {
+    setSelectedNotif(null);
+    if (!onNavigate) {
+      onBack();
+      return;
+    }
+    const ctx = resolveContext(notif);
+    if (!ctx) return;
+    onNavigate(ctx.target, ctx.params);
   };
 
   const handleUseCurrentGps = () => {
@@ -1127,13 +1148,16 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     Fermer
                   </button>
 
+                  {(!onNavigate || resolveContext(selectedNotif)) && (
                   <button
                     type="button"
+                    data-testid="notif-open-context"
                     onClick={() => handleOpenContext(selectedNotif)}
                     className="py-2.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs text-center shadow transition-all hover:brightness-105 cursor-pointer"
                   >
                     Ouvrir Contexte
                   </button>
+                  )}
                 </div>
 
               </div>

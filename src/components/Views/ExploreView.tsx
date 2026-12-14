@@ -444,7 +444,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               </div>
 
               <div className="text-xs text-gray-300 light:text-[#57524D] leading-relaxed">
-                Le secteur <strong>{activeDistrict}</strong> bénéficie du réseau de sentinelles citoyennes et de la patrouille de sécurité coordonnée AfriSOS.
+                Le secteur <strong>{activeDistrict}</strong> bénéficie de la veille citoyenne AfriSOS.
               </div>
 
               <div className="pt-2 flex flex-col gap-2">

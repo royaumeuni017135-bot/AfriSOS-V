@@ -229,7 +229,7 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
           <div className="p-1.5 rounded-lg bg-gray-900/60 light:bg-gray-100/80 border border-gray-800 light:border-gray-200 text-[9px] space-y-0.5">
             <div className="flex items-center gap-1 font-bold text-gray-200 light:text-gray-800">
               <Info className="w-2.5 h-2.5 text-[#D4AF37] shrink-0" />
-              <span>Conseil Sentinelle :</span>
+              <span>Conseil :</span>
             </div>
             <p className="text-gray-400 light:text-gray-600 leading-snug text-[9px]">
               {vibeConfig.advice}
@@ -277,7 +277,7 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
           <div className="pt-0.5 border-t border-gray-800 light:border-gray-200 flex items-center justify-between text-[8px] font-mono text-gray-400 light:text-gray-500">
             <span className="flex items-center gap-1">
               <Sparkles className="w-2.5 h-2.5 text-[#D4AF37]" />
-              Réseau Sentinelle
+              Mise à jour automatique
             </span>
             <span>En direct</span>
           </div>
