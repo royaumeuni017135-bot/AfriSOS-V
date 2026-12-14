@@ -18,6 +18,7 @@ import { FounderHeader } from './FounderHeader';
 import { FounderModulesNav } from './FounderModules';
 import { FounderDesktopSidebarNav } from './FounderDesktopSidebarNav';
 import { FOUNDER_EMAIL } from '../../config/founder';
+import { getFounderDeviceId, getFounderDeviceLabel } from '../../utils/founderDeviceId';
 import { isFounderHostKnown } from '../../utils/founderHostRedirect';
 
 import { FounderOverview } from './FounderOverview';
@@ -114,6 +115,31 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
   useEffect(() => {
     resetViewScrollPosition(`founder-${activeTab}`);
   }, [activeTab]);
+
+  // Appareils connectés : annonce régulière de cet appareil, et déconnexion immédiate
+  // si un autre appareil l'a déconnecté à distance depuis Paramètres.
+  useEffect(() => {
+    let cancelled = false;
+    const ping = async () => {
+      try {
+        const u = auth?.currentUser;
+        if (!u) return;
+        const token = await u.getIdToken();
+        const res = await fetch('/api/founder/devices/ping', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ deviceId: getFounderDeviceId(), label: getFounderDeviceLabel() })
+        });
+        const data = await res.json().catch(() => null);
+        if (!cancelled && data?.revoked) {
+          signOutUser(onBack);
+        }
+      } catch { /* pas grave : on réessaiera au prochain intervalle */ }
+    };
+    void ping();
+    const id = setInterval(ping, 60000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [signOutUser, onBack]);
 
   useEffect(() => {
     if (initialTab) {
