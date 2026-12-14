@@ -2078,11 +2078,12 @@ describe('Sécurité fondateur : coupure réelle des appareils, préférences pr
 describe('Carte : raccourci rond « Trajet »', () => {
   it('rond doré qui se déplie, sans dupliquer la logique du trajet', () => {
     const c = read('src/components/Views/MapTripShortcut.tsx');
-    for (const id of ['map-trip-fab', 'map-shortcut-open-trip', 'map-shortcut-cancel-trip', 'map-shortcut-search']) expect(c).toContain(id);
+    for (const id of ['map-shortcut-close', 'map-shortcut-open-trip', 'map-shortcut-cancel-trip', 'map-shortcut-search']) expect(c).toContain(id);
     expect(c).toContain('Où vas-tu ?');
     expect(c).toContain('Annuler ce trajet ?');
     const m = read('src/components/Views/MapView.tsx');
     expect(m).toContain('<MapTripShortcut');
+    expect(m).toContain('map-toolbox-trip');
     expect(m).toContain("finishActiveTrip('CANCELLED')");
     expect(read('src/App.tsx')).toContain("onOpenMyTrip={() => changeView('trip-protection')}");
   });
