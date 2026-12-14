@@ -171,7 +171,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   // Automatically select alert if focusedAlertId is passed from parent
   useEffect(() => {
     if (focusedAlertId && alerts.length > 0) {
-      const found = alerts.find(a => a.alertId === focusedAlertId);
+      const found = alerts.find(a => a.alertId === focusedAlertId || (a as any).id === focusedAlertId || (a as any).incidentId === focusedAlertId);
       if (found) {
         setSelectedAlert(found);
       }
