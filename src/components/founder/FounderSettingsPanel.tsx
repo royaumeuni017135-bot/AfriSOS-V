@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { FounderLinkLogin } from './FounderLinkLogin';
+import { FounderPasscodeChange, FounderStartPage } from './FounderSettingsExtras';
 import { getDisabledFonts, getStoredFontFamily, getStoredTextSize, saveFontFamily, saveTextSize, type FontFamily, type TextSize } from '../../utils/storage';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
 import { PushNotificationService, type PushStatus } from '../../services/PushNotificationService';
@@ -314,6 +315,10 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
         </button>
         </Section>
 
+        <Section id="raccourcis" openId={openSection} onToggle={toggleSection} title="Raccourcis" icon={<Zap className="w-4 h-4" />}>
+          <FounderStartPage />
+        </Section>
+
         <Section id="systeme" openId={openSection} onToggle={toggleSection} title="Système" icon={<Info className="w-4 h-4" />}>
         {/* Informations système : date & dernier commit déployé */}
         <div className="py-1">
@@ -341,6 +346,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
         </Section>
 
         <Section id="securite" openId={openSection} onToggle={toggleSection} title="Sécurité" icon={<ShieldCheck className="w-4 h-4" />}>
+          <FounderPasscodeChange />
           <p className="text-[12px] text-gray-300 leading-relaxed">
             Le bouton rouge « Verrou » (en haut) coupe l'application pour tous les citoyens. Ton code personnel et tes énigmes protègent cette adresse. Pour changer de compte, utilise « Se déconnecter » dans « Compte et connexion ».
           </p>
