@@ -3781,6 +3781,8 @@ app.post("/api/admin/promo-codes/:code/active", async (req, res) => {
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ success: false, error: "Code introuvable." });
     await ref.set({ active: req.body.active, updatedAt: new Date().toISOString() }, { merge: true });
+    // Ancien emplacement public : supprimé dès que les préférences sont enregistrées au bon endroit.
+    try { await adminDb.collection("publicConfig").doc("founderNotifPrefs").delete(); } catch { /* absent */ }
     return res.json({ success: true });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: publicErrorMessage(err) });
@@ -15662,7 +15664,10 @@ app.post("/api/founder/devices/revoke", async (req, res) => {
       const snap = await ref.get();
       if (!snap.exists || snap.data()?.uid !== f.uid) return res.status(404).json({ success: false, error: "Appareil introuvable." });
       await ref.set({ revoked: true, revokedAt: new Date().toISOString() }, { merge: true });
-      return res.json({ success: true });
+      // Coupure réelle : les sessions du compte sont invalidées côté serveur (un appareil volé est refusé aussitôt
+      // sur toutes les fonctions Fondateur). Le Fondateur devra se reconnecter sur son appareil.
+      try { if (adminAuth) await adminAuth.revokeRefreshTokens(f.uid); } catch (e: any) { console.error("[founder-devices-revoke] tokens", e?.message || e); }
+      return res.json({ success: true, reloginRequired: true });
     }
     if (onlyOthersOf) {
       const snap = await adminDb.collection("founderDevices").where("uid", "==", f.uid).get();
@@ -15676,7 +15681,10 @@ app.post("/api/founder/devices/revoke", async (req, res) => {
         }
       });
       if (count > 0) await batch.commit();
-      return res.json({ success: true, revokedCount: count });
+      if (count > 0) {
+        try { if (adminAuth) await adminAuth.revokeRefreshTokens(f.uid); } catch (e: any) { console.error("[founder-devices-revoke] tokens", e?.message || e); }
+      }
+      return res.json({ success: true, revokedCount: count, reloginRequired: count > 0 });
     }
     return res.status(400).json({ success: false, error: "docId ou exceptDeviceId requis." });
   } catch (e: any) {
@@ -15685,14 +15693,23 @@ app.post("/api/founder/devices/revoke", async (req, res) => {
   }
 });
 
+// Préférences de notifications Fondateur : espace privé (jamais lisible par les visiteurs).
+// Lecture de repli sur l'ancien emplacement public tant qu'elles n'ont pas été ré-enregistrées.
+async function readFounderNotifPrefs(): Promise<any | null> {
+  if (!adminDb) return null;
+  const priv = await adminDb.collection("founderPrivate").doc("notifPrefs").get();
+  if (priv.exists) return priv.data() || null;
+  const legacy = await adminDb.collection("publicConfig").doc("founderNotifPrefs").get();
+  return legacy.exists ? legacy.data() || null : null;
+}
+
 // Préférences de notifications Fondateur : catégories + heures de silence (la catégorie "critique" —
 // urgences/sécurité/code de connexion — n'est jamais dans cette liste, elle part toujours).
 app.get("/api/founder/notif-prefs", async (req, res) => {
   const f = await verifyFounderAuth(req);
   if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
   try {
-    const snap = await adminDb.collection("publicConfig").doc("founderNotifPrefs").get();
-    const v: any = snap.exists ? snap.data() : null;
+    const v: any = await readFounderNotifPrefs();
     return res.json({
       success: true,
       categories: { money: v?.categories?.money !== false, system: v?.categories?.system !== false },
@@ -15718,7 +15735,7 @@ app.post("/api/founder/notif-prefs", async (req, res) => {
       end: /^\d{2}:\d{2}$/.test(String(req.body?.quietHours?.end)) ? req.body.quietHours.end : "07:00",
       timezoneOffsetMinutes: Number.isFinite(req.body?.quietHours?.timezoneOffsetMinutes) ? req.body.quietHours.timezoneOffsetMinutes : 0
     };
-    await adminDb.collection("publicConfig").doc("founderNotifPrefs").set({ categories, quietHours, updatedAt: new Date().toISOString() }, { merge: true });
+    await adminDb.collection("founderPrivate").doc("notifPrefs").set({ categories, quietHours, updatedAt: new Date().toISOString() }, { merge: true });
     return res.json({ success: true });
   } catch (e: any) {
     console.error("[founder-notif-prefs-set]", e?.message || e);
@@ -15795,8 +15812,7 @@ async function isFounderNotifAllowedNow(type: string): Promise<boolean> {
   if (category === "critical") return true; // jamais filtrable : sécurité avant tout.
   if (!adminDb) return true;
   try {
-    const snap = await adminDb.collection("publicConfig").doc("founderNotifPrefs").get();
-    const prefs: any = snap.exists ? snap.data() : null;
+    const prefs: any = await readFounderNotifPrefs();
     if (!prefs) return true; // pas encore configuré : comportement actuel inchangé.
     if (prefs.categories && prefs.categories[category] === false) return false;
     const q = prefs.quietHours;

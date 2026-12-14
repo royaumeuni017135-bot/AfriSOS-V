@@ -255,6 +255,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   }, []);
   useEffect(() => { void loadDevices(); }, [loadDevices]);
   const handleRevokeDevice = useCallback(async (docId: string) => {
+    if (!window.confirm('Cette action coupe les sessions de ton compte fondateur sur TOUS les appareils. Tu devras te reconnecter ici (Google, puis ton code). Continuer ?')) return;
     setDevicesBusy(true);
     try {
       const u = auth?.currentUser; if (!u) return;
@@ -264,12 +265,14 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ docId })
       });
-      await loadDevices();
+      // Les sessions sont coupées côté serveur : on se reconnecte (Google, puis code) sur cet appareil.
+      try { await auth?.signOut(); } catch { /* ignoré */ }
     } finally {
       setDevicesBusy(false);
     }
   }, [loadDevices]);
   const handleRevokeOthers = useCallback(async () => {
+    if (!window.confirm('Cette action coupe les sessions de ton compte fondateur sur TOUS les appareils. Tu devras te reconnecter ici (Google, puis ton code). Continuer ?')) return;
     setDevicesBusy(true);
     try {
       const u = auth?.currentUser; if (!u) return;
@@ -279,7 +282,8 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ exceptDeviceId: currentDeviceId })
       });
-      await loadDevices();
+      // Les sessions sont coupées côté serveur : on se reconnecte (Google, puis code) sur cet appareil.
+      try { await auth?.signOut(); } catch { /* ignoré */ }
     } finally {
       setDevicesBusy(false);
     }
@@ -506,7 +510,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
                   type="button"
                   onClick={handleRevokeOthers}
                   disabled={devicesBusy}
-                  className="w-full mt-1 px-3 py-2 rounded-lg border border-red-500/50 text-red-400 text-[12px] font-bold cursor-pointer disabled:opacity-50"
+                  className="w-full mt-1 min-h-[44px] px-3 rounded-lg border border-red-500/50 text-red-400 text-[12px] font-bold cursor-pointer disabled:opacity-50"
                 >
                   Déconnecter tous les autres appareils
                 </button>
