@@ -2094,3 +2094,10 @@ describe('Radar d\'alertes : bouton Retour', () => {
     expect(read('src/App.tsx')).toContain('radar-back-button');
   });
 });
+
+describe('Ouvrir Contexte : alerte précise', () => {
+  it('retrouve l\'alerte par plusieurs identifiants', () => {
+    expect(read('src/components/Views/AlertsView.tsx')).toContain('incidentId === focusedAlertId');
+    expect(read('src/components/Views/InboxView.tsx')).toContain('alertId: notif.alertId || targetPubOrIncidentId');
+  });
+});

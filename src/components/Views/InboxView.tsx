@@ -291,7 +291,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         openCommentsSheet: shouldOpenComments
       });
     } else if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
-      onNavigate('alerts', { alertId: notif.alertId, incidentId: notif.incidentId });
+      onNavigate('alerts', { alertId: notif.alertId || targetPubOrIncidentId, incidentId: notif.incidentId });
     } else if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
       onNavigate('trip-protection');
     } else if (titleUpper.includes('CERCLE') || msgUpper.includes('CERCLE') || titleUpper.includes('FAMILIAL') || msgUpper.includes('FAMILIAL') || titleUpper.includes('FAMILLE')) {
