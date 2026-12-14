@@ -15580,6 +15580,152 @@ app.get("/api/founder/quick-status", async (req, res) => {
   }
 });
 
+// Journal d'historique des actions Fondateur (lecture seule) : relit simplement adminAuditLogs,
+// qui existe déjà et reçoit toutes les actions sensibles (Verrou, modules, etc.) — rien de nouveau à stocker.
+app.get("/api/founder/audit-log", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "25"), 10) || 25));
+    const snap = await adminDb.collection("adminAuditLogs").orderBy("timestamp", "desc").limit(limit).get().catch(() =>
+      // Certaines entrées plus anciennes utilisent createdAt plutôt que timestamp : on retente sans tri si besoin.
+      adminDb.collection("adminAuditLogs").limit(limit).get()
+    );
+    const entries = snap.docs.map((d) => {
+      const v: any = d.data() || {};
+      return {
+        id: d.id,
+        action: String(v.action || v.type || "Action"),
+        at: String(v.timestamp || v.createdAt || v.at || ""),
+        by: String(v.performedByUid || v.actorUid || v.uid || ""),
+      };
+    }).sort((a, b) => b.at.localeCompare(a.at));
+    return res.json({ success: true, entries });
+  } catch (e: any) {
+    console.error("[founder-audit-log]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// Appareils connectés au compte Fondateur : chaque appareil s'annonce régulièrement ("ping"),
+// ce qui sert aussi à vérifier s'il a été déconnecté à distance par un autre appareil.
+app.post("/api/founder/devices/ping", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb || !f.uid) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const deviceId = String(req.body?.deviceId || "").slice(0, 100);
+    const label = String(req.body?.label || "Appareil").slice(0, 120);
+    if (!deviceId) return res.status(400).json({ success: false, error: "deviceId manquant." });
+    const docId = `${f.uid}_${deviceId}`;
+    const ref = adminDb.collection("founderDevices").doc(docId);
+    const existing = await ref.get();
+    const nowIso = new Date().toISOString();
+    if (existing.exists && existing.data()?.revoked === true) {
+      // Déjà déconnecté à distance : on ne ressuscite pas le document, le client doit se déconnecter.
+      return res.json({ success: true, revoked: true });
+    }
+    await ref.set({ uid: f.uid, deviceId, label, lastSeenAt: nowIso, revoked: false, createdAt: existing.exists ? existing.data()?.createdAt || nowIso : nowIso }, { merge: true });
+    return res.json({ success: true, revoked: false });
+  } catch (e: any) {
+    console.error("[founder-devices-ping]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+app.get("/api/founder/devices", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb || !f.uid) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const snap = await adminDb.collection("founderDevices").where("uid", "==", f.uid).get();
+    const devices = snap.docs
+      .map((d) => {
+        const v: any = d.data() || {};
+        return { docId: d.id, deviceId: String(v.deviceId || ""), label: String(v.label || "Appareil"), lastSeenAt: String(v.lastSeenAt || ""), revoked: Boolean(v.revoked) };
+      })
+      .filter((d) => !d.revoked)
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+    return res.json({ success: true, devices });
+  } catch (e: any) {
+    console.error("[founder-devices-list]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+app.post("/api/founder/devices/revoke", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb || !f.uid) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const docId = String(req.body?.docId || "");
+    const onlyOthersOf = String(req.body?.exceptDeviceId || "");
+    if (docId) {
+      const ref = adminDb.collection("founderDevices").doc(docId);
+      const snap = await ref.get();
+      if (!snap.exists || snap.data()?.uid !== f.uid) return res.status(404).json({ success: false, error: "Appareil introuvable." });
+      await ref.set({ revoked: true, revokedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true });
+    }
+    if (onlyOthersOf) {
+      const snap = await adminDb.collection("founderDevices").where("uid", "==", f.uid).get();
+      const batch = adminDb.batch();
+      let count = 0;
+      snap.docs.forEach((d) => {
+        const v: any = d.data() || {};
+        if (String(v.deviceId || "") !== onlyOthersOf && v.revoked !== true) {
+          batch.set(d.ref, { revoked: true, revokedAt: new Date().toISOString() }, { merge: true });
+          count++;
+        }
+      });
+      if (count > 0) await batch.commit();
+      return res.json({ success: true, revokedCount: count });
+    }
+    return res.status(400).json({ success: false, error: "docId ou exceptDeviceId requis." });
+  } catch (e: any) {
+    console.error("[founder-devices-revoke]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+// Préférences de notifications Fondateur : catégories + heures de silence (la catégorie "critique" —
+// urgences/sécurité/code de connexion — n'est jamais dans cette liste, elle part toujours).
+app.get("/api/founder/notif-prefs", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const snap = await adminDb.collection("publicConfig").doc("founderNotifPrefs").get();
+    const v: any = snap.exists ? snap.data() : null;
+    return res.json({
+      success: true,
+      categories: { money: v?.categories?.money !== false, system: v?.categories?.system !== false },
+      quietHours: { enabled: Boolean(v?.quietHours?.enabled), start: v?.quietHours?.start || "22:00", end: v?.quietHours?.end || "07:00" }
+    });
+  } catch (e: any) {
+    console.error("[founder-notif-prefs-get]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
+app.post("/api/founder/notif-prefs", async (req, res) => {
+  const f = await verifyFounderAuth(req);
+  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
+  try {
+    const categories = {
+      money: req.body?.categories?.money !== false,
+      system: req.body?.categories?.system !== false
+    };
+    const quietHours = {
+      enabled: Boolean(req.body?.quietHours?.enabled),
+      start: /^\d{2}:\d{2}$/.test(String(req.body?.quietHours?.start)) ? req.body.quietHours.start : "22:00",
+      end: /^\d{2}:\d{2}$/.test(String(req.body?.quietHours?.end)) ? req.body.quietHours.end : "07:00",
+      timezoneOffsetMinutes: Number.isFinite(req.body?.quietHours?.timezoneOffsetMinutes) ? req.body.quietHours.timezoneOffsetMinutes : 0
+    };
+    await adminDb.collection("publicConfig").doc("founderNotifPrefs").set({ categories, quietHours, updatedAt: new Date().toISOString() }, { merge: true });
+    return res.json({ success: true });
+  } catch (e: any) {
+    console.error("[founder-notif-prefs-set]", e?.message || e);
+    return res.status(500).json({ success: false, error: "Erreur serveur." });
+  }
+});
+
 // Plan de secours : si Orange refuse la lecture du solde, le Fondateur saisit son forfait à la main.
 app.post("/api/founder/sms-plan", async (req, res) => {
   const f = await verifyFounderAuth(req);
@@ -15632,11 +15778,54 @@ async function sendFounderLoginCode(code: string, founderUid?: string): Promise<
 }
 
 // Helper function to send VAPID Push Notification to Founder device(s)
+// Catégories de notifications Fondateur : "Sécurité & Urgences" part toujours (impossible à couper,
+// pour ne jamais rater une alerte ou son propre code de connexion). Les autres suivent les préférences
+// et les heures de silence choisies dans Paramètres.
+const FOUNDER_NOTIF_CRITICAL_TYPES = new Set(["SOS", "SOS_ALERT", "SECURITY", "FOUNDER_INTRUSION"]);
+const FOUNDER_NOTIF_MONEY_TYPES = new Set(["TOPUP", "TOPUP_REQUEST", "PASS_PAYMENT", "SERVICE_PURCHASE", "SUBSCRIPTION_REQUEST", "WATCHER_NUMBER_PURCHASED", "SMS_PLAN"]);
+
+function founderNotifCategoryOf(type: string): "critical" | "money" | "system" {
+  if (FOUNDER_NOTIF_CRITICAL_TYPES.has(type)) return "critical";
+  if (FOUNDER_NOTIF_MONEY_TYPES.has(type)) return "money";
+  return "system";
+}
+
+async function isFounderNotifAllowedNow(type: string): Promise<boolean> {
+  const category = founderNotifCategoryOf(type);
+  if (category === "critical") return true; // jamais filtrable : sécurité avant tout.
+  if (!adminDb) return true;
+  try {
+    const snap = await adminDb.collection("publicConfig").doc("founderNotifPrefs").get();
+    const prefs: any = snap.exists ? snap.data() : null;
+    if (!prefs) return true; // pas encore configuré : comportement actuel inchangé.
+    if (prefs.categories && prefs.categories[category] === false) return false;
+    const q = prefs.quietHours;
+    if (q?.enabled && typeof q.start === "string" && typeof q.end === "string") {
+      const now = new Date();
+      const tz = typeof q.timezoneOffsetMinutes === "number" ? q.timezoneOffsetMinutes : 0;
+      const local = new Date(now.getTime() + tz * 60000);
+      const minutesNow = local.getUTCHours() * 60 + local.getUTCMinutes();
+      const [sh, sm] = q.start.split(":").map((x: string) => parseInt(x, 10) || 0);
+      const [eh, em] = q.end.split(":").map((x: string) => parseInt(x, 10) || 0);
+      const startM = sh * 60 + sm, endM = eh * 60 + em;
+      const inWindow = startM <= endM ? (minutesNow >= startM && minutesNow < endM) : (minutesNow >= startM || minutesNow < endM);
+      if (inWindow) return false;
+    }
+    return true;
+  } catch {
+    return true; // en cas de doute, on envoie (mieux vaut une notif de trop qu'une alerte ratée).
+  }
+}
+
 async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any, opts?: { ignoreJobsFlag?: boolean }) {
   let foundersFound = 0;
   let totalSubscriptions = 0;
   let sentCount = 0;
   let expiredCount = 0;
+
+  if (!(await isFounderNotifAllowedNow(String(notifData?.type || "SYSTEM")))) {
+    return { success: true, foundersFound: 0, totalSubscriptions: 0, sentCount: 0, expiredCount: 0, skippedByPrefs: true };
+  }
 
   // Le code de connexion du Fondateur ne va qu'à son propre téléphone : il part même quand les tâches automatiques sont coupées (site test).
   if (isBackgroundJobsDisabled && !opts?.ignoreJobsFlag) {
