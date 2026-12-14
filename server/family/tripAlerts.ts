@@ -35,6 +35,16 @@ export function lateDecision(trip: any, nowMs: number): boolean {
   return Number.isFinite(eta) && nowMs >= eta + LATE_GRACE_MS;
 }
 
+/**
+ * Qui est prévenu quand le trajet se termine ? Les proches qui l'ont demandé (« prévenir à mon arrivée »),
+ * et TOUJOURS les proches déjà alertés (retard, arrêt ou silence) quand la personne est bien arrivée : on les rassure.
+ */
+export function shouldNotifyEnd(trip: any, status: "ARRIVED" | "CANCELLED"): boolean {
+  if (!trip) return false;
+  if (trip.notifyArrival === true) return true;
+  return status === "ARRIVED" && !!(trip.lateAlertedAt || trip.alertedAt);
+}
+
 /** Le Pass Trajet de cette personne est-il en cours de validité ? */
 export async function tripPassActive(db: any, uid: string, nowMs: number): Promise<boolean> {
   try {
@@ -226,7 +236,7 @@ export function registerFamilyTripRoutes(app: express.Express, deps: FamilyTripD
       });
       if (!first) return res.json({ success: true, already: true });
       let notified = 0;
-      if (trip.notifyArrival === true) {
+      if (shouldNotifyEnd(trip, status)) {
         for (const rid of trip.recipientIds || []) {
           await notify(db, rid, `ft_end_${tripId}`, status, firstNameOf(trip.ownerName), trip, trip.circleId);
           notified++;
