@@ -47,6 +47,8 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
           availabilityMode: data.availabilityMode || 'ONLINE',
           facebookUrl: data.facebookUrl || '',
           tiktokUrl: data.tiktokUrl || '',
+          instagramUrl: data.instagramUrl || '',
+          whatsappChannelUrl: data.whatsappChannelUrl || '',
           updatedAt: data.updatedAt
         });
       }
@@ -114,7 +116,9 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
     settings.whatsappGroupUrl || 
     settings.supportHours || 
     settings.facebookUrl || 
-    settings.tiktokUrl
+    settings.tiktokUrl ||
+    settings.instagramUrl ||
+    settings.whatsappChannelUrl
   );
 
   const previewBadge = getModeBadge(settings.availabilityMode);
@@ -327,6 +331,32 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
                     />
                   </div>
                 </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                  Compte Instagram (https://)
+                </label>
+                <input
+                  type="url"
+                  value={settings.instagramUrl || ''}
+                  onChange={(e) => setSettings({ ...settings, instagramUrl: e.target.value })}
+                  placeholder="https://instagram.com/..."
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                  Chaîne WhatsApp (https://whatsapp.com/channel/...)
+                </label>
+                <input
+                  type="url"
+                  value={settings.whatsappChannelUrl || ''}
+                  onChange={(e) => setSettings({ ...settings, whatsappChannelUrl: e.target.value })}
+                  placeholder="https://whatsapp.com/channel/..."
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white outline-none focus:border-[#D4AF37]"
+                />
               </div>
 
               <div>
