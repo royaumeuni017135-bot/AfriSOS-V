@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { NetworkIconPicker } from './NetworkIconPicker';
 import { 
   Phone, 
   Mail, 
@@ -49,6 +50,7 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
           tiktokUrl: data.tiktokUrl || '',
           instagramUrl: data.instagramUrl || '',
           whatsappChannelUrl: data.whatsappChannelUrl || '',
+          networkIcons: data.networkIcons || {},
           updatedAt: data.updatedAt
         });
       }
@@ -107,6 +109,13 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
           dot: 'bg-stone-500'
         };
     }
+  };
+
+  const setIcon = (kind: string, v?: string) => {
+    const next = { ...(settings.networkIcons || {}) } as Record<string, string>;
+    // « Retirer » enregistre une valeur vide (l'enregistrement fusionne les champs : une clé supprimée resterait en base).
+    next[kind] = v || '';
+    setSettings({ ...settings, networkIcons: next });
   };
 
   const hasAnyContact = Boolean(
@@ -234,7 +243,8 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                <NetworkIconPicker kind="wa-contact" label="Contact WhatsApp" value={settings.networkIcons?.['wa-contact']} onChange={(v) => setIcon('wa-contact', v)} />
+<label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
                   WhatsApp (+225)
                 </label>
                 <div className="relative">
@@ -301,7 +311,8 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                  <NetworkIconPicker kind="facebook" label="Facebook" value={settings.networkIcons?.['facebook']} onChange={(v) => setIcon('facebook', v)} />
+<label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
                     Page Facebook (https://)
                   </label>
                   <div className="relative">
@@ -317,7 +328,8 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                  <NetworkIconPicker kind="tiktok" label="TikTok" value={settings.networkIcons?.['tiktok']} onChange={(v) => setIcon('tiktok', v)} />
+<label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
                     Compte TikTok (https://)
                   </label>
                   <div className="relative">
@@ -334,7 +346,8 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                <NetworkIconPicker kind="instagram" label="Instagram" value={settings.networkIcons?.['instagram']} onChange={(v) => setIcon('instagram', v)} />
+<label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
                   Compte Instagram (https://)
                 </label>
                 <input
@@ -347,7 +360,8 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                <NetworkIconPicker kind="wa-channel" label="Chaîne WhatsApp" value={settings.networkIcons?.['wa-channel']} onChange={(v) => setIcon('wa-channel', v)} />
+<label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
                   Chaîne WhatsApp (https://whatsapp.com/channel/...)
                 </label>
                 <input
@@ -360,7 +374,8 @@ export const ContactConfigCard: React.FC<ContactConfigCardProps> = ({ onNotify }
               </div>
 
               <div>
-                <label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
+                <NetworkIconPicker kind="wa-group" label="Groupe WhatsApp" value={settings.networkIcons?.['wa-group']} onChange={(v) => setIcon('wa-group', v)} />
+<label className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-300 block mb-1">
                   Lien du Groupe WhatsApp Officiel (https://chat.whatsapp.com/...)
                 </label>
                 <div className="relative">
