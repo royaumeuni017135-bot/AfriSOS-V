@@ -66,6 +66,7 @@ import { formatTimeAgo } from '../../utils/storage';
 import { AlertRepository } from '../../repositories/AlertRepository';
 import { SOSRepository } from '../../repositories/SOSRepository';
 import { ProtectedTripRepository } from '../../repositories/ProtectedTripRepository';
+import { MapTripShortcut } from './MapTripShortcut';
 import { FamilyTripAlertService } from '../../services/FamilyTripAlertService';
 import { PublicationRepository } from '../../repositories/PublicationRepository';
 import { PublicationService } from '../../services/PublicationService';
@@ -95,6 +96,8 @@ interface MapViewProps {
   onClearFocusedLocation?: () => void;
   isActive?: boolean;
   onBack?: () => void;
+  /** Ouvre la page « Mon trajet » (raccourci rond sur la carte). */
+  onOpenMyTrip?: () => void;
   isReportOpen?: boolean;
 }
 
@@ -125,6 +128,7 @@ export const MapView: React.FC<MapViewProps> = ({
   onClearFocusedLocation,
   isActive = true,
   onBack,
+  onOpenMyTrip,
   isReportOpen = false
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -2609,6 +2613,19 @@ export const MapView: React.FC<MapViewProps> = ({
         }}
       />
       , document.body)}
+
+      {/* RACCOURCI TRAJET : petit rond doré qui se déplie (retour à Mon trajet / annuler / où vas-tu ?) */}
+      {onOpenMyTrip && !isFormActive && (
+        <MapTripShortcut
+          activeDestination={activeTrip && activeTrip.status !== 'ARRIVED' && activeTrip.status !== 'CANCELLED' ? (activeTrip.destination?.name || 'ta destination') : null}
+          onOpenMyTrip={onOpenMyTrip}
+          onCancelTrip={() => {
+            ProtectedTripRepository.finishActiveTrip('CANCELLED');
+            void FamilyTripAlertService.end('CANCELLED');
+            setActiveTrip(null);
+          }}
+        />
+      )}
 
       {/* ACTIVE TRIP FLOATING BANNER */}
       {!isFormActive && activeTrip && activeTrip.status !== 'ARRIVED' && activeTrip.status !== 'CANCELLED' && activeTrip.destination?.lat && (
