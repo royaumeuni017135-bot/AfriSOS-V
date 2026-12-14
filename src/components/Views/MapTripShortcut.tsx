@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { Route, Search, X, Navigation, Ban } from 'lucide-react';
+import { Search, Navigation, Ban } from 'lucide-react';
 
 interface Props {
+  /** Ouvert depuis le bouton « Trajet » de la boîte à outils de la carte. */
+  open: boolean;
+  onClose: () => void;
   /** Nom de la destination du trajet en cours, ou null s'il n'y en a pas. */
   activeDestination: string | null;
   /** Ouvre la page « Mon trajet » (départ, arrivée, proches). */
@@ -11,20 +14,20 @@ interface Props {
 }
 
 /**
- * Raccourci « Trajet » sur la carte : un petit rond doré qui se déplie.
+ * Raccourci « Trajet » de la boîte à outils de la carte (bouton « Trajet » sous le rond Calques).
  * - Sans trajet : barre « Où vas-tu ? » qui ouvre la page Mon trajet (départ → arrivée).
  * - Avec trajet : retour à Mon trajet, ou annulation (avec confirmation).
  * Aucune logique de trajet n'est dupliquée : les actions sont celles de l'application.
  */
-export const MapTripShortcut: React.FC<Props> = ({ activeDestination, onOpenMyTrip, onCancelTrip }) => {
-  const [open, setOpen] = useState(false);
+export const MapTripShortcut: React.FC<Props> = ({ open, onClose, activeDestination, onOpenMyTrip, onCancelTrip }) => {
   const [confirmCancel, setConfirmCancel] = useState(false);
 
-  const close = () => { setOpen(false); setConfirmCancel(false); };
+  const close = () => { setConfirmCancel(false); onClose(); };
+  if (!open) return null;
 
   return (
-    <div data-testid="map-trip-shortcut" className="absolute right-3 top-[calc(50%-24px)] z-[455] flex flex-col items-end gap-2 pointer-events-none">
-      {open && (
+    <div data-testid="map-trip-shortcut" className="absolute right-3 top-16 z-[455] pointer-events-none">
+      {(
         <div
           role="dialog"
           aria-label="Raccourci trajet"
@@ -74,18 +77,9 @@ export const MapTripShortcut: React.FC<Props> = ({ activeDestination, onOpenMyTr
               </span>
             </button>
           )}
+          <button type="button" data-testid="map-shortcut-close" onClick={close} className="w-full min-h-[44px] rounded-xl text-[12px] font-bold text-gray-400 light:text-[#57524D] cursor-pointer">Fermer</button>
         </div>
       )}
-      <button
-        type="button"
-        data-testid="map-trip-fab"
-        onClick={() => (open ? close() : setOpen(true))}
-        aria-expanded={open}
-        aria-label={open ? 'Fermer le raccourci trajet' : 'Raccourci trajet'}
-        className="pointer-events-auto w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-      >
-        {open ? <X className="w-5 h-5" /> : <Route className="w-6 h-6" />}
-      </button>
     </div>
   );
 };
