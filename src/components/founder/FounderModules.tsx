@@ -159,6 +159,23 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
     });
   }, [sortedAllModules, selectedCategory]);
 
+  // Liste classée par familles (pôles) quand « Tous » est choisi ; un seul bloc sans titre pour un filtre précis.
+  const drawerGroups = useMemo(() => {
+    if (selectedCategory !== 'all') {
+      return [{ key: 'filtered', title: '', emoji: '', items: filteredModules }];
+    }
+    const groups = FOUNDER_WHEEL_POLES.map((pole) => ({
+      key: String(pole.id),
+      title: pole.shortLabel,
+      emoji: pole.emoji,
+      items: filteredModules.filter((m) => getModulePoleId(m) === pole.id)
+    })).filter((g) => g.items.length > 0);
+    const placed = new Set(groups.flatMap((g) => g.items.map((m) => m.id)));
+    const rest = filteredModules.filter((m) => !placed.has(m.id));
+    if (rest.length > 0) groups.push({ key: 'autres', title: 'Autres', emoji: '📁', items: rest });
+    return groups;
+  }, [filteredModules, selectedCategory]);
+
   // Pôle sélectionné sur la roue
   const activeWheelPole = FOUNDER_WHEEL_POLES[wheelPoleIndex] || FOUNDER_WHEEL_POLES[0];
 
@@ -753,8 +770,19 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 overflow-y-auto pr-1 flex-1 min-h-0">
-                  {filteredModules.map((item, idx) => {
+                <div className="space-y-4 overflow-y-auto pr-1 flex-1 min-h-0" data-testid="founder-modules-grouped">
+                  {drawerGroups.map((group) => (
+                  <section key={group.key} data-testid={`founder-modules-group-${group.key}`} className="space-y-2">
+                    {group.title && (
+                      <h4 className="sticky top-0 z-10 flex items-center gap-2 px-1 py-1.5 text-[12px] font-black font-mono uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37] bg-[#FAF7F0] dark:bg-[#0C0F17] border-b border-[#D4AF37]/30">
+                        <span>{group.emoji}</span>
+                        <span>{group.title}</span>
+                        <span className="ml-auto text-[11px] font-bold text-[#57524D] dark:text-gray-400">{group.items.length}</span>
+                      </h4>
+                    )}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {group.items.map((item) => {
+                    const idx = filteredModules.indexOf(item);
                     const Icon = item.icon;
                     const isItemActive = activeTab === item.id;
                     const badgeCount = getBadgeCount(item.badgeKey);
@@ -767,7 +795,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                           setActiveTab(item.id);
                           setIsPlusMenuOpen(false);
                         }}
-                        className={`p-3 rounded-2xl border text-left space-y-1.5 transition-all min-h-[64px] cursor-pointer ${
+                        className={`p-3 rounded-2xl border text-left space-y-1.5 transition-all min-h-[64px] overflow-hidden min-w-0 cursor-pointer ${
                           isItemActive
                             ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-sm'
                             : 'bg-white dark:bg-gray-900/80 border-[#E2DCD2] dark:border-gray-800 text-[#171513] dark:text-gray-200 hover:border-[#D4AF37]/60'
@@ -788,15 +816,18 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center justify-between gap-1 pt-0.5">
-                          <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono line-clamp-1">{item.desc}</span>
-                          <span className={`text-[8px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border shrink-0 ${stateBadge.className}`}>
+                        <div className="flex flex-col gap-1 pt-0.5 min-w-0">
+                          <span className="text-[11px] leading-snug text-[#57524D] dark:text-gray-400 block font-mono line-clamp-2 break-words min-w-0">{item.desc}</span>
+                          <span className={`self-start text-[9px] font-mono font-bold px-1.5 py-0.5 rounded uppercase border shrink-0 ${stateBadge.className}`}>
                             {stateBadge.label}
                           </span>
                         </div>
                       </button>
                     );
                   })}
+                    </div>
+                  </section>
+                  ))}
                 </div>
               </>
             )}

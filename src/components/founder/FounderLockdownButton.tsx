@@ -47,12 +47,12 @@ export const FounderLockdownButton: React.FC = () => {
         type="button"
         data-testid="founder-lockdown-btn"
         onClick={() => { setMsg(''); setConfirm(true); }}
-        className="flex items-center gap-1.5 px-2.5 min-h-[44px] rounded-lg border font-mono font-extrabold text-[12px]"
+        className="w-9 h-10 min-w-[36px] min-h-[44px] flex items-center justify-center rounded-lg border"
         aria-label={active ? 'Verrou activé' : 'Verrou'}
+        title={active ? 'Verrou activé' : 'Verrou'}
         style={{ background: active ? '#b91c1c' : 'rgba(185,28,28,0.12)', color: active ? '#ffffff' : '#b91c1c', borderColor: '#b91c1c' }}
       >
         {active ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-        <span>Verrou</span>
       </button>
       {(confirm || msg) && (
         <div

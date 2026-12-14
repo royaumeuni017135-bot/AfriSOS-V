@@ -1740,15 +1740,25 @@ describe('Adresse fondateur : jamais de retour vers l\'application des utilisate
 });
 
 describe('Énigmes sans bouton retour, en-tête « Verrou » (13 déc)', () => {
-  it('page des énigmes : plus de bouton Retour', () => {
+  it('page des énigmes : Retour seulement hors adresse fondateur (site de test), jamais sur l\'adresse secrète', () => {
     const g = read('src/components/founder/FounderRiddleGate.tsx');
-    expect(g).not.toContain('onClick={onBack}');
-    expect(g).not.toContain('> Retour');
+    expect(g).toContain('onBack && !isFounderHostKnown()');
   });
-  it('en-tête : cadenas rouge avec le mot simple Verrou', () => {
+  it('en-tête : cadenas rouge seul, sans le mot Verrou (13 déc, suite)', () => {
     const b = read('src/components/founder/FounderLockdownButton.tsx');
-    expect(b).toContain('<span>Verrou</span>');
+    expect(b).not.toContain('<span>Verrou</span>');
     expect(b).not.toContain('VERROUILLAGE</span>');
+    expect(b).toContain("aria-label={active ? 'Verrou activé' : 'Verrou'}");
+  });
+});
+
+describe('Clé Sécurité & Code d\'Accès déplacée dans Paramètres (13 déc)', () => {
+  it('plus de bouton clé autonome dans l\'en-tête, le panneau Paramètres l\'ouvre à la place', () => {
+    const h = read('src/components/founder/FounderHeader.tsx');
+    expect(h).not.toContain('data-testid="founder-security-btn"');
+    expect(h).toContain('onOpenSecurity={onOpenSecurity ?');
+    const panel = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(panel).toContain('onOpenSecurity');
   });
 });
 
@@ -1895,5 +1905,81 @@ describe('FoundPort : réglages isolés de l\'appli normale', () => {
     const s = read('src/utils/storage.ts');
     expect(s).toContain('isFounderPortalIsolated');
     expect((s.match(/isFounderPortalIsolated\(\)/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('Page des énigmes : animations 3D / motion design', () => {
+  it('décor animé, cadenas en orbite, respect de la réduction des animations', () => {
+    const r = read('src/components/founder/FounderRiddleGate.tsx');
+    expect(r).toContain('rg-orbit-a');
+    expect(r).toContain('rg-hex');
+    expect(r).toContain('rg-hud-a');
+    expect(r).not.toContain('rg-scan');
+    expect(r).toContain('prefers-reduced-motion');
+    expect(r).toContain('pointer-events-none');
+  });
+});
+
+describe('Tableau fondateur : modules classés par familles', () => {
+  it('liste « Tous » groupée par pôle, aucun module perdu (groupe Autres)', () => {
+    const m = read('src/components/founder/FounderModules.tsx');
+    expect(m).toContain('drawerGroups');
+    expect(m).toContain('data-testid="founder-modules-grouped"');
+    expect(m).toContain("key: 'autres'");
+    expect(m).toContain('setActiveTab(item.id)');
+  });
+});
+
+describe('Modules fondateur : le texte ne déborde plus des rectangles', () => {
+  it('cartes avec overflow-hidden, description sur 2 lignes max et coupée proprement', () => {
+    const m = read('src/components/founder/FounderModules.tsx');
+    expect(m).toContain('min-h-[64px] overflow-hidden min-w-0');
+    expect(m).toContain('line-clamp-2 break-words min-w-0');
+  });
+});
+
+describe('Énigmes : décor figé (clavier) ; tableau : mouvements légers', () => {
+  it('le décor garde sa taille quand le clavier s\'ouvre', () => {
+    const r = read('src/components/founder/FounderRiddleGate.tsx');
+    expect(r).toContain('decorSize');
+    expect(r).toContain('Math.abs(window.innerWidth - prev.w) < 40');
+  });
+  it('tableau fondateur : plus de filet blanc qui passe en haut', () => {
+    const c = read('src/components/founder/FounderCenter.tsx');
+    expect(c).not.toContain('fc-shimmer');
+  });
+  it('Vue : accès rangés par familles, pliés par défaut', () => {
+    expect(read('src/components/founder/FounderOverview.tsx')).toContain('<FounderFamilyShortcuts');
+    const f = read('src/components/founder/FounderFamilyShortcuts.tsx');
+    expect(f).toContain('useState<string | null>(null)');
+    expect(f).toContain('onNavigateTab(m.id as FounderTab)');
+  });
+});
+
+describe('Paramètres fondateur : sections pliées, une seule ouverte ; aperçu des polices', () => {
+  it('pliées par défaut, une à la fois', () => {
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(p).toContain('useState<string | null>(null)');
+    expect(p).toContain('cur === id ? null : id');
+    expect(p).not.toContain('defaultOpen');
+  });
+  it('chaque police s\'affiche dans sa propre police', () => {
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(p).toContain('font-preview-${f.id}');
+    expect(p).toContain('Great Vibes (Calligraphie Royale)');
+    expect(p).toContain('getDisabledFonts');
+    expect(p).toContain('founder-settings-textsize');
+  });
+});
+
+describe('Paramètres fondateur : changer le code et page d\'ouverture', () => {
+  it('changement de code, page d\'ouverture', () => {
+    const e = read('src/components/founder/FounderSettingsExtras.tsx');
+    expect(e).toContain('changeFounderPasscode');
+    expect(e).toContain('afrisos_founder_start_tab');
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect(p).toContain('id="raccourcis"');
+    expect(p).toContain('<FounderPasscodeChange />');
+    expect(read('src/components/founder/FounderCenter.tsx')).toContain('afrisos_founder_start_tab');
   });
 });

@@ -6,7 +6,6 @@ import {
   ArrowLeft, 
   Sun, 
   Moon, 
-  KeyRound, 
   CheckCircle2, 
   ChevronRight, 
   Wallet, 
@@ -311,28 +310,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           </span>
         </button>
 
-        {/* Security & 2FA Passcode Button (36px visual box inside 44px touch target) */}
-        {onOpenSecurity && (
-          <button
-            type="button"
-            onClick={onOpenSecurity}
-            data-testid="founder-security-btn"
-            className="min-w-[36px] min-h-[40px] w-9 h-10 flex items-center justify-center cursor-pointer group focus:outline-none"
-            title="Sécurité & Code d'Accès Fondateur (2FA / Face ID)"
-            aria-label="Sécurité et Code d'Accès"
-          >
-            <span
-              data-testid="founder-security-btn-box"
-              className={`w-8 h-8 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
-                isDark
-                  ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
-                  : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
-              }`}
-            >
-              <KeyRound className={`w-4 h-4 ${isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`} />
-            </span>
-          </button>
-        )}
+        {/* Le bouton Sécurité & Code d'Accès (clé) a été déplacé dans Paramètres, pour alléger l'en-tête. */}
 
         {/* Notifications / Alerts Button (36px visual box inside 44px touch target, with same badge) */}
         <div className="relative" ref={panelRef}>
@@ -479,6 +457,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
               setIsSettingsOpen(false);
               onSignOut?.();
             }}
+            onOpenSecurity={onOpenSecurity ? () => { setIsSettingsOpen(false); onOpenSecurity(); } : undefined}
           />
         )}
       </div>
