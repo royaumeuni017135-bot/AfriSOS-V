@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { FounderLinkLogin } from './FounderLinkLogin';
+import { NetworkBadge, type NetworkKind } from '../common/NetworkBadge';
 import { FounderPasscodeChange, FounderStartPage } from './FounderSettingsExtras';
 import { getDisabledFonts, getStoredFontFamily, getStoredTextSize, saveFontFamily, saveTextSize, type FontFamily, type TextSize } from '../../utils/storage';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
@@ -195,12 +196,12 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   const safeHttps = (u?: string) => (u && /^https:\/\//i.test(u.trim()) ? u.trim() : '');
   const waDigits = (contact?.whatsapp || '').replace(/\D/g, '');
   const networkLinks = [
-    { key: 'wa-contact', label: 'Contact WhatsApp', href: waDigits ? `https://wa.me/${waDigits}` : '' },
-    { key: 'wa-group', label: 'Groupe WhatsApp', href: safeHttps(contact?.whatsappGroupUrl) },
-    { key: 'wa-channel', label: 'Chaîne WhatsApp', href: safeHttps(contact?.whatsappChannelUrl) },
-    { key: 'facebook', label: 'Facebook', href: safeHttps(contact?.facebookUrl) },
-    { key: 'instagram', label: 'Instagram', href: safeHttps(contact?.instagramUrl) },
-    { key: 'tiktok', label: 'TikTok', href: safeHttps(contact?.tiktokUrl) }
+    { key: 'wa-contact' as NetworkKind, label: 'Contact WhatsApp', href: waDigits ? `https://wa.me/${waDigits}` : '' },
+    { key: 'wa-group' as NetworkKind, label: 'Groupe WhatsApp', href: safeHttps(contact?.whatsappGroupUrl) },
+    { key: 'wa-channel' as NetworkKind, label: 'Chaîne WhatsApp', href: safeHttps(contact?.whatsappChannelUrl) },
+    { key: 'facebook' as NetworkKind, label: 'Facebook', href: safeHttps(contact?.facebookUrl) },
+    { key: 'instagram' as NetworkKind, label: 'Instagram', href: safeHttps(contact?.instagramUrl) },
+    { key: 'tiktok' as NetworkKind, label: 'TikTok', href: safeHttps(contact?.tiktokUrl) }
   ].filter((l) => l.href);
   useEffect(() => {
     const unsub = subscribeToContactSettings((s) => setContact(s));
@@ -443,7 +444,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           <div className="space-y-1.5" data-testid="founder-settings-networks">
             {networkLinks.map((l) => (
               <a key={l.key} href={l.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl border border-white/10 text-[13px] font-bold text-gray-200 hover:text-[#D4AF37] hover:border-[#D4AF37]/40">
-                <MessageCircle className="w-4 h-4 shrink-0" /> {l.label}
+                <NetworkBadge kind={l.key} size={32} /> {l.label}
               </a>
             ))}
             {networkLinks.length === 0 && (
