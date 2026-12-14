@@ -1401,15 +1401,17 @@ export const MapView: React.FC<MapViewProps> = ({
             {!isMapControlsExpanded ? (
               <button
                 onClick={() => setIsMapControlsExpanded(true)}
-                className="min-h-[38px] min-w-[38px] p-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#D4AF37] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
-                title="Déplier les contrôles de la carte"
+                className="min-h-[44px] min-w-[44px] px-2.5 py-2 flex items-center gap-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FFFFFF]/95 text-[#D4AF37] border border-gray-800 light:border-[#E5E0D5] shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer"
+                title="Boîte à outils de la carte"
+                data-testid="map-toolbox-open"
               >
                 <Layers className="w-4 h-4" />
+                <span className="text-[12px] font-bold">Outils</span>
               </button>
             ) : (
               <div className="flex flex-col gap-1.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/98 p-1.5 rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-2xl backdrop-blur-md animate-in fade-in">
                 <div className="flex items-center justify-between px-1 pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">Carte</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">Boîte à outils</span>
                   <button
                     onClick={() => setIsMapControlsExpanded(false)}
                     className="p-1 rounded-lg hover:bg-white/10 text-gray-400 cursor-pointer"
