@@ -2001,3 +2001,55 @@ describe('Fondateur : le panneau des notifications reste toujours au-dessus', ()
     expect(h).toContain('z-[9001]');
   });
 });
+
+describe('Assistance & Réseaux : noms seulement, liens https, textes 12 px, taille du texte retenue', () => {
+  it('le panneau n\'affiche que les noms et filtre les liens https', () => {
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    for (const l of ['Contact WhatsApp', 'Groupe WhatsApp', 'Chaîne WhatsApp', 'Facebook', 'Instagram', 'TikTok']) expect(p).toContain(`label: '${l}'`);
+    expect(p).toContain('safeHttps');
+    expect(p).not.toMatch(/text-\[1[01]px\]/);
+  });
+  it('Instagram et chaîne WhatsApp configurables et validés en https', () => {
+    const s = read('src/services/contactConfigService.ts');
+    expect(s).toContain('instagramUrl');
+    expect(s).toContain('whatsappChannelUrl');
+    expect(read('src/components/founder/ContactConfigCard.tsx')).toContain('whatsappChannelUrl');
+  });
+  it('taille du texte : l\'état de l\'appli reste aligné', () => {
+    expect(read('src/utils/storage.ts')).toContain('afrisos_text_size_updated');
+    expect(read('src/App.tsx')).toContain("addEventListener('afrisos_text_size_updated'");
+  });
+});
+
+describe('Paramètres de l\'appli : réseaux par noms, avec Instagram et chaîne WhatsApp', () => {
+  it('plus de lien brut affiché, noms seulement', () => {
+    const s = read('src/components/Views/SettingsView.tsx');
+    expect(s).toContain('contactSettings.instagramUrl');
+    expect(s).toContain('contactSettings.whatsappChannelUrl');
+    expect(s).toContain('>Chaîne WhatsApp</p>');
+    expect(s).not.toMatch(/\{contactSettings\.(facebookUrl|tiktokUrl|whatsappGroupUrl)\}<\/p>/);
+  });
+});
+
+describe('Réseaux : pastilles reconnaissables sans lire', () => {
+  it('une pastille propre à chaque réseau, utilisée dans les deux Paramètres', () => {
+    const b = read('src/components/common/NetworkBadge.tsx');
+    for (const k of ['wa-contact', 'wa-group', 'wa-channel', 'facebook', 'instagram', 'tiktok']) expect(b).toContain(k);
+    expect(read('src/components/founder/FounderSettingsPanel.tsx')).toContain('<NetworkBadge');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('<NetworkBadge');
+  });
+});
+
+describe('Logos des réseaux choisis par le fondateur', () => {
+  it('sélecteur d\'image par champ, image réduite et vérifiée', () => {
+    const c = read('src/components/founder/ContactConfigCard.tsx');
+    for (const k of ['wa-contact', 'wa-group', 'wa-channel', 'facebook', 'instagram', 'tiktok']) expect(c).toContain(`kind="${k}"`);
+    expect(c).toContain("next[kind] = v || ''");
+    expect(read('src/components/founder/NetworkIconPicker.tsx')).toContain('toDataURL');
+    const s = read('src/services/contactConfigService.ts');
+    expect(s).toContain('safeNetworkIcon');
+    expect(s).toContain('networkIcons');
+    expect(read('src/components/common/NetworkBadge.tsx')).toContain('safeNetworkIcon(iconUrl)');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('iconUrl={contactSettings.networkIcons');
+  });
+});

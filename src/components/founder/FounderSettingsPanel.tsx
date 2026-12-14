@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { FounderLinkLogin } from './FounderLinkLogin';
+import { NetworkBadge, type NetworkKind } from '../common/NetworkBadge';
 import { FounderPasscodeChange, FounderStartPage } from './FounderSettingsExtras';
 import { getDisabledFonts, getStoredFontFamily, getStoredTextSize, saveFontFamily, saveTextSize, type FontFamily, type TextSize } from '../../utils/storage';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
@@ -191,6 +192,17 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
 
   // Assistance & Réseaux officiels (mêmes réglages que l'application normale)
   const [contact, setContact] = useState<AppContactSettings | null>(null);
+  // Seuls les liens en https:// sont proposés ; on n'affiche que le nom (le lien reste derrière).
+  const safeHttps = (u?: string) => (u && /^https:\/\//i.test(u.trim()) ? u.trim() : '');
+  const waDigits = (contact?.whatsapp || '').replace(/\D/g, '');
+  const networkLinks = [
+    { key: 'wa-contact' as NetworkKind, label: 'Contact WhatsApp', href: waDigits ? `https://wa.me/${waDigits}` : '' },
+    { key: 'wa-group' as NetworkKind, label: 'Groupe WhatsApp', href: safeHttps(contact?.whatsappGroupUrl) },
+    { key: 'wa-channel' as NetworkKind, label: 'Chaîne WhatsApp', href: safeHttps(contact?.whatsappChannelUrl) },
+    { key: 'facebook' as NetworkKind, label: 'Facebook', href: safeHttps(contact?.facebookUrl) },
+    { key: 'instagram' as NetworkKind, label: 'Instagram', href: safeHttps(contact?.instagramUrl) },
+    { key: 'tiktok' as NetworkKind, label: 'TikTok', href: safeHttps(contact?.tiktokUrl) }
+  ].filter((l) => l.href);
   useEffect(() => {
     const unsub = subscribeToContactSettings((s) => setContact(s));
     return () => { if (unsub) unsub(); };
@@ -245,7 +257,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
             type="button"
             onClick={toggleFounderTheme}
             data-testid="founder-settings-theme-btn"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D4AF37]/40 text-[11px] font-mono font-bold text-[#D4AF37] cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#D4AF37]/40 text-[12px] font-mono font-bold text-[#D4AF37] cursor-pointer"
           >
             {founderTheme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
             {founderTheme === 'light' ? 'Clair' : 'Sombre'}
@@ -323,20 +335,20 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
         {/* Informations système : date & dernier commit déployé */}
         <div className="py-1">
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] text-gray-400 font-mono uppercase tracking-wider">Système</span>
+            <span className="text-[12px] text-gray-400 font-mono uppercase tracking-wider">Système</span>
             <button type="button" onClick={refresh} disabled={busy} aria-label="Actualiser" className="p-1 text-gray-400 hover:text-white cursor-pointer">
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             </button>
           </div>
-          {error && <p className="text-[11px] text-red-400 font-bold">{error}</p>}
+          {error && <p className="text-[12px] text-red-400 font-bold">{error}</p>}
           {info && (
             <div className="space-y-1">
               <div className="flex items-center justify-between py-1 border-b border-white/5">
-                <span className="text-[11px] text-gray-400">Dernier commit</span>
+                <span className="text-[12px] text-gray-400">Dernier commit</span>
                 <span className="text-xs font-mono font-black text-white">{info.version || '—'}</span>
               </div>
               <div className="flex items-center justify-between py-1">
-                <span className="text-[11px] text-gray-400">Dernier déploiement</span>
+                <span className="text-[12px] text-gray-400">Dernier déploiement</span>
                 <span className="text-xs font-mono font-black text-white">{formatDate(info.startedAt)}</span>
               </div>
             </div>
@@ -365,13 +377,13 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
 
         <Section id="affichage" openId={openSection} onToggle={toggleSection} title="Affichage" icon={<Zap className="w-4 h-4" />}>
           <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-gray-300 font-medium pr-2">Réduire les animations<br /><span className="text-[11px] text-gray-500 font-normal">Plus rapide, économise la batterie</span></span>
+            <span className="text-[12px] text-gray-300 font-medium pr-2">Réduire les animations<br /><span className="text-[12px] text-gray-500 font-normal">Plus rapide, économise la batterie</span></span>
             <button
               type="button"
               onClick={handleToggleReduceMotion}
               data-testid="founder-settings-reduce-motion-btn"
               aria-pressed={reduceMotionOn}
-              className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${reduceMotionOn ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+              className={`shrink-0 px-3 py-1.5 rounded-lg border text-[12px] font-bold cursor-pointer ${reduceMotionOn ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
             >
               {reduceMotionOn ? 'Activé' : 'Désactivé'}
             </button>
@@ -393,14 +405,14 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
                 onClick={handleTogglePush}
                 disabled={pushBusy}
                 data-testid="founder-settings-push-btn"
-                className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${pushStatus?.subscribed ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+                className={`shrink-0 px-3 py-1.5 rounded-lg border text-[12px] font-bold cursor-pointer disabled:opacity-50 ${pushStatus?.subscribed ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
               >
                 {pushBusy ? '…' : pushStatus?.subscribed ? 'Activées' : 'Activer'}
               </button>
             )}
           </div>
           {pushStatus?.permission === 'denied' && (
-            <p className="text-[11px] text-gray-500">Autorise les notifications dans les réglages de ton navigateur pour ce site.</p>
+            <p className="text-[12px] text-gray-500">Autorise les notifications dans les réglages de ton navigateur pour ce site.</p>
           )}
         </Section>
 
@@ -429,24 +441,14 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
         </Section>
 
         <Section id="assistance" openId={openSection} onToggle={toggleSection} title="Assistance &amp; Réseaux" icon={<MessageCircle className="w-4 h-4" />}>
-          <div className="space-y-2">
-            {contact?.whatsapp && (
-              <a href={`https://wa.me/${contact.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[12px] text-gray-200 hover:text-[#D4AF37]">
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" /> WhatsApp support
+          <div className="space-y-1.5" data-testid="founder-settings-networks">
+            {networkLinks.map((l) => (
+              <a key={l.key} href={l.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl border border-white/10 text-[13px] font-bold text-gray-200 hover:text-[#D4AF37] hover:border-[#D4AF37]/40">
+                <NetworkBadge kind={l.key} size={32} iconUrl={contact?.networkIcons?.[l.key]} /> {l.label}
               </a>
-            )}
-            {contact?.facebookUrl && (
-              <a href={contact.facebookUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[12px] text-gray-200 hover:text-[#D4AF37]">
-                <Facebook className="w-3.5 h-3.5 shrink-0" /> Facebook AfriSOS
-              </a>
-            )}
-            {contact?.tiktokUrl && (
-              <a href={contact.tiktokUrl} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[12px] text-gray-200 hover:text-[#D4AF37]">
-                <Zap className="w-3.5 h-3.5 shrink-0" /> TikTok AfriSOS
-              </a>
-            )}
-            {!contact?.whatsapp && !contact?.facebookUrl && !contact?.tiktokUrl && (
-              <p className="text-[12px] text-gray-500">Aucun contact configuré pour le moment.</p>
+            ))}
+            {networkLinks.length === 0 && (
+              <p className="text-[12px] text-gray-400">Aucun contact configuré pour le moment.</p>
             )}
           </div>
         </Section>

@@ -1381,6 +1381,19 @@ function MainAppContent() {
     }
   }, [theme]);
 
+  // Garde l'état de l'application aligné quand la taille du texte ou la police est changée ailleurs
+  // (ex. Paramètres du Fondateur) : évite qu'une ancienne valeur soit ré-enregistrée par-dessus.
+  useEffect(() => {
+    const onSize = (e: any) => { const v = e?.detail; if (v === 'compact' || v === 'standard' || v === 'grand') setTextSize(v); };
+    const onFont = (e: any) => { const v = e?.detail; if (typeof v === 'string' && v) setFontFamily(v as any); };
+    window.addEventListener('afrisos_text_size_updated', onSize);
+    window.addEventListener('afrisos_font_family_updated', onFont);
+    return () => {
+      window.removeEventListener('afrisos_text_size_updated', onSize);
+      window.removeEventListener('afrisos_font_family_updated', onFont);
+    };
+  }, []);
+
   // Sync typography & sizing class on HTML element
   useEffect(() => {
     const root = document.documentElement;
