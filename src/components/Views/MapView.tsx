@@ -1317,10 +1317,10 @@ export const MapView: React.FC<MapViewProps> = ({
           type="button"
           data-testid="map-header-expand"
           onClick={() => setHeaderCollapsed(false)}
-          className="absolute top-0 left-1/2 -translate-x-1/2 z-[400] min-h-[32px] px-5 rounded-b-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 border border-t-0 border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center cursor-pointer shadow-lg"
+          className="absolute top-0 left-3 z-[400] min-h-[26px] min-w-[44px] px-2 rounded-b-xl bg-[#0A0A0A]/85 light:bg-[#FAF8F5]/95 border border-t-0 border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center cursor-pointer shadow-md"
           title="Déplier la barre"
         >
-          <ChevronDown className="w-5 h-5" />
+          <ChevronDown className="w-4 h-4" />
         </button>
       )}
       {!isFormActive && !headerCollapsed && (
