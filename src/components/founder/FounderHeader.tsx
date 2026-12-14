@@ -164,7 +164,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         isDark
           ? 'bg-gradient-to-r from-[#06080E] via-[#0B101B] to-[#06080E] text-white shadow-[0_4px_20px_rgba(0,0,0,0.5)]'
           : 'bg-white dark:bg-gradient-to-r dark:from-[#06080E] dark:via-[#0B101B] dark:to-[#06080E] text-[#171513] dark:text-white shadow-xs'
-      } border-b border-[#D4AF37]/45 px-3 sm:px-5 py-2 sm:py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 shrink-0 relative z-30 transition-colors`}
+      } border-b border-[#D4AF37]/45 px-3 sm:px-5 py-2 sm:py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 shrink-0 relative ${isPanelOpen ? 'z-[9000]' : 'z-30'} transition-colors`}
     >
       {/* Fine gold Wakanda accent line along the bottom edge */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/80 to-transparent" />
@@ -349,7 +349,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 
           {/* Panneau contextuel des notifications */}
           {isPanelOpen && (
-            <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 max-w-[calc(100vw-24px)] bg-white dark:bg-[#0F141F] border border-[#E5E0D5] dark:border-[#D4AF37]/40 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 max-w-[calc(100vw-24px)] bg-white dark:bg-[#0F141F] border border-[#E5E0D5] dark:border-[#D4AF37]/40 rounded-2xl shadow-2xl z-[9001] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
               {/* Entête du panneau */}
               <div className="px-3.5 py-2.5 bg-[#FAF7F0] dark:bg-white/5 border-b border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between">
                 <div className="flex items-center gap-2">
