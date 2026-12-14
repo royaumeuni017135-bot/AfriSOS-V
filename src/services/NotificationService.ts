@@ -3,6 +3,7 @@ import { NotificationRepository } from '../repositories/NotificationRepository';
 import { SmartAlertDistributionEngine, SEVERITY_POLICIES, SIMULATION_USERS } from './SmartAlertDistributionEngine';
 import { getStoredPreferences } from '../utils/storage';
 import { triggerHapticVibration } from '../utils/haptic';
+import { playCustomNotificationSound } from './notificationSoundService';
 import { auth } from '../config/firebase';
 
 export interface NotificationPreferences {
@@ -431,9 +432,6 @@ export class NotificationService {
         relevanceScore: 100
       });
 
-      // Play synthesized alert sound (Web Audio API)
-      this.playNotificationSound(payload.severity);
-
       // Dispatch real browser notification if permission is granted
       if ('Notification' in window && Notification.permission === 'granted' && prefs.channels.inApp) {
         try {
@@ -522,6 +520,9 @@ export class NotificationService {
         // Alerte sonore désactivée par l'utilisateur
         return;
       }
+
+      // Son personnalisé ajouté par le Fondateur (module « Sons de notification », verrouillé par défaut)
+      if (playCustomNotificationSound(severity)) return;
 
       // @ts-ignore
       const AudioContext = window.AudioContext || window.webkitAudioContext;
