@@ -1291,7 +1291,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-0.5 pr-3">
             <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Réponses de l'assistance citoyenne</p>
             <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-tight">
-              Recevoir une notification prioritaire lors d'une réponse de la cellule de crise ou des sentinelles.
+              Recevoir une notification prioritaire lors d'une réponse de l'équipe AfriSOS.
             </p>
           </div>
           <button

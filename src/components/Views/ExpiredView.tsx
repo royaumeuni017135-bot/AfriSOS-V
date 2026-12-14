@@ -174,7 +174,7 @@ export const ExpiredView: React.FC<ExpiredViewProps> = ({
           expiredAt: expDate,
           mediaType: pub.mediaType,
           mediaUrl: pub.mediaUrl,
-          authorName: pub.authorName || 'Sentinelle Citoyenne'
+          authorName: pub.authorName || 'Citoyen AfriSOS'
         });
       }
     });

@@ -254,7 +254,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           `Analyse temps réel AfriSOS pour ${cityName} :\n\n` +
           `Actuellement, ${situations.length} situation(s) détectée(s), dont ${criticals.length} alerte(s) critique(s).\n\n` +
           `${summary}\n\n` +
-          `Recommandation : Observez les indices de confiance et les confirmations des Sentinelles avant tout déplacement.`
+          `Recommandation : Observez les indices de confiance et les confirmations des citoyens avant tout déplacement.`
         );
       }
       setIsAsking(false);

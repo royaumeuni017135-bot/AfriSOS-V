@@ -2127,3 +2127,18 @@ describe('Baromètre Calme/Tendu : alertes proches, sans faux score', () => {
     expect(read('src/components/Views/MapView.tsx')).toContain('radiusKm={5}');
   });
 });
+
+describe('Ouvrir Contexte : cible logique, sans mot Sentinelle superflu', () => {
+  it('reçus/achats -> Portefeuille, sinon bouton caché (plus de repli sur la carte)', () => {
+    const i = read('src/components/Views/InboxView.tsx');
+    expect(i).toContain('resolveContext');
+    expect(i).toContain("target: 'wallet'");
+    expect(i).toContain('notif-open-context');
+    expect(i).not.toContain("onNavigate('map')");
+    expect(read('src/App.tsx')).toContain("target === 'wallet'");
+  });
+  it('le mot Sentinelle a disparu des textes visibles hors module', () => {
+    expect(read('src/components/NeighborhoodVibeWidget.tsx')).not.toContain('Sentinelle');
+    expect(read('src/components/Views/AlertsView.tsx')).not.toMatch(/Sentinelle|Sentinel /);
+  });
+});
