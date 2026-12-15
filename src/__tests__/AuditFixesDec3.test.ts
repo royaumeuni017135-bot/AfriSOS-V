@@ -2193,3 +2193,14 @@ describe('Vibrations distinctes et parrainage renforcé', () => {
     expect(sv).toContain('ipHash');
   });
 });
+
+describe('Audit 2 : codes sûrs, invité sans alerte réelle, voisinage limité', () => {
+  it('codes générés avec crypto, invité = simulation, voisinage limité et atomique', () => {
+    const sv = read('server.ts');
+    expect(sv).toContain('secureRandomCode(10)');
+    expect(sv).not.toContain('Math.floor(100000 + Math.random() * 900000)');
+    expect(sv).toContain("verifiedUserId === 'guest' ||");
+    expect(sv).toContain('FieldValue.arrayUnion(authUser.uid)');
+    expect(sv).toContain('__nbJoinHits');
+  });
+});
