@@ -2212,3 +2212,17 @@ describe('Photo de profil : même photo en-tête et Paramètres', () => {
     expect(st).toContain('(authUser || currentUser)?.avatar');
   });
 });
+
+describe('Raphaël indisponible : message au milieu de l\'écran', () => {
+  it('le message est centré et temporaire', () => {
+    const m = read('src/components/Views/MapView.tsx');
+    expect(m).toContain('map-center-notice');
+    expect(m).toContain('setCenterNotice(access.reason');
+  });
+});
+
+describe('Triche GPS sur les votes : précision obligatoire', () => {
+  it('sans précision GPS, pas de « sur place »', () => {
+    expect(read('server/gamification/gamificationRoutes.ts')).toContain('Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 300');
+  });
+});

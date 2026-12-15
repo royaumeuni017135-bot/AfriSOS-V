@@ -335,6 +335,8 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, [mapStyle, displayMode]);
   const [gpsNotification, setGpsNotification] = useState<string | null>(null);
+  // Message court affiché AU MILIEU de l'écran (ex. Raphaël indisponible) : visible, jamais caché par les boutons
+  const [centerNotice, setCenterNotice] = useState<string | null>(null);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [tripShortcutOpen, setTripShortcutOpen] = useState(false);
   const [activeTrip, setActiveTrip] = useState<ProtectedTrip | null>(() => ProtectedTripRepository.getActiveTrip());
@@ -1515,6 +1517,15 @@ export const MapView: React.FC<MapViewProps> = ({
         />
       </div>
 
+      {/* Message au milieu de l'écran, quelques secondes puis disparaît */}
+      {centerNotice && (
+        <div data-testid="map-center-notice" role="status" className="absolute inset-0 z-[1200] flex items-center justify-center p-6 pointer-events-none">
+          <div className="max-w-[85%] px-5 py-4 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF] border-2 border-[#D4AF37] shadow-2xl text-center text-[15px] font-bold text-white light:text-[#171513] animate-in fade-in zoom-in-95 duration-200">
+            {centerNotice}
+          </div>
+        </div>
+      )}
+
       {/* ZONE COMMUNE DE NOTIFICATIONS SANS CHEVAUCHEMENT */}
       <div className="absolute top-16 left-3 right-3 z-[410] pointer-events-none flex flex-col items-center gap-1.5">
         {gpsNotification && (
@@ -1843,8 +1854,8 @@ export const MapView: React.FC<MapViewProps> = ({
                     onClick={() => {
                       const access = canAccessModule('copilot');
                       if (!access.allowed) {
-                        setGpsNotification(access.reason || "Assistant Raphaël temporairement indisponible");
-                        setTimeout(() => setGpsNotification(null), 4000);
+                        setCenterNotice(access.reason || "Assistant Raphaël temporairement indisponible");
+                        setTimeout(() => setCenterNotice(null), 1800);
                         return;
                       }
                       setIsCopilotOpen(true);
