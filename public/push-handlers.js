@@ -150,7 +150,10 @@ self.addEventListener('notificationclick', (event) => {
   const notifData = event.notification.data || {};
   const targetId = notifData.targetId || notifData.incidentId || notifData.publicationId || null;
   const targetRoute = notifData.route || (targetId ? 'publication' : 'notifications');
-  const hasRouteInUrl = typeof notifData.url === 'string' && /[?&](route|tab|view|notification)=/.test(notifData.url);
+  // Sécurité : on n'accepte qu'une adresse de notre propre domaine (jamais un site extérieur).
+  let urlIsOurs = false;
+  try { urlIsOurs = typeof notifData.url === 'string' && new URL(notifData.url, self.location.origin).origin === self.location.origin; } catch (e) { urlIsOurs = false; }
+  const hasRouteInUrl = urlIsOurs && /[?&](route|tab|view|notification)=/.test(notifData.url);
   const routeUrl = targetId ? `/?route=${targetRoute}&targetId=${encodeURIComponent(targetId)}` : `/?route=${targetRoute}`;
   const targetUrl = hasRouteInUrl ? notifData.url : routeUrl;
 

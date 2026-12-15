@@ -2173,3 +2173,10 @@ describe('CSP : corrections avant activation', () => {
     for (const h of ['https://unpkg.com', 'https://fonts.gstatic.com', 'https://lh3.googleusercontent.com', 'https://images.unsplash.com', 'https://apis.google.com']) expect(sv).toContain(h);
   });
 });
+
+describe('Audit sécurité : petits correctifs', () => {
+  it('le clic sur une notification n\'ouvre que notre domaine, plus de message DEBUG sur l\'envoi de fichiers', () => {
+    expect(read('public/push-handlers.js')).toContain('urlIsOurs');
+    expect(read('server.ts')).not.toContain('[DEBUG] /api/storage/presigned-url called');
+  });
+});
