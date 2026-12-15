@@ -2180,3 +2180,16 @@ describe('Audit sécurité : petits correctifs', () => {
     expect(read('server.ts')).not.toContain('[DEBUG] /api/storage/presigned-url called');
   });
 });
+
+describe('Vibrations distinctes et parrainage renforcé', () => {
+  it('motifs de vibration distincts (application ouverte et fermée)', () => {
+    expect(read('public/push-handlers.js')).toContain('vibrationPatternFor');
+    expect(read('src/services/NotificationService.ts')).toContain('[500, 200, 500, 200, 500]');
+  });
+  it('parrainage : e-mails jetables refusés et plafond par connexion', () => {
+    const sv = read('server.ts');
+    expect(sv).toContain('REFERRAL_DISPOSABLE_DOMAINS');
+    expect(sv).toContain('REFERRAL_MAX_PER_IP_PER_DAY');
+    expect(sv).toContain('ipHash');
+  });
+});

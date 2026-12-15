@@ -26255,6 +26255,24 @@ async function startServer() {
       if (Number.isFinite(createdMs) && Date.now() - createdMs > REFERRAL_NEW_ACCOUNT_DAYS * 24 * 3600 * 1000) {
         return res.status(403).json({ success: false, error: "Le code de parrainage est réservé aux nouveaux comptes (créés depuis moins de 7 jours).", code: "NOT_NEW_ACCOUNT" });
       }
+      // Anti-abus : adresses e-mail jetables refusées, et plafond d'utilisations de codes par connexion (IP) et par jour.
+      const REFERRAL_DISPOSABLE_DOMAINS = new Set(["mailinator.com", "guerrillamail.com", "guerrillamail.net", "10minutemail.com", "10minutemail.net", "tempmail.com", "temp-mail.org", "temp-mail.io", "yopmail.com", "yopmail.fr", "throwawaymail.com", "trashmail.com", "sharklasers.com", "getnada.com", "dispostable.com", "maildrop.cc", "fakeinbox.com", "mailnesia.com", "mintemail.com", "tempr.email", "emailondeck.com", "moakt.com", "mohmal.com", "burnermail.io", "spamgourmet.com", "tempinbox.com", "mytemp.email", "discard.email", "inboxkitten.com", "tmpmail.org", "tmpmail.net", "fakemail.net", "luxusmail.org", "mail.tm", "emailfake.com", "crazymailing.com"]);
+      const emailDomain = String(authRecord?.email || authUser.email || "").toLowerCase().split("@")[1] || "";
+      if (emailDomain && REFERRAL_DISPOSABLE_DOMAINS.has(emailDomain)) {
+        return res.status(403).json({ success: false, error: "Les adresses e-mail temporaires ne sont pas acceptées pour le parrainage.", code: "DISPOSABLE_EMAIL" });
+      }
+      const REFERRAL_MAX_PER_IP_PER_DAY = 5;
+      const ipHash = crypto.createHash("sha256").update(`afrisos-referral:${req.ip || "unknown"}`).digest("hex").slice(0, 32);
+      try {
+        const sinceIso = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+        const sameIp = await adminDb.collection("referralRedemptions").where("ipHash", "==", ipHash).limit(25).get();
+        const recent = sameIp.docs.filter((d) => String(d.data()?.redeemedAt || "") >= sinceIso).length;
+        if (recent >= REFERRAL_MAX_PER_IP_PER_DAY) {
+          return res.status(429).json({ success: false, error: "Trop d'utilisations de codes depuis cette connexion aujourd'hui. Réessaie demain.", code: "REFERRAL_IP_LIMIT" });
+        }
+      } catch (e) {
+        console.warn("[Referral] contrôle IP indisponible", (e as any)?.message || e);
+      }
       const result = await adminDb.runTransaction(async (tx) => {
         const [codeSnap, redSnap] = await Promise.all([tx.get(codeRef), tx.get(redemptionRef)]);
         if (!codeSnap.exists) return "INVALID";
@@ -26267,6 +26285,7 @@ async function startServer() {
           referrerUid: codeSnap.data()?.ownerUid,
           code,
           redeemedAt: new Date().toISOString(),
+          ipHash,
           rewardStatus: "PENDING"
         });
         tx.update(codeRef, { count: Number(codeSnap.data()?.count || 0) + 1 });

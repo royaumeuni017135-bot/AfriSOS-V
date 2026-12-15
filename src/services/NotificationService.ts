@@ -416,10 +416,15 @@ export class NotificationService {
       NotificationRepository.add(finalNotif);
 
       // Déclenchement haptique et sonore si les préférences utilisateur l'autorisent
-      if (payload.severity === 'critique' || payload.severity === 'eleve') {
-        triggerHapticVibration([300, 100, 300]);
+      // Motifs distincts : critique (SOS) = 3 longues · élevé = 2 fermes · paiement = 3 très courtes · reste = 1 courte
+      if (payload.severity === 'critique') {
+        triggerHapticVibration([500, 200, 500, 200, 500]);
+      } else if (payload.severity === 'eleve') {
+        triggerHapticVibration([400, 150, 400]);
+      } else if (payload.type === 'wallet') {
+        triggerHapticVibration([100, 60, 100, 60, 100]);
       } else {
-        triggerHapticVibration(100);
+        triggerHapticVibration(120);
       }
       this.playNotificationSound(payload.severity || 'faible');
       this.addDeliveryLog({

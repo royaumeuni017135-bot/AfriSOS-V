@@ -1,3 +1,13 @@
+// Motifs de vibration distincts (le téléphone décide s'il les applique quand il est verrouillé).
+// SOS : 3 longues secousses · alerte / danger : 2 secousses fermes · paiement : 3 très courtes · reste : 2 courtes.
+function vibrationPatternFor(type) {
+  const t = String(type || '').toUpperCase();
+  if (t === 'SOS') return [500, 200, 500, 200, 500];
+  if (/(ALERT|INCIDENT|DANGER|CRITIQUE)/.test(t)) return [400, 150, 400];
+  if (/(TOPUP|PAYMENT|PAIEMENT|WALLET|PURCHASE|ACHAT)/.test(t)) return [100, 60, 100, 60, 100];
+  return [200, 100, 200];
+}
+
 // ==========================================
 // METADATA STORAGE (IndexedDB)
 // ==========================================
@@ -117,7 +127,7 @@ self.addEventListener('push', (event) => {
           renotify: data.renotify !== undefined ? data.renotify : true,
           requireInteraction: isUrgent,
           silent: false,
-          vibrate: notifType === 'SOS' ? [500, 200, 500, 200, 500] : [200, 100, 200]
+          vibrate: vibrationPatternFor(notifType)
         };
 
         // 2. Affichage de la notification principale
