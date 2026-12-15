@@ -2867,7 +2867,7 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
           const nowIso = now.toISOString();
           transaction.set(circleRef!, {
             id: effectiveFamilyTargetId,
-            code: `AFS-FAM-${Math.floor(100000 + Math.random() * 900000)}`,
+            code: `AFS-FAM-${secureRandomCode(10)}`,
             ownerId: uid,
             name: "Ma Famille",
             description: "",
@@ -3055,6 +3055,14 @@ const FAMILY_TRIAL_PLAN_ID = "PLUS" as const;
 const FAMILY_INVITATION_TTL_DAYS = 7;
 const FAMILY_MAX_ACTIVITY_LOG = 50;
 const FAMILY_CODE_REGEX = /^AFS-FAM-[A-Z0-9]{4,12}$/;
+
+/** Code aléatoire sûr (crypto) : sans caractères ambigus (0/O, 1/I). */
+function secureRandomCode(len: number): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < len; i++) out += alphabet[crypto.randomInt(alphabet.length)];
+  return out;
+}
 const FAMILY_EMAIL_REGEX = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
 function familyIsoNow(): string {
@@ -13006,7 +13014,9 @@ QUESTION :
           // - Si userId ou userName contient 'test' ou 'demo'
           // - Ou si l'utilisateur n'est pas un citoyen connecté / pas de vraie session utilisateur (userId est 'anonymous' ou 'guest_user')
           // - Ou si le payload contient explicitement un drapeau isTest ou isSimulation
-          const isTestAlert = userId.toLowerCase().includes('test') || 
+          // Sécurité : un invité non connecté ne peut JAMAIS déclencher une vraie alerte Sentinelle (toujours simulation).
+          const isTestAlert = verifiedUserId === 'guest' ||
+                              userId.toLowerCase().includes('test') || 
                               userId.toLowerCase().includes('demo') || 
                               userName.toLowerCase().includes('test') || 
                               userName.toLowerCase().includes('demo') ||
@@ -26175,7 +26185,7 @@ async function startServer() {
   const randomCode = (len: number): string => {
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let out = "";
-    for (let i = 0; i < len; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+    for (let i = 0; i < len; i++) out += alphabet[crypto.randomInt(alphabet.length)];
     return out;
   };
   const publicPseudo = (u: any): string =>
@@ -27706,7 +27716,7 @@ async function startServer() {
       const mine = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
       if (mine.size >= 5) return res.status(400).json({ success: false, error: "Tu es déjà dans 5 groupes (maximum)." });
       const ref = adminDb.collection("neighborhoodGroups").doc();
-      const joinCode = randomCode(6);
+      const joinCode = randomCode(8);
       await ref.set({
         name, city, ownerUid: authUser.uid, memberIds: [authUser.uid], joinCode,
         createdAt: new Date().toISOString()
@@ -27724,8 +27734,19 @@ async function startServer() {
       if (!authUser?.uid) return res.status(401).json({ success: false, error: "Authentification requise." });
       if (!adminDb) return res.status(503).json({ success: false, error: "Base de données indisponible." });
       if (!(await gateCommunity(req, res, "neighborhood_groups", "Groupes de voisinage"))) return;
+      if (rejectIfEmailUnverified(res, authUser)) return;
+      // Anti-devinette : 10 essais par heure et par compte (compteur en mémoire, suffisant contre un script simple).
+      {
+        const now = Date.now();
+        const key = `nbjoin_${authUser.uid}`;
+        const hits = ((globalThis as any).__nbJoinHits ||= new Map<string, number[]>()) as Map<string, number[]>;
+        const recent = (hits.get(key) || []).filter((t) => now - t < 3600_000);
+        if (recent.length >= 10) return res.status(429).json({ success: false, error: "Trop d'essais. Réessaie dans une heure." });
+        recent.push(now);
+        hits.set(key, recent);
+      }
       const code = cleanText(req.body?.code, 10).toUpperCase();
-      if (!/^[A-Z0-9]{6}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
+      if (!/^[A-Z0-9]{6,8}$/.test(code)) return res.status(400).json({ success: false, error: "Code invalide." });
       const mine = await adminDb.collection("neighborhoodGroups").where("memberIds", "array-contains", authUser.uid).limit(20).get();
       if (mine.size >= 5) return res.status(400).json({ success: false, error: "Tu es déjà dans 5 groupes (maximum)." });
       const found = await adminDb.collection("neighborhoodGroups").where("joinCode", "==", code).limit(1).get();
@@ -27734,7 +27755,7 @@ async function startServer() {
       const members: string[] = (doc.data() as any).memberIds || [];
       if (members.includes(authUser.uid)) return res.status(200).json({ success: true, id: doc.id });
       if (members.length >= 100) return res.status(400).json({ success: false, error: "Ce groupe est complet (100 membres)." });
-      await doc.ref.update({ memberIds: [...members, authUser.uid] });
+      await doc.ref.update({ memberIds: FieldValue.arrayUnion(authUser.uid) });
       return res.status(200).json({ success: true, id: doc.id });
     } catch (err: any) {
       console.error("[Neighborhood join]", err);
