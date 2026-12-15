@@ -3,7 +3,7 @@ import { ProtectedTripRepository } from './repositories/ProtectedTripRepository'
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
 import { getPcModeOverride } from './utils/pcModeOverride';
 import { loadSavedCity, saveCityLocally, syncHomeZone } from './utils/homeZone';
-import { X, ShieldCheck } from 'lucide-react';
+import { X, ShieldCheck, Radar } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
 import { Header } from './components/Navigation/Header';
@@ -106,6 +106,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { useBarSlot } from './hooks/useBarSlot';
 import { useSentinelAccess } from './hooks/useSentinelAccess';
 import { PageHeader } from './components/Navigation/PageHeader';
+import { setNotificationSoundsEnabled } from './services/notificationSoundService';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { AppWallpaper } from './components/shared/AppWallpaper';
 import { ReferralWelcomePrompt } from './components/profile/ReferralWelcomePrompt';
@@ -169,7 +170,9 @@ const MissingPersonsView = lazyView(() => import('./components/Views/MissingPers
 function MainAppContent() {
   useKeyboardInset();
   const { user, firebaseUser, isGuest, loading, signInWithGoogle, signOutUser, triggerAuthRequiredModal, systemConfig, systemConfigLoaded, updateSystemConfig, refreshUserProfile } = useAuth();
-  const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
+  const { isModuleCitizenVisible, isModuleOperationalForCitizen, loading: modulesLoading } = useModuleRegistry();
+  const notifSoundsOn = isModuleOperationalForCitizen('settings_notification_sounds');
+  useEffect(() => { setNotificationSoundsEnabled(notifSoundsOn); }, [notifSoundsOn]);
   const barSlot = useBarSlot();
   const sentinelAccessApp = useSentinelAccess();
 
@@ -2149,6 +2152,7 @@ function MainAppContent() {
                       setFocusedPublicationId(null);
                     }}
                     isActive={true}
+                    onOpenMyTrip={() => changeView('trip-protection')}
                     isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
                   />
                 </ErrorBoundary>
@@ -2291,6 +2295,12 @@ function MainAppContent() {
         {secondaryView === 'radar' && (
           <ViewScrollContainer viewKey="sec_radar" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="alerts" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <PageHeader
+                title="Radar d'alertes"
+                subtitle="Alertes signalées dans ta ville"
+                icon={Radar}
+                onBack={navigateBack}
+              />
               <AlertsView 
                 selectedCity={selectedCity} 
                 focusedAlertId={focusedAlertId}
@@ -2802,6 +2812,7 @@ function MainAppContent() {
                 }}
                 isActive={!isFounderActiveInPc && activeTab === 'map' && secondaryView === 'none'}
                 isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
+                onOpenMyTrip={() => changeView('trip-protection')}
               />
             </ModuleStatusGuard>
           )}
@@ -2866,7 +2877,9 @@ function MainAppContent() {
               selectedCity={selectedCity} 
               onBack={() => changeTab('home')} 
               onNavigate={(target, params) => {
-                if (target === 'sos') {
+                if (target === 'wallet') {
+                  changeView('wallet');
+                } else if (target === 'sos') {
                   window.history.pushState({ modal: 'sos' }, '');
                   setIsSOSOpen(true);
                 } else if (target === 'publication') {

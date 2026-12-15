@@ -3,6 +3,7 @@ import { NotificationRepository } from '../repositories/NotificationRepository';
 import { SmartAlertDistributionEngine, SEVERITY_POLICIES, SIMULATION_USERS } from './SmartAlertDistributionEngine';
 import { getStoredPreferences } from '../utils/storage';
 import { triggerHapticVibration } from '../utils/haptic';
+import { playCustomNotificationSound } from './notificationSoundService';
 import { auth } from '../config/firebase';
 
 export interface NotificationPreferences {
@@ -415,10 +416,15 @@ export class NotificationService {
       NotificationRepository.add(finalNotif);
 
       // Déclenchement haptique et sonore si les préférences utilisateur l'autorisent
-      if (payload.severity === 'critique' || payload.severity === 'eleve') {
-        triggerHapticVibration([300, 100, 300]);
+      // Motifs distincts : critique (SOS) = 3 longues · élevé = 2 fermes · paiement = 3 très courtes · reste = 1 courte
+      if (payload.severity === 'critique') {
+        triggerHapticVibration([500, 200, 500, 200, 500]);
+      } else if (payload.severity === 'eleve') {
+        triggerHapticVibration([400, 150, 400]);
+      } else if (payload.type === 'wallet') {
+        triggerHapticVibration([100, 60, 100, 60, 100]);
       } else {
-        triggerHapticVibration(100);
+        triggerHapticVibration(120);
       }
       this.playNotificationSound(payload.severity || 'faible');
       this.addDeliveryLog({
@@ -430,9 +436,6 @@ export class NotificationService {
         status: 'DELIVERED',
         relevanceScore: 100
       });
-
-      // Play synthesized alert sound (Web Audio API)
-      this.playNotificationSound(payload.severity);
 
       // Dispatch real browser notification if permission is granted
       if ('Notification' in window && Notification.permission === 'granted' && prefs.channels.inApp) {
@@ -522,6 +525,9 @@ export class NotificationService {
         // Alerte sonore désactivée par l'utilisateur
         return;
       }
+
+      // Son personnalisé ajouté par le Fondateur (module « Sons de notification », verrouillé par défaut)
+      if (playCustomNotificationSound(severity)) return;
 
       // @ts-ignore
       const AudioContext = window.AudioContext || window.webkitAudioContext;

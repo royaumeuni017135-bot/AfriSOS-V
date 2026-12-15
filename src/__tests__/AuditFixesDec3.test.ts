@@ -2053,3 +2053,162 @@ describe('Logos des réseaux choisis par le fondateur', () => {
     expect(read('src/components/Views/SettingsView.tsx')).toContain('iconUrl={contactSettings.networkIcons');
   });
 });
+
+describe('Sécurité fondateur : coupure réelle des appareils, préférences privées, console propre', () => {
+  it('révocation = sessions invalidées côté serveur + reconnexion annoncée', () => {
+    const s = read('server.ts');
+    expect(s).toContain('reloginRequired: true');
+    expect((s.match(/revokeRefreshTokens\(f\.uid\)/g) || []).length).toBeGreaterThanOrEqual(2);
+    const p = read('src/components/founder/FounderSettingsPanel.tsx');
+    expect((p.match(/window\.confirm/g) || []).length).toBeGreaterThanOrEqual(2);
+    expect(p).toContain('auth?.signOut()');
+  });
+  it('préférences de notifications dans un espace privé (repli sur l\'ancien, puis suppression)', () => {
+    const s = read('server.ts');
+    expect(s).toContain('collection("founderPrivate").doc("notifPrefs")');
+    expect(s).toContain('readFounderNotifPrefs');
+    expect(s).toContain('collection("publicConfig").doc("founderNotifPrefs").delete()');
+    expect(read('firestore.rules')).not.toContain('founderPrivate');
+  });
+  it('plus de messages de diagnostic de connexion dans la console', () => {
+    expect(read('src/services/AuthService.ts')).not.toContain('[DIAGNOSTIC]');
+  });
+});
+
+describe('Carte : raccourci rond « Trajet »', () => {
+  it('rond doré qui se déplie, sans dupliquer la logique du trajet', () => {
+    const c = read('src/components/Views/MapTripShortcut.tsx');
+    for (const id of ['map-shortcut-close', 'map-shortcut-open-trip', 'map-shortcut-cancel-trip', 'map-shortcut-search']) expect(c).toContain(id);
+    expect(c).toContain('Où vas-tu ?');
+    expect(c).toContain('Annuler ce trajet ?');
+    const m = read('src/components/Views/MapView.tsx');
+    expect(m).toContain('<MapTripShortcut');
+    expect(m).toContain('map-toolbox-trip');
+    expect(m).toContain("finishActiveTrip('CANCELLED')");
+    expect(read('src/App.tsx').split("onOpenMyTrip={() => changeView('trip-protection')}").length - 1).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('Radar d\'alertes : bouton Retour', () => {
+  it('la page radar a un bouton Retour', () => {
+    expect(read('src/App.tsx')).toContain('title="Radar d\'alertes"');
+  });
+});
+
+describe('Ouvrir Contexte : alerte précise', () => {
+  it('retrouve l\'alerte par plusieurs identifiants', () => {
+    expect(read('src/components/Views/AlertsView.tsx')).toContain('incidentId === focusedAlertId');
+    expect(read('src/components/Views/InboxView.tsx')).toContain('alertId: notif.alertId || targetPubOrIncidentId');
+  });
+});
+
+describe('Carte : barre pliable et recherche de lieux', () => {
+  it('barre pliable vers le haut + recherche + préremplissage du trajet', () => {
+    const m = read('src/components/Views/MapView.tsx');
+    for (const id of ['map-header-collapse', 'map-header-expand', 'map-place-search-toggle', 'map-place-go', 'map-place-from']) expect(m).toContain(id);
+    expect(m).toContain('afrisos_trip_prefill');
+    expect(read('src/components/Views/TripProtectionView.tsx')).toContain('afrisos_trip_prefill');
+  });
+});
+
+describe('Carte : repère du lieu cherché', () => {
+  it('un repère est posé sur le lieu choisi', () => {
+    expect(read('src/components/Views/MapView.tsx')).toContain('placeMarkerRef');
+  });
+});
+
+describe('Baromètre Calme/Tendu : alertes proches, sans faux score', () => {
+  it('compte les signalements dans un rayon et n\'affiche plus de score', () => {
+    const w = read('src/components/NeighborhoodVibeWidget.tsx');
+    expect(w).toContain('radiusKm');
+    expect(w).toContain('distanceKm');
+    expect(w).not.toContain('/100');
+    expect(w).not.toContain('score: 98');
+    expect(read('src/components/Views/MapView.tsx')).toContain('radiusKm={5}');
+  });
+});
+
+describe('Ouvrir Contexte : cible logique, sans mot Sentinelle superflu', () => {
+  it('reçus/achats -> Portefeuille, sinon bouton caché (plus de repli sur la carte)', () => {
+    const i = read('src/components/Views/InboxView.tsx');
+    expect(i).toContain('resolveContext');
+    expect(i).toContain("target: 'wallet'");
+    expect(i).toContain('notif-open-context');
+    expect(i).not.toContain("onNavigate('map')");
+    expect(read('src/App.tsx')).toContain("target === 'wallet'");
+  });
+  it('le mot Sentinelle a disparu des textes visibles hors module', () => {
+    expect(read('src/components/NeighborhoodVibeWidget.tsx')).not.toContain('Sentinelle');
+    expect(read('src/components/Views/AlertsView.tsx')).not.toMatch(/Sentinelle|Sentinel /);
+  });
+});
+
+describe('Sons de notification : module verrouillé, vide, visible du Fondateur', () => {
+  it('module verrouillé et masqué par défaut pour les citoyens', () => {
+    const d = read('src/config/defaultModules.ts');
+    const i = d.indexOf("id: 'settings_notification_sounds'");
+    expect(i).toBeGreaterThan(0);
+    const block = d.slice(i, i + 900);
+    expect(block).toContain("status: 'COMING_SOON'");
+    expect(block).toContain('isCitizenVisible: false');
+  });
+  it('aucun son fourni, emplacements vides, taille limitée', () => {
+    const s = read('src/services/notificationSoundService.ts');
+    expect(s).toContain('MAX_SOUND_FILE_BYTES');
+    expect(s).not.toMatch(/data:audio\/[a-z-]+;base64,[A-Za-z0-9+/]{20}/);
+  });
+  it('fiche Fondateur et bloc Paramètres branchés au module', () => {
+    expect(read('src/components/founder/SystemCenter.tsx')).toContain('<NotificationSoundsCard');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain("isModuleOperationalForCitizen('settings_notification_sounds')");
+    expect(read('src/App.tsx')).toContain('setNotificationSoundsEnabled');
+    expect(read('src/services/NotificationService.ts')).toContain('playCustomNotificationSound');
+  });
+});
+
+describe('CSP : corrections avant activation', () => {
+  it('empreintes exactes des scripts, cadre de connexion Google sur notre domaine, sources de service worker', () => {
+    const sv = read('server.ts');
+    expect(sv).not.toContain('match[1].trim();');
+    expect(sv).toContain("frameSrc: [\"'self'\"");
+    for (const h of ['https://unpkg.com', 'https://fonts.gstatic.com', 'https://lh3.googleusercontent.com', 'https://images.unsplash.com', 'https://apis.google.com']) expect(sv).toContain(h);
+  });
+});
+
+describe('Audit sécurité : petits correctifs', () => {
+  it('le clic sur une notification n\'ouvre que notre domaine, plus de message DEBUG sur l\'envoi de fichiers', () => {
+    expect(read('public/push-handlers.js')).toContain('urlIsOurs');
+    expect(read('server.ts')).not.toContain('[DEBUG] /api/storage/presigned-url called');
+  });
+});
+
+describe('Vibrations distinctes et parrainage renforcé', () => {
+  it('motifs de vibration distincts (application ouverte et fermée)', () => {
+    expect(read('public/push-handlers.js')).toContain('vibrationPatternFor');
+    expect(read('src/services/NotificationService.ts')).toContain('[500, 200, 500, 200, 500]');
+  });
+  it('parrainage : e-mails jetables refusés et plafond par connexion', () => {
+    const sv = read('server.ts');
+    expect(sv).toContain('REFERRAL_DISPOSABLE_DOMAINS');
+    expect(sv).toContain('REFERRAL_MAX_PER_IP_PER_DAY');
+    expect(sv).toContain('ipHash');
+  });
+});
+
+describe('Audit 2 : codes sûrs, invité sans alerte réelle, voisinage limité', () => {
+  it('codes générés avec crypto, invité = simulation, voisinage limité et atomique', () => {
+    const sv = read('server.ts');
+    expect(sv).toContain('secureRandomCode(10)');
+    expect(sv).not.toContain('Math.floor(100000 + Math.random() * 900000)');
+    expect(sv).toContain("verifiedUserId === 'guest' ||");
+    expect(sv).toContain('FieldValue.arrayUnion(authUser.uid)');
+    expect(sv).toContain('__nbJoinHits');
+  });
+});
+
+describe('Photo de profil : même photo en-tête et Paramètres', () => {
+  it('les Paramètres utilisent le même composant et la même source que l\'en-tête', () => {
+    const st = read('src/components/Views/SettingsView.tsx');
+    expect(st).toContain('<UserAvatar');
+    expect(st).toContain('(authUser || currentUser)?.avatar');
+  });
+});

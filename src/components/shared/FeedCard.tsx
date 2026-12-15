@@ -1102,7 +1102,7 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-amber-600 dark:text-[#D4AF37]">⚙️</span>
                     <span className="truncate">Mettre à jour la situation</span>
-                    <span className="text-[9.5px] text-gray-500 font-normal hidden sm:inline">(Auteur / Sentinelle)</span>
+                    <span className="text-[9.5px] text-gray-500 font-normal hidden sm:inline">(Auteur)</span>
                   </div>
                   <ChevronDown className={`w-4 h-4 text-gray-500 shrink-0 transition-transform duration-200 ${isSituationPanelOpen ? 'rotate-180 text-[#D4AF37]' : ''}`} />
                 </button>

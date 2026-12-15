@@ -78,6 +78,8 @@ import { QUICK_PAGE_OPTIONS, QUICK_ORIGINAL_IDS } from '../../config/quickPages'
 import { NAV_SLOT_OPTIONS, normalizeNavSlot, DEFAULT_NAV_SLOT } from '../../config/navSlot';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
+import { NotificationSoundPicker } from '../settings/NotificationSoundPicker';
+import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { FounderModeSwitch } from '../founder/FounderModeSwitch';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
@@ -257,7 +259,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
-  const { getModule, getModuleStatus, isModuleVisible } = useModuleRegistry();
+  const { getModule, getModuleStatus, isModuleVisible, isModuleOperationalForCitizen } = useModuleRegistry();
   const sentinelAccess = useSentinelAccess();
   const themeOff = useFeatureBlocked('settings_theme');
   const notifOff = useFeatureBlocked('settings_notifications');
@@ -888,11 +890,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-4 pt-1">
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37]/30 to-amber-900/30 border border-[#D4AF37]/40 flex items-center justify-center text-lg font-black text-[#D4AF37] overflow-hidden shrink-0">
-                {(currentUser?.avatar || firebaseUser?.photoURL) ? (
-                  <img src={currentUser?.avatar || firebaseUser?.photoURL || ''} alt={currentUser?.name || 'Avatar'} className="w-full h-full object-cover" />
-                ) : (
-                  currentUser?.name?.charAt(0).toUpperCase() || 'C'
-                )}
+                {/* Même photo que dans l'en-tête de l'application : même source (compte connecté) et même composant */}
+                <UserAvatar
+                  user={authUser || currentUser}
+                  src={(authUser || currentUser)?.avatar}
+                  name={(authUser || currentUser)?.name}
+                  frameId={(authUser || currentUser)?.avatarFrameId}
+                  auraId={(authUser || currentUser)?.avatarAuraId}
+                  accessoryId={(authUser || currentUser)?.avatarAccessoryId}
+                  size={48}
+                />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1286,12 +1293,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </span>
         </div>
 
+        {/* Son des notifications : verrouillé et masqué pour les citoyens tant que le Fondateur ne l'ouvre pas */}
+        {isModuleOperationalForCitizen('settings_notification_sounds') && <NotificationSoundPicker />}
+
         {/* Réponses de l'assistance */}
         <div className="flex items-center justify-between p-3 rounded-xl bg-gray-900/30 light:bg-[#FAF7F0] border border-gray-800/40 light:border-[#E5E0D5]/40">
           <div className="space-y-0.5 pr-3">
             <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Réponses de l'assistance citoyenne</p>
             <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-tight">
-              Recevoir une notification prioritaire lors d'une réponse de la cellule de crise ou des sentinelles.
+              Recevoir une notification prioritaire lors d'une réponse de l'équipe AfriSOS.
             </p>
           </div>
           <button

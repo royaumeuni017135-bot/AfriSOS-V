@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Bell, Check, ChevronDown, Facebook, HardDrive, Info, KeyRound, Loader2, LogOut, MessageCircle,
-  Moon, Palette, RefreshCw, ShieldCheck, Sun, Trash2, Type, UserCog, X, Zap
+  Bell, Check, ChevronDown, Facebook, HardDrive, History, Info, KeyRound, Loader2, LogOut, MessageCircle,
+  Moon, Palette, RefreshCw, ShieldCheck, Smartphone, Sun, Trash2, Type, UserCog, X, Zap
 } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import { FounderLinkLogin } from './FounderLinkLogin';
 import { NetworkBadge, type NetworkKind } from '../common/NetworkBadge';
 import { FounderPasscodeChange, FounderStartPage } from './FounderSettingsExtras';
+import { getFounderDeviceId, getFounderDeviceLabel } from '../../utils/founderDeviceId';
 import { getDisabledFonts, getStoredFontFamily, getStoredTextSize, saveFontFamily, saveTextSize, type FontFamily, type TextSize } from '../../utils/storage';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
 import { PushNotificationService, type PushStatus } from '../../services/PushNotificationService';
@@ -208,6 +209,103 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
     return () => { if (unsub) unsub(); };
   }, []);
 
+  // Notifications : catégories + heures de silence (les alertes critiques/sécurité partent toujours, non listées ici)
+  const [notifPrefs, setNotifPrefs] = useState<{ categories: { money: boolean; system: boolean }; quietHours: { enabled: boolean; start: string; end: string } } | null>(null);
+  const [notifPrefsBusy, setNotifPrefsBusy] = useState(false);
+  const loadNotifPrefs = useCallback(async () => {
+    try {
+      const u = auth?.currentUser; if (!u) return;
+      const token = await u.getIdToken();
+      const res = await fetch('/api/founder/notif-prefs', { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => null);
+      if (data?.success) setNotifPrefs({ categories: data.categories, quietHours: data.quietHours });
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => { void loadNotifPrefs(); }, [loadNotifPrefs]);
+  const saveNotifPrefs = useCallback(async (next: typeof notifPrefs) => {
+    if (!next) return;
+    setNotifPrefs(next);
+    setNotifPrefsBusy(true);
+    try {
+      const u = auth?.currentUser; if (!u) return;
+      const token = await u.getIdToken();
+      await fetch('/api/founder/notif-prefs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(next)
+      });
+    } finally {
+      setNotifPrefsBusy(false);
+    }
+  }, []);
+
+  // Appareils connectés : liste + déconnexion à distance
+  interface DeviceRow { docId: string; deviceId: string; label: string; lastSeenAt: string }
+  const [devices, setDevices] = useState<DeviceRow[] | null>(null);
+  const [devicesBusy, setDevicesBusy] = useState(false);
+  const currentDeviceId = useState(() => getFounderDeviceId())[0];
+  const loadDevices = useCallback(async () => {
+    try {
+      const u = auth?.currentUser; if (!u) return;
+      const token = await u.getIdToken();
+      const res = await fetch('/api/founder/devices', { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => null);
+      if (data?.success) setDevices(data.devices);
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => { void loadDevices(); }, [loadDevices]);
+  const handleRevokeDevice = useCallback(async (docId: string) => {
+    if (!window.confirm('Cette action coupe les sessions de ton compte fondateur sur TOUS les appareils. Tu devras te reconnecter ici (Google, puis ton code). Continuer ?')) return;
+    setDevicesBusy(true);
+    try {
+      const u = auth?.currentUser; if (!u) return;
+      const token = await u.getIdToken();
+      await fetch('/api/founder/devices/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ docId })
+      });
+      // Les sessions sont coupées côté serveur : on se reconnecte (Google, puis code) sur cet appareil.
+      try { await auth?.signOut(); } catch { /* ignoré */ }
+    } finally {
+      setDevicesBusy(false);
+    }
+  }, [loadDevices]);
+  const handleRevokeOthers = useCallback(async () => {
+    if (!window.confirm('Cette action coupe les sessions de ton compte fondateur sur TOUS les appareils. Tu devras te reconnecter ici (Google, puis ton code). Continuer ?')) return;
+    setDevicesBusy(true);
+    try {
+      const u = auth?.currentUser; if (!u) return;
+      const token = await u.getIdToken();
+      await fetch('/api/founder/devices/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ exceptDeviceId: currentDeviceId })
+      });
+      // Les sessions sont coupées côté serveur : on se reconnecte (Google, puis code) sur cet appareil.
+      try { await auth?.signOut(); } catch { /* ignoré */ }
+    } finally {
+      setDevicesBusy(false);
+    }
+  }, [loadDevices, currentDeviceId]);
+
+  // Historique : les dernières actions Fondateur (adminAuditLogs, déjà écrit par ailleurs)
+  interface AuditRow { id: string; action: string; at: string; by: string }
+  const [auditLog, setAuditLog] = useState<AuditRow[] | null>(null);
+  const [auditBusy, setAuditBusy] = useState(false);
+  const loadAuditLog = useCallback(async () => {
+    setAuditBusy(true);
+    try {
+      const u = auth?.currentUser; if (!u) return;
+      const token = await u.getIdToken();
+      const res = await fetch('/api/founder/audit-log?limit=20', { headers: { Authorization: `Bearer ${token}` } });
+      const data = await res.json().catch(() => null);
+      if (data?.success) setAuditLog(data.entries);
+    } finally {
+      setAuditBusy(false);
+    }
+  }, []);
+
   const refresh = useCallback(async () => {
     setBusy(true);
     setError('');
@@ -375,6 +473,52 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           )}
         </Section>
 
+        <Section id="appareils" openId={openSection} onToggle={toggleSection} title="Appareils connectés" icon={<Smartphone className="w-4 h-4" />}>
+          {!devices ? (
+            <p className="text-[12px] text-gray-500">Chargement…</p>
+          ) : devices.length === 0 ? (
+            <p className="text-[12px] text-gray-500">Aucun appareil enregistré pour le moment.</p>
+          ) : (
+            <div className="space-y-2">
+              {devices.map((d) => {
+                const isThis = d.deviceId === currentDeviceId;
+                return (
+                  <div key={d.docId} className="flex items-center justify-between gap-2 py-1.5 border-b border-white/10 last:border-0">
+                    <div className="min-w-0">
+                      <p className="text-[12px] text-gray-200 font-medium truncate">
+                        {d.label}{isThis && <span className="text-[#D4AF37]"> (cet appareil)</span>}
+                      </p>
+                      <p className="text-[11px] text-gray-500">
+                        {d.lastSeenAt ? `Vu le ${new Date(d.lastSeenAt).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''}
+                      </p>
+                    </div>
+                    {!isThis && (
+                      <button
+                        type="button"
+                        onClick={() => handleRevokeDevice(d.docId)}
+                        disabled={devicesBusy}
+                        className="shrink-0 px-2.5 py-1.5 rounded-lg border border-red-500/50 text-red-400 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        Déconnecter
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {devices.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleRevokeOthers}
+                  disabled={devicesBusy}
+                  className="w-full mt-1 min-h-[44px] px-3 rounded-lg border border-red-500/50 text-red-400 text-[12px] font-bold cursor-pointer disabled:opacity-50"
+                >
+                  Déconnecter tous les autres appareils
+                </button>
+              )}
+            </div>
+          )}
+        </Section>
+
         <Section id="affichage" openId={openSection} onToggle={toggleSection} title="Affichage" icon={<Zap className="w-4 h-4" />}>
           <div className="flex items-center justify-between py-1">
             <span className="text-[12px] text-gray-300 font-medium pr-2">Réduire les animations<br /><span className="text-[12px] text-gray-500 font-normal">Plus rapide, économise la batterie</span></span>
@@ -414,6 +558,66 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           {pushStatus?.permission === 'denied' && (
             <p className="text-[12px] text-gray-500">Autorise les notifications dans les réglages de ton navigateur pour ce site.</p>
           )}
+
+          <div className="mt-3 pt-3 border-t border-white/10 space-y-3">
+            <p className="text-[11px] text-gray-500">SOS, sécurité et code d'accès sont toujours envoyés, même en silence.</p>
+            {!notifPrefs ? (
+              <p className="text-[12px] text-gray-500">Chargement…</p>
+            ) : (
+              <>
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-[12px] text-gray-300 font-medium">Argent (paiements, recharges)</span>
+                  <button
+                    type="button"
+                    disabled={notifPrefsBusy}
+                    onClick={() => saveNotifPrefs({ ...notifPrefs, categories: { ...notifPrefs.categories, money: !notifPrefs.categories.money } })}
+                    className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${notifPrefs.categories.money ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+                  >
+                    {notifPrefs.categories.money ? 'Activé' : 'Coupé'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-[12px] text-gray-300 font-medium">Système (le reste)</span>
+                  <button
+                    type="button"
+                    disabled={notifPrefsBusy}
+                    onClick={() => saveNotifPrefs({ ...notifPrefs, categories: { ...notifPrefs.categories, system: !notifPrefs.categories.system } })}
+                    className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${notifPrefs.categories.system ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+                  >
+                    {notifPrefs.categories.system ? 'Activé' : 'Coupé'}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-[12px] text-gray-300 font-medium">Heures de silence</span>
+                  <button
+                    type="button"
+                    disabled={notifPrefsBusy}
+                    onClick={() => saveNotifPrefs({ ...notifPrefs, quietHours: { ...notifPrefs.quietHours, enabled: !notifPrefs.quietHours.enabled } })}
+                    className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${notifPrefs.quietHours.enabled ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+                  >
+                    {notifPrefs.quietHours.enabled ? 'Activées' : 'Désactivées'}
+                  </button>
+                </div>
+                {notifPrefs.quietHours.enabled && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="time"
+                      value={notifPrefs.quietHours.start}
+                      onChange={(e) => saveNotifPrefs({ ...notifPrefs, quietHours: { ...notifPrefs.quietHours, start: e.target.value } })}
+                      className="flex-1 px-2 py-1.5 rounded-lg border border-white/15 bg-black/30 text-gray-200 text-[12px]"
+                    />
+                    <span className="text-gray-500 text-[11px]">à</span>
+                    <input
+                      type="time"
+                      value={notifPrefs.quietHours.end}
+                      onChange={(e) => saveNotifPrefs({ ...notifPrefs, quietHours: { ...notifPrefs.quietHours, end: e.target.value } })}
+                      className="flex-1 px-2 py-1.5 rounded-lg border border-white/15 bg-black/30 text-gray-200 text-[12px]"
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </Section>
 
         <Section id="donnees" openId={openSection} onToggle={toggleSection} title="Application &amp; Données" icon={<HardDrive className="w-4 h-4" />}>
@@ -451,6 +655,32 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
               <p className="text-[12px] text-gray-400">Aucun contact configuré pour le moment.</p>
             )}
           </div>
+        </Section>
+
+        <Section
+          id="historique"
+          openId={openSection}
+          onToggle={(id) => { toggleSection(id); if (id === 'historique' && !auditLog) void loadAuditLog(); }}
+          title="Historique"
+          icon={<History className="w-4 h-4" />}
+        >
+          {auditBusy ? (
+            <p className="text-[12px] text-gray-500">Chargement…</p>
+          ) : !auditLog || auditLog.length === 0 ? (
+            <p className="text-[12px] text-gray-500">Aucune action enregistrée pour le moment.</p>
+          ) : (
+            <div className="space-y-1.5 max-h-64 overflow-y-auto">
+              {auditLog.map((e) => (
+                <div key={e.id} className="py-1 border-b border-white/10 last:border-0">
+                  <p className="text-[12px] text-gray-200 font-medium">{e.action}</p>
+                  <p className="text-[11px] text-gray-500">
+                    {e.at ? new Date(e.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                    {e.by ? ` · ${e.by}` : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </Section>
 
       </div>

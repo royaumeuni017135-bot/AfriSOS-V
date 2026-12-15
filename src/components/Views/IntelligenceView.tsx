@@ -1,3 +1,5 @@
+import { ActivePassBanner } from '../common/ActivePassBanner';
+import { PLAN_DISPLAY_NAMES } from '../../shared/proLimits';
 import React, { useState, useMemo } from 'react';
 import { InfoBubble } from '../ui/InfoBubble';
 import { 
@@ -69,7 +71,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
   const riskMatrixSub = useSubFeature('intelligence_risk_matrix');
   
   // User Plan Check (Centralized with Founder Simulation support)
-  const { planId: effectivePlanId, isSimulated, realPlanId, clearSimulatedPlan, setSimulatedPlan } = useEffectivePlan();
+  const { planId: effectivePlanId, isSimulated, realPlanId, clearSimulatedPlan, setSimulatedPlan, isActive: planIsActive, expiresAt: planExpiresAt } = useEffectivePlan();
   const isPremiumChauffeur = effectivePlanId === 'PREMIUM_CHAUFFEUR' || effectivePlanId === 'PRO' || effectivePlanId === 'ENTERPRISE';
 
 
@@ -252,7 +254,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           `Analyse temps réel AfriSOS pour ${cityName} :\n\n` +
           `Actuellement, ${situations.length} situation(s) détectée(s), dont ${criticals.length} alerte(s) critique(s).\n\n` +
           `${summary}\n\n` +
-          `Recommandation : Observez les indices de confiance et les confirmations des Sentinelles avant tout déplacement.`
+          `Recommandation : Observez les indices de confiance et les confirmations des citoyens avant tout déplacement.`
         );
       }
       setIsAsking(false);
@@ -321,6 +323,11 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
           ) : undefined
         }
       />
+
+      {/* Plan payant actif (Chauffeur Premium, Pro, Ultra) : bandeau léger */}
+      {isPremiumChauffeur && effectivePlanId !== 'FREE' && (isSimulated || planIsActive) && (
+        <ActivePassBanner name={`Plan ${PLAN_DISPLAY_NAMES[effectivePlanId]}`} expiresAt={isSimulated ? undefined : planExpiresAt} testId="plan-active-banner" />
+      )}
 
       {/* Explication Contextuelle Card */}
       <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--card-border)] text-xs text-[var(--text-secondary)] leading-relaxed shadow-xs">

@@ -171,7 +171,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   // Automatically select alert if focusedAlertId is passed from parent
   useEffect(() => {
     if (focusedAlertId && alerts.length > 0) {
-      const found = alerts.find(a => a.alertId === focusedAlertId);
+      const found = alerts.find(a => a.alertId === focusedAlertId || (a as any).id === focusedAlertId || (a as any).incidentId === focusedAlertId);
       if (found) {
         setSelectedAlert(found);
       }
@@ -355,7 +355,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           confidenceScore: data.confidenceScore
         } : null);
       }
-      setActionSuccessMsg("Signalement transmis. Les Sentinelles AfriSOS réévaluent la situation.");
+      setActionSuccessMsg("Signalement transmis. Merci, la situation sera réévaluée.");
       setTimeout(() => setActionSuccessMsg(null), 3000);
     } catch (err) {
       setActionSuccessMsg("Action temporairement indisponible.");
@@ -650,7 +650,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
               <div className="p-2.5 bg-black/30 light:bg-[#F2EFE8] rounded-xl border border-gray-800/50 light:border-[#E5E0D5] text-[10px] text-gray-400 light:text-[#57524D] flex items-start gap-2">
                 <Info className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0 mt-0.5" />
                 <span>
-                  Cette alerte a été consolidée par l'algorithme déterministe Sentinel à partir des signalements corroborés du secteur.
+                  Cette alerte a été consolidée par l'algorithme AfriSOS à partir des signalements corroborés du secteur.
                 </span>
               </div>
             </div>
@@ -1007,7 +1007,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           <div className="p-4 rounded-3xl bg-[#111114] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-3 shadow-xs">
             <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
               <div>
-                <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">Lieux Surveillés (Sentinelle)</h3>
+                <h3 className="text-xs font-black text-[#171513] dark:text-white font-serif uppercase tracking-wider">Lieux surveillés</h3>
                 <p className="text-[10px] text-gray-400 light:text-[#7A746E]">Vos adresses clés, gardées ici comme repères. Pour être alerté automatiquement, ajoutez-les aussi dans Notifications → Lieux surveillés.</p>
               </div>
               <button

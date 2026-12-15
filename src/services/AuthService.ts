@@ -13,14 +13,8 @@ export class AuthService {
    * Émet les logs de diagnostic requis.
    */
   static async waitForAuthenticatedUser(timeoutMs = 12000): Promise<FirebaseUser> {
-    console.log('[DIAGNOSTIC] AUTH_INIT_START');
 
     if (!auth) {
-      console.log('[DIAGNOSTIC] AUTH_STATE_READY');
-      console.log('[DIAGNOSTIC] AUTH_USER_PRESENT: false');
-      console.log('[DIAGNOSTIC] AUTH_UID_PRESENT: false');
-      console.log('[DIAGNOSTIC] AUTH_PROVIDER: none');
-      console.log('[DIAGNOSTIC] AUTH_TOKEN_PRESENT: false');
       throw new Error('Service d\'authentification non disponible ou non configuré.');
     }
 
@@ -71,31 +65,22 @@ export class AuthService {
       });
     }
 
-    console.log('[DIAGNOSTIC] AUTH_STATE_READY');
 
     // 4. Si toujours aucun utilisateur Firebase réel
     if (!currentUser) {
-      console.log('[DIAGNOSTIC] AUTH_USER_PRESENT: false');
-      console.log('[DIAGNOSTIC] AUTH_UID_PRESENT: false');
-      console.log('[DIAGNOSTIC] AUTH_PROVIDER: none');
-      console.log('[DIAGNOSTIC] AUTH_TOKEN_PRESENT: false');
       throw new Error('Authentification requise : Aucun utilisateur connecté. Veuillez vous connecter avec votre compte Google.');
     }
 
     // 5. Utilisateur réel présent
-    console.log('[DIAGNOSTIC] AUTH_USER_PRESENT: true');
-    console.log('[DIAGNOSTIC] AUTH_UID_PRESENT: true');
 
     const providerId = currentUser.providerData?.[0]?.providerId || '';
     const providerLabel = providerId.includes('google') 
       ? 'google' 
       : (providerId ? 'autre' : (currentUser.isAnonymous ? 'none' : 'autre'));
-    console.log(`[DIAGNOSTIC] AUTH_PROVIDER: ${providerLabel}`);
 
     // 6. Récupération du JWT officiel Firebase avec forçage de rafraîchissement
     const token = await currentUser.getIdToken(true);
     const hasToken = Boolean(token && token.trim().length > 0);
-    console.log(`[DIAGNOSTIC] AUTH_TOKEN_PRESENT: ${hasToken}`);
 
     if (!hasToken) {
       throw new Error('Impossible d\'obtenir un token d\'authentification valide.');
