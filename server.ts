@@ -11384,7 +11384,6 @@ export function resetUploadDailyUsageStore(): void {
 // Cloudflare R2 Presigned URL Generation Endpoint
 // Sécurité F9 : Authentification centralisée via authenticateFirebaseRequest et rate-limiting par UID
 app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, async (req, res) => {
-  console.log("[DEBUG] /api/storage/presigned-url called");
   try {
     const authUser = (req as any).authUser;
     if (rejectIfEmailUnverified(res, authUser)) return;
