@@ -294,8 +294,9 @@ function getInlineScriptHashes(): string[] {
     
     let match;
     while ((match = scriptRegex.exec(html)) !== null) {
-      const content = match[1].trim();
-      if (content) {
+      // Le navigateur calcule l'empreinte sur le texte EXACT du script (espaces et retours à la ligne compris) : pas de trim().
+      const content = match[1];
+      if (content.trim()) {
         const hash = crypto.createHash('sha256').update(content).digest('base64');
         hashes.push(`'sha256-${hash}'`);
       }
@@ -377,8 +378,8 @@ app.use(helmet({
       fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
       mediaSrc: ["'self'", "blob:", "https:"],
-      connectSrc: ["'self'", "https://*.googleapis.com", "https://*.firebaseio.com", "wss://*.firebaseio.com", "https://*.firebaseapp.com", "https://*.cloudflarestorage.com", "https://*.r2.dev", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://api.open-meteo.com", "https://api.dicebear.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
-      frameSrc: ["https://*.firebaseapp.com", "https://accounts.google.com"],
+      connectSrc: ["'self'", "https://*.googleapis.com", "https://apis.google.com", "https://unpkg.com", "https://fonts.gstatic.com", "https://lh3.googleusercontent.com", "https://images.unsplash.com", "https://www.google.com", "https://*.firebaseio.com", "wss://*.firebaseio.com", "https://*.firebaseapp.com", "https://*.cloudflarestorage.com", "https://*.r2.dev", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://api.open-meteo.com", "https://api.dicebear.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
+      frameSrc: ["'self'", "https://*.firebaseapp.com", "https://accounts.google.com"],
       workerSrc: ["'self'", "blob:"],
       manifestSrc: ["'self'"],
       objectSrc: ["'none'"],
