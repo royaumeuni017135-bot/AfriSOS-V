@@ -79,6 +79,7 @@ import { NAV_SLOT_OPTIONS, normalizeNavSlot, DEFAULT_NAV_SLOT } from '../../conf
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { NotificationSoundPicker } from '../settings/NotificationSoundPicker';
+import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { FounderModeSwitch } from '../founder/FounderModeSwitch';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
@@ -889,11 +890,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-4 pt-1">
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37]/30 to-amber-900/30 border border-[#D4AF37]/40 flex items-center justify-center text-lg font-black text-[#D4AF37] overflow-hidden shrink-0">
-                {(currentUser?.avatar || firebaseUser?.photoURL) ? (
-                  <img src={currentUser?.avatar || firebaseUser?.photoURL || ''} alt={currentUser?.name || 'Avatar'} className="w-full h-full object-cover" />
-                ) : (
-                  currentUser?.name?.charAt(0).toUpperCase() || 'C'
-                )}
+                {/* Même photo que dans l'en-tête de l'application : même source (compte connecté) et même composant */}
+                <UserAvatar
+                  user={authUser || currentUser}
+                  src={(authUser || currentUser)?.avatar}
+                  name={(authUser || currentUser)?.name}
+                  frameId={(authUser || currentUser)?.avatarFrameId}
+                  auraId={(authUser || currentUser)?.avatarAuraId}
+                  accessoryId={(authUser || currentUser)?.avatarAccessoryId}
+                  size={48}
+                />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">

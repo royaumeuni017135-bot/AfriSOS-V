@@ -2204,3 +2204,11 @@ describe('Audit 2 : codes sûrs, invité sans alerte réelle, voisinage limité'
     expect(sv).toContain('__nbJoinHits');
   });
 });
+
+describe('Photo de profil : même photo en-tête et Paramètres', () => {
+  it('les Paramètres utilisent le même composant et la même source que l\'en-tête', () => {
+    const st = read('src/components/Views/SettingsView.tsx');
+    expect(st).toContain('<UserAvatar');
+    expect(st).toContain('(authUser || currentUser)?.avatar');
+  });
+});
