@@ -2164,3 +2164,12 @@ describe('Sons de notification : module verrouillé, vide, visible du Fondateur'
     expect(read('src/services/NotificationService.ts')).toContain('playCustomNotificationSound');
   });
 });
+
+describe('CSP : corrections avant activation', () => {
+  it('empreintes exactes des scripts, cadre de connexion Google sur notre domaine, sources de service worker', () => {
+    const sv = read('server.ts');
+    expect(sv).not.toContain('match[1].trim();');
+    expect(sv).toContain("frameSrc: [\"'self'\"");
+    for (const h of ['https://unpkg.com', 'https://fonts.gstatic.com', 'https://lh3.googleusercontent.com', 'https://images.unsplash.com', 'https://apis.google.com']) expect(sv).toContain(h);
+  });
+});
