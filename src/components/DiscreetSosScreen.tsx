@@ -27,16 +27,20 @@ async function waitForAuth(maxMs = 8000): Promise<boolean> {
   return !!auth?.currentUser;
 }
 
-function useGestures(onGesture: () => void) {
+function useGestures(onGesture: () => void, onProgress?: (p: { taps: number; holdMs: number }) => void) {
   const taps = React.useRef<number[]>([]);
   const timer = React.useRef<number | null>(null);
   const down = React.useRef(false);
   const lastDown = React.useRef(0);
   const cb = React.useRef(onGesture);
   cb.current = onGesture;
+  const prog = React.useRef(onProgress);
+  prog.current = onProgress;
+  const ticker = React.useRef<number | null>(null);
+  const stopTicker = () => { if (ticker.current) { window.clearInterval(ticker.current); ticker.current = null; } };
 
   const clear = () => { if (timer.current) { window.clearTimeout(timer.current); timer.current = null; } };
-  const release = React.useCallback(() => { down.current = false; clear(); }, []);
+  const release = React.useCallback(() => { down.current = false; clear(); stopTicker(); prog.current?.({ taps: taps.current.length, holdMs: 0 }); }, []);
 
   // Le doigt touche l'écran. On compte les appuis dès le contact (pas au relâchement) : 3 appuis rapides marchent
   // même si Android perd un « relâchement ». Un appui long de 3 s déclenche aussi, même si Android annule l'événement
@@ -48,9 +52,16 @@ function useGestures(onGesture: () => void) {
     down.current = true;
     clear();
     taps.current = [...taps.current.filter((t) => now - t < TAP_WINDOW_MS), now];
+    prog.current?.({ taps: taps.current.length, holdMs: 0 });
     if (taps.current.length >= 3) { taps.current = []; cb.current(); return; }
+    stopTicker();
+    if (prog.current) {
+      const t0 = Date.now();
+      ticker.current = window.setInterval(() => prog.current?.({ taps: taps.current.length, holdMs: Date.now() - t0 }), 150);
+    }
     timer.current = window.setTimeout(() => {
       timer.current = null;
+      stopTicker();
       if (down.current) { taps.current = []; cb.current(); }
     }, LONG_PRESS_MS);
   }, []);
@@ -69,6 +80,7 @@ function useGestures(onGesture: () => void) {
       window.removeEventListener('blur', up);
       document.removeEventListener('visibilitychange', up);
       clear();
+      stopTicker();
     };
   }, [release]);
 
@@ -118,12 +130,17 @@ const SetupPage: React.FC<{ onStart: () => void; onActivated: () => void }> = ({
     } catch { setGps(null); }
   }, []);
 
-  const g = useGestures(() => setRecognized((n) => n + 1));
+  const [live, setLive] = React.useState({ taps: 0, holdMs: 0 });
+  const g = useGestures(() => setRecognized((n) => n + 1), setLive);
   const logged = !loading && !!firebaseUser && !isGuest;
   const ready = logged && contacts > 0 && sosSub.active;
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-gray-100 p-5 space-y-4" data-testid="discreet-setup">
+    <div
+      className="fixed inset-0 overflow-y-auto overscroll-contain bg-[#0A0A0A] text-gray-100 p-5 pb-32 space-y-4"
+      style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+      data-testid="discreet-setup"
+    >
       <h1 className="text-lg font-black text-[#D4AF37]">Mode discret</h1>
       <p className="text-sm text-gray-300">
         Écran noir sans aucun texte. <b>3 appuis rapides</b> ou <b>un appui long de 3 secondes</b> envoient ton SOS
@@ -148,7 +165,13 @@ const SetupPage: React.FC<{ onStart: () => void; onActivated: () => void }> = ({
           className="min-h-[120px] rounded-lg bg-black border border-gray-700 flex items-center justify-center text-xs text-gray-400 select-none"
           style={{ touchAction: 'manipulation' }}
         >
-          {practice ? `Fais le geste ici (3 appuis rapides ou appui long 3 s). Gestes reconnus : ${recognized}` : 'Touche ici pour commencer l’essai'}
+          {practice ? (
+            <span className="text-center space-y-1">
+              <span className="block">Appuis rapides : <b>{Math.min(live.taps, 3)} / 3</b></span>
+              <span className="block">Appui long : <b>{(Math.min(live.holdMs, 3000) / 1000).toFixed(1)} s / 3 s</b></span>
+              <span className="block text-green-400">Gestes reconnus : <b>{recognized}</b></span>
+            </span>
+          ) : 'Touche ici pour commencer l’essai'}
         </div>
       </div>
 
