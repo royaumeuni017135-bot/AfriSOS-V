@@ -3136,6 +3136,7 @@ export default function App() {
     return (
       <AuthProvider>
         <ModuleRegistryProvider>
+          <ShakeSosWatcher />
           <DiscreetSosScreen />
         </ModuleRegistryProvider>
       </AuthProvider>
