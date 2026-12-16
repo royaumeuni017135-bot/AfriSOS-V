@@ -2299,3 +2299,12 @@ describe('Mode discret (SOS silencieux)', () => {
     expect(read('src/components/Views/SettingsView.tsx')).toContain('<DiscreetModeSettings />');
   });
 });
+
+describe('Mode discret : icône sur l’écran d’accueil', () => {
+  it('la page s’appelle Notes, icône neutre, adresse à copier', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain("document.title = 'Notes'");
+    expect(s).toContain('/icons/discreet-notes-192.png');
+    expect(s).toContain('discreet-address');
+  });
+});
