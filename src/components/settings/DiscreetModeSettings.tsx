@@ -50,7 +50,7 @@ export const DiscreetModeSettings: React.FC = () => {
         <span className="min-w-0">
           <span className="block text-xs font-bold text-gray-200 light:text-[#171513]">SOS par secousse (option)</span>
           <span className="block text-[11px] text-gray-400 light:text-[#57524D]">
-            Application ouverte : 8 grosses secousses en 4 secondes. Attention : une alerte réelle part. Désactivé par défaut.
+            Application ouverte : 4 grosses secousses en 3 secondes. Attention : une alerte réelle part. Désactivé par défaut.
           </span>
         </span>
         <span className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${shake ? 'bg-[#D4AF37]' : 'bg-gray-700 light:bg-gray-300'}`} aria-hidden="true">
