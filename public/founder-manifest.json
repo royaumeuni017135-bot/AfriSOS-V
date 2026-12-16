@@ -6,30 +6,30 @@
   "start_url": "/The_Throne_Of_Sylvester_Founder",
   "scope": "/The_Throne_Of_Sylvester_Founder",
   "display": "standalone",
-  "background_color": "#070A0F",
+  "background_color": "#0A0804",
   "theme_color": "#D4AF37",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/icons/founder-portal-192.png",
+      "src": "/icons/founder-portal-v2-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/founder-portal-512.png",
+      "src": "/icons/founder-portal-v2-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/founder-portal-maskable-192.png",
+      "src": "/icons/founder-portal-v2-maskable-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icons/founder-portal-maskable-512.png",
+      "src": "/icons/founder-portal-v2-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

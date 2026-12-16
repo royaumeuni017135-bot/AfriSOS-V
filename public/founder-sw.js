@@ -1,7 +1,7 @@
 importScripts('/push-handlers.js');
 
-const CACHE_NAME = 'afrisos-founder-v0.9.1-portal';
-const SW_VERSION = 'v1.4.7';
+const CACHE_NAME = 'afrisos-founder-v0.9.2-portal';
+const SW_VERSION = 'v1.4.8';
 console.log('[SW-Founder] Founder Service Worker version:', SW_VERSION);
 
 const ASSETS_TO_CACHE = [
@@ -16,7 +16,11 @@ const ASSETS_TO_CACHE = [
   '/icons/founder-portal-192.png',
   '/icons/founder-portal-512.png',
   '/icons/founder-portal-maskable-192.png',
-  '/icons/founder-portal-maskable-512.png'
+  '/icons/founder-portal-maskable-512.png',
+  '/icons/founder-portal-v2-192.png',
+  '/icons/founder-portal-v2-512.png',
+  '/icons/founder-portal-v2-maskable-192.png',
+  '/icons/founder-portal-v2-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {

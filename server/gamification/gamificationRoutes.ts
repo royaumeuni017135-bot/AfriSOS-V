@@ -438,7 +438,8 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
       if (t.credited && t.credited[c.uid]) return res.json({ success: true, onSite: t.onSite ? t.onSite[c.uid] === true : null });
       const distance = distanceMeters(lat, lng, iLat, iLng);
       // Position trop imprécise (> 300 m d'erreur) : pas de preuve fiable.
-      const precise = !Number.isFinite(accuracy) || accuracy <= 300;
+      // Un vrai GPS indique toujours sa précision : sans elle (envoi forgé par un script), aucune preuve « sur place ».
+      const precise = Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 300;
       const onSite = precise && distance <= cfg.voteXp.onSiteRadiusM;
       await trackRef.set({ onSite: { [c.uid]: onSite }, updatedAt: new Date().toISOString() }, { merge: true });
       // Le taux de confiance du signalement ne compte que les votes faits sur place (listes écrites par le serveur uniquement).
