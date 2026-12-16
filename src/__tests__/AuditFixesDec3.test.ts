@@ -2272,3 +2272,11 @@ describe('Réglages : modules longs en fenêtre au milieu', () => {
     expect(m).toContain('min-h-[44px]');
   });
 });
+
+describe('Économie de données : aperçus vidéo', () => {
+  it('ne télécharge pas les vidéos sans affiche quand le réglage est actif', () => {
+    const f = read('src/components/shared/FeedCard.tsx');
+    expect(f).toContain('visible && PREVIEW_POSTERLESS_VIDEOS && !dataSaver');
+    expect(read('src/hooks/useDataSaver.ts')).toContain('afrisos-data-saver-changed');
+  });
+});

@@ -25,8 +25,8 @@ export const DataSaverToggle: React.FC = () => {
           <span className="block text-xs font-bold text-gray-200 light:text-[#171513]">Économie de données</span>
           <span className="block text-xs text-gray-400 light:text-[#5A5347]">
             {on
-              ? 'Activée : rien n’est préchargé en arrière-plan.'
-              : 'Désactivée : l’application prépare les écrans et les débuts de vidéos pour aller plus vite.'}
+              ? 'Activée : pas de préchargement, et les vidéos sans image d’aperçu ne se téléchargent qu’au toucher.'
+              : 'Désactivée : l’application prépare les écrans et les débuts de vidéos pour aller plus vite (consomme un peu plus de données).'}
           </span>
         </span>
         <span
