@@ -2327,3 +2327,12 @@ describe('Secousse SOS : 4 secousses en 2 secondes avec compteur de test', () =>
     expect(read('src/components/settings/DiscreetModeSettings.tsx')).toContain('shake-test-panel');
   });
 });
+
+describe('Mode discret : page d’essai défilable avec retour à chaque appui', () => {
+  it('défile et affiche appuis / durée d’appui en direct', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain('fixed inset-0 overflow-y-auto');
+    expect(s).toContain('Appuis rapides');
+    expect(s).toContain('Appui long');
+  });
+});
