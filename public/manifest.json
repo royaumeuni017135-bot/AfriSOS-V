@@ -44,6 +44,19 @@
   ],
   "shortcuts": [
     {
+      "name": "Notes",
+      "short_name": "Notes",
+      "description": "Bloc-notes",
+      "url": "/?discreet=1",
+      "icons": [
+        {
+          "src": "/icons/discreet-notes-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
       "name": "Signaler",
       "short_name": "Signaler",
       "description": "Signaler rapidement un incident ou une urgence",

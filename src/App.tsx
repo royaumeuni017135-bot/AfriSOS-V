@@ -120,6 +120,8 @@ import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
 import { startIdlePrefetch } from './utils/idlePrefetch';
+import { DiscreetSosScreen } from './components/DiscreetSosScreen';
+import { ShakeSosWatcher } from './components/ShakeSosWatcher';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isFounderHostKnown, isFounderSeparatedOffHost } from './utils/founderHostRedirect';
 import { FounderHostLock } from './components/founder/FounderHostLock';
@@ -3128,12 +3130,24 @@ function MainAppContent() {
 }
 
 export default function App() {
+  // Mode discret : écran noir ouvert par le raccourci « Notes » (/?discreet=1), sans le reste de l'application
+  const isDiscreet = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('discreet') === '1';
+  if (isDiscreet) {
+    return (
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <DiscreetSosScreen />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+  }
   return (
     <AuthProvider>
       <ModuleRegistryProvider>
         <CountryRegistryProvider>
           <HeaderSyncProvider>
             <KeyboardDebugOverlay />
+            <ShakeSosWatcher />
             <MainAppContent />
           </HeaderSyncProvider>
         </CountryRegistryProvider>

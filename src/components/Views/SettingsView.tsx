@@ -81,6 +81,7 @@ import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegist
 import { NotificationSoundPicker } from '../settings/NotificationSoundPicker';
 import { DataSaverToggle } from '../settings/DataSaverToggle';
 import { SettingsPopupModule } from '../settings/SettingsPopupModule';
+import { DiscreetModeSettings } from '../settings/DiscreetModeSettings';
 import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { FounderModeSwitch } from '../founder/FounderModeSwitch';
@@ -1298,6 +1299,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Son des notifications : verrouillé et masqué pour les citoyens tant que le Fondateur ne l'ouvre pas */}
         {isModuleOperationalForCitizen('settings_notification_sounds') && <NotificationSoundPicker />}
         <DataSaverToggle />
+        <DiscreetModeSettings />
 
         {/* Réponses de l'assistance */}
         <div className="flex items-center justify-between p-3 rounded-xl bg-gray-900/30 light:bg-[#FAF7F0] border border-gray-800/40 light:border-[#E5E0D5]/40">
