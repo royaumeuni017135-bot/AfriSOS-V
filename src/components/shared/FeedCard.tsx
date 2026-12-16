@@ -54,6 +54,7 @@ import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCommentCount } from '../../hooks/useCommentCount';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { PREVIEW_POSTERLESS_VIDEOS } from '../../config/mediaPreview';
+import { VideoWarmup } from './VideoWarmup';
 
 // Cache en mémoire des ratios médias déjà connus pour éviter tout décalage de mise en page (CLS) dans le Flux
 const KNOWN_MEDIA_RATIOS = new Map<string, number>();
@@ -1216,6 +1217,7 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
               maxHeight: density === 'home' ? undefined : '450px',
             }}
           >
+            {isVideo && !isPlayingVideo && <VideoWarmup url={firstMedia.url} />}
             {isVideo ? (
               isPlayingVideo ? (
                 <video

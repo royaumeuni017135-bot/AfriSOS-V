@@ -2244,3 +2244,19 @@ describe('Carte : barre pliée, les autres éléments remontent', () => {
     expect(m).toContain('absolute ${T16} right-3');
   });
 });
+
+describe('Chargement plus rapide (économie de données)', () => {
+  it('précharge les écrans en arrière-plan et respecte l’économie de données', () => {
+    expect(read('src/App.tsx')).toContain('startIdlePrefetch([');
+    const saver = read('src/utils/dataSaver.ts');
+    expect(saver).toContain('saveData');
+    expect(saver).toContain("effectiveType === '2g'");
+  });
+  it('préchauffe au plus 5 débuts de vidéo sans balise vidéo cachée', () => {
+    const w = read('src/components/shared/VideoWarmup.tsx');
+    expect(w).toContain('MAX_PER_SESSION = 5');
+    expect(w).not.toContain('<video');
+    expect(read('src/components/shared/FeedCard.tsx')).toContain('<VideoWarmup');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('<DataSaverToggle />');
+  });
+});
