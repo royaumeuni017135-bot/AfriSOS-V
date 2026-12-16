@@ -12,13 +12,16 @@ import type { TripAlertChoice } from '../../services/FamilyTripAlertService';
  */
 interface Props {
   onChange: (choice: TripAlertChoice | null) => void;
+  /** Ouvre la page Famille (pour créer le Cercle familial) */
+  onOpenFamily?: () => void;
 }
 
-export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
+export const FamilyTripShare: React.FC<Props> = ({ onChange, onOpenFamily }) => {
   const { firebaseUser, isGuest } = useAuth();
   const { isModuleVisible, isSuperFounder } = useModuleRegistry();
   const enabled = !isGuest && !!firebaseUser && isModuleVisible('family_trip_alerts');
   const [circle, setCircle] = useState<FamilyCircle | null>(null);
+  const [circleLoaded, setCircleLoaded] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [arrival, setArrival] = useState(true);
   const [watch, setWatch] = useState(false);
@@ -28,7 +31,9 @@ export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
   useEffect(() => {
     let alive = true;
     if (!enabled || !firebaseUser?.uid) { setCircle(null); return; }
-    FamilyService.getUserCircle(firebaseUser.uid).then((c) => { if (alive) setCircle(c); }).catch(() => { if (alive) setCircle(null); });
+    FamilyService.getUserCircle(firebaseUser.uid)
+      .then((c) => { if (alive) { setCircle(c); setCircleLoaded(true); } })
+      .catch(() => { if (alive) { setCircle(null); setCircleLoaded(true); } });
     return () => { alive = false; };
   }, [enabled, firebaseUser?.uid]);
 
@@ -78,6 +83,29 @@ export const FamilyTripShare: React.FC<Props> = ({ onChange }) => {
         )}
         {simStep > 0 && (
           <button type="button" onClick={() => { setSimStep(0); setSimPicked(['Aya']); }} className="w-full min-h-[40px] rounded-xl border border-gray-400 text-xs font-bold text-gray-800 dark:text-gray-200 cursor-pointer">Recommencer</button>
+        )}
+      </div>
+    );
+  }
+
+  if (enabled && circleLoaded && (!circle || others.length === 0)) {
+    // Petit message d'aide : pas de Cercle familial (ou personne d'autre dedans) = personne à prévenir
+    const alone = !!circle;
+    return (
+      <div data-testid="family-trip-hint" className="rounded-2xl border border-[#D4AF37]/40 bg-white dark:bg-black/30 p-3 space-y-2 text-left">
+        <div className="flex items-center gap-2">
+          <Users className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+          <p className="text-xs font-black text-gray-900 dark:text-white">Prévenir mes proches</p>
+        </div>
+        <p className="text-xs text-gray-700 dark:text-gray-300">
+          {alone
+            ? 'Invite un proche dans ton Cercle familial pour pouvoir le prévenir quand tu pars.'
+            : 'Crée un Cercle familial pour prévenir tes proches quand tu pars en trajet.'}
+        </p>
+        {onOpenFamily && (
+          <button type="button" onClick={onOpenFamily} data-testid="family-trip-hint-open" className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer">
+            {alone ? 'Ouvrir mon Cercle familial' : 'Créer mon Cercle familial'}
+          </button>
         )}
       </div>
     );

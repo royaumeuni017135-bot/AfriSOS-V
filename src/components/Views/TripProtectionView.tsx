@@ -72,6 +72,7 @@ interface TripProtectionViewProps {
   onOpenIntelligence?: () => void;
   onBack?: () => void;
   onTripChange?: (trip: ProtectedTrip | null) => void;
+  onOpenFamily?: () => void;
 }
 
 export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
@@ -80,7 +81,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   onOpenMap,
   onOpenIntelligence,
   onBack,
-  onTripChange
+  onTripChange,
+  onOpenFamily
 }) => {
   const effectiveCity = selectedCity || CITY_PRESETS[0];
 
@@ -1297,7 +1299,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   * Indice basé sur les informations AfriSOS disponibles en temps réel. AfriSOS n'assume aucune sécurité absolue et ne remplace pas votre vigilance.
                 </div>
 
-                <FamilyTripShare onChange={setFamilyChoice} />
+                <FamilyTripShare onChange={setFamilyChoice} onOpenFamily={onOpenFamily} />
 
                 {/* ACTIONS BOUTONS */}
                 <div className="grid grid-cols-2 gap-2 pt-2">
@@ -1517,7 +1519,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   Sélectionnez votre départ et votre destination dans la liste ou sur la carte pour lancer l'analyse du trajet.
                 </p>
               </div>
-              <FamilyTripShare onChange={setFamilyChoice} />
+              <FamilyTripShare onChange={setFamilyChoice} onOpenFamily={onOpenFamily} />
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
