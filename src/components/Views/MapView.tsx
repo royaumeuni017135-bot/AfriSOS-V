@@ -239,6 +239,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   // Barre du haut pliable + recherche de lieux (départ / arrivée du trajet)
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
+  // Quand la barre du haut est pliée, tout le reste remonte et se colle à l'en-tête de l'application
+  const T16 = headerCollapsed ? 'top-10' : 'top-16';
+  const T20 = headerCollapsed ? 'top-14' : 'top-20';
   const [showPlaceSearch, setShowPlaceSearch] = useState(false);
   const [placeQuery, setPlaceQuery] = useState('');
   const [placeResults, setPlaceResults] = useState<Array<{ name: string; city: string; district?: string; lat: number; lng: number }>>([]);
@@ -1426,7 +1429,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* RECHERCHE DE LIEUX */}
       {showPlaceSearch && !headerCollapsed && !isFormActive && (
-        <div data-testid="map-place-search-panel" className="absolute top-16 left-3 right-3 z-[450] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 text-[#171513] dark:text-white shadow-2xl backdrop-blur-md space-y-2">
+        <div data-testid="map-place-search-panel" className={`absolute ${T16} left-3 right-3 z-[450] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 text-[#171513] dark:text-white shadow-2xl backdrop-blur-md space-y-2`}>
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -1469,7 +1472,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* PANNEAU DE FILTRES EN POPOVER COMPACT */}
       {showFilterMenu && (
-        <div className="absolute top-16 left-3 right-3 z-[450] p-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-md animate-in fade-in space-y-1">
+        <div className={`absolute ${T16} left-3 right-3 z-[450] p-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-md animate-in fade-in space-y-1`}>
           <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
             <span className="text-[11px] font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider font-mono">
               ⚡ Filtrer par catégorie
@@ -1505,7 +1508,7 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* BAROMÈTRE COMMUNAUTAIRE HYPERLOCAL ("Vibe du quartier") */}
-      <div className={`absolute top-16 left-3 z-[420] ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
+      <div className={`absolute ${T16} left-3 z-[420] ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
         <NeighborhoodVibeWidget
           incidents={cityIncidents}
           userPosition={locationStatus === 'AVAILABLE' && coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number' ? { lat: coords.latitude, lng: coords.longitude } : null}
@@ -1527,7 +1530,7 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* ZONE COMMUNE DE NOTIFICATIONS SANS CHEVAUCHEMENT */}
-      <div className="absolute top-16 left-3 right-3 z-[410] pointer-events-none flex flex-col items-center gap-1.5">
+      <div className={`absolute ${T16} left-3 right-3 z-[410] pointer-events-none flex flex-col items-center gap-1.5`}>
         {gpsNotification && (
           <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-xl text-[11px] font-mono font-bold text-[#171513] dark:text-white flex items-center gap-2 backdrop-blur-md animate-in fade-in max-w-full">
             <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
@@ -1549,7 +1552,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {displayMode === 'map' ? (
         <>
           {/* CONTRÔLES FLOTTANTS CONCENTRÉS (A droite) */}
-          <div className={`absolute top-16 right-3 z-[410] flex flex-col gap-2 items-end ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
+          <div className={`absolute ${T16} right-3 z-[410] flex flex-col gap-2 items-end ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
             {!isMapControlsExpanded ? (
               <button
                 onClick={() => setIsMapControlsExpanded(true)}
@@ -1648,7 +1651,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* TIROIR REGROUPÉ : CALQUES & LÉGENDE */}
           {showLayersMenu && (
-            <div className="absolute top-16 right-3 z-[450] w-56 max-h-[75vh] overflow-y-auto overscroll-contain p-2 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-1.5">
+            <div className={`absolute ${T16} right-3 z-[450] w-56 max-h-[75vh] overflow-y-auto overscroll-contain p-2 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-1.5`}>
               <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1">
                 <span className="font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] font-mono text-[11px] flex items-center gap-1">
                   <Layers className="w-3 h-3" /> Calques & Légende
@@ -2013,7 +2016,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {gestureToast && (
             <div
               key={gestureToast.id}
-              className="absolute top-20 left-1/2 -translate-x-1/2 z-[460] px-4 py-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37] text-white light:text-gray-900 text-xs font-mono font-bold shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 pointer-events-none flex items-center gap-2"
+              className={`absolute ${T20} left-1/2 -translate-x-1/2 z-[460] px-4 py-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37] text-white light:text-gray-900 text-xs font-mono font-bold shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 pointer-events-none flex items-center gap-2`}
             >
               <span>{gestureToast.message}</span>
             </div>
@@ -2801,7 +2804,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* ACTIVE TRIP FLOATING BANNER */}
       {!isFormActive && activeTrip && activeTrip.status !== 'ARRIVED' && activeTrip.status !== 'CANCELLED' && activeTrip.destination?.lat && (
-        <div data-testid="map-active-trip-banner" className="absolute top-20 left-1/2 -translate-x-1/2 z-[410] max-w-sm w-auto px-3.5 py-1.5 rounded-full bg-black/80 dark:bg-black/90 light:bg-white/95 border border-[#D4AF37]/50 shadow-lg backdrop-blur-md flex items-center gap-2 text-xs">
+        <div data-testid="map-active-trip-banner" className={`absolute ${T20} left-1/2 -translate-x-1/2 z-[410] max-w-sm w-auto px-3.5 py-1.5 rounded-full bg-black/80 dark:bg-black/90 light:bg-white/95 border border-[#D4AF37]/50 shadow-lg backdrop-blur-md flex items-center gap-2 text-xs`}>
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
           <span className="font-bold text-[#D4AF37] text-[11px] uppercase tracking-wider">Trajet :</span>
           <span className="text-gray-200 light:text-[#171513] font-semibold truncate max-w-[200px]" title={`${activeTrip.origin?.name} → ${activeTrip.destination?.name}`}>

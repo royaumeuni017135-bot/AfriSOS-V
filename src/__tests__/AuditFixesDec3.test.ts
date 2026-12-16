@@ -2236,3 +2236,11 @@ describe('Icône FoundPort : logo rond fondu avec la page', () => {
     expect(read('public/founder-sw.js')).toContain('founder-portal-v2-512.png');
   });
 });
+
+describe('Carte : barre pliée, les autres éléments remontent', () => {
+  it('positions dépendantes de la barre du haut', () => {
+    const m = read('src/components/Views/MapView.tsx');
+    expect(m).toContain("const T16 = headerCollapsed ? 'top-10' : 'top-16'");
+    expect(m).toContain('absolute ${T16} right-3');
+  });
+});
