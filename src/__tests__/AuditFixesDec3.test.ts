@@ -2365,3 +2365,10 @@ describe('Mode discret : installation sous le nom Notes (icône et nom automatiq
     expect(read('src/App.tsx')).toContain("=== '/notes'");
   });
 });
+
+describe('CSP : service worker rafraîchi et gstatic autorisé', () => {
+  it('nouvelle version du service worker pour relire la politique CSP', () => {
+    expect(read('public/sw.js')).toContain("SW_VERSION = 'v1.4.13'");
+    expect(read('server.ts')).toContain('"https://www.gstatic.com"');
+  });
+});
