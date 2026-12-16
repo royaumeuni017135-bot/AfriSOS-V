@@ -2336,3 +2336,18 @@ describe('Mode discret : page d’essai défilable avec retour à chaque appui',
     expect(s).toContain('Appui long');
   });
 });
+
+describe('Corbeille des notifications : durée réglable + tout supprimer', () => {
+  it('propose 7/15/30 jours et un bouton Tout supprimer maintenant avec confirmation', () => {
+    const r = read('src/repositories/NotificationRepository.ts');
+    expect(r).toContain('getTrashRetentionDays');
+    const v = read('src/components/Views/InboxView.tsx');
+    expect(v).toContain('trash-empty-now');
+    expect(v).toContain('trash-confirm-yes');
+    expect(v).toContain('purgeOldTrash(NotificationRepository.getTrashRetentionDays())');
+  });
+  it('la secousse fonctionne aussi sur la page noire du mode discret', () => {
+    const a = read('src/App.tsx');
+    expect(a.match(/<ShakeSosWatcher \/>/g)?.length).toBe(2);
+  });
+});

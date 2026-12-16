@@ -186,8 +186,20 @@ export class NotificationRepository {
     this.deleteForever(this.getTrashed().map(n => n.id));
   }
 
-  /** Efface définitivement ce qui est en corbeille depuis plus de 30 jours. */
-  static purgeOldTrash(days = 30): void {
+  /** Durée de conservation de la corbeille choisie par la personne (7, 15 ou 30 jours ; 30 par défaut). */
+  static getTrashRetentionDays(): number {
+    try {
+      const v = parseInt(localStorage.getItem('afrisos_trash_days') || '', 10);
+      return v === 7 || v === 15 || v === 30 ? v : 30;
+    } catch { return 30; }
+  }
+
+  static setTrashRetentionDays(days: 7 | 15 | 30): void {
+    try { localStorage.setItem('afrisos_trash_days', String(days)); } catch { /* stockage indisponible */ }
+  }
+
+  /** Efface définitivement ce qui est en corbeille depuis plus de N jours (réglage de la personne). */
+  static purgeOldTrash(days: number = this.getTrashRetentionDays()): void {
     const limit = Date.now() - days * 24 * 60 * 60 * 1000;
     const old = this.getTrashed().filter(n => {
       const t = new Date(n.trashedAt as string).getTime();
