@@ -42,6 +42,8 @@ export function canSendDiscreetSos(): boolean {
 export async function sendDiscreetSos(): Promise<DiscreetResult> {
   if (!canSendDiscreetSos()) return 'blocked';
   if (SOSRepository.getActiveSOS()) return 'already';
+  // Sans réseau l'alerte est mise en file ; cette écoute l'envoie dès que le réseau revient (même sur l'écran noir)
+  SOSRepository.initAutoSync();
 
   const city = loadSavedCity(CITY_PRESETS) || CITY_PRESETS[0];
   const contacts = EmergencyContactRepository.getAll();
