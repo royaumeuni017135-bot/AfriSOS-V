@@ -119,6 +119,7 @@ import { useFounderModeActive } from './hooks/useFounderMode';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
+import { startIdlePrefetch } from './utils/idlePrefetch';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isFounderHostKnown, isFounderSeparatedOffHost } from './utils/founderHostRedirect';
 import { FounderHostLock } from './components/founder/FounderHostLock';
@@ -1439,6 +1440,18 @@ function MainAppContent() {
 
     // Register SW
     registerServiceWorker();
+
+    // Écrans lourds préparés un par un en arrière-plan (jamais si économie de données / réseau très lent)
+    startIdlePrefetch([
+      () => import('./components/Views/PublicationsView'),
+      () => import('./components/Views/MapView'),
+      () => import('./components/Views/NotificationsView'),
+      () => import('./components/Views/ReportView'),
+      () => import('./components/Views/ProfileView'),
+      () => import('./components/Views/ServicesView'),
+      () => import('./components/Views/SettingsView'),
+      () => import('./components/Views/TripProtectionView'),
+    ]);
 
     const runDeployCheck = async () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
