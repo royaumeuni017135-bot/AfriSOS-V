@@ -3131,7 +3131,10 @@ function MainAppContent() {
 
 export default function App() {
   // Mode discret : écran noir ouvert par le raccourci « Notes » (/?discreet=1), sans le reste de l'application
-  const isDiscreet = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('discreet') === '1';
+  const isDiscreet = typeof window !== 'undefined' && (
+    new URLSearchParams(window.location.search).get('discreet') === '1' ||
+    window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/notes'
+  );
   if (isDiscreet) {
     return (
       <AuthProvider>

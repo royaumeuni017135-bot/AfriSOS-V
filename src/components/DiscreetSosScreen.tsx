@@ -204,6 +204,10 @@ function useNeutralIdentity() {
   React.useEffect(() => {
     // Quand on ajoute cette page à l'écran d'accueil, elle doit s'appeler « Notes » et avoir l'icône de bloc-notes
     document.title = 'Notes';
+    // Si la page vient du cache du téléphone, on remet quand même le manifeste « Notes » (nom + icône à l'installation)
+    let man = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (!man) { man = document.createElement('link'); man.rel = 'manifest'; document.head.appendChild(man); }
+    if (!man.href.endsWith('/notes-manifest.json')) man.href = '/notes-manifest.json';
     const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
     for (const rel of rels) {
       let el = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
@@ -216,7 +220,7 @@ function useNeutralIdentity() {
 }
 
 const HomeScreenHelp: React.FC = () => {
-  const address = `${window.location.origin}/?discreet=1`;
+  const address = `${window.location.origin}/notes`;
   const [copied, setCopied] = React.useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* copie impossible : l'adresse reste affichée */ }
@@ -226,7 +230,7 @@ const HomeScreenHelp: React.FC = () => {
       <p className="text-sm font-bold">Mettre l'icône « Notes » sur ton écran d'accueil</p>
       <p className="text-xs text-gray-300">
         <b>Méthode 1 :</b> ouvre <b>Chrome</b> (le navigateur, pas l'application AfriSOS installée), colle l'adresse ci-dessous,
-        puis menu de Chrome (3 points), <b>« Ajouter à l'écran d'accueil »</b>. Garde le nom <b>Notes</b> et valide.
+        puis menu de Chrome (3 points), <b>« Installer l'application »</b>. Elle s'appelle <b>Notes</b> toute seule, avec l'icône de bloc-notes : rien à écrire.
       </p>
       <p className="text-[11px] break-all font-mono text-gray-300 bg-black/40 rounded-lg p-2" data-testid="discreet-address">{address}</p>
       <button type="button" onClick={copy} className="w-full min-h-[44px] rounded-xl border border-gray-600 text-sm font-bold text-gray-100">

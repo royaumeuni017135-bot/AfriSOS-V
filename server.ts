@@ -28585,6 +28585,12 @@ async function startServer() {
     next();
   });
 
+  app.get("/notes-manifest.json", (_req, res, next) => {
+    res.setHeader("Content-Type", "application/manifest+json");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    next();
+  });
+
   app.get("/founder-manifest.json", (_req, res, next) => {
     res.setHeader("Content-Type", "application/manifest+json");
     res.setHeader("Cache-Control", "public, max-age=3600");
@@ -28641,6 +28647,21 @@ async function startServer() {
       // Adresse inconnue : vrai 404 (et non la page d'accueil) ; les adresses de l'application restent servies.
       if (!isKnownSpaPath(_req.path, FOUNDER_PAGE_PATH)) {
         return res.status(404).type('text/html; charset=utf-8').send(renderNotFoundPage());
+      }
+      // Mode discret : l'adresse /notes s'installe comme une application « Notes » (nom, icône et manifeste à part)
+      if (String(_req.path || '').toLowerCase().replace(/\/+$/, '') === '/notes') {
+        try {
+          let html = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
+          html = html
+            .replace(/<title>[\s\S]*?<\/title>/, '<title>Notes</title>')
+            .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, '$1Notes$2')
+            .replace(/<link rel="manifest"[^>]*>/, '<link rel="manifest" href="/notes-manifest.json" />')
+            .replace(/<link rel="icon"[^>]*>\s*/g, '')
+            .replace(/(<link rel="apple-touch-icon"[^>]*href=")[^"]*(")/, '$1/icons/discreet-notes-192.png$2')
+            .replace('</head>', '    <link rel="icon" type="image/png" sizes="192x192" href="/icons/discreet-notes-192.png" />\n  </head>');
+          res.setHeader('Cache-Control', 'no-store');
+          return res.type('text/html; charset=utf-8').send(html);
+        } catch { /* repli : page normale */ }
       }
       // Adresse Fondateur : page d'accueil avec le nom et l'icône FoundPort (écran d'accueil, onglet, raccourci)
       if (FOUNDER_HOSTS.has(String(_req.hostname || '').toLowerCase())) {
