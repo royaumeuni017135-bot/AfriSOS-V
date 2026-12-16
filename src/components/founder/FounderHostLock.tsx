@@ -33,9 +33,9 @@ export const FounderHostLock: React.FC<{ signedIn: boolean; onSignIn: () => Prom
   const grey: React.CSSProperties = { marginTop: 10, minHeight: 48, width: '100%', borderRadius: 14, background: '#1f2937', color: '#ffffff', fontSize: 15, fontWeight: 700, border: '1px solid #374151' };
 
   return (
-    <div data-testid="founder-host-lock" style={{ position: 'fixed', inset: 0, background: '#0B0B10', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 9999, overflowY: 'auto' }}>
+    <div data-testid="founder-host-lock" style={{ position: 'fixed', inset: 0, background: '#0A0804', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 9999, overflowY: 'auto' }}>
       <div style={{ maxWidth: 360, width: '100%', textAlign: 'center' }}>
-        <img src="/icons/founder-portal-192.png" alt="" width={96} height={96} style={{ borderRadius: 24, margin: '0 auto 16px' }} />
+        <img src="/icons/founder-portal-v2-192.png" alt="" width={96} height={96} style={{ borderRadius: 24, margin: '0 auto 16px' }} />
         <h1 style={{ fontSize: 22, fontWeight: 800, color: '#D4AF37' }}>AfriSOS FoundPort</h1>
         <p style={{ fontSize: 14, marginTop: 8, opacity: 0.85 }}>
           {signedIn ? 'Ce compte n\'a pas accès à cette porte.' : 'Porte privée. Connecte-toi avec le compte Fondateur.'}
