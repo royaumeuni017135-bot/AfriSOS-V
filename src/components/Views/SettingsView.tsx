@@ -80,6 +80,7 @@ import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
 import { NotificationSoundPicker } from '../settings/NotificationSoundPicker';
 import { DataSaverToggle } from '../settings/DataSaverToggle';
+import { SettingsPopupModule } from '../settings/SettingsPopupModule';
 import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { FounderModeSwitch } from '../founder/FounderModeSwitch';
@@ -1565,19 +1566,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           ACTIONS RAPIDES (ACCUEIL)
           (Placé juste avant la barre de navigation)
           ========================================== */}
-      <div
-        data-testid="settings-quick-actions-section"
-        className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-4"
+      <SettingsPopupModule
+        testId="settings-quick-actions-section"
+        icon={<Zap className="w-4 h-4" />}
+        title="Actions rapides (Accueil)"
+        summary={prefs.quickActionsEnabled ? 'Activées' : 'Désactivées par défaut'}
       >
-        <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2 gap-2">
-          <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-            <Zap className="w-4 h-4" />
-            <span>Actions rapides (Accueil)</span>
-          </span>
-          <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
-            {prefs.quickActionsEnabled ? 'Activées' : 'Désactivées par défaut'}
-          </span>
-        </div>
 
         {/* Toggle d'activation / désactivation */}
         <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-900/50 light:bg-[#F5F2EB] border border-gray-800/70 light:border-[#E5E0D5]">
@@ -1735,7 +1729,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
         </div>
-      </div>
+      </SettingsPopupModule>
 
       {addPageOpen && createPortal(
         <div
@@ -1815,27 +1809,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           POSITION ET STYLE DE LA BARRE DE NAVIGATION
           (Juste après le module Actions rapides)
           ========================================== */}
-      <div
-        data-testid="settings-nav-position-section"
-        data-pc-disabled={isPcMode ? 'true' : 'false'}
-        aria-disabled={isPcMode}
-        className={`p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-4 transition-opacity ${
-          isPcMode ? 'opacity-50 grayscale select-none' : ''
-        }`}
+      <SettingsPopupModule
+        testId="settings-nav-position-section"
+        disabledProps={{ 'data-pc-disabled': isPcMode ? 'true' : 'false', 'aria-disabled': isPcMode ? 'true' : 'false' }}
+        disabled={isPcMode}
+        icon={<Sliders className="w-4 h-4" />}
+        title="Position de la barre de navigation"
+        summary={isPcMode ? 'Indisponible sur PC' : navBarPosition === 'bottom' ? `En bas • ${navBarStyle === 'floating' ? 'Flottante' : 'Collée au bas'}` : 'En haut'}
       >
-        <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2 gap-2">
-          <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-            <Sliders className="w-4 h-4" />
-            <span>Position de la barre de navigation</span>
-          </span>
-          <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
-            {isPcMode
-              ? 'Indisponible sur PC'
-              : navBarPosition === 'bottom'
-              ? `En bas • ${navBarStyle === 'floating' ? 'Flottante' : 'Collée au bas'}`
-              : 'En haut'}
-          </span>
-        </div>
 
         {isPcMode && (
           <p
@@ -2005,7 +1986,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
         </div>
-      </div>
+      </SettingsPopupModule>
 
       {/* ==========================================
           ⑥ APPLICATION ET DONNÉES

@@ -2260,3 +2260,15 @@ describe('Chargement plus rapide (économie de données)', () => {
     expect(read('src/components/Views/SettingsView.tsx')).toContain('<DataSaverToggle />');
   });
 });
+
+describe('Réglages : modules longs en fenêtre au milieu', () => {
+  it('Actions rapides et Position de la barre s’ouvrent dans une fenêtre', () => {
+    const s = read('src/components/Views/SettingsView.tsx');
+    expect(s).toContain('testId="settings-quick-actions-section"');
+    expect(s).toContain('testId="settings-nav-position-section"');
+    expect(s.match(/<SettingsPopupModule/g)?.length).toBe(2);
+    const m = read('src/components/settings/SettingsPopupModule.tsx');
+    expect(m).toContain('role="dialog"');
+    expect(m).toContain('min-h-[44px]');
+  });
+});
