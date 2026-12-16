@@ -2317,3 +2317,13 @@ describe('Mode discret : gestes fiables sur Android', () => {
     expect(s).not.toContain('onPointerCancel');
   });
 });
+
+describe('Secousse SOS : 4 secousses en 2 secondes avec compteur de test', () => {
+  it('seuil abaissé, fenêtre 2 s, retour visible dans les réglages seulement', () => {
+    const w = read('src/components/ShakeSosWatcher.tsx');
+    expect(w).toContain('NEEDED = 4');
+    expect(w).toContain('WINDOW_MS = 2000');
+    expect(w).toContain('afrisos-shake-spike');
+    expect(read('src/components/settings/DiscreetModeSettings.tsx')).toContain('shake-test-panel');
+  });
+});
