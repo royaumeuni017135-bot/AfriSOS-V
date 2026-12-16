@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import { isShakeSosOn, sendDiscreetSos, canSendDiscreetSos } from '../services/DiscreetSosService';
 
 /**
- * Option « secousse » (désactivée par défaut) : 8 grosses secousses en 4 secondes, application ouverte,
+ * Option « secousse » (désactivée par défaut) : 4 grosses secousses en 3 secondes, application ouverte,
  * déclenchent le SOS silencieux. Pause de 2 minutes ensuite.
  */
 const SPIKE = 30;          // m/s² (secousse très forte, au-dessus de la marche ou d'un bus)
-const NEEDED = 8;
-const WINDOW_MS = 4000;
+const NEEDED = 4;
+const WINDOW_MS = 3000;
 const MIN_GAP_MS = 120;
 const COOLDOWN_MS = 120000;
 

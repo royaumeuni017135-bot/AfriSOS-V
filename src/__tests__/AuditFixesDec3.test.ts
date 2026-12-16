@@ -2295,7 +2295,7 @@ describe('Mode discret (SOS silencieux)', () => {
     expect(svc).toContain("return 'blocked'");
     expect(svc).not.toContain('vibrate');
     expect(svc).not.toContain('Audio(');
-    expect(read('src/components/ShakeSosWatcher.tsx')).toContain('NEEDED = 8');
+    expect(read('src/components/ShakeSosWatcher.tsx')).toContain('NEEDED = 4');
     expect(read('src/components/Views/SettingsView.tsx')).toContain('<DiscreetModeSettings />');
   });
 });
