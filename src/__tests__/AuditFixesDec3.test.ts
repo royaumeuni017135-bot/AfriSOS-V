@@ -2308,3 +2308,12 @@ describe('Mode discret : icône sur l’écran d’accueil', () => {
     expect(s).toContain('discreet-address');
   });
 });
+
+describe('Mode discret : gestes fiables sur Android', () => {
+  it('compte les appuis au contact et ne s’arrête pas sur l’annulation Android', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain('onPointerDown: press, onTouchStart: press');
+    expect(s).toContain("window.addEventListener('touchend', up, true)");
+    expect(s).not.toContain('onPointerCancel');
+  });
+});
