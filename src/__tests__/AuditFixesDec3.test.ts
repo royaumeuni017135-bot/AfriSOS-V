@@ -2387,3 +2387,14 @@ describe('Page favorite : barre du haut identique à la barre du bas, Sentinelle
     expect(read('src/config/navSlot.ts')).toContain("o.id === raw && o.id !== 'sentinel'");
   });
 });
+
+describe('Corbeille compacte et SOS discret sans réseau', () => {
+  it('bloc corbeille sur une seule ligne de boutons', () => {
+    const v = read('src/components/Views/InboxView.tsx');
+    expect(v).toContain('{d} j');
+    expect(v).toContain('Tout supprimer</span>');
+  });
+  it('le SOS discret réactive l’envoi automatique au retour du réseau', () => {
+    expect(read('src/services/DiscreetSosService.ts')).toContain('SOSRepository.initAutoSync()');
+  });
+});
