@@ -77,7 +77,8 @@ const Check: React.FC<{ ok: boolean | null; label: string }> = ({ ok, label }) =
   </li>
 );
 
-const SetupPage: React.FC<{ onStart: () => void }> = ({ onStart }) => {
+const SetupPage: React.FC<{ onStart: () => void; onActivated: () => void }> = ({ onStart, onActivated }) => {
+  const [justActivated, setJustActivated] = React.useState(false);
   const { firebaseUser, isGuest, loading } = useAuth();
   const sosSub = useSubFeature('sos_trigger');
   const [gps, setGps] = React.useState<boolean | null>(null);
@@ -128,21 +129,76 @@ const SetupPage: React.FC<{ onStart: () => void }> = ({ onStart }) => {
       <button
         type="button"
         disabled={!ready}
-        onClick={onStart}
+        onClick={() => { onActivated(); setJustActivated(true); }}
         data-testid="discreet-arm"
         className="w-full min-h-[48px] rounded-xl bg-[#D4AF37] text-[#171513] font-black disabled:opacity-40"
       >
         Activer le mode discret
       </button>
       {!ready && <p className="text-xs text-amber-300">Corrige les points ❌ ci-dessus avant d'activer.</p>}
+      {justActivated && (
+        <div className="space-y-3" data-testid="discreet-activated">
+          <p className="text-sm font-bold text-green-400">✅ Mode discret activé.</p>
+          <HomeScreenHelp />
+          <button type="button" onClick={onStart} data-testid="discreet-open-black" className="w-full min-h-[48px] rounded-xl bg-white text-[#171513] font-black">
+            Ouvrir l'écran noir
+          </button>
+        </div>
+      )}
+      {!justActivated && <HomeScreenHelp />}
       <a href="/" className="block text-center min-h-[44px] leading-[44px] text-sm text-gray-300 underline">Retour à l'application</a>
     </div>
   );
 };
 
+function useNeutralIdentity() {
+  React.useEffect(() => {
+    // Quand on ajoute cette page à l'écran d'accueil, elle doit s'appeler « Notes » et avoir l'icône de bloc-notes
+    document.title = 'Notes';
+    const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
+    for (const rel of rels) {
+      let el = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+      if (!el) { el = document.createElement('link'); el.rel = rel; document.head.appendChild(el); }
+      el.href = '/icons/discreet-notes-192.png';
+      el.type = 'image/png';
+      el.removeAttribute('sizes');
+    }
+  }, []);
+}
+
+const HomeScreenHelp: React.FC = () => {
+  const address = `${window.location.origin}/?discreet=1`;
+  const [copied, setCopied] = React.useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* copie impossible : l'adresse reste affichée */ }
+  };
+  return (
+    <div className="rounded-xl border border-gray-700 p-3 space-y-2" data-testid="discreet-homescreen-help">
+      <p className="text-sm font-bold">Mettre l'icône « Notes » sur ton écran d'accueil</p>
+      <p className="text-xs text-gray-300">
+        <b>Méthode 1 :</b> ouvre <b>Chrome</b> (le navigateur, pas l'application AfriSOS installée), colle l'adresse ci-dessous,
+        puis menu de Chrome (3 points), <b>« Ajouter à l'écran d'accueil »</b>. Garde le nom <b>Notes</b> et valide.
+      </p>
+      <p className="text-[11px] break-all font-mono text-gray-300 bg-black/40 rounded-lg p-2" data-testid="discreet-address">{address}</p>
+      <button type="button" onClick={copy} className="w-full min-h-[44px] rounded-xl border border-gray-600 text-sm font-bold text-gray-100">
+        {copied ? 'Adresse copiée ✓' : 'Copier l\'adresse'}
+      </button>
+      <p className="text-xs text-gray-300">
+        <b>Méthode 2 :</b> appui long sur l'icône AfriSOS, touche <b>« Notes »</b>, glisse-la sur l'écran d'accueil
+        (visible seulement après la mise à jour de l'application).
+      </p>
+      <p className="text-[11px] text-gray-400">
+        Le menu peut s'appeler « Installer l'application » selon le téléphone. Si l'icône garde le logo AfriSOS, retire-la et refais la méthode 1.
+        Je ne peux pas garantir l'icône sur tous les téléphones.
+      </p>
+    </div>
+  );
+};
+
 export const DiscreetSosScreen: React.FC = () => {
+  useNeutralIdentity();
   const forceSetup = React.useMemo(() => new URLSearchParams(window.location.search).get('setup') === '1', []);
   const [armed, setArmed] = React.useState<boolean>(() => !forceSetup && isDiscreetArmed());
   if (armed) return <BlackScreen />;
-  return <SetupPage onStart={() => { setDiscreetArmed(true); setArmed(true); }} />;
+  return <SetupPage onActivated={() => setDiscreetArmed(true)} onStart={() => setArmed(true)} />;
 };
