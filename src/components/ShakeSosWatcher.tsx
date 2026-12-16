@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import { isShakeSosOn, sendDiscreetSos, canSendDiscreetSos } from '../services/DiscreetSosService';
 
 /**
- * Option « secousse » (désactivée par défaut) : 4 grosses secousses en 3 secondes, application ouverte,
+ * Option « secousse » (désactivée par défaut) : 4 grosses secousses en 2 secondes, application ouverte,
  * déclenchent le SOS silencieux. Pause de 2 minutes ensuite.
  */
-const SPIKE = 30;          // m/s² (secousse très forte, au-dessus de la marche ou d'un bus)
+const SPIKE = 24;          // m/s² (secousse nette, au-dessus de la marche ou d'un bus)
 const NEEDED = 4;
-const WINDOW_MS = 3000;
+const WINDOW_MS = 2000;
 const MIN_GAP_MS = 120;
 const COOLDOWN_MS = 120000;
 
@@ -27,10 +27,21 @@ export const ShakeSosWatcher = () => {
       if (mag < SPIKE || now - lastSpike < MIN_GAP_MS) return;
       lastSpike = now;
       spikes = [...spikes.filter((t) => now - t < WINDOW_MS), now];
-      if (spikes.length >= NEEDED && now > cooldownUntil && canSendDiscreetSos()) {
+      // Compteur visible seulement dans Réglages > Mode discret (pour vérifier que la secousse est détectée)
+      window.dispatchEvent(new CustomEvent('afrisos-shake-spike', { detail: { count: Math.min(spikes.length, NEEDED), needed: NEEDED } }));
+      if (spikes.length >= NEEDED && now > cooldownUntil) {
         spikes = [];
-        cooldownUntil = now + COOLDOWN_MS;
-        void sendDiscreetSos().catch(() => {});
+        cooldownUntil = now + 15000;
+        if (!canSendDiscreetSos()) {
+          window.dispatchEvent(new CustomEvent('afrisos-shake-result', { detail: { result: 'blocked' } }));
+          return;
+        }
+        void sendDiscreetSos()
+          .then((result) => {
+            if (result === 'sent') cooldownUntil = Date.now() + COOLDOWN_MS;
+            window.dispatchEvent(new CustomEvent('afrisos-shake-result', { detail: { result } }));
+          })
+          .catch(() => {});
       }
     };
 

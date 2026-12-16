@@ -7,6 +7,15 @@ import { isDiscreetArmed, isShakeSosOn, setShakeSos } from '../../services/Discr
 export const DiscreetModeSettings: React.FC = () => {
   const [shake, setShake] = React.useState<boolean>(() => isShakeSosOn());
   const armed = isDiscreetArmed();
+  const [spikeInfo, setSpikeInfo] = React.useState<{ count: number; needed: number } | null>(null);
+  const [lastResult, setLastResult] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const onSpike = (e: Event) => setSpikeInfo((e as CustomEvent).detail);
+    const onResult = (e: Event) => setLastResult((e as CustomEvent).detail?.result || null);
+    window.addEventListener('afrisos-shake-spike', onSpike);
+    window.addEventListener('afrisos-shake-result', onResult);
+    return () => { window.removeEventListener('afrisos-shake-spike', onSpike); window.removeEventListener('afrisos-shake-result', onResult); };
+  }, []);
   return (
     <SettingsPopupModule
       testId="settings-discreet-mode"
@@ -50,13 +59,25 @@ export const DiscreetModeSettings: React.FC = () => {
         <span className="min-w-0">
           <span className="block text-xs font-bold text-gray-200 light:text-[#171513]">SOS par secousse (option)</span>
           <span className="block text-[11px] text-gray-400 light:text-[#57524D]">
-            Application ouverte : 4 grosses secousses en 3 secondes. Attention : une alerte réelle part. Désactivé par défaut.
+            Application ouverte : 4 grosses secousses en 2 secondes. Attention : une alerte réelle part. Désactivé par défaut.
           </span>
         </span>
         <span className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${shake ? 'bg-[#D4AF37]' : 'bg-gray-700 light:bg-gray-300'}`} aria-hidden="true">
           <span className={`inline-block h-5 w-5 mt-0.5 rounded-full bg-white shadow transition-transform ${shake ? 'translate-x-5' : 'translate-x-0.5'}`} />
         </span>
       </button>
+      {shake && (
+        <div className="rounded-xl border border-gray-800/40 light:border-[#E5E0D5] p-3 space-y-1" data-testid="shake-test-panel">
+          <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Test de la secousse</p>
+          <p className="text-xs text-gray-400 light:text-[#57524D]">
+            Secousses comptées : <b>{spikeInfo ? `${spikeInfo.count} / ${spikeInfo.needed}` : '0'}</b>
+          </p>
+          {lastResult === 'sent' && <p className="text-xs text-green-400 light:text-green-700">✅ Alerte envoyée (à tes proches).</p>}
+          {lastResult === 'already' && <p className="text-xs text-amber-300 light:text-amber-700">⚠️ Un SOS est déjà actif, donc rien de nouveau n'est envoyé. Termine-le d'abord depuis le bouton SOS (Résoudre).</p>}
+          {lastResult === 'blocked' && <p className="text-xs text-amber-300 light:text-amber-700">⚠️ Connecte-toi à ton compte : un invité ne peut pas envoyer de SOS.</p>}
+          <p className="text-[11px] text-gray-500 light:text-[#6B6661]">Ce compteur n'apparaît qu'ici : en vrai, la secousse reste silencieuse.</p>
+        </div>
+      )}
     </SettingsPopupModule>
   );
 };
