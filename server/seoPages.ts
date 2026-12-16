@@ -125,7 +125,7 @@ export function isKnownSpaPath(pathname: string, founderPath?: string): boolean 
   if (p === "/") return true;
   if (founderPath && p === founderPath) return true;
   const low = p.toLowerCase().replace(/\/+$/, "");
-  if (["/privacy", "/terms", "/conditions", "/cgu", "/confidentialite", "/pwa-diagnostic", "/auth/action", "/verify-pass", "/s", "/position-partagee"].includes(low)) return true;
+  if (["/notes", "/privacy", "/terms", "/conditions", "/cgu", "/confidentialite", "/pwa-diagnostic", "/auth/action", "/verify-pass", "/s", "/position-partagee"].includes(low)) return true;
   if (low.startsWith("/verify-pass/") || low.startsWith("/s/") || low.startsWith("/position-partagee/")) return true;
   if (/^\/c\/[A-Za-z0-9_-]{8,128}\/?$/i.test(p)) return true;
   return false;

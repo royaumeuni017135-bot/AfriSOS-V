@@ -47,7 +47,7 @@
       "name": "Notes",
       "short_name": "Notes",
       "description": "Bloc-notes",
-      "url": "/?discreet=1",
+      "url": "/notes",
       "icons": [
         {
           "src": "/icons/discreet-notes-192.png",

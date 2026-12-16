@@ -2351,3 +2351,17 @@ describe('Corbeille des notifications : durée réglable + tout supprimer', () =
     expect(a.match(/<ShakeSosWatcher \/>/g)?.length).toBe(2);
   });
 });
+
+describe('Mode discret : installation sous le nom Notes (icône et nom automatiques)', () => {
+  it('/notes a son manifeste, son icône et reste une adresse connue', () => {
+    const m = JSON.parse(read('public/notes-manifest.json'));
+    expect(m.name).toBe('Notes');
+    expect(m.scope).toBe('/notes');
+    expect(m.id).toBe('/notes');
+    expect(read('server/seoPages.ts')).toContain('"/notes"');
+    const srv = read('server.ts');
+    expect(srv).toContain('/notes-manifest.json');
+    expect(srv).toContain('<title>Notes</title>');
+    expect(read('src/App.tsx')).toContain("=== '/notes'");
+  });
+});

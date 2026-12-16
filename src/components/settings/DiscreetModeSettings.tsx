@@ -32,7 +32,7 @@ export const DiscreetModeSettings: React.FC = () => {
         <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Mettre l'icône discrète sur ton écran d'accueil</p>
         <ol className="list-decimal pl-4 text-xs text-gray-400 light:text-[#57524D] space-y-1">
           <li>Touche « Préparer et essayer » ci-dessous, puis « Activer le mode discret ».</li>
-          <li>Ouvre <b>Chrome</b> (pas l'application) avec l'adresse affichée sur cette page, menu (3 points), <b>« Ajouter à l'écran d'accueil »</b>, nom <b>Notes</b>.</li>
+          <li>Ouvre <b>Chrome</b> (pas l'application) avec l'adresse affichée sur cette page, menu (3 points), <b>« Installer l'application »</b> : elle s'appelle <b>Notes</b> toute seule.</li>
           <li>Ou : appui long sur l'icône AfriSOS, raccourci <b>« Notes »</b>, glisse-le sur l'écran d'accueil.</li>
         </ol>
         <p className="text-[11px] text-gray-500 light:text-[#6B6661]">
