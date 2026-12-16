@@ -2226,3 +2226,13 @@ describe('Triche GPS sur les votes : précision obligatoire', () => {
     expect(read('server/gamification/gamificationRoutes.ts')).toContain('Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 300');
   });
 });
+
+describe('Icône FoundPort : logo rond fondu avec la page', () => {
+  it('manifeste et écrans fondateur utilisent l\'icône sans carré, fond #0A0804', () => {
+    const m = read('public/founder-manifest.json');
+    expect(m).toContain('founder-portal-v2-512.png');
+    expect(m).toContain('"background_color": "#0A0804"');
+    expect(read('src/components/founder/FounderHostLock.tsx')).toContain("background: '#0A0804'");
+    expect(read('public/founder-sw.js')).toContain('founder-portal-v2-512.png');
+  });
+});
