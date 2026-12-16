@@ -1896,7 +1896,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Accueil, Carte, Signaler et Notifications ne changent jamais. Un seul emplacement est à toi : la page choisie quitte alors le menu latéral.
           </p>
           <div className="grid grid-cols-2 gap-2">
-            {NAV_SLOT_OPTIONS.filter(o => (o.id === 'sentinel' ? sentinelAccess : o.id === 'profile') || isModuleVisible(o.moduleId)).map(o => (
+            {NAV_SLOT_OPTIONS.filter(o => o.id !== 'sentinel' && (o.id === 'profile' || isModuleVisible(o.moduleId))).map(o => (
               <button
                 key={o.id}
                 type="button"

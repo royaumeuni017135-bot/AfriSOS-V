@@ -2372,3 +2372,18 @@ describe('CSP : service worker rafraîchi et gstatic autorisé', () => {
     expect(read('server.ts')).toContain('"https://www.gstatic.com"');
   });
 });
+
+describe('Page favorite : barre du haut identique à la barre du bas, Sentinelles retiré du choix', () => {
+  it('la barre du haut affiche la page favorite choisie', () => {
+    const top = read('src/components/Navigation/TopTabBar.tsx');
+    expect(top).toContain('const chosenSlot = useBarSlot();');
+    expect(top).toContain('onOpenNavSlot!(slotOption.target)');
+    const app = read('src/App.tsx');
+    expect(app).toContain('const openNavSlot = (target: string) =>');
+    expect(app.match(/onOpenNavSlot=\{openNavSlot\}/g)?.length).toBe(2);
+  });
+  it('Sentinelles n’est plus proposé comme page favorite', () => {
+    expect(read('src/components/Views/SettingsView.tsx')).toContain("NAV_SLOT_OPTIONS.filter(o => o.id !== 'sentinel'");
+    expect(read('src/config/navSlot.ts')).toContain("o.id === raw && o.id !== 'sentinel'");
+  });
+});

@@ -1840,6 +1840,24 @@ function MainAppContent() {
   // Page favorite = onglet (ex. Profil) : on garde l'en-tête de l'application ; sinon vue secondaire
   // Sentinelles n'est plus dans la barre du bas : ouverte depuis le menu, elle est une page comme les autres (en-tête + retour)
   const sentinelAsPage = activeTab === 'sentinel' && secondaryView === 'none' && barSlot !== 'sentinel';
+  // Ouvre la page favorite (barre du haut ET barre du bas)
+  const openNavSlot = (target: string) => {
+          if (target.startsWith('tab:')) {
+            const t = target.slice(4) as MainTab;
+            changeTab(t);
+            if (t !== 'sentinel') {
+              setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
+              setSlotViewOpen(target);
+            }
+            return;
+          }
+          if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
+          changeView(target as typeof secondaryView);
+          // On retient sur l'entrée de navigation que cette page vient de la barre du bas (utile au bouton Retour)
+          setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
+          setSlotViewOpen(target);
+  };
+
   const slotEmbedded = slotViewOpen !== null && (
     slotViewOpen.startsWith('tab:')
       ? secondaryView === 'none' && activeTab === slotViewOpen.slice(4)
@@ -2239,7 +2257,9 @@ function MainAppContent() {
             />
             {navBarPosition === 'top' && (
               <TopTabBar
-                activeTab={secondaryView === 'sentinel' ? 'sentinel' : activeTab}
+                slotActive={slotEmbedded}
+                onOpenNavSlot={openNavSlot}
+                activeTab={slotEmbedded || secondaryView === 'sentinel' ? 'sentinel' : activeTab}
                 onTabChange={(tab) => {
                   if (secondaryView === 'sentinel') setSecondaryView('none');
                   changeTab(tab);
@@ -2266,22 +2286,7 @@ function MainAppContent() {
                 changeTab(tab);
               }}
               unreadAlertsCount={unreadNotifsCount}
-              onOpenNavSlot={(target) => {
-                if (target.startsWith('tab:')) {
-                  const t = target.slice(4) as MainTab;
-                  changeTab(t);
-                  if (t !== 'sentinel') {
-                    setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
-                    setSlotViewOpen(target);
-                  }
-                  return;
-                }
-                if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
-                changeView(target as typeof secondaryView);
-                // On retient sur l'entrée de navigation que cette page vient de la barre du bas (utile au bouton Retour)
-                setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
-                setSlotViewOpen(target);
-              }}
+              onOpenNavSlot={openNavSlot}
               isSuperFounder={isSovereignFounder && founderModeActive}
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');

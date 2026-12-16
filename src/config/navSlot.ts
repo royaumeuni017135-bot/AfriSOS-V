@@ -28,5 +28,6 @@ export const NAV_SLOT_OPTIONS: NavSlotOption[] = [
 ];
 
 export function normalizeNavSlot(raw: unknown): NavSlotId {
-  return NAV_SLOT_OPTIONS.some(o => o.id === raw) ? (raw as NavSlotId) : DEFAULT_NAV_SLOT;
+  // « sentinel » n'est plus proposé : un ancien choix retombe sur la page par défaut
+  return NAV_SLOT_OPTIONS.some(o => o.id === raw && o.id !== 'sentinel') ? (raw as NavSlotId) : DEFAULT_NAV_SLOT;
 }
