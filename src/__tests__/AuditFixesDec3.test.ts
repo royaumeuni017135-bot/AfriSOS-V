@@ -2280,3 +2280,22 @@ describe('Économie de données : aperçus vidéo', () => {
     expect(read('src/hooks/useDataSaver.ts')).toContain('afrisos-data-saver-changed');
   });
 });
+
+describe('Mode discret (SOS silencieux)', () => {
+  it('écran noir, 3 appuis ou appui long, raccourci Notes', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain('LONG_PRESS_MS = 3000');
+    expect(s).toContain('taps.current.length >= 3');
+    expect(read('public/manifest.json')).toContain('/?discreet=1');
+    expect(read('src/App.tsx')).toContain("get('discreet') === '1'");
+  });
+  it('envoi silencieux : jamais pour un invité, aucune vibration ni son', () => {
+    const svc = read('src/services/DiscreetSosService.ts');
+    expect(svc).toContain('/api/sos/notify-contacts');
+    expect(svc).toContain("return 'blocked'");
+    expect(svc).not.toContain('vibrate');
+    expect(svc).not.toContain('Audio(');
+    expect(read('src/components/ShakeSosWatcher.tsx')).toContain('NEEDED = 8');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('<DiscreetModeSettings />');
+  });
+});
