@@ -2472,3 +2472,10 @@ describe('Aide : carte coordonnées retirée, icône contact dans Réglages', ()
     expect(s).toMatch(/settings-contact-link[\s\S]{0,900}PhoneCall/);
   });
 });
+
+describe('Signaler : compte fondateur hors Mode Fondateur', () => {
+  it('le menu de choix fondateur ne s’ouvre que si le Mode Fondateur est actif', () => {
+    const s = read('src/App.tsx');
+    expect(s).toContain('isSovereignFounder && founderModeActive && isSovereignSignalEnabled');
+  });
+});
