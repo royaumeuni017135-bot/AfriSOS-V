@@ -2463,3 +2463,12 @@ describe('Réglages : lien contact vers la page Qui est derrière AfriSOS', () =
     expect(a).toContain("afrisos_about_scroll");
   });
 });
+
+describe('Aide : carte coordonnées retirée, icône contact dans Réglages', () => {
+  it('la page Aide ne répète plus les coordonnées et Réglages montre une icône', () => {
+    const h = read('src/components/Views/HelpSupportView.tsx');
+    expect(h).not.toContain('Coordonnées Officielles & Réseaux');
+    const s = read('src/components/Views/SettingsView.tsx');
+    expect(s).toMatch(/settings-contact-link[\s\S]{0,900}PhoneCall/);
+  });
+});
