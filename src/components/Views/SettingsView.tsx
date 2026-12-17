@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { NetworkBadge } from '../common/NetworkBadge';
 import { InfoBubble } from '../ui/InfoBubble';
 import { AccountPasswordSection } from '../shared/AccountPasswordSection';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
@@ -33,9 +32,7 @@ import {
   Eye,
   EyeOff,
   Database,
-  Globe,
   Share2,
-  ExternalLink,
   MessageCircle,
   Zap,
   Sparkles,
@@ -2095,108 +2092,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* ==========================================
-          RÉSEAUX OFFICIELS & COMMUNAUTÉ AFRI SOS
-          ========================================== */}
-      {contactSettings && (contactSettings.facebookUrl || contactSettings.tiktokUrl || contactSettings.whatsappGroupUrl || contactSettings.instagramUrl || contactSettings.whatsappChannelUrl) && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
-          <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2">
-            <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-              <Globe className="w-4 h-4" />
-              <span>Réseaux Officiels & Communauté AfriSOS</span>
-            </span>
-            <span className="text-[11px] text-gray-400 light:text-[#57524D] font-mono">
-              Promotion & Liens
-            </span>
+      {/* Contact : renvoie directement vers la section « Nous contacter » de la page Qui est derrière AfriSOS */}
+      {showAbout && onOpenAbout && (
+        <button
+          type="button"
+          data-testid="settings-contact-link"
+          onClick={() => {
+            try { sessionStorage.setItem('afrisos_about_scroll', 'contact'); } catch { /* ignore */ }
+            onOpenAbout();
+          }}
+          className="w-full p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm flex items-center justify-between text-left min-h-[56px] active:scale-[0.99] transition-all cursor-pointer"
+        >
+          <div className="space-y-0.5">
+            <p className="text-sm font-bold text-gray-200 light:text-[#171513]">Vous voulez nous contacter ?</p>
+            <p className="text-xs text-gray-400 light:text-[#57524D]">Cliquez ici : WhatsApp, e-mail et nos réseaux</p>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {contactSettings.facebookUrl && (
-              <a
-                href={contactSettings.facebookUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="facebook" size={32} iconUrl={contactSettings.networkIcons?.['facebook']} />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Facebook</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
-              </a>
-            )}
-
-            {contactSettings.tiktokUrl && (
-              <a
-                href={contactSettings.tiktokUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="tiktok" size={32} iconUrl={contactSettings.networkIcons?.['tiktok']} />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">TikTok</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
-              </a>
-            )}
-
-            {contactSettings.instagramUrl && (
-              <a
-                href={contactSettings.instagramUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="instagram" size={32} iconUrl={contactSettings.networkIcons?.['instagram']} />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Instagram</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
-              </a>
-            )}
-
-            {contactSettings.whatsappGroupUrl && (
-              <a
-                href={contactSettings.whatsappGroupUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px] sm:col-span-2"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="wa-group" size={32} iconUrl={contactSettings.networkIcons?.['wa-group']} />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Groupe WhatsApp</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-emerald-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
-              </a>
-            )}
-
-            {contactSettings.whatsappChannelUrl && (
-              <a
-                href={contactSettings.whatsappChannelUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px] sm:col-span-2"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <NetworkBadge kind="wa-channel" size={32} iconUrl={contactSettings.networkIcons?.['wa-channel']} />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Chaîne WhatsApp</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-emerald-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
-              </a>
-            )}
-          </div>
-        </div>
+          <ChevronRight className="w-4 h-4 text-gray-400 light:text-[#57524D] shrink-0" />
+        </button>
       )}
 
       {/* ==========================================

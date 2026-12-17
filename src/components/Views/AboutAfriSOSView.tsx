@@ -57,6 +57,21 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
   };
   const [photoBroken, setPhotoBroken] = useState(false);
 
+  // Arrivée depuis Réglages « Vous voulez nous contacter ? » : on descend directement à la section contact.
+  useEffect(() => {
+    let wanted = false;
+    try { wanted = sessionStorage.getItem('afrisos_about_scroll') === 'contact'; } catch { /* ignore */ }
+    if (!wanted) return;
+    const t = window.setTimeout(() => {
+      const el = document.getElementById('about-contact');
+      if (el) {
+        el.scrollIntoView({ block: 'start' });
+        try { sessionStorage.removeItem('afrisos_about_scroll'); } catch { /* ignore */ }
+      }
+    }, 250);
+    return () => window.clearTimeout(t);
+  }, [contact, about]);
+
   useEffect(() => {
     const unsub = subscribeToContactSettings((data) => setContact(data));
     const unsubAbout = subscribeToAboutSettings((data) => setAbout(data));
@@ -305,7 +320,7 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
 
         {/* Contact */}
         {hasContact && (
-          <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-5 sm:p-7 shadow-md space-y-3">
+          <div id="about-contact" className="scroll-mt-20 bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-gray-800 rounded-3xl p-5 sm:p-7 shadow-md space-y-3">
             <div className="flex items-center gap-2 border-b border-[#E5E0D5] dark:border-gray-800 pb-2.5">
               <MessageCircle className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
               <h3 className="text-sm font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">

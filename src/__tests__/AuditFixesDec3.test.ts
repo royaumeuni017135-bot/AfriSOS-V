@@ -2451,3 +2451,15 @@ describe('À propos : le numéro de téléphone du Fondateur est affiché', () =
     expect(a).toContain('href={`tel:');
   });
 });
+
+describe('Réglages : lien contact vers la page Qui est derrière AfriSOS', () => {
+  it('Réglages ne répète plus les réseaux et renvoie vers la section contact', () => {
+    const s = read('src/components/Views/SettingsView.tsx');
+    expect(s).toContain('settings-contact-link');
+    expect(s).toContain("afrisos_about_scroll");
+    expect(s).not.toContain('Réseaux Officiels & Communauté AfriSOS');
+    const a = read('src/components/Views/AboutAfriSOSView.tsx');
+    expect(a).toContain('id="about-contact"');
+    expect(a).toContain("afrisos_about_scroll");
+  });
+});
