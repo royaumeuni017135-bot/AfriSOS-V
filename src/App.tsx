@@ -2526,6 +2526,7 @@ function MainAppContent() {
                   setActiveTab('map');
                 }}
                 onOpenIntelligence={() => changeView('intelligence')}
+                onOpenFamily={() => changeView('family' as typeof secondaryView)}
                 onBack={navigateBack}
               />
             </ModuleStatusGuard>

@@ -2398,3 +2398,12 @@ describe('Corbeille compacte et SOS discret sans réseau', () => {
     expect(read('src/services/DiscreetSosService.ts')).toContain('SOSRepository.initAutoSync()');
   });
 });
+
+describe('Trajet : message d’aide quand il n’y a personne à prévenir', () => {
+  it('propose de créer le Cercle familial', () => {
+    const f = read('src/components/Family/FamilyTripShare.tsx');
+    expect(f).toContain('family-trip-hint');
+    expect(f).toContain('Crée un Cercle familial pour prévenir tes proches');
+    expect(read('src/App.tsx')).toContain("onOpenFamily={() => changeView('family'");
+  });
+});
