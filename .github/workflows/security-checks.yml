@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - name: Installer les outils de test (dossier isolé)
         working-directory: tests/rules
         run: npm install --no-audit --no-fund
