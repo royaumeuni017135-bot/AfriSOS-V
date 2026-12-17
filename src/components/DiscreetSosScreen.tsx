@@ -143,8 +143,7 @@ const SetupPage: React.FC<{ onStart: () => void; onActivated: () => void }> = ({
     >
       <h1 className="text-lg font-black text-[#D4AF37]">Mode discret</h1>
       <p className="text-sm text-gray-300">
-        Écran noir sans aucun texte. <b>3 appuis rapides</b> ou <b>un appui long de 3 secondes</b> envoient ton SOS
-        en silence (même alerte que le SOS normal, sans son, sans vibration, sans message).
+        Un faux bloc-notes (écran noir) qui envoie ton SOS <b>en silence</b> : <b>3 appuis rapides</b> ou <b>un appui long de 3 secondes</b>.
       </p>
       <ul className="space-y-2">
         <Check ok={loading ? null : logged} label="Tu es connecté(e) à ton compte" />
@@ -219,6 +218,13 @@ function useNeutralIdentity() {
   }, []);
 }
 
+const Step: React.FC<{ n: number; children: React.ReactNode }> = ({ n, children }) => (
+  <div className="flex items-start gap-2.5">
+    <span className="shrink-0 w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] text-sm font-black flex items-center justify-center" aria-hidden="true">{n}</span>
+    <div className="min-w-0 flex-1 text-xs text-gray-200 pt-1">{children}</div>
+  </div>
+);
+
 const HomeScreenHelp: React.FC = () => {
   const address = `${window.location.origin}/notes`;
   const [copied, setCopied] = React.useState(false);
@@ -226,24 +232,24 @@ const HomeScreenHelp: React.FC = () => {
     try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* copie impossible : l'adresse reste affichée */ }
   };
   return (
-    <div className="rounded-xl border border-gray-700 p-3 space-y-2" data-testid="discreet-homescreen-help">
-      <p className="text-sm font-bold">Mettre l'icône « Notes » sur ton écran d'accueil</p>
-      <p className="text-xs text-gray-300">
-        <b>Méthode 1 :</b> ouvre <b>Chrome</b> (le navigateur, pas l'application AfriSOS installée), colle l'adresse ci-dessous,
-        puis menu de Chrome (3 points), <b>« Installer l'application »</b>. Elle s'appelle <b>Notes</b> toute seule, avec l'icône de bloc-notes : rien à écrire.
-      </p>
-      <p className="text-[11px] break-all font-mono text-gray-300 bg-black/40 rounded-lg p-2" data-testid="discreet-address">{address}</p>
-      <button type="button" onClick={copy} className="w-full min-h-[44px] rounded-xl border border-gray-600 text-sm font-bold text-gray-100">
-        {copied ? 'Adresse copiée ✓' : 'Copier l\'adresse'}
-      </button>
-      <p className="text-xs text-gray-300">
-        <b>Méthode 2 :</b> appui long sur l'icône AfriSOS, touche <b>« Notes »</b>, glisse-la sur l'écran d'accueil
-        (visible seulement après la mise à jour de l'application).
-      </p>
-      <p className="text-[11px] text-gray-400">
-        Le menu peut s'appeler « Installer l'application » selon le téléphone. Si l'icône garde le logo AfriSOS, retire-la et refais la méthode 1.
-        Je ne peux pas garantir l'icône sur tous les téléphones.
-      </p>
+    <div className="rounded-xl border border-gray-700 p-3 space-y-3" data-testid="discreet-homescreen-help">
+      <p className="text-sm font-bold">Mettre « Notes » sur ton écran d'accueil</p>
+      <Step n={1}>
+        <p className="font-bold">Copie l'adresse</p>
+        <p className="mt-1 text-[11px] break-all font-mono text-gray-300 bg-black/40 rounded-lg p-2" data-testid="discreet-address">{address}</p>
+        <button type="button" onClick={copy} className="mt-1.5 w-full min-h-[44px] rounded-xl border border-gray-600 text-sm font-bold text-gray-100">
+          {copied ? 'Adresse copiée ✓' : 'Copier l\'adresse'}
+        </button>
+      </Step>
+      <Step n={2}>
+        <p className="font-bold">Ouvre Chrome et installe</p>
+        <p className="text-gray-300">Ouvre <b>Chrome</b> (pas l'application AfriSOS), colle l'adresse, puis touche <b>⋮</b> puis <b>« Installer l'application »</b>. Elle s'appelle <b>Notes</b> toute seule.</p>
+      </Step>
+      <Step n={3}>
+        <p className="font-bold">Ouvre Notes en cas de danger</p>
+        <p className="text-gray-300">Écran noir. <b>3 appuis rapides</b> ou <b>appui long de 3 secondes</b> : l'alerte part, sans bruit.</p>
+      </Step>
+      <p className="text-[11px] text-gray-400">Autre façon : appui long sur l'icône AfriSOS, puis « Notes ». Si l'icône garde le logo AfriSOS, retire-la et recommence.</p>
     </div>
   );
 };

@@ -2407,3 +2407,12 @@ describe('Trajet : message d’aide quand il n’y a personne à prévenir', () 
     expect(read('src/App.tsx')).toContain("onOpenFamily={() => changeView('family'");
   });
 });
+
+describe('Mode discret : explication en 3 étapes simples', () => {
+  it('page de préparation et réglages expliquent en 3 étapes numérotées', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain('<Step n={1}>');
+    expect(s).toContain('<Step n={3}>');
+    expect(read('src/components/settings/DiscreetModeSettings.tsx')).toContain('discreet-steps');
+  });
+});
