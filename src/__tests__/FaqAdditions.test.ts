@@ -63,3 +63,16 @@ describe('Aide : textes corrigés, vouvoiement et questions liées aux modules',
     expect(fresh.answer).toContain('Cercle familial');
   });
 });
+
+describe('Aide : toutes les questions spécifiques à un module sont liées', () => {
+  it('liens ajoutés (les questions générales restent libres)', async () => {
+    const { FAQ_ITEM_MODULES: m } = await import('../services/faqConfigService');
+    expect(m['faq_carte_6']).toBe('map_location_picker');
+    expect(m['faq_notif_3']).toBe('settings_notifications');
+    expect(m['faq_notif_4']).toBe('settings_notification_sounds');
+    expect(m['faq_ass_2']).toBe('support_chat');
+    expect(m['faq_biz_3']).toBe('pro_dashboard');
+    expect(m['faq_sig_2']).toBeUndefined();
+    expect(m['faq_cpt_1']).toBeUndefined();
+  });
+});
