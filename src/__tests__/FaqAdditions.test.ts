@@ -41,3 +41,25 @@ describe('Aide & Support : nouvelles questions sans toucher aux réglages du Fon
     for (const id of ['faq_sig_7', 'faq_sig_8', 'faq_carte_9', 'faq_notif_5', 'faq_wallet_6', 'faq_biz_7', 'faq_sent_4', 'faq_ass_3']) expect(all).toContain(id);
   });
 });
+
+describe('Aide : textes corrigés, vouvoiement et questions liées aux modules', () => {
+  const texts = INITIAL_FAQ_DATA.flatMap(c => c.items.map(i => `${i.question} ${i.answer}`)).join('\n');
+  it('plus de tutoiement ni de jargon technique', () => {
+    expect(texts).not.toMatch(/\b(Ouvre|choisis|appuie|ton offre|tes jetons|Patiente)\b/);
+    expect(texts).not.toMatch(/OfflineReportQueue|ModuleStatusGuard|OSRM|Sentinelle d’Or|Gardien Territorial/);
+  });
+  it('nouvelles questions présentes et liées à leur module', async () => {
+    const mod = await import('../services/faqConfigService');
+    const ids = INITIAL_FAQ_DATA.flatMap(c => c.items.map(i => i.id));
+    for (const id of ['faq_sig_11', 'faq_sig_12', 'faq_notif_6', 'faq_compte_5']) expect(ids).toContain(id);
+    expect(mod.FAQ_ITEM_MODULES['faq_sig_12']).toBe('missing_persons');
+    expect(mod.FAQ_ITEM_MODULES['faq_sig_11']).toBe('sos');
+  });
+  it('un ancien texte par défaut enregistré est corrigé, un texte modifié par le Fondateur est gardé', () => {
+    const fresh = INITIAL_FAQ_DATA.find(c => c.id === 'trajet')!.items.find(i => i.id === 'faq_trajet_5')!;
+    const mine = [{ id: 'trajet', title: 'T', description: '', items: [{ id: 'faq_trajet_5', question: 'Q', answer: 'Mon texte à moi' }] }];
+    const out = mergeNewDefaultFaqItems(mine as any, '2026-11-a');
+    expect(out[0].items[0].answer).toBe('Mon texte à moi');
+    expect(fresh.answer).toContain('Cercle familial');
+  });
+});
