@@ -32,7 +32,7 @@ import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryCo
 import { PageHeader } from '../Navigation/PageHeader';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { subscribeToContactSettings, AppContactSettings, getWhatsAppLink } from '../../services/contactConfigService';
-import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA, isFaqCategoryEnabled } from '../../services/faqConfigService';
+import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA, isFaqCategoryEnabled, FAQ_ITEM_MODULES } from '../../services/faqConfigService';
 
 interface HelpSupportViewProps {
   onBack: () => void;
@@ -257,6 +257,9 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
             return false;
           }
         }
+        // Question liée à un module : si le module est masqué ou fermé, la question disparaît aussi
+        const linked = FAQ_ITEM_MODULES[entry.id];
+        if (linked && !isModuleVisible(linked)) return false;
         return true;
       });
     }
@@ -268,6 +271,9 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       if (!isFaqCategoryEnabled(cat)) return;
       if (!isCategoryModuleVisible(cat.id)) return;
       (cat.items || []).forEach((item, itemIdx) => {
+        // Question liée à un module : masquée avec lui
+        const linkedModule = FAQ_ITEM_MODULES[item.id];
+        if (linkedModule && !isModuleVisible(linkedModule)) return;
         fallbackEntries.push({
           id: item.id || `faq_${cat.id}_${itemIdx}`,
           categoryId: cat.id || 'assistance',
