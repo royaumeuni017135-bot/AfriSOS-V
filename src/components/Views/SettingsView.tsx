@@ -2103,7 +2103,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           }}
           className="w-full p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm flex items-center justify-between text-left min-h-[56px] active:scale-[0.99] transition-all cursor-pointer"
         >
-          <div className="space-y-0.5">
+          <span className="w-11 h-11 rounded-full bg-[#D4AF37] flex items-center justify-center shrink-0 mr-3 shadow-sm" aria-hidden="true">
+            <PhoneCall className="w-5 h-5 text-black" />
+          </span>
+          <div className="space-y-0.5 flex-1 min-w-0">
             <p className="text-sm font-bold text-gray-200 light:text-[#171513]">Vous voulez nous contacter ?</p>
             <p className="text-xs text-gray-400 light:text-[#57524D]">Cliquez ici : WhatsApp, e-mail et nos réseaux</p>
           </div>
