@@ -24,21 +24,21 @@ export const DiscreetModeSettings: React.FC = () => {
       summary={armed ? 'Préparé' : 'À préparer'}
     >
       <p className="text-xs text-gray-300 light:text-[#171513] leading-relaxed">
-        Un écran noir, sans texte. <b>3 appuis rapides</b> ou <b>un appui long de 3 secondes</b> envoient ton SOS
-        <b> sans son, sans vibration, sans message</b>. C'est la même alerte que le SOS normal (tes proches sont prévenus).
+        Un faux bloc-notes (écran noir) qui envoie ton SOS <b>en silence</b> : <b>3 appuis rapides</b> ou <b>appui long de 3 secondes</b>.
       </p>
 
-      <div className="rounded-xl bg-gray-900/30 light:bg-[#FAF7F0] border border-gray-800/40 light:border-[#E5E0D5] p-3 space-y-1.5">
-        <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Mettre l'icône discrète sur ton écran d'accueil</p>
-        <ol className="list-decimal pl-4 text-xs text-gray-400 light:text-[#57524D] space-y-1">
-          <li>Touche « Préparer et essayer » ci-dessous, puis « Activer le mode discret ».</li>
-          <li>Ouvre <b>Chrome</b> (pas l'application) avec l'adresse affichée sur cette page, menu (3 points), <b>« Installer l'application »</b> : elle s'appelle <b>Notes</b> toute seule.</li>
-          <li>Ou : appui long sur l'icône AfriSOS, raccourci <b>« Notes »</b>, glisse-le sur l'écran d'accueil.</li>
-        </ol>
-        <p className="text-[11px] text-gray-500 light:text-[#6B6661]">
-          Ça dépend de ton téléphone et de la version d'Android : si « Notes » n'apparaît pas, réinstalle l'application.
-        </p>
-      </div>
+      <ol className="space-y-2" data-testid="discreet-steps">
+        {[
+          ['Prépare', 'Touche « Préparer et essayer » ci-dessous.'],
+          ['Installe', 'Dans Chrome, installe « Notes » (l\'aide est sur la page de préparation).'],
+          ['Utilise', 'En danger : ouvre Notes, 3 appuis rapides ou appui long.'],
+        ].map(([t, d], idx) => (
+          <li key={t} className="flex items-start gap-2.5">
+            <span className="shrink-0 w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] text-sm font-black flex items-center justify-center" aria-hidden="true">{idx + 1}</span>
+            <span className="text-xs text-gray-300 light:text-[#171513] pt-1"><b>{t} :</b> {d}</span>
+          </li>
+        ))}
+      </ol>
 
       <a
         href="/?discreet=1&setup=1"
