@@ -105,11 +105,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   // Selected Notification for Detail Modal
   const [selectedNotif, setSelectedNotif] = useState<NotificationItem | null>(null);
+  const [trashDays, setTrashDays] = useState<number>(() => NotificationRepository.getTrashRetentionDays());
+  const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Sync notifications and monitored places on mount, subscribe to updates, and refresh relative timestamps periodically
   useEffect(() => {
-    NotificationRepository.purgeOldTrash(30);
+    NotificationRepository.purgeOldTrash(NotificationRepository.getTrashRetentionDays());
     setNotifications(NotificationRepository.getAll());
     setTrashed(NotificationRepository.getTrashed());
     setNowMs(Date.now());
@@ -233,6 +235,14 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   const handleEmptyTrash = () => {
     NotificationRepository.emptyTrash();
+    refreshAfterTrashChange(NotificationRepository.getAll());
+    setConfirmEmptyTrash(false);
+  };
+
+  const handleChooseRetention = (days: 7 | 15 | 30) => {
+    NotificationRepository.setTrashRetentionDays(days);
+    setTrashDays(days);
+    NotificationRepository.purgeOldTrash(days);
     refreshAfterTrashChange(NotificationRepository.getAll());
   };
 
@@ -698,7 +708,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               {activeFilter === 'trash' ? (
                 <button
                   type="button"
-                  onClick={handleEmptyTrash}
+                  onClick={() => setConfirmEmptyTrash(true)}
                   disabled={trashed.length === 0}
                   className="text-red-400 hover:underline font-bold text-xs disabled:opacity-35 cursor-pointer"
                 >
@@ -770,6 +780,50 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
         {/* 3. FIL DE NOTIFICATIONS DE SÉCURITÉ */}
         <div className="space-y-3 pb-6 text-left">
+          {activeFilter === 'trash' && (
+            <div data-testid="trash-settings" className="p-2.5 rounded-2xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
+              <p className="text-[11px] font-bold text-gray-300 light:text-[#57524D]">Suppression automatique après</p>
+              {!confirmEmptyTrash ? (
+                <div className="flex items-center gap-1.5">
+                  {[7, 15, 30].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      data-testid={`trash-days-${d}`}
+                      aria-pressed={trashDays === d}
+                      onClick={() => handleChooseRetention(d as 7 | 15 | 30)}
+                      className={`min-h-[44px] min-w-[44px] px-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        trashDays === d
+                          ? 'bg-[#D4AF37] text-[#171513] border-[#D4AF37]'
+                          : 'bg-transparent text-gray-300 light:text-[#57524D] border-gray-700 light:border-[#E5E0D5]'
+                      }`}
+                    >
+                      {d} j
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    data-testid="trash-empty-now"
+                    disabled={trashed.length === 0}
+                    onClick={() => setConfirmEmptyTrash(true)}
+                    className="flex-1 min-h-[44px] px-2 rounded-xl bg-red-500/10 text-red-400 light:text-red-700 border border-red-500/40 text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" /> <span className="truncate">Tout supprimer</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5" data-testid="trash-confirm">
+                  <p className="text-xs text-red-400 light:text-red-700 font-bold">
+                    Supprimer définitivement {trashed.length} notification{trashed.length > 1 ? 's' : ''} ? Irréversible.
+                  </p>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => setConfirmEmptyTrash(false)} className="flex-1 min-h-[44px] rounded-xl border border-gray-700 light:border-[#E5E0D5] text-xs font-bold text-gray-200 light:text-[#171513] cursor-pointer">Annuler</button>
+                    <button type="button" data-testid="trash-confirm-yes" onClick={handleEmptyTrash} className="flex-1 min-h-[44px] rounded-xl bg-red-600 text-white text-xs font-extrabold cursor-pointer">Oui, tout supprimer</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {!broadcastsSub.active && (
             <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0 text-amber-500" />

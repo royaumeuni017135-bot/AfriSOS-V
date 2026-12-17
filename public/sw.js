@@ -1,7 +1,7 @@
 importScripts('/push-handlers.js');
 
 const CACHE_NAME = 'afrisos-v1.0.1';
-const SW_VERSION = 'v1.4.12';
+const SW_VERSION = 'v1.4.13';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const OFFLINE_FALLBACK_URL = '/offline.html';
 const ASSETS_TO_CACHE = [

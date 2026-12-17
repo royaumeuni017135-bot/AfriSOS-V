@@ -378,7 +378,7 @@ app.use(helmet({
       fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
       mediaSrc: ["'self'", "blob:", "https:"],
-      connectSrc: ["'self'", "https://*.googleapis.com", "https://apis.google.com", "https://unpkg.com", "https://fonts.gstatic.com", "https://lh3.googleusercontent.com", "https://images.unsplash.com", "https://www.google.com", "https://*.firebaseio.com", "wss://*.firebaseio.com", "https://*.firebaseapp.com", "https://*.cloudflarestorage.com", "https://*.r2.dev", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://api.open-meteo.com", "https://api.dicebear.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
+      connectSrc: ["'self'", "https://*.googleapis.com", "https://apis.google.com", "https://unpkg.com", "https://fonts.gstatic.com", "https://lh3.googleusercontent.com", "https://images.unsplash.com", "https://www.google.com", "https://www.gstatic.com", "https://*.firebaseio.com", "wss://*.firebaseio.com", "https://*.firebaseapp.com", "https://*.cloudflarestorage.com", "https://*.r2.dev", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://api.open-meteo.com", "https://api.dicebear.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
       frameSrc: ["'self'", "https://*.firebaseapp.com", "https://accounts.google.com"],
       workerSrc: ["'self'", "blob:"],
       manifestSrc: ["'self'"],
@@ -28585,6 +28585,12 @@ async function startServer() {
     next();
   });
 
+  app.get("/notes-manifest.json", (_req, res, next) => {
+    res.setHeader("Content-Type", "application/manifest+json");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    next();
+  });
+
   app.get("/founder-manifest.json", (_req, res, next) => {
     res.setHeader("Content-Type", "application/manifest+json");
     res.setHeader("Cache-Control", "public, max-age=3600");
@@ -28641,6 +28647,21 @@ async function startServer() {
       // Adresse inconnue : vrai 404 (et non la page d'accueil) ; les adresses de l'application restent servies.
       if (!isKnownSpaPath(_req.path, FOUNDER_PAGE_PATH)) {
         return res.status(404).type('text/html; charset=utf-8').send(renderNotFoundPage());
+      }
+      // Mode discret : l'adresse /notes s'installe comme une application « Notes » (nom, icône et manifeste à part)
+      if (String(_req.path || '').toLowerCase().replace(/\/+$/, '') === '/notes') {
+        try {
+          let html = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
+          html = html
+            .replace(/<title>[\s\S]*?<\/title>/, '<title>Notes</title>')
+            .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, '$1Notes$2')
+            .replace(/<link rel="manifest"[^>]*>/, '<link rel="manifest" href="/notes-manifest.json" />')
+            .replace(/<link rel="icon"[^>]*>\s*/g, '')
+            .replace(/(<link rel="apple-touch-icon"[^>]*href=")[^"]*(")/, '$1/icons/discreet-notes-192.png$2')
+            .replace('</head>', '    <link rel="icon" type="image/png" sizes="192x192" href="/icons/discreet-notes-192.png" />\n  </head>');
+          res.setHeader('Cache-Control', 'no-store');
+          return res.type('text/html; charset=utf-8').send(html);
+        } catch { /* repli : page normale */ }
       }
       // Adresse Fondateur : page d'accueil avec le nom et l'icône FoundPort (écran d'accueil, onglet, raccourci)
       if (FOUNDER_HOSTS.has(String(_req.hostname || '').toLowerCase())) {

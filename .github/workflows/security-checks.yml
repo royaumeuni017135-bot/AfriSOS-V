@@ -47,11 +47,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - name: Installer les outils de test (dossier isolé)
         working-directory: tests/rules
         run: npm install --no-audit --no-fund

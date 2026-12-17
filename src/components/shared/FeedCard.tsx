@@ -54,6 +54,8 @@ import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCommentCount } from '../../hooks/useCommentCount';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { PREVIEW_POSTERLESS_VIDEOS } from '../../config/mediaPreview';
+import { VideoWarmup } from './VideoWarmup';
+import { useDataSaver } from '../../hooks/useDataSaver';
 
 // Cache en mémoire des ratios médias déjà connus pour éviter tout décalage de mise en page (CLS) dans le Flux
 const KNOWN_MEDIA_RATIOS = new Map<string, number>();
@@ -1216,6 +1218,7 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
               maxHeight: density === 'home' ? undefined : '450px',
             }}
           >
+            {isVideo && !isPlayingVideo && <VideoWarmup url={firstMedia.url} />}
             {isVideo ? (
               isPlayingVideo ? (
                 <video
@@ -1789,6 +1792,8 @@ function areFeedCardPropsEqual(prev: FeedCardProps, next: FeedCardProps): boolea
 const VisibleOnlyVideoThumb: React.FC<{ src: string; onRatio: (ratio: number) => void }> = ({ src, onRatio }) => {
   const holder = React.useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = React.useState(false);
+  // Économie de données : on ne télécharge pas la vidéo (parfois plusieurs Mo) juste pour son aperçu
+  const dataSaver = useDataSaver();
   React.useEffect(() => {
     const el = holder.current;
     if (!el || typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
@@ -1798,7 +1803,7 @@ const VisibleOnlyVideoThumb: React.FC<{ src: string; onRatio: (ratio: number) =>
   }, []);
   return (
     <div ref={holder} className="w-full h-full" style={{ backgroundColor: '#09090b' }}>
-      {visible && PREVIEW_POSTERLESS_VIDEOS && (
+      {visible && PREVIEW_POSTERLESS_VIDEOS && !dataSaver && (
         <video
           src={src}
           preload="metadata"

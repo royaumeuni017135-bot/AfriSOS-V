@@ -119,6 +119,9 @@ import { useFounderModeActive } from './hooks/useFounderMode';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
+import { startIdlePrefetch } from './utils/idlePrefetch';
+import { DiscreetSosScreen } from './components/DiscreetSosScreen';
+import { ShakeSosWatcher } from './components/ShakeSosWatcher';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isFounderHostKnown, isFounderSeparatedOffHost } from './utils/founderHostRedirect';
 import { FounderHostLock } from './components/founder/FounderHostLock';
@@ -1440,6 +1443,18 @@ function MainAppContent() {
     // Register SW
     registerServiceWorker();
 
+    // Écrans lourds préparés un par un en arrière-plan (jamais si économie de données / réseau très lent)
+    startIdlePrefetch([
+      () => import('./components/Views/PublicationsView'),
+      () => import('./components/Views/MapView'),
+      () => import('./components/Views/NotificationsView'),
+      () => import('./components/Views/ReportView'),
+      () => import('./components/Views/ProfileView'),
+      () => import('./components/Views/ServicesView'),
+      () => import('./components/Views/SettingsView'),
+      () => import('./components/Views/TripProtectionView'),
+    ]);
+
     const runDeployCheck = async () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const newDeploy = await checkForNewDeploy();
@@ -1825,6 +1840,24 @@ function MainAppContent() {
   // Page favorite = onglet (ex. Profil) : on garde l'en-tête de l'application ; sinon vue secondaire
   // Sentinelles n'est plus dans la barre du bas : ouverte depuis le menu, elle est une page comme les autres (en-tête + retour)
   const sentinelAsPage = activeTab === 'sentinel' && secondaryView === 'none' && barSlot !== 'sentinel';
+  // Ouvre la page favorite (barre du haut ET barre du bas)
+  const openNavSlot = (target: string) => {
+          if (target.startsWith('tab:')) {
+            const t = target.slice(4) as MainTab;
+            changeTab(t);
+            if (t !== 'sentinel') {
+              setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
+              setSlotViewOpen(target);
+            }
+            return;
+          }
+          if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
+          changeView(target as typeof secondaryView);
+          // On retient sur l'entrée de navigation que cette page vient de la barre du bas (utile au bouton Retour)
+          setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
+          setSlotViewOpen(target);
+  };
+
   const slotEmbedded = slotViewOpen !== null && (
     slotViewOpen.startsWith('tab:')
       ? secondaryView === 'none' && activeTab === slotViewOpen.slice(4)
@@ -2224,7 +2257,9 @@ function MainAppContent() {
             />
             {navBarPosition === 'top' && (
               <TopTabBar
-                activeTab={secondaryView === 'sentinel' ? 'sentinel' : activeTab}
+                slotActive={slotEmbedded}
+                onOpenNavSlot={openNavSlot}
+                activeTab={slotEmbedded || secondaryView === 'sentinel' ? 'sentinel' : activeTab}
                 onTabChange={(tab) => {
                   if (secondaryView === 'sentinel') setSecondaryView('none');
                   changeTab(tab);
@@ -2251,22 +2286,7 @@ function MainAppContent() {
                 changeTab(tab);
               }}
               unreadAlertsCount={unreadNotifsCount}
-              onOpenNavSlot={(target) => {
-                if (target.startsWith('tab:')) {
-                  const t = target.slice(4) as MainTab;
-                  changeTab(t);
-                  if (t !== 'sentinel') {
-                    setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
-                    setSlotViewOpen(target);
-                  }
-                  return;
-                }
-                if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
-                changeView(target as typeof secondaryView);
-                // On retient sur l'entrée de navigation que cette page vient de la barre du bas (utile au bouton Retour)
-                setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
-                setSlotViewOpen(target);
-              }}
+              onOpenNavSlot={openNavSlot}
               isSuperFounder={isSovereignFounder && founderModeActive}
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');
@@ -2506,6 +2526,7 @@ function MainAppContent() {
                   setActiveTab('map');
                 }}
                 onOpenIntelligence={() => changeView('intelligence')}
+                onOpenFamily={() => changeView('family' as typeof secondaryView)}
                 onBack={navigateBack}
               />
             </ModuleStatusGuard>
@@ -3115,12 +3136,28 @@ function MainAppContent() {
 }
 
 export default function App() {
+  // Mode discret : écran noir ouvert par le raccourci « Notes » (/?discreet=1), sans le reste de l'application
+  const isDiscreet = typeof window !== 'undefined' && (
+    new URLSearchParams(window.location.search).get('discreet') === '1' ||
+    window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/notes'
+  );
+  if (isDiscreet) {
+    return (
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <ShakeSosWatcher />
+          <DiscreetSosScreen />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+  }
   return (
     <AuthProvider>
       <ModuleRegistryProvider>
         <CountryRegistryProvider>
           <HeaderSyncProvider>
             <KeyboardDebugOverlay />
+            <ShakeSosWatcher />
             <MainAppContent />
           </HeaderSyncProvider>
         </CountryRegistryProvider>

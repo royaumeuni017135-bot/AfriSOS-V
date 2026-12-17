@@ -2236,3 +2236,218 @@ describe('Icône FoundPort : logo rond fondu avec la page', () => {
     expect(read('public/founder-sw.js')).toContain('founder-portal-v2-512.png');
   });
 });
+
+describe('Carte : barre pliée, les autres éléments remontent', () => {
+  it('positions dépendantes de la barre du haut', () => {
+    const m = read('src/components/Views/MapView.tsx');
+    expect(m).toContain("const T16 = headerCollapsed ? 'top-10' : 'top-16'");
+    expect(m).toContain('absolute ${T16} right-3');
+  });
+});
+
+describe('Chargement plus rapide (économie de données)', () => {
+  it('précharge les écrans en arrière-plan et respecte l’économie de données', () => {
+    expect(read('src/App.tsx')).toContain('startIdlePrefetch([');
+    const saver = read('src/utils/dataSaver.ts');
+    expect(saver).toContain('saveData');
+    expect(saver).toContain("effectiveType === '2g'");
+  });
+  it('préchauffe au plus 5 débuts de vidéo sans balise vidéo cachée', () => {
+    const w = read('src/components/shared/VideoWarmup.tsx');
+    expect(w).toContain('MAX_PER_SESSION = 5');
+    expect(w).not.toContain('<video');
+    expect(read('src/components/shared/FeedCard.tsx')).toContain('<VideoWarmup');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('<DataSaverToggle />');
+  });
+});
+
+describe('Réglages : modules longs en fenêtre au milieu', () => {
+  it('Actions rapides et Position de la barre s’ouvrent dans une fenêtre', () => {
+    const s = read('src/components/Views/SettingsView.tsx');
+    expect(s).toContain('testId="settings-quick-actions-section"');
+    expect(s).toContain('testId="settings-nav-position-section"');
+    expect(s.match(/<SettingsPopupModule/g)?.length).toBe(2);
+    const m = read('src/components/settings/SettingsPopupModule.tsx');
+    expect(m).toContain('role="dialog"');
+    expect(m).toContain('min-h-[44px]');
+  });
+});
+
+describe('Économie de données : aperçus vidéo', () => {
+  it('ne télécharge pas les vidéos sans affiche quand le réglage est actif', () => {
+    const f = read('src/components/shared/FeedCard.tsx');
+    expect(f).toContain('visible && PREVIEW_POSTERLESS_VIDEOS && !dataSaver');
+    expect(read('src/hooks/useDataSaver.ts')).toContain('afrisos-data-saver-changed');
+  });
+});
+
+describe('Mode discret (SOS silencieux)', () => {
+  it('écran noir, 3 appuis ou appui long, raccourci Notes', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain('LONG_PRESS_MS = 3000');
+    expect(s).toContain('taps.current.length >= 3');
+    expect(read('public/manifest.json')).toContain('/?discreet=1');
+    expect(read('src/App.tsx')).toContain("get('discreet') === '1'");
+  });
+  it('envoi silencieux : jamais pour un invité, aucune vibration ni son', () => {
+    const svc = read('src/services/DiscreetSosService.ts');
+    expect(svc).toContain('/api/sos/notify-contacts');
+    expect(svc).toContain("return 'blocked'");
+    expect(svc).not.toContain('vibrate');
+    expect(svc).not.toContain('Audio(');
+    expect(read('src/components/ShakeSosWatcher.tsx')).toContain('NEEDED = 4');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('<DiscreetModeSettings />');
+  });
+});
+
+describe('Mode discret : icône sur l’écran d’accueil', () => {
+  it('la page s’appelle Notes, icône neutre, adresse à copier', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain("document.title = 'Notes'");
+    expect(s).toContain('/icons/discreet-notes-192.png');
+    expect(s).toContain('discreet-address');
+  });
+});
+
+describe('Mode discret : gestes fiables sur Android', () => {
+  it('compte les appuis au contact et ne s’arrête pas sur l’annulation Android', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain('onPointerDown: press, onTouchStart: press');
+    expect(s).toContain("window.addEventListener('touchend', up, true)");
+    expect(s).not.toContain('onPointerCancel');
+  });
+});
+
+describe('Secousse SOS : 4 secousses en 2 secondes avec compteur de test', () => {
+  it('seuil abaissé, fenêtre 2 s, retour visible dans les réglages seulement', () => {
+    const w = read('src/components/ShakeSosWatcher.tsx');
+    expect(w).toContain('NEEDED = 4');
+    expect(w).toContain('WINDOW_MS = 2000');
+    expect(w).toContain('afrisos-shake-spike');
+    expect(read('src/components/settings/DiscreetModeSettings.tsx')).toContain('shake-test-panel');
+  });
+});
+
+describe('Mode discret : page d’essai défilable avec retour à chaque appui', () => {
+  it('défile et affiche appuis / durée d’appui en direct', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain('fixed inset-0 overflow-y-auto');
+    expect(s).toContain('Appuis rapides');
+    expect(s).toContain('Appui long');
+  });
+});
+
+describe('Corbeille des notifications : durée réglable + tout supprimer', () => {
+  it('propose 7/15/30 jours et un bouton Tout supprimer maintenant avec confirmation', () => {
+    const r = read('src/repositories/NotificationRepository.ts');
+    expect(r).toContain('getTrashRetentionDays');
+    const v = read('src/components/Views/InboxView.tsx');
+    expect(v).toContain('trash-empty-now');
+    expect(v).toContain('trash-confirm-yes');
+    expect(v).toContain('purgeOldTrash(NotificationRepository.getTrashRetentionDays())');
+  });
+  it('la secousse fonctionne aussi sur la page noire du mode discret', () => {
+    const a = read('src/App.tsx');
+    expect(a.match(/<ShakeSosWatcher \/>/g)?.length).toBe(2);
+  });
+});
+
+describe('Mode discret : installation sous le nom Notes (icône et nom automatiques)', () => {
+  it('/notes a son manifeste, son icône et reste une adresse connue', () => {
+    const m = JSON.parse(read('public/notes-manifest.json'));
+    expect(m.name).toBe('Notes');
+    expect(m.scope).toBe('/notes');
+    expect(m.id).toBe('/notes');
+    expect(read('server/seoPages.ts')).toContain('"/notes"');
+    const srv = read('server.ts');
+    expect(srv).toContain('/notes-manifest.json');
+    expect(srv).toContain('<title>Notes</title>');
+    expect(read('src/App.tsx')).toContain("=== '/notes'");
+  });
+});
+
+describe('CSP : service worker rafraîchi et gstatic autorisé', () => {
+  it('nouvelle version du service worker pour relire la politique CSP', () => {
+    expect(read('public/sw.js')).toContain("SW_VERSION = 'v1.4.13'");
+    expect(read('server.ts')).toContain('"https://www.gstatic.com"');
+  });
+});
+
+describe('Page favorite : barre du haut identique à la barre du bas, Sentinelles retiré du choix', () => {
+  it('la barre du haut affiche la page favorite choisie', () => {
+    const top = read('src/components/Navigation/TopTabBar.tsx');
+    expect(top).toContain('const chosenSlot = useBarSlot();');
+    expect(top).toContain('onOpenNavSlot!(slotOption.target)');
+    const app = read('src/App.tsx');
+    expect(app).toContain('const openNavSlot = (target: string) =>');
+    expect(app.match(/onOpenNavSlot=\{openNavSlot\}/g)?.length).toBe(2);
+  });
+  it('Sentinelles n’est plus proposé comme page favorite', () => {
+    expect(read('src/components/Views/SettingsView.tsx')).toContain("NAV_SLOT_OPTIONS.filter(o => o.id !== 'sentinel'");
+    expect(read('src/config/navSlot.ts')).toContain("o.id === raw && o.id !== 'sentinel'");
+  });
+});
+
+describe('Corbeille compacte et SOS discret sans réseau', () => {
+  it('bloc corbeille sur une seule ligne de boutons', () => {
+    const v = read('src/components/Views/InboxView.tsx');
+    expect(v).toContain('{d} j');
+    expect(v).toContain('Tout supprimer</span>');
+  });
+  it('le SOS discret réactive l’envoi automatique au retour du réseau', () => {
+    expect(read('src/services/DiscreetSosService.ts')).toContain('SOSRepository.initAutoSync()');
+  });
+});
+
+describe('Trajet : message d’aide quand il n’y a personne à prévenir', () => {
+  it('propose de créer le Cercle familial', () => {
+    const f = read('src/components/Family/FamilyTripShare.tsx');
+    expect(f).toContain('family-trip-hint');
+    expect(f).toContain('Crée un Cercle familial pour prévenir tes proches');
+    expect(read('src/App.tsx')).toContain("onOpenFamily={() => changeView('family'");
+  });
+});
+
+describe('Mode discret : explication en 3 étapes simples', () => {
+  it('page de préparation et réglages expliquent en 3 étapes numérotées', () => {
+    const s = read('src/components/DiscreetSosScreen.tsx');
+    expect(s).toContain('<Step n={1}>');
+    expect(s).toContain('<Step n={3}>');
+    expect(read('src/components/settings/DiscreetModeSettings.tsx')).toContain('discreet-steps');
+  });
+});
+
+describe('Prolonger le mode Fondateur : durée choisie + code redemandé', () => {
+  it('demande le code, plafonne à 48 h et n’agit que pour le vrai Fondateur actif', () => {
+    const f = read('src/components/founder/FounderModeExtend.tsx');
+    expect(f).toContain('verifyFounderPasscode(code)');
+    expect(f).toContain('MAX_TOTAL_H = 48');
+    expect(f).toContain('if (!isRealFounder || !active || !hasCode) return null;');
+    expect(f).toContain('activateFounderMode(Date.now()');
+    expect(read('src/components/Views/SettingsView.tsx')).toContain('<FounderModeExtend />');
+  });
+  it('les fichiers du Mode Fondateur ne sont pas modifiés par ce bouton', () => {
+    expect(read('src/utils/founderMode.ts')).toContain('FOUNDER_MODE_DURATION_MS = 12 * 60 * 60 * 1000');
+  });
+});
+
+describe('À propos : tous les réseaux sur une ligne, logo seul', () => {
+  it('une seule ligne de logos, noms réservés aux lecteurs d’écran, contacts WhatsApp et e-mail conservés', () => {
+    const a = read('src/components/Views/AboutAfriSOSView.tsx');
+    expect(a).toContain('about-network-row');
+    expect(a).toContain('flex-nowrap');
+    expect(a).toContain('aria-label={n.label}');
+    expect(a).toContain('Écrire sur WhatsApp');
+    expect(a).toContain('mailto:');
+    expect(a).toContain('<NetworkBadge kind={n.kind} size={44}');
+  });
+});
+
+describe('À propos : le numéro de téléphone du Fondateur est affiché', () => {
+  it('affiche le numéro configuré dans « Nous contacter » avec un lien d’appel', () => {
+    const a = read('src/components/Views/AboutAfriSOSView.tsx');
+    expect(a).toContain("contact?.phone");
+    expect(a).toContain('data-testid="about-phone"');
+    expect(a).toContain('href={`tel:');
+  });
+});
