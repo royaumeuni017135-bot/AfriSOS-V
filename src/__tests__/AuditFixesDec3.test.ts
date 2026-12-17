@@ -2442,3 +2442,12 @@ describe('À propos : tous les réseaux sur une ligne, logo seul', () => {
     expect(a).toContain('<NetworkBadge kind={n.kind} size={44}');
   });
 });
+
+describe('À propos : le numéro de téléphone du Fondateur est affiché', () => {
+  it('affiche le numéro configuré dans « Nous contacter » avec un lien d’appel', () => {
+    const a = read('src/components/Views/AboutAfriSOSView.tsx');
+    expect(a).toContain("contact?.phone");
+    expect(a).toContain('data-testid="about-phone"');
+    expect(a).toContain('href={`tel:');
+  });
+});
