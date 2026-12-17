@@ -80,6 +80,7 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
   const hours = String(contact?.supportHours ?? '').trim();
   const facebookUrl = String(contact?.facebookUrl ?? '').trim();
   const tiktokUrl = String(contact?.tiktokUrl ?? '').trim();
+  const phone = String(contact?.phone ?? '').trim();
   const instagramUrl = String(contact?.instagramUrl ?? '').trim();
   const waGroupUrl = String(contact?.whatsappGroupUrl ?? '').trim();
   const waChannelUrl = String(contact?.whatsappChannelUrl ?? '').trim();
@@ -91,7 +92,7 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
     { kind: 'wa-channel', url: waChannelUrl, label: 'Chaîne WhatsApp' },
     { kind: 'wa-group', url: waGroupUrl, label: 'Groupe WhatsApp' }
   ].filter((n) => /^https:\/\//i.test(n.url));
-  const hasContact = Boolean(whatsappLink || email || hours || networkLinks.length > 0);
+  const hasContact = Boolean(whatsappLink || phone || email || hours || networkLinks.length > 0);
 
   const emergencyList = about?.showEmergency === true ? parseEmergencyNumbers(typeof about?.emergencyNumbers === 'string' ? about.emergencyNumbers : undefined) : [];
   const shareLink = (() => {
@@ -321,6 +322,16 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" />
                   <span>Écrire sur WhatsApp</span>
+                </a>
+              )}
+              {phone && (
+                <a
+                  href={`tel:${phone.replace(/[^\d+]/g, '')}`}
+                  data-testid="about-phone"
+                  className="flex items-center gap-2.5 p-3 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-sm font-bold text-[#171513] dark:text-white min-h-[44px]"
+                >
+                  <Phone className="w-4 h-4 shrink-0 text-[#8A6A12] dark:text-[#D4AF37]" />
+                  <span>{phone}</span>
                 </a>
               )}
               {email && (
