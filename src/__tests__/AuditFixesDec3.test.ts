@@ -2430,3 +2430,15 @@ describe('Prolonger le mode Fondateur : durée choisie + code redemandé', () =>
     expect(read('src/utils/founderMode.ts')).toContain('FOUNDER_MODE_DURATION_MS = 12 * 60 * 60 * 1000');
   });
 });
+
+describe('À propos : tous les réseaux sur une ligne, logo seul', () => {
+  it('une seule ligne de logos, noms réservés aux lecteurs d’écran, contacts WhatsApp et e-mail conservés', () => {
+    const a = read('src/components/Views/AboutAfriSOSView.tsx');
+    expect(a).toContain('about-network-row');
+    expect(a).toContain('flex-nowrap');
+    expect(a).toContain('aria-label={n.label}');
+    expect(a).toContain('Écrire sur WhatsApp');
+    expect(a).toContain('mailto:');
+    expect(a).toContain('<NetworkBadge kind={n.kind} size={44}');
+  });
+});
