@@ -10,7 +10,6 @@ import {
   MessageCircle,
   Mail,
   Clock,
-  Globe,
   ChevronRight,
   Phone,
   Share2,
@@ -25,6 +24,7 @@ import { AboutPageSettings, subscribeToAboutSettings, normalizePhotoStyle, PHOTO
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { FounderPhoto } from '../shared/FounderPhoto';
 import { PageHeader } from '../Navigation/PageHeader';
+import { NetworkBadge, type NetworkKind } from '../common/NetworkBadge';
 import { getAuth } from 'firebase/auth';
 import { downloadMyData } from '../../services/accountExportService';
 
@@ -80,7 +80,18 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
   const hours = String(contact?.supportHours ?? '').trim();
   const facebookUrl = String(contact?.facebookUrl ?? '').trim();
   const tiktokUrl = String(contact?.tiktokUrl ?? '').trim();
-  const hasContact = Boolean(whatsappLink || email || hours || facebookUrl || tiktokUrl);
+  const instagramUrl = String(contact?.instagramUrl ?? '').trim();
+  const waGroupUrl = String(contact?.whatsappGroupUrl ?? '').trim();
+  const waChannelUrl = String(contact?.whatsappChannelUrl ?? '').trim();
+  // Tous les réseaux disponibles, sur une seule ligne, logo seul (le nom reste pour les lecteurs d'écran)
+  const networkLinks: Array<{ kind: NetworkKind; url: string; label: string }> = [
+    { kind: 'facebook', url: facebookUrl, label: 'Facebook' },
+    { kind: 'instagram', url: instagramUrl, label: 'Instagram' },
+    { kind: 'tiktok', url: tiktokUrl, label: 'TikTok' },
+    { kind: 'wa-channel', url: waChannelUrl, label: 'Chaîne WhatsApp' },
+    { kind: 'wa-group', url: waGroupUrl, label: 'Groupe WhatsApp' }
+  ].filter((n) => /^https:\/\//i.test(n.url));
+  const hasContact = Boolean(whatsappLink || email || hours || networkLinks.length > 0);
 
   const emergencyList = about?.showEmergency === true ? parseEmergencyNumbers(typeof about?.emergencyNumbers === 'string' ? about.emergencyNumbers : undefined) : [];
   const shareLink = (() => {
@@ -327,30 +338,25 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
                   <span>{hours}</span>
                 </p>
               )}
-              {(facebookUrl || tiktokUrl) && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {facebookUrl && (
+              {networkLinks.length > 0 && (
+                <div
+                  data-testid="about-network-row"
+                  className="flex flex-nowrap items-center justify-center gap-3 pt-2 overflow-x-auto"
+                >
+                  {networkLinks.map((n) => (
                     <a
-                      href={facebookUrl}
+                      key={n.kind}
+                      href={n.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white min-h-[40px]"
+                      aria-label={n.label}
+                      title={n.label}
+                      data-testid={`about-network-${n.kind}`}
+                      className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl"
                     >
-                      <Globe className="w-3.5 h-3.5" />
-                      <span>Facebook</span>
+                      <NetworkBadge kind={n.kind} size={44} iconUrl={contact?.networkIcons?.[n.kind]} />
                     </a>
-                  )}
-                  {tiktokUrl && (
-                    <a
-                      href={tiktokUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F0] dark:bg-black/40 border border-[#E5E0D5] dark:border-gray-800 text-xs font-bold text-[#171513] dark:text-white min-h-[40px]"
-                    >
-                      <Globe className="w-3.5 h-3.5" />
-                      <span>TikTok</span>
-                    </a>
-                  )}
+                  ))}
                 </div>
               )}
             </div>
