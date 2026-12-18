@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Générer le fichier (sans installer, sans scripts)
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Déposer sur la branche lockfile-update
