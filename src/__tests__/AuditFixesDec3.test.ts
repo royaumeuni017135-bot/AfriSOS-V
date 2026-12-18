@@ -2534,3 +2534,13 @@ describe('Aide : lien contact discret et textes à jour (photos/vidéos légère
     expect(f).not.toContain('immatriculation type chauffeur attitré');
   });
 });
+
+describe('Support : assistant automatique à menu numéroté', () => {
+  it('le chat Support répond d’abord par un menu automatique, le reste part à l’équipe', () => {
+    const s = read('src/components/Views/SupportChatView.tsx');
+    expect(s).toContain('SupportAutoAssistant');
+    expect(s).toContain('if (runBot(trimmed))');
+    expect(s).toContain('FAQ_ITEM_MODULES');
+    expect(read('src/utils/supportBot.ts')).toContain('Parler à un conseiller');
+  });
+});
