@@ -2603,3 +2603,11 @@ describe('Audit : hook React hors try/catch', () => {
     expect(s).not.toMatch(/try \{\s*registryCtx = useModuleRegistry\(\)/);
   });
 });
+
+describe('Tests : jamais le vrai Firebase', () => {
+  it('la config Firebase utilise un projet factice pendant les tests', () => {
+    const s = read('src/config/firebase.ts');
+    expect(s).toContain("IS_TEST_RUN ? 'demo-afrisos-tests'");
+    expect(s).toContain('IS_TEST_RUN');
+  });
+});

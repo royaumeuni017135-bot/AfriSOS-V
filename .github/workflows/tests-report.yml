@@ -1,0 +1,36 @@
+name: Tests (rapport)
+
+# Lecture seule : lance les tests et liste ceux qui échouent. N'envoie rien à Firebase (projet factice en test).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude-travail]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests automatiques (rapport)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm install --ignore-scripts --no-fund --legacy-peer-deps
+          npm install --no-save --ignore-scripts --no-fund --legacy-peer-deps @testing-library/dom
+      - name: vitest
+        run: |
+          npx vitest run --reporter=json --outputFile=vitest.json > vitest.log 2>&1 || true
+          node -e '
+            const r = require("./vitest.json");
+            console.log("RESUME tests=" + r.numTotalTests + " ok=" + r.numPassedTests + " echecs=" + r.numFailedTests + " fichiersEchec=" + r.testResults.filter(f=>f.status==="failed").length + "/" + r.testResults.length);
+            for (const f of r.testResults.filter(f=>f.status==="failed")) {
+              const fails = f.assertionResults.filter(a=>a.status==="failed");
+              const msg = (fails[0]?.failureMessages?.[0] || f.message || "").split("\n")[0].slice(0,140);
+              console.log("FICHIER " + f.name.replace(process.cwd()+"/","") + " | " + (fails.length||"suite") + " | " + msg);
+            }
+          '
