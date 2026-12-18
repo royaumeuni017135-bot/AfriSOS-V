@@ -294,7 +294,7 @@ export const MapView: React.FC<MapViewProps> = ({
   };
 
   /** « Y aller » / « Partir d'ici » : ouvre Mon trajet avec le lieu déjà rempli. */
-  const useAsTripPoint = (role: 'dest' | 'origin') => {
+  const openTripFromPlace = (role: 'dest' | 'origin') => {
     if (!pickedPlace || !onOpenMyTrip) return;
     try { sessionStorage.setItem('afrisos_trip_prefill', JSON.stringify({ role, point: pickedPlace })); } catch { /* stockage indisponible */ }
     setShowPlaceSearch(false);
@@ -1461,8 +1461,8 @@ export const MapView: React.FC<MapViewProps> = ({
               <p className="text-[12px] text-[#D4AF37] light:text-[#8A6A12] font-bold truncate">📍 {pickedPlace.name}</p>
               {onOpenMyTrip && (
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" data-testid="map-place-go" onClick={() => useAsTripPoint('dest')} className="min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-[13px] font-black cursor-pointer">Y aller</button>
-                  <button type="button" data-testid="map-place-from" onClick={() => useAsTripPoint('origin')} className="min-h-[44px] rounded-xl border border-[#D4AF37]/60 text-[#D4AF37] light:text-[#8A6A12] text-[13px] font-bold cursor-pointer">Partir d'ici</button>
+                  <button type="button" data-testid="map-place-go" onClick={() => openTripFromPlace('dest')} className="min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-[13px] font-black cursor-pointer">Y aller</button>
+                  <button type="button" data-testid="map-place-from" onClick={() => openTripFromPlace('origin')} className="min-h-[44px] rounded-xl border border-[#D4AF37]/60 text-[#D4AF37] light:text-[#8A6A12] text-[13px] font-bold cursor-pointer">Partir d'ici</button>
                 </div>
               )}
             </div>

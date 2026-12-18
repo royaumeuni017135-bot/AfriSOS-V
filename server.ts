@@ -24595,7 +24595,7 @@ async function startServer() {
         // Empreinte anonyme du commentateur (HMAC secret, propre à cette notification) :
         // permet de savoir si c'est la même personne ou des personnes différentes, sans jamais révéler qui.
         const commenterHash = crypto
-          .createHmac("sha256", String(vapidKeys?.privateKey || process.env.JWT_SECRET || "afrisos-anon-commenters"))
+          .createHmac("sha256", String(vapidKeys?.privateKey || process.env.JWT_SECRET || ((globalThis as any).__anonFallback ||= crypto.randomBytes(32).toString("hex"))))
           .update(`${notifId}:${reactorUid}`)
           .digest("hex")
           .slice(0, 16);
