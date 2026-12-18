@@ -28,9 +28,10 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason?.message || String(event.reason || '');
   if (
+    import.meta.env.DEV && (
     reason.includes('WebSocket') ||
     reason.includes('websocket') ||
-    reason.includes('closed without opened')
+    reason.includes('closed without opened'))
   ) {
     event.preventDefault();
   }

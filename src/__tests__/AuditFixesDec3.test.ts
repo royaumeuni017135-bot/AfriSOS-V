@@ -2580,3 +2580,14 @@ describe('Raphaël : bouton Vitrine réservé au fondateur', () => {
     expect(s).toContain('<RaphaelVitrineModal');
   });
 });
+
+describe('Audit : correctifs rapides', () => {
+  it('zoom autorisé, filtre websocket limité au développement, pas de secret de repli public', () => {
+    const html = read('index.html');
+    expect(html).not.toContain('user-scalable=no');
+    expect(html).toContain('isLocalDev');
+    expect(read('src/main.tsx')).toContain('import.meta.env.DEV');
+    expect(read('server.ts')).not.toContain('afrisos-anon-commenters');
+    expect(read('src/components/Views/MapView.tsx')).not.toContain('useAsTripPoint');
+  });
+});
