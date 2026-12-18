@@ -100,13 +100,13 @@ export const AboutAfriSOSView: React.FC<AboutAfriSOSViewProps> = ({ onBack, onOp
   const waGroupUrl = String(contact?.whatsappGroupUrl ?? '').trim();
   const waChannelUrl = String(contact?.whatsappChannelUrl ?? '').trim();
   // Tous les réseaux disponibles, sur une seule ligne, logo seul (le nom reste pour les lecteurs d'écran)
-  const networkLinks: Array<{ kind: NetworkKind; url: string; label: string }> = [
+  const networkLinks: Array<{ kind: NetworkKind; url: string; label: string }> = ([
     { kind: 'facebook', url: facebookUrl, label: 'Facebook' },
     { kind: 'instagram', url: instagramUrl, label: 'Instagram' },
     { kind: 'tiktok', url: tiktokUrl, label: 'TikTok' },
     { kind: 'wa-channel', url: waChannelUrl, label: 'Chaîne WhatsApp' },
     { kind: 'wa-group', url: waGroupUrl, label: 'Groupe WhatsApp' }
-  ].filter((n) => /^https:\/\//i.test(n.url));
+  ] as Array<{ kind: NetworkKind; url: string; label: string }>).filter((n) => /^https:\/\//i.test(n.url));
   const hasContact = Boolean(whatsappLink || phone || email || hours || networkLinks.length > 0);
 
   const emergencyList = about?.showEmergency === true ? parseEmergencyNumbers(typeof about?.emergencyNumbers === 'string' ? about.emergencyNumbers : undefined) : [];

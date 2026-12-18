@@ -47,7 +47,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     const db = deps.getAdminDb();
     if (!db) return res.status(503).json({ success: false, error: "Base de données indisponible." });
     const parsed = sanitizeDirectoryInput(req.body?.entry);
-    if (!parsed.ok) return res.status(400).json({ success: false, error: parsed.error });
+    if (!parsed.ok) return res.status(400).json({ success: false, error: (parsed as any).error });
     const nowIso = new Date().toISOString();
     const rawId = String(req.body?.entry?.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
     const ref = rawId ? db.collection(COLLECTION).doc(rawId) : db.collection(COLLECTION).doc();
@@ -70,7 +70,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     const valid: any[] = [];
     for (const r of rows) {
       const p = sanitizeDirectoryInput({ ...base, name: r?.name, phone: r?.phone, address: r?.address });
-      if (!p.ok) return res.status(400).json({ success: false, error: `${String(r?.name || "?").slice(0, 40)} : ${p.error}` });
+      if (!p.ok) return res.status(400).json({ success: false, error: `${String(r?.name || "?").slice(0, 40)} : ${(p as any).error}` });
       valid.push(p.value);
     }
     const first = valid[0];

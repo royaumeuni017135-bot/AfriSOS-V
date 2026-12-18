@@ -187,7 +187,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
     if (!file || !target) return;
     setStatusNote('Téléversement de l\'image…');
     const r = await uploadShopImage(file);
-    if (!r.ok) { setStatusNote(r.error); return; }
+    if (!r.ok) { setStatusNote((r as any).error); return; }
     await persist(setTileImage(showcase, target, r.url), 'Image enregistrée.');
   };
 

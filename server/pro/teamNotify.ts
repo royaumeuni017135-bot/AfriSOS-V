@@ -100,7 +100,7 @@ export function registerProTeamNotifyRoutes(app: express.Express, deps: TeamNoti
       const businessId = String(req.body?.businessId || "").slice(0, 128);
       if (!businessId) return res.status(400).json({ success: false, error: "Identifiant d'équipe requis." });
       const msg = cleanTeamMessage(req.body?.message);
-      if (!msg.ok) return res.status(400).json({ success: false, error: msg.error });
+      if (!msg.ok) return res.status(400).json({ success: false, error: (msg as any).error });
       const role = await roleOf(g.db, businessId, g.user.uid);
       if (role !== "OWNER" && role !== "ADMIN") {
         return res.status(403).json({ success: false, error: "Seuls le propriétaire et l'administrateur peuvent écrire à l'équipe." });

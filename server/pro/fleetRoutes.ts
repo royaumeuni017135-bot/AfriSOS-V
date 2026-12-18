@@ -378,7 +378,7 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
         updates.sector = sector;
         const labelCheck = cleanSectorLabel(sector === "Autre" ? req.body?.sectorLabel : null);
         if (!labelCheck.ok) {
-          return res.status(400).json({ success: false, error: labelCheck.error });
+          return res.status(400).json({ success: false, error: (labelCheck as any).error });
         }
         updates.sectorLabel = labelCheck.value;
       }

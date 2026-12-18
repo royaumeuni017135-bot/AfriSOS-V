@@ -921,7 +921,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
               onClick={() => setActiveTab(tab)}
               className={`flex-1 py-2.5 rounded-xl font-bold transition-all ${activeTab === tab ? 'bg-[var(--afrisos-gold)] text-black' : 'text-gray-400'}`}
             >
-              {tab === 'overview' ? 'Aperçu' : tab === 'catalog' ? 'Boutique' : 'Historique'}
+              {tab === 'overview' ? 'Aperçu' : (tab as string) === 'catalog' ? 'Boutique' : 'Historique'}
             </button>
           );
         })}

@@ -14,7 +14,7 @@ export interface SubItem {
   status: "active";
   canCancel: boolean;
   /** Où renouveler : ouvre la bonne page d'achat. */
-  renew: "plans" | "packs" | "sentinel" | "family";
+  renew: "plans" | "packs" | "sentinel" | "family" | "trip_pass" | "aines";
 }
 
 export interface HistoryItem {
