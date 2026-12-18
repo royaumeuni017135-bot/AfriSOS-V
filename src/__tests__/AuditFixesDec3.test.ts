@@ -2591,3 +2591,11 @@ describe('Audit : correctifs rapides', () => {
     expect(read('src/components/Views/MapView.tsx')).not.toContain('useAsTripPoint');
   });
 });
+
+describe('Audit : hook React hors try/catch', () => {
+  it('FounderModules appelle useModuleRegistry directement', () => {
+    const s = read('src/components/founder/FounderModules.tsx');
+    expect(s).toContain('= useModuleRegistry();');
+    expect(s).not.toMatch(/try \{\s*registryCtx = useModuleRegistry\(\)/);
+  });
+});

@@ -86,12 +86,8 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   }
   const hasSupremeClaim = useSupremeFounderClaim();
 
-  let registryCtx: ReturnType<typeof useModuleRegistry> | null = null;
-  try {
-    registryCtx = useModuleRegistry();
-  } catch {
-    registryCtx = null;
-  }
+  // useModuleRegistry ne plante jamais hors fournisseur (il renvoie un registre par défaut) : pas de try/catch autour d'un hook.
+  const registryCtx: ReturnType<typeof useModuleRegistry> | null = useModuleRegistry();
 
   const isFounderVerified = useMemo(() => {
     if (hasSupremeClaim) return true;
