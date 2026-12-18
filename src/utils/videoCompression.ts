@@ -1,6 +1,6 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { fetchFile, toBlobURL } from '@ffmpeg/util';
-import { isDataSaverSetting } from './dataSaver';
+import { preferLightUploads } from './dataSaver';
 
 let ffmpegInstance: FFmpeg | null = null;
 let isInitializing = false;
@@ -102,8 +102,9 @@ export async function compressVideoBeforeUpload(
     const dims = await getVideoDimensions(file);
     const sizeMb = file.size / (1024 * 1024);
 
-    // « Économie de données » activée : vidéos envoyées en 720p (beaucoup plus légères) ; sinon 1080p comme avant.
-    const maxH = targetMaxHeight || (isDataSaverSetting() ? 720 : 1080);
+    // Économie de données OU connexion lente (2G/3G) : 720p (environ 2 fois plus rapide à préparer et plus léger à envoyer) ;
+    // sinon 1080p comme avant.
+    const maxH = targetMaxHeight || (preferLightUploads() ? 720 : 1080);
     const is720 = maxH === 720;
     const maxW = is720 ? 1280 : 1920;
     const targetMaxRate = is720 ? '5M' : '8M';
