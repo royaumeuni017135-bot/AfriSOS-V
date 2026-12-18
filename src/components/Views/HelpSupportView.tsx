@@ -4,7 +4,7 @@ import {
   ArrowLeft, 
   HelpCircle, 
   Search, 
-  MessageSquare, 
+  MessageSquare, PhoneCall, 
   User, 
   ShieldCheck, 
   AlertTriangle, 
@@ -39,6 +39,8 @@ interface HelpSupportViewProps {
   user: SentinelleUser;
   onOpenSupportChat: () => void;
   onOpenLegalTexts?: () => void;
+  /** Ouvre « Qui est derrière AfriSOS » directement sur la section contact */
+  onOpenAbout?: () => void;
 }
 
 export interface FAQItem {
@@ -89,7 +91,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   onBack,
   user,
   onOpenSupportChat,
-  onOpenLegalTexts
+  onOpenLegalTexts, onOpenAbout
 }) => {
   const { modules, getModule, isModuleVisible, isModuleOperationalForCitizen } = useModuleRegistry();
   const showSupportFaq = isModuleVisible('support_faq');
@@ -467,6 +469,20 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                 </a>
               )}
             </div>
+            {onOpenAbout && (
+              <button
+                type="button"
+                data-testid="help-contact-link"
+                onClick={() => {
+                  try { sessionStorage.setItem('afrisos_about_scroll', 'contact'); } catch { /* ignore */ }
+                  onOpenAbout();
+                }}
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 text-xs font-bold text-[#D4AF37] light:text-[#8A6D0B] hover:underline cursor-pointer"
+              >
+                <PhoneCall className="w-4 h-4" />
+                <span>Vous voulez nous contacter ? Cliquez ici</span>
+              </button>
+            )}
           </div>
         );
       })()}

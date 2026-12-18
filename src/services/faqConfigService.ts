@@ -37,7 +37,8 @@ const FAQ_ADDITION_IDS_DEC: string[] = ['faq_sig_11', 'faq_sig_12', 'faq_notif_6
  * Si la réponse enregistrée par le Fondateur est encore exactement l'ancien texte par défaut, elle est remplacée
  * par le texte corrigé. Si le Fondateur l'a modifiée lui-même, on n'y touche jamais.
  */
-const FAQ_LEGACY_ANSWER_HASHES: Record<string, string> = {'faq_sig_3': '1xi0cx2', 'faq_sig_4': '1632wy4', 'faq_carte_2': '1wiiw0r', 'faq_carte_3': '1qoas3f', 'faq_carte_4': '1mrlf8k', 'faq_trajet_1': '1dl2c0k', 'faq_trajet_3': 'dgkk7o', 'faq_trajet_4': '1w9zw57', 'faq_trajet_5': '7v3yo6', 'faq_trajet_6': 't6sclb', 'faq_notif_3': '1uxkjj', 'faq_notif_4': 'b273ai', 'faq_wal_1': '5mvfcg', 'faq_wal_2': '1dx2w94', 'faq_wal_3': '1nmwz3z', 'faq_wal_4': '1d5241q', 'faq_wal_5': '18azsvi', 'faq_wallet_6': '1x1ns8g', 'faq_biz_2': '1ee1tyo', 'faq_biz_3': 'r3v7zx', 'faq_biz_4': 'yhnf2o', 'faq_biz_5': '3rffjo', 'faq_sent_1': '9kooki', 'faq_sent_3': '1akavbc', 'faq_ass_1': '1y1i52t', 'faq_ass_2': 'nmznd9', 'faq_cpt_1': '1auekhm', 'faq_cpt_2': '1ag3exc', 'faq_sig_2': '1tyf3et', 'faq_sig_6': 'ydpl23'};
+const FAQ_LEGACY_ANSWER_HASHES: Record<string, string> = {
+  faq_compte_5: 'zmbtac','faq_sig_3': '1xi0cx2', 'faq_sig_4': '1632wy4', 'faq_carte_2': '1wiiw0r', 'faq_carte_3': '1qoas3f', 'faq_carte_4': '1mrlf8k', 'faq_trajet_1': '1dl2c0k', 'faq_trajet_3': 'dgkk7o', 'faq_trajet_4': '1w9zw57', 'faq_trajet_5': '7v3yo6', 'faq_trajet_6': 't6sclb', 'faq_notif_3': '1uxkjj', 'faq_notif_4': 'b273ai', 'faq_wal_1': '5mvfcg', 'faq_wal_2': '1dx2w94', 'faq_wal_3': '1nmwz3z', 'faq_wal_4': '1d5241q', 'faq_wal_5': '18azsvi', 'faq_wallet_6': '1x1ns8g', 'faq_biz_2': '1ee1tyo', 'faq_biz_3': 'r3v7zx', 'faq_biz_4': 'yhnf2o', 'faq_biz_5': '3rffjo', 'faq_sent_1': '9kooki', 'faq_sent_3': '1akavbc', 'faq_ass_1': '1y1i52t', 'faq_ass_2': 'nmznd9', 'faq_cpt_1': '1auekhm', 'faq_cpt_2': '1ag3exc', 'faq_sig_2': '1tyf3et', 'faq_sig_6': 'ydpl23'};
 
 function faqTextHash(s: string): string {
   let x = 5381;
@@ -408,7 +409,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_compte_5',
         question: "À quoi sert l’économie de données ?",
-        answer: "Dans les Réglages, l’option « Économie de données » évite de charger à l’avance les vidéos et les écrans en arrière-plan, et n’affiche pas les aperçus de vidéos sans image. Les photos ne sont pas réduites. C’est utile si votre forfait est limité ou si votre réseau est lent.",
+        answer: "Dans les Réglages, l’option « Économie de données » évite de charger à l’avance les vidéos et les écrans en arrière-plan, et n’affiche pas les aperçus de vidéos sans image. Quand vous envoyez une photo ou une vidéo, elles sont aussi préparées plus légères (vidéos en 720p). Cela se fait aussi tout seul si votre connexion est lente. C’est utile si votre forfait est limité.",
         keywords: ['économie de données', 'forfait', 'data', 'réseau lent', 'vidéos', 'internet']
       }
     ]
@@ -433,7 +434,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_biz_3',
         question: 'Comment ajouter un véhicule à ma flotte ?',
-        answer: "Dans le tableau de bord Pro, ouvrez l’onglet Véhicules et ajoutez votre véhicule en renseignant ses informations (immatriculation, type, chauffeur attitré).",
+        answer: "Dans le tableau de bord Pro, ouvrez l’onglet Véhicules et ajoutez votre véhicule en suivant le formulaire.",
         keywords: ['ajouter véhicule', 'flotte', 'camion', 'moto', 'immatriculation', 'voiture']
       },
       {
