@@ -2520,3 +2520,17 @@ describe('Finalisation des vidéos par un service séparé (interrupteur)', () =
     expect(w).toContain('original conservé');
   });
 });
+
+describe('Aide : lien contact discret et textes à jour (photos/vidéos légères)', () => {
+  it('la page Aide propose le lien contact vers la section contact', () => {
+    const h = read('src/components/Views/HelpSupportView.tsx');
+    expect(h).toContain('help-contact-link');
+    expect(h).toContain("afrisos_about_scroll");
+    expect(read('src/App.tsx')).toMatch(/onOpenLegalTexts=\{\(\) => changeView\('legal'\)\}\s+onOpenAbout=\{\(\) => changeView\('about'\)\}/);
+  });
+  it('la FAQ décrit les envois plus légers', () => {
+    const f = read('src/services/faqConfigService.ts');
+    expect(f).toContain('vidéos en 720p');
+    expect(f).not.toContain('immatriculation type chauffeur attitré');
+  });
+});

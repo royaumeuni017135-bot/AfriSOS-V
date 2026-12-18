@@ -2608,6 +2608,7 @@ function MainAppContent() {
                 onBack={navigateBack}
                 onOpenSupportChat={() => changeView('support-chat')}
                 onOpenLegalTexts={() => changeView('legal')}
+                onOpenAbout={() => changeView('about')}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
