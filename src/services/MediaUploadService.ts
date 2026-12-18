@@ -1,4 +1,5 @@
 import { auth } from '../config/firebase';
+import { isDataSaverSetting } from '../utils/dataSaver';
 import { waitForAuthenticatedUser } from './AuthService';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
@@ -178,8 +179,11 @@ export class MediaUploadService {
       let processedFile = file;
       if (initialContentType.startsWith('image/')) {
         try {
-          const maxDim = isWalletProof ? 1600 : 1920;
-          const qual = isWalletProof ? 0.7 : 0.8;
+          // Photos plus légères (≈ 35 à 45 % de moins qu'avant, détails toujours lisibles).
+          // « Économie de données » activée : encore un peu plus légères. Reçus de paiement : inchangés (lisibilité).
+          const saver = isDataSaverSetting();
+          const maxDim = isWalletProof ? 1600 : (saver ? 1280 : 1600);
+          const qual = isWalletProof ? 0.7 : (saver ? 0.7 : 0.75);
           console.log(`[MEDIA] Compression photo en cours (JPEG ${qual * 100}%, max ${maxDim}px)...`);
           onProgress?.('Compression photo en cours...', 10);
           processedFile = await this.compressImage(file, maxDim, qual);
@@ -525,7 +529,7 @@ export class MediaUploadService {
     }
   }
 
-  static async compressImage(file: File, maxDimension = 1920, quality = 0.8): Promise<File> {
+  static async compressImage(file: File, maxDimension = 1600, quality = 0.75): Promise<File> {
     return new Promise((resolve) => {
       const img = new Image();
       const objectUrl = URL.createObjectURL(file);
@@ -556,6 +560,8 @@ export class MediaUploadService {
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
+        // Fond blanc : une image PNG transparente ne devient plus noire une fois convertie en JPEG
+        if (ctx) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, width, height); }
         ctx?.drawImage(img, 0, 0, width, height);
 
         canvas.toBlob((blob) => {
