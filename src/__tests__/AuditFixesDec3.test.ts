@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+/** Lecture d'un fichier du dépôt (partagée par les blocs ajoutés plus bas). */
+const read = (p: string): string => fs.readFileSync(path.resolve(__dirname, '../../', p), 'utf8');
 
 describe('Audit du 3 décembre : corrections', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');

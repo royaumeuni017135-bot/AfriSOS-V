@@ -35,7 +35,7 @@ const copyText = async (text: string, notify?: (m: string) => void) => {
 };
 
 const ReferralSection: React.FC<{ notify?: (m: string) => void }> = ({ notify }) => {
-  const [info, setInfo] = useState<{ code: string; count: number } | null>(null);
+  const [info, setInfo] = useState<{ code: string; count: number; reward?: { tokensReferrer: number; tokensReferee: number } } | null>(null);
   const [error, setError] = useState('');
   const [entered, setEntered] = useState('');
   const [busy, setBusy] = useState(false);

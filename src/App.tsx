@@ -2901,7 +2901,7 @@ function MainAppContent() {
               selectedCity={selectedCity} 
               onBack={() => changeTab('home')} 
               onNavigate={(target, params) => {
-                if (target === 'wallet') {
+                if ((target as string) === 'wallet') {
                   changeView('wallet');
                 } else if (target === 'sos') {
                   window.history.pushState({ modal: 'sos' }, '');

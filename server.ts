@@ -6867,7 +6867,7 @@ app.post("/api/services/request", async (req, res) => {
         db: adminDb, uid: authUser.uid, request: newRequest, requestId,
         chosenPartnerId, rulesAccepted: acceptChoiceRules === true, isFounder: founderOk,
       });
-      if (!outcome.ok) return res.status(outcome.status).json({ success: false, error: outcome.error, code: outcome.code });
+      if (!outcome.ok) return res.status((outcome as any).status).json({ success: false, error: (outcome as any).error, code: (outcome as any).code });
       return res.status(200).json({ success: true, request: outcome.request });
     }
 
@@ -15661,7 +15661,7 @@ app.post("/api/founder/seo-pages", async (req, res) => {
       await adminDb.collection("publicConfig").doc("seoPages").set({ pages: { [key]: FieldValue.delete() } }, { merge: true });
     } else {
       const clean = sanitizeOverride(req.body);
-      if (!clean.ok) return res.status(400).json({ success: false, error: clean.error });
+      if (!clean.ok) return res.status(400).json({ success: false, error: (clean as any).error });
       await adminDb.collection("publicConfig").doc("seoPages").set(
         { pages: { [key]: { ...clean.value, updatedAt: new Date().toISOString() } } }, { merge: true });
     }
@@ -18604,7 +18604,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const serverSmsNotified = sosData?.serverSmsNotified || {};
     const notifiedIds: string[] = sosData?.serverSmsNotifiedIds || [];
     let smsSentCount = 0;
-    let lastSmsBlockReason: "NOT_LIVE" | "TEST_ONLY" | "DAILY_CAP" | "NO_CREDIT" | "FAILED" | null = null;
+    let lastSmsBlockReason: string | null = null;
     const smsRawStatuses: Record<string, string> = {};
     const results: Array<{
       contactId: string;
@@ -20425,7 +20425,7 @@ async function startServer() {
       }
       const sectorLabelCheck = cleanSectorLabel(sector === "Autre" ? req.body?.sectorLabel : null);
       if (!sectorLabelCheck.ok) {
-        return res.status(400).json({ error: sectorLabelCheck.error });
+        return res.status(400).json({ error: (sectorLabelCheck as any).error });
       }
 
       // Validations
