@@ -380,6 +380,59 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
   // Lecture TRACÉE du chat d'un citoyen avec Raphaël : motif obligatoire, journal écrit AVANT la lecture, 10 lectures par heure max.
   // Le Fondateur n'a pas de lecture permanente (règles Firestore) : l'accès passe uniquement par ici.
   const chatReads = new Map<string, number[]>();
+  // ---------- Assistance : toutes les conversations d'un citoyen (ouvertes et archivées), lecture seule ----------
+  // Chaque conversation clôturée reste une archive ; un nouveau message après clôture ouvre une nouvelle conversation.
+  app.get("/api/admin/users/:uid/support", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const uid = String(req.params.uid || "");
+    if (!UID_RE.test(uid)) return res.status(400).json({ success: false, error: "Identifiant invalide." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base indisponible." });
+    try {
+      const snap = await db.collection("supportConversations").where("userId", "==", uid).get();
+      const conversations = snap.docs.map((d: any) => {
+        const c: any = d.data() || {};
+        return {
+          id: d.id,
+          status: String(c.status || ""),
+          createdAt: String(c.createdAt || ""),
+          updatedAt: String(c.updatedAt || ""),
+          closedAt: String(c.closedAt || (c.status === "CLOSED" ? c.updatedAt || "" : "")),
+          preview: String(c.lastMessagePreview || "").slice(0, 120),
+        };
+      }).sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 100);
+      return res.json({ success: true, conversations });
+    } catch (e: any) {
+      console.error("[user support list]", e?.message || e);
+      return res.status(500).json({ success: false, error: "Lecture impossible pour le moment." });
+    }
+  });
+
+  app.get("/api/admin/users/:uid/support/:convId", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const uid = String(req.params.uid || "");
+    const convId = String(req.params.convId || "");
+    if (!UID_RE.test(uid) || !/^[A-Za-z0-9_-]{8,64}$/.test(convId)) return res.status(400).json({ success: false, error: "Identifiant invalide." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base indisponible." });
+    try {
+      const convRef = db.collection("supportConversations").doc(convId);
+      const conv = await convRef.get();
+      // La conversation doit appartenir à ce citoyen : on ne lit jamais celle d'un autre
+      if (!conv.exists || (conv.data() || {}).userId !== uid) return res.status(404).json({ success: false, error: "Conversation introuvable." });
+      const ms = await convRef.collection("messages").orderBy("createdAt").limit(400).get();
+      const messages = ms.docs.map((m: any) => {
+        const x: any = m.data() || {};
+        const ts = x.createdAt && typeof x.createdAt.toDate === "function" ? x.createdAt.toDate().toISOString() : "";
+        return { id: m.id, from: x.senderRole === "FOUNDER" ? "team" : "user", text: String(x.text || "").slice(0, 2000), at: ts };
+      });
+      return res.json({ success: true, messages });
+    } catch (e: any) {
+      console.error("[user support read]", e?.message || e);
+      return res.status(500).json({ success: false, error: "Lecture impossible pour le moment." });
+    }
+  });
+
   app.post("/api/admin/users/:uid/raphael-chat", async (req: Request, res: Response) => {
     const actor = await guard(req, res); if (!actor) return;
     const uid = String(req.params.uid || "");

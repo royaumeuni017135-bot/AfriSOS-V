@@ -2544,3 +2544,17 @@ describe('Support : assistant automatique à menu numéroté', () => {
     expect(read('src/utils/supportBot.ts')).toContain('Parler à un conseiller');
   });
 });
+
+describe('Fiche utilisateur (fondateur) : onglet Assistance avec archives', () => {
+  it('liste toutes les conversations du citoyen et ouvre chaque archive en lecture seule', () => {
+    const ui = read('src/components/founder/UserDossierModal.tsx');
+    expect(ui).toContain("['assistance', '💬 Assistance']");
+    expect(ui).toContain('dossier-support-list');
+    expect(ui).toContain('Archive · clôturée');
+    const srv = read('server/admin/userDossier.ts');
+    expect(srv).toContain('/api/admin/users/:uid/support"');
+    expect(srv).toContain('/api/admin/users/:uid/support/:convId"');
+    expect(srv).toContain('.userId !== uid');
+    expect(read('server.ts')).toContain('closedAt: new Date().toISOString()');
+  });
+});

@@ -81,7 +81,12 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
   const [chatBusy, setChatBusy] = useState(false);
   const [chatInfo, setChatInfo] = useState('');
   const [localStatus, setLocalStatus] = useState(user.status);
-  const [tab, setTab] = useState<'profil' | 'boutique' | 'activite' | 'raphael' | 'actions'>('profil');
+  const [tab, setTab] = useState<'profil' | 'boutique' | 'activite' | 'assistance' | 'raphael' | 'actions'>('profil');
+  // Assistance : conversations du citoyen (ouvertes + archives), lecture seule
+  const [supConvs, setSupConvs] = useState<null | Array<{ id: string; status: string; createdAt: string; updatedAt: string; closedAt: string; preview: string }>>(null);
+  const [supErr, setSupErr] = useState('');
+  const [supOpenId, setSupOpenId] = useState<string | null>(null);
+  const [supMsgs, setSupMsgs] = useState<Record<string, Array<{ id: string; from: string; text: string; at: string }> | 'loading' | 'error'>>({});
   const [debitAmount, setDebitAmount] = useState('');
   const [debitReason, setDebitReason] = useState('');
   const [debitBusy, setDebitBusy] = useState(false);
@@ -95,6 +100,26 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
     setLoading(false);
   }, [user.id]);
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (tab !== 'assistance' || supConvs !== null) return;
+    let alive = true;
+    (async () => {
+      const r = await api('GET', `/api/admin/users/${encodeURIComponent(user.id)}/support`);
+      if (!alive) return;
+      if (r.ok) { setSupConvs(r.data.conversations || []); setSupErr(''); } else { setSupErr(r.data.error || 'Lecture impossible.'); }
+    })();
+    return () => { alive = false; };
+  }, [tab, supConvs, user.id]);
+
+  const toggleSupConv = async (convId: string) => {
+    if (supOpenId === convId) { setSupOpenId(null); return; }
+    setSupOpenId(convId);
+    if (Array.isArray(supMsgs[convId])) return;
+    setSupMsgs(m => ({ ...m, [convId]: 'loading' }));
+    const r = await api('GET', `/api/admin/users/${encodeURIComponent(user.id)}/support/${encodeURIComponent(convId)}`);
+    setSupMsgs(m => ({ ...m, [convId]: r.ok ? (r.data.messages || []) : 'error' }));
+  };
 
   const acc = data?.account;
   const protectedAcc = isSupremeTarget || !!data?.protectedAccount;
@@ -163,7 +188,7 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
 
         {/* Compartiments (défilement horizontal) */}
         <div role="tablist" data-testid="dossier-tabs" className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1" style={{ scrollbarWidth: 'none' }}>
-          {([['profil', '👤 Profil'], ['boutique', '🛍️ Boutique & jetons'], ['activite', '📝 Activité'], ['raphael', '🤖 Raphaël'], ['actions', '⚙️ Actions']] as const).map(([id, label]) => (
+          {([['profil', '👤 Profil'], ['boutique', '🛍️ Boutique & jetons'], ['activite', '📝 Activité'], ['assistance', '💬 Assistance'], ['raphael', '🤖 Raphaël'], ['actions', '⚙️ Actions']] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} data-testid={`dossier-tab-${id}`} onClick={() => setTab(id)}
               className={`shrink-0 min-h-[44px] px-4 rounded-full text-xs font-bold cursor-pointer border ${tab === id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#171513] dark:text-gray-200 border-[#E5E0D5] dark:border-gray-700'}`}>{label}</button>
           ))}
@@ -276,6 +301,47 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
             {data.activity.feedbackCount > 0 && <p className="text-[11px] text-gray-500">Retours / bugs envoyés : {data.activity.feedbackCount}</p>}</>}
           </>
         )}
+
+        {tab === 'assistance' && <Section title={`Assistance · conversations${supConvs ? ` (${supConvs.length})` : ''}`}>
+          <p className="text-[11px] text-[#57524D] dark:text-gray-300">Chaque conversation clôturée reste ici comme archive. Touche une ligne pour lire les messages.</p>
+          {supErr && <p className="text-[11px] font-bold text-rose-500">{supErr}</p>}
+          {supConvs === null && !supErr && <p className="text-[11px] text-gray-500 flex items-center gap-2"><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Chargement…</p>}
+          {supConvs && supConvs.length === 0 && <p className="text-[11px] text-gray-500">Aucune conversation avec l’assistance pour ce citoyen.</p>}
+          <div className="space-y-2" data-testid="dossier-support-list">
+            {(supConvs || []).map(c => {
+              const closed = c.status === 'CLOSED';
+              const label = closed ? 'Archive · clôturée' : c.status === 'ANSWERED' ? 'Répondue' : 'En attente';
+              const cls = closed ? 'bg-gray-500/15 text-gray-600 dark:text-gray-300 border-gray-500/30' : c.status === 'ANSWERED' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
+              const open = supOpenId === c.id;
+              const msgs = supMsgs[c.id];
+              return (
+                <div key={c.id} className="rounded-xl border border-[#E5E0D5] dark:border-gray-800 bg-[#FAF7F0] dark:bg-black/40 overflow-hidden">
+                  <button type="button" onClick={() => toggleSupConv(c.id)} aria-expanded={open} data-testid={`dossier-support-${c.id}`}
+                    className="w-full min-h-[44px] p-3 text-left cursor-pointer space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}`}>{label}</span>
+                      <span className="text-[10px] text-[#6B6661] dark:text-gray-400">{fmtDate(c.createdAt)}{closed && c.closedAt ? ` → ${fmtDate(c.closedAt)}` : ''}</span>
+                    </div>
+                    {c.preview && <div className="text-[11px] text-[#171513] dark:text-gray-200 truncate">{c.preview}</div>}
+                  </button>
+                  {open && (
+                    <div className="px-3 pb-3 space-y-1.5 max-h-80 overflow-y-auto">
+                      {msgs === 'loading' && <p className="text-[11px] text-gray-500">Chargement des messages…</p>}
+                      {msgs === 'error' && <p className="text-[11px] font-bold text-rose-500">Lecture impossible. Réessaie.</p>}
+                      {Array.isArray(msgs) && msgs.length === 0 && <p className="text-[11px] text-gray-500">Aucun message.</p>}
+                      {Array.isArray(msgs) && msgs.map(m => (
+                        <div key={m.id} className={`text-[11px] p-2 rounded-lg ${m.from === 'user' ? 'bg-white dark:bg-white/10' : 'bg-[#D4AF37]/10'}`}>
+                          <div className="text-[9px] uppercase font-bold text-[#6B6661] dark:text-gray-400">{m.from === 'user' ? 'Citoyen' : 'Équipe'} · {fmtDate(m.at)}</div>
+                          <div className="whitespace-pre-wrap break-words text-[#171513] dark:text-white">{m.text}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Section>}
 
         {/* Actions */}
         {tab === 'raphael' && <Section title="Conversations avec Raphaël (accès tracé)">
