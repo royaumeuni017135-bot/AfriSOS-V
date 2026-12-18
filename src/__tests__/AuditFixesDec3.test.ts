@@ -2479,3 +2479,20 @@ describe('Signaler : compte fondateur hors Mode Fondateur', () => {
     expect(s).toContain('isSovereignFounder && founderModeActive && isSovereignSignalEnabled');
   });
 });
+
+describe('Bulle d’aide stable, photos plus légères, vidéo en économie de données', () => {
+  it('la bulle choisit son côté une seule fois et ignore son propre défilement', () => {
+    const s = read('src/components/ui/InfoBubble.tsx');
+    expect(s).toContain('placementRef');
+    expect(s).toContain('ref.current.contains(tgt)');
+    expect(s).not.toContain('[compute, children]');
+  });
+  it('photos 1600 px / 0,75 par défaut, plus légères en économie de données', () => {
+    const s = read('src/services/MediaUploadService.ts');
+    expect(s).toContain('maxDimension = 1600, quality = 0.75');
+    expect(s).toContain('isDataSaverSetting()');
+    const v = read('src/utils/videoCompression.ts');
+    expect(v).toContain('isDataSaverSetting() ? 720 : 1080');
+    expect(v).toContain("ffmpeg.off('progress', onFfmpegProgress)");
+  });
+});
