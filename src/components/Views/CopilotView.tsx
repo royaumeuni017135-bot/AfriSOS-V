@@ -61,6 +61,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
+import { RaphaelVitrineModal } from '../Copilot/RaphaelVitrineModal';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
@@ -220,6 +221,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   }, [isFounderUser, skillsMode, isShopModalOpen, isShopAvailable]);
 
+  const [isVitrineOpen, setIsVitrineOpen] = useState(false);
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
   const [isLoadingProgress, setIsLoadingProgress] = useState(true);
@@ -2209,6 +2211,16 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         rightAction={
           <div className="flex flex-col items-end gap-1">
             <div className="flex items-center gap-1.5">
+              {isFounderUser && (
+                <button
+                  type="button"
+                  data-testid="raphael-vitrine-button"
+                  onClick={() => setIsVitrineOpen(true)}
+                  className="min-h-[36px] px-2.5 rounded-lg bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 text-[11px] font-bold cursor-pointer"
+                >
+                  Vitrine
+                </button>
+              )}
               {/* Audio Auto-Speech Toggle */}
               {isSpeechSynthesisSupported && (
                 <button
@@ -3188,6 +3200,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       )}
 
       {/* MODALE BOUTIQUE DE TECHNIQUES RAPHAËL */}
+      {isFounderUser && isVitrineOpen && <RaphaelVitrineModal onClose={() => setIsVitrineOpen(false)} />}
       <RaphaelSkillShopModal
         isOpen={isShopModalOpen}
         onClose={() => setIsShopModalOpen(false)}

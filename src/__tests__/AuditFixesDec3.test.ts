@@ -2535,13 +2535,12 @@ describe('Aide : lien contact discret et textes à jour (photos/vidéos légère
   });
 });
 
-describe('Support : assistant automatique à menu numéroté', () => {
-  it('le chat Support répond d’abord par un menu automatique, le reste part à l’équipe', () => {
-    const s = read('src/components/Views/SupportChatView.tsx');
-    expect(s).toContain('SupportAutoAssistant');
-    expect(s).toContain('if (runBot(trimmed))');
-    expect(s).toContain('FAQ_ITEM_MODULES');
-    expect(read('src/utils/supportBot.ts')).toContain('Parler à un conseiller');
+describe('Support : assistant automatique dans la conversation', () => {
+  it('le serveur répond dans la conversation sans liste de numéros', () => {
+    const sv = read('server.ts');
+    expect(sv).toContain('supportBotAutoReply');
+    expect(sv).toContain('senderRole: "BOT"');
+    expect(read('src/components/Views/SupportChatView.tsx')).not.toContain('SupportAutoAssistant');
   });
 });
 
@@ -2564,5 +2563,20 @@ describe('Aide : bouton WhatsApp avec icône dédiée', () => {
     const s = read('src/components/Views/HelpSupportView.tsx');
     expect(s).toContain('<NetworkBadge kind="wa-contact"');
     expect(s).toContain("networkIcons?.['wa-contact']");
+  });
+});
+
+describe('Fondateur : alerte à l’écran quand un citoyen écrit au Support', () => {
+  it('le bandeau est monté pour le fondateur', () => {
+    expect(read('src/App.tsx')).toContain('<FounderSupportAlert');
+    expect(read('src/components/founder/FounderSupportAlert.tsx')).toContain('unreadByFounder');
+  });
+});
+
+describe('Raphaël : bouton Vitrine réservé au fondateur', () => {
+  it('le bouton n’apparaît que pour le fondateur', () => {
+    const s = read('src/components/Views/CopilotView.tsx');
+    expect(s).toContain('{isFounderUser && (\n                <button\n                  type="button"\n                  data-testid="raphael-vitrine-button"');
+    expect(s).toContain('<RaphaelVitrineModal');
   });
 });

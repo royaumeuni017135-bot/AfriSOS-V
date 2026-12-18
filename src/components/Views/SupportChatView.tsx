@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Send, 
   ShieldCheck, 
@@ -13,16 +13,12 @@ import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestor
 import { db, auth } from '../../config/firebase';
 import { SentinelleUser } from '../../types';
 import { PageHeader } from '../Navigation/PageHeader';
-import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA, FAQ_ITEM_MODULES } from '../../services/faqConfigService';
-import { SupportAutoAssistant } from './SupportAutoAssistant';
-import { BotLine, BotState, botHandle, buildBotCategories, menuText } from '../../utils/supportBot';
 
 export type SupportStatus = 'AWAITING_FOUNDER' | 'ANSWERED' | 'CLOSED';
 
 export interface FirestoreSupportMessage {
   id: string;
-  senderRole: 'USER' | 'FOUNDER';
+  senderRole: 'USER' | 'FOUNDER' | 'BOT';
   text: string;
   createdAt?: any;
 }
@@ -59,36 +55,6 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  // Assistant automatique (menu numéroté, sans IA) : répond d'abord ; le reste part vers l'équipe
-  const { isModuleVisible } = useModuleRegistry();
-  const [faqCats, setFaqCats] = useState<FAQCategoryData[]>(INITIAL_FAQ_DATA);
-  useEffect(() => subscribeToFaqSettings(setFaqCats), []);
-  const botCats = useMemo(() => buildBotCategories(faqCats as any, isModuleVisible, FAQ_ITEM_MODULES), [faqCats, isModuleVisible]);
-  const [botState, setBotState] = useState<BotState>({ level: 'menu' });
-  const [botLog, setBotLog] = useState<BotLine[]>([]);
-  const [botOpen, setBotOpen] = useState(true);
-  const botSeq = useRef(0);
-  useEffect(() => {
-    if (botCats.length > 0 && botLog.length === 0) {
-      botSeq.current += 1;
-      setBotLog([{ id: botSeq.current, from: 'bot', text: menuText(botCats) }]);
-    }
-  }, [botCats, botLog.length]);
-  /** true = le robot a répondu (rien n'est envoyé à l'équipe) */
-  const runBot = (text: string): boolean => {
-    if (botCats.length === 0) return false;
-    const r = botHandle(botState, text, botCats);
-    setBotState(r.state);
-    if (!r.handled) return false;
-    setBotLog(prev => [
-      ...prev,
-      { id: ++botSeq.current, from: 'user' as const, text },
-      ...r.replies.map(rep => ({ id: ++botSeq.current, from: 'bot' as const, text: rep })),
-    ].slice(-30));
-    setBotOpen(true);
-    return true;
-  };
 
   // 1. Écoute temps réel de la conversation citoyenne sur Firestore
   useEffect(() => {
@@ -209,13 +175,6 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
     const trimmed = inputText.trim();
     if (!trimmed || sendStatus === 'sending') return;
 
-    // Salutation ou numéro : réponse automatique, rien n'est envoyé à l'équipe
-    if (runBot(trimmed)) {
-      setInputText('');
-      setErrorMessage(null);
-      return;
-    }
-
     if (!navigator.onLine) {
       setErrorMessage('Connexion réseau indisponible. Veuillez vérifier votre connexion Internet.');
       setSendStatus('error');
@@ -320,23 +279,12 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
       <div className="px-4 py-2 bg-[#FAF7F0] dark:bg-[#0A0A0A] border-b border-[#E5E0D5] dark:border-gray-800/80 text-[11px] text-[#6B6661] dark:text-gray-400 flex items-center gap-2 shrink-0">
         <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
         <span className="truncate">
-          Un assistant automatique répond d’abord. Pour un conseiller officiel, écrivez votre message.
+          Écrivez votre message : un assistant vous répond tout de suite, puis un conseiller prend le relais.
         </span>
       </div>
 
       {/* 3. Fil de conversation direct */}
       <main className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 afrisos-keyboard-scroll-pad">
-        {botCats.length > 0 && (
-          <SupportAutoAssistant
-            log={botLog}
-            state={botState}
-            cats={botCats}
-            open={botOpen}
-            onToggle={() => setBotOpen(o => !o)}
-            onChoose={(c) => { runBot(c); }}
-          />
-        )}
-        
         {isInitialLoading ? (
           <div className="py-12 text-center text-xs font-mono text-gray-500 flex flex-col items-center gap-2">
             <Loader2 className="w-5 h-5 text-[#D4AF37] animate-spin" />
@@ -378,13 +326,13 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
               >
                 {/* Entête du message */}
                 <div className="flex items-center gap-1.5 px-1">
-                  {!isUser && (
+                  {!isUser && m.senderRole !== 'BOT' && (
                     <span className="px-1.5 py-0.2 rounded bg-[#D4AF37]/15 text-[#D4AF37] text-[9px] font-mono font-bold border border-[#D4AF37]/30">
                       Officiel
                     </span>
                   )}
                   <span className="text-[10px] font-mono font-medium text-[#6B6661] dark:text-gray-400">
-                    {isUser ? 'Vous' : 'Conseiller AfriSOS'}
+                    {isUser ? 'Vous' : m.senderRole === 'BOT' ? 'Assistant AfriSOS (automatique)' : 'Conseiller AfriSOS'}
                   </span>
                   <span className="text-[9px] font-mono text-[#A8A29E] dark:text-gray-500">
                     {formattedTime}

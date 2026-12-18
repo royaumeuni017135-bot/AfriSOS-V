@@ -39,7 +39,7 @@ export type SupportStatus = 'AWAITING_FOUNDER' | 'ANSWERED' | 'CLOSED';
 
 export interface FirestoreSupportMessage {
   id: string;
-  senderRole: 'USER' | 'FOUNDER';
+  senderRole: 'USER' | 'FOUNDER' | 'BOT';
   text: string;
   createdAt: string;
 }
@@ -678,7 +678,8 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                     </div>
                   ) : (
                     activeMessages.map(m => {
-                      const isSupport = m.senderRole === 'FOUNDER' || (m.senderRole as any) === 'support';
+                      const isBot = m.senderRole === 'BOT';
+                      const isSupport = isBot || m.senderRole === 'FOUNDER' || (m.senderRole as any) === 'support';
                       return (
                         <div key={m.id} className={`flex ${isSupport ? 'justify-end' : 'justify-start'}`}>
                           <div className={`max-w-[75%] p-3 rounded-2xl text-xs space-y-1 ${
@@ -686,6 +687,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                               ? 'bg-[#D4AF37] text-black rounded-tr-none font-medium' 
                               : 'bg-[#FAF7F0] dark:bg-white/10 text-[#171513] dark:text-white rounded-tl-none'
                           }`}>
+                            {isBot && <span className="text-[9px] font-mono font-bold uppercase block opacity-70">Assistant automatique</span>}
                             <p className="leading-relaxed">{m.text}</p>
                             <span className="text-[9px] font-mono opacity-70 block text-right">
                               {new Date(m.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}

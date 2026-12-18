@@ -331,7 +331,7 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
                       {Array.isArray(msgs) && msgs.length === 0 && <p className="text-[11px] text-gray-500">Aucun message.</p>}
                       {Array.isArray(msgs) && msgs.map(m => (
                         <div key={m.id} className={`text-[11px] p-2 rounded-lg ${m.from === 'user' ? 'bg-white dark:bg-white/10' : 'bg-[#D4AF37]/10'}`}>
-                          <div className="text-[9px] uppercase font-bold text-[#6B6661] dark:text-gray-400">{m.from === 'user' ? 'Citoyen' : 'Équipe'} · {fmtDate(m.at)}</div>
+                          <div className="text-[9px] uppercase font-bold text-[#6B6661] dark:text-gray-400">{m.from === 'user' ? 'Citoyen' : m.from === 'bot' ? 'Assistant auto' : 'Équipe'} · {fmtDate(m.at)}</div>
                           <div className="whitespace-pre-wrap break-words text-[#171513] dark:text-white">{m.text}</div>
                         </div>
                       ))}

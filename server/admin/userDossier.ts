@@ -424,7 +424,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       const messages = ms.docs.map((m: any) => {
         const x: any = m.data() || {};
         const ts = x.createdAt && typeof x.createdAt.toDate === "function" ? x.createdAt.toDate().toISOString() : "";
-        return { id: m.id, from: x.senderRole === "FOUNDER" ? "team" : "user", text: String(x.text || "").slice(0, 2000), at: ts };
+        return { id: m.id, from: x.senderRole === "FOUNDER" ? "team" : x.senderRole === "BOT" ? "bot" : "user", text: String(x.text || "").slice(0, 2000), at: ts };
       });
       return res.json({ success: true, messages });
     } catch (e: any) {
