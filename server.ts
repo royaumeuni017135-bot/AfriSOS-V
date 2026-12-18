@@ -11579,6 +11579,10 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     const expiresIn = 600; 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn });
     uploadDailyUsageStore.set(uidDailyKey, usedUploadsToday + 1);
+    // Vidéo publique émise à cet utilisateur : permet plus tard de n'accepter la finalisation que pour SES fichiers
+    if (!isPrivateFolder && cleanContentType === "video/mp4") {
+      rememberIssuedVideoKey(objectKey, uid);
+    }
 
     if (isPrivateFolder) {
       console.log("[DEBUG] Private presigned upload URL generated successfully (no publicUrl returned)");
@@ -11618,6 +11622,56 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
     res.status(500).json({
       error: error?.message || "Erreur lors de la génération de l'URL pré-signée."
     });
+  }
+});
+
+// ─── Finalisation des vidéos par un service séparé (ffmpeg) ───────────────────────────────────────────
+// Interrupteur : sans MEDIA_WORKER_URL et MEDIA_WORKER_SECRET, rien ne se passe (comportement d'avant).
+const issuedVideoKeys = new Map<string, { uid: string; ts: number }>();
+function rememberIssuedVideoKey(key: string, uid: string) {
+  const now = Date.now();
+  issuedVideoKeys.set(key, { uid, ts: now });
+  if (issuedVideoKeys.size > 5000) {
+    for (const [k, v] of issuedVideoKeys) {
+      if (now - v.ts > 3 * 60 * 60 * 1000) issuedVideoKeys.delete(k);
+    }
+  }
+}
+
+app.post("/api/media/optimize", requireAuthForUpload, uploadRateLimiter, async (req, res) => {
+  try {
+    const workerUrl = (process.env.MEDIA_WORKER_URL || "").trim().replace(/\/+$/, "");
+    const workerSecret = process.env.MEDIA_WORKER_SECRET || "";
+    if (!workerUrl || !workerSecret || !/^https:\/\//i.test(workerUrl)) {
+      return res.json({ queued: false, reason: "disabled" });
+    }
+    const uid = (req as any).authUser.uid as string;
+    const key = typeof req.body?.key === "string" ? req.body.key : "";
+    const issued = issuedVideoKeys.get(key);
+    if (!issued || issued.uid !== uid || Date.now() - issued.ts > 3 * 60 * 60 * 1000) {
+      return res.json({ queued: false, reason: "unknown_key" });
+    }
+    issuedVideoKeys.delete(key); // une seule demande par fichier
+    const body = JSON.stringify({ key });
+    const ts = String(Date.now());
+    const signature = crypto.createHmac("sha256", workerSecret).update(`${ts}.${body}`).digest("hex");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const r = await fetch(`${workerUrl}/jobs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Ts": ts, "X-Signature": signature },
+        body,
+        signal: controller.signal,
+      });
+      return res.status(202).json({ queued: r.ok });
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (e: any) {
+    // La finalisation est un bonus : jamais d'erreur visible pour l'utilisateur
+    console.warn("[MEDIA_OPTIMIZE] non lancée :", e?.message || e);
+    return res.json({ queued: false, reason: "unavailable" });
   }
 });
 
