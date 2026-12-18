@@ -2558,3 +2558,11 @@ describe('Fiche utilisateur (fondateur) : onglet Assistance avec archives', () =
     expect(read('server.ts')).toContain('closedAt: new Date().toISOString()');
   });
 });
+
+describe('Aide : bouton WhatsApp avec icône dédiée', () => {
+  it('utilise l’icône téléversée wa-contact', () => {
+    const s = read('src/components/Views/HelpSupportView.tsx');
+    expect(s).toContain('<NetworkBadge kind="wa-contact"');
+    expect(s).toContain("networkIcons?.['wa-contact']");
+  });
+});

@@ -22,7 +22,6 @@ import {
   Wallet,
   Briefcase,
   Globe,
-  Share2,
   ExternalLink
 } from 'lucide-react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -30,6 +29,7 @@ import { db, isFirestore } from '../../config/firebase';
 import { SentinelleUser } from '../../types';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { PageHeader } from '../Navigation/PageHeader';
+import { NetworkBadge } from '../common/NetworkBadge';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { subscribeToContactSettings, AppContactSettings, getWhatsAppLink } from '../../services/contactConfigService';
 import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA, isFaqCategoryEnabled, FAQ_ITEM_MODULES } from '../../services/faqConfigService';
@@ -462,9 +462,9 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                   href={waLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 px-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] dark:text-[#25D366] border border-[#25D366]/30 transition-all cursor-pointer"
+                  className="w-full min-h-[44px] py-2.5 px-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] dark:text-[#25D366] border border-[#25D366]/30 transition-all cursor-pointer"
                 >
-                  <Share2 className="w-4 h-4" />
+                  <NetworkBadge kind="wa-contact" size={28} iconUrl={contactSettings?.networkIcons?.['wa-contact']} />
                   <span>Écrire sur WhatsApp</span>
                 </a>
               )}
