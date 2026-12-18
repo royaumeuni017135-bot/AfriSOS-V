@@ -633,7 +633,8 @@ function MainAppContent() {
     if (initialDescription !== undefined) {
       setReportInitialDescription(initialDescription);
     }
-    if (isSovereignFounder && isSovereignSignalEnabled) {
+    // Le menu de choix fondateur n'existe que si le Mode Fondateur est actif ; sinon (mode utilisateur normal) : signalement normal
+    if (isSovereignFounder && founderModeActive && isSovereignSignalEnabled) {
       window.history.pushState({ modal: 'founder_report_choice' }, '');
       setIsFounderReportChoiceOpen(true);
       return;

@@ -68,6 +68,12 @@ export const FAQ_ITEM_MODULES: Record<string, string> = {
   faq_biz_6: 'services',
   faq_biz_7: 'services',
   faq_sent_4: 'profile_progression',
+  faq_carte_6: 'map_location_picker',
+  faq_notif_3: 'settings_notifications',
+  faq_notif_4: 'settings_notification_sounds',
+  faq_ass_2: 'support_chat',
+  faq_biz_3: 'pro_dashboard',
+  faq_biz_4: 'pro_dashboard',
   faq_ass_1: 'support_chat',
   faq_ass_3: 'copilot'
 };
