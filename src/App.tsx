@@ -125,6 +125,7 @@ import { ShakeSosWatcher } from './components/ShakeSosWatcher';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isFounderHostKnown, isFounderSeparatedOffHost } from './utils/founderHostRedirect';
 import { FounderHostLock } from './components/founder/FounderHostLock';
+import { FounderSupportAlert } from './components/founder/FounderSupportAlert';
 import { FounderHostPasscodeGate } from './components/founder/FounderHostPasscodeGate';
 import { isMaintenanceActive, nextBoundary, getSchedule } from './utils/maintenance';
 
@@ -3047,6 +3048,10 @@ function MainAppContent() {
           }
         }}
       />
+
+      {isSovereignFounder && (
+        <FounderSupportAlert onOpen={() => { setFounderInitialTab('support'); setSecondaryView('founder'); }} />
+      )}
 
       <LeftDrawer
         isOpen={isDrawerOpen && !isFounderActiveInPc && !isFounderRoute && secondaryView !== 'founder'}
