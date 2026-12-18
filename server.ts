@@ -18705,7 +18705,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
         : (packSmsCapReached
             ? "Alerte SOS maintenue. Le plafond de SMS de ton pack est atteint : envoie le SOS depuis ton propre téléphone (gratuit)."
             : (lastSmsBlockReason && lastSmsBlockReason !== "FAILED"
-                ? `${userMessageFor("échec", lastSmsBlockReason)} Ton alerte SOS est enregistrée et tes proches qui ont AfriSOS sont notifiés dans l'application. Appelle-les aussi directement.`
+                ? `${userMessageFor("échec", lastSmsBlockReason as any)} Ton alerte SOS est enregistrée et tes proches qui ont AfriSOS sont notifiés dans l'application. Appelle-les aussi directement.`
                 : "Alerte SOS maintenue, mais l'envoi SMS aux contacts a échoué.")),
       warningAt80: isCeilingAlertActive
     });

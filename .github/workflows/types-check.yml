@@ -26,3 +26,5 @@ jobs:
           grep 'error TS' tsc.txt | grep -v '__tests__\|\.test\.' | head -120
           echo "---- fichiers de tests (compte par fichier)"
           grep 'error TS' tsc.txt | grep '__tests__\|\.test\.' | cut -d'(' -f1 | sort | uniq -c | sort -rn | head -10
+          echo "---- types d'erreurs des tests"
+          grep 'error TS' tsc.txt | grep '__tests__\|\.test\.' | sed 's/^[^:]*: //' | cut -c1-110 | sort | uniq -c | sort -rn | head -10
