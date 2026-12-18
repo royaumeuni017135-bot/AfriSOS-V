@@ -13,14 +13,14 @@ describe('Identifiant public sur les nouveaux contenus (étape 2)', () => {
   it("ajoute l'identifiant, sans toucher à authorId", () => {
     clearCachedPublicId();
     setCachedPublicId('u1', 'p0123456789abcdef');
-    const out = stampAuthorPublicId({ authorId: 'u1', text: 'x' }, 'u1');
+    const out: any = stampAuthorPublicId({ authorId: 'u1', text: 'x' }, 'u1');
     expect(out.authorPublicId).toBe('p0123456789abcdef');
     expect(out.authorId).toBe('u1');
   });
   it("n'ajoute jamais l'identifiant d'un autre compte", () => {
     clearCachedPublicId();
     setCachedPublicId('u1', 'p0123456789abcdef');
-    expect(stampAuthorPublicId({ authorId: 'u2' }, 'u1').authorPublicId).toBeUndefined();
+    expect((stampAuthorPublicId({ authorId: 'u2' }, 'u1') as any).authorPublicId).toBeUndefined();
     expect(getCachedPublicId('u2')).toBe('');
   });
   it('refuse un identifiant mal formé', () => {
