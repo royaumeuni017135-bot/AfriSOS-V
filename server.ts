@@ -11171,7 +11171,8 @@ app.post("/api/admin/support/close", async (req, res) => {
 
     await convRef.update({
       status: "CLOSED",
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+      closedAt: new Date().toISOString()
     });
 
     return res.json({
