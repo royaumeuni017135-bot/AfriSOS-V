@@ -427,6 +427,18 @@ export class MediaUploadService {
               }
             }
 
+            // Vidéo : demande (sans attendre, sans erreur possible) la finalisation de qualité par le serveur
+            if (isVideo && objectKey && !isMissingPersonPhoto && !isWalletProof) {
+              try {
+                void fetch('/api/media/optimize', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                  body: JSON.stringify({ key: objectKey }),
+                  keepalive: true
+                }).catch(() => { /* bonus : sans gravité */ });
+              } catch { /* sans gravité */ }
+            }
+
             resolve({
               success: true,
               mediaUrl: finalPublicUrl,

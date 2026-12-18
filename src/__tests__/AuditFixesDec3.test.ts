@@ -2496,3 +2496,27 @@ describe('Bulle d’aide stable, photos plus légères, vidéo en économie de d
     expect(v).toContain("ffmpeg.off('progress', onFfmpegProgress)");
   });
 });
+
+describe('Finalisation des vidéos par un service séparé (interrupteur)', () => {
+  it('le serveur principal ne fait rien sans MEDIA_WORKER_URL / SECRET et ne lance que les fichiers émis à l’utilisateur', () => {
+    const s = read('server.ts');
+    expect(s).toContain('"/api/media/optimize"');
+    expect(s).toContain('reason: "disabled"');
+    expect(s).toContain('issued.uid !== uid');
+    expect(s).toContain('rememberIssuedVideoKey(objectKey, uid)');
+    expect(s).toContain('createHmac("sha256", workerSecret)');
+  });
+  it('le client demande la finalisation sans jamais bloquer ni échouer', () => {
+    const m = read('src/services/MediaUploadService.ts');
+    expect(m).toContain("'/api/media/optimize'");
+    expect(m).toContain('/* bonus : sans gravité */');
+  });
+  it('le service ffmpeg est protégé et garde l’original si le gain est faible', () => {
+    const w = read('media-worker/server.mjs');
+    expect(w).toContain('timingSafeEqual');
+    expect(w).toContain('KEY_RE');
+    expect(w).toContain('MIN_SAVING = 0.15');
+    expect(w).toContain("'-crf', '23'");
+    expect(w).toContain('original conservé');
+  });
+});
