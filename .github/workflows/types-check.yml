@@ -18,12 +18,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --ignore-scripts --no-fund --legacy-peer-deps
+      - run: |
+          npm install --ignore-scripts --no-fund --legacy-peer-deps
+          # Pièce manquante des tests (exigée par @testing-library/react) : installée ici seulement, sans toucher à package.json
+          npm install --no-save --ignore-scripts --no-fund --legacy-peer-deps @testing-library/dom
       - name: tsc
         run: |
           npx tsc --noEmit --pretty false > tsc.txt 2>&1 || true
           echo "TOTAL_ERREURS=$(grep -c 'error TS' tsc.txt)"
-          grep 'error TS' tsc.txt | grep -v '__tests__\|\.test\.' | head -120
+          grep 'error TS' tsc.txt | head -120
           echo "---- fichiers de tests (compte par fichier)"
           grep 'error TS' tsc.txt | grep '__tests__\|\.test\.' | cut -d'(' -f1 | sort | uniq -c | sort -rn | head -10
           echo "---- types d'erreurs des tests"
