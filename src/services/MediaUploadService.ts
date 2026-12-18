@@ -1,5 +1,5 @@
 import { auth } from '../config/firebase';
-import { isDataSaverSetting } from '../utils/dataSaver';
+import { preferLightUploads } from '../utils/dataSaver';
 import { waitForAuthenticatedUser } from './AuthService';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
@@ -181,7 +181,7 @@ export class MediaUploadService {
         try {
           // Photos plus légères (≈ 35 à 45 % de moins qu'avant, détails toujours lisibles).
           // « Économie de données » activée : encore un peu plus légères. Reçus de paiement : inchangés (lisibilité).
-          const saver = isDataSaverSetting();
+          const saver = preferLightUploads();
           const maxDim = isWalletProof ? 1600 : (saver ? 1280 : 1600);
           const qual = isWalletProof ? 0.7 : (saver ? 0.7 : 0.75);
           console.log(`[MEDIA] Compression photo en cours (JPEG ${qual * 100}%, max ${maxDim}px)...`);

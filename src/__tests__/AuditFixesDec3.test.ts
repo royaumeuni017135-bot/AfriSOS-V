@@ -2490,9 +2490,9 @@ describe('Bulle d’aide stable, photos plus légères, vidéo en économie de d
   it('photos 1600 px / 0,75 par défaut, plus légères en économie de données', () => {
     const s = read('src/services/MediaUploadService.ts');
     expect(s).toContain('maxDimension = 1600, quality = 0.75');
-    expect(s).toContain('isDataSaverSetting()');
+    expect(s).toContain('preferLightUploads()');
     const v = read('src/utils/videoCompression.ts');
-    expect(v).toContain('isDataSaverSetting() ? 720 : 1080');
+    expect(v).toContain('preferLightUploads() ? 720 : 1080');
     expect(v).toContain("ffmpeg.off('progress', onFfmpegProgress)");
   });
 });
