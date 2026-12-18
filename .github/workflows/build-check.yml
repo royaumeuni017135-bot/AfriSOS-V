@@ -21,9 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Installer les dépendances
-        run: npm ci --ignore-scripts --no-fund --legacy-peer-deps
+        run: npm install --ignore-scripts --no-fund --legacy-peer-deps
       - name: Construire le site (vite build)
         run: npm run build
       - name: Vérifier que le serveur est lisible (imports et syntaxe)
