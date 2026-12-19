@@ -127,9 +127,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       ? '68px'
       : isCollapsed
       ? '36px'
-      : '72px';
+      : '88px';
     // Bouton SOS : au même niveau que la barre flottante (à droite) ; au-dessus de la barre si elle est collée au bas
-    const sosShift = isPopupBlockingNav || isFixedMode ? '0px' : `${parseInt(targetH, 10) + 6}px`;
+    const sosShift = isPopupBlockingNav || isFixedMode ? '0px' : `${parseInt(targetH, 10) - 10}px`;
 
     if (root.style.getPropertyValue('--afrisos-bottom-nav-h') !== targetH) {
       root.style.setProperty('--afrisos-bottom-nav-h', targetH);
@@ -362,16 +362,18 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       
       {/* Bouton de contrôle (Pliage/Dépliage disponible uniquement en mode flottant) */}
       {!isFixedMode && showCollapseToggle && (
-        <button
-          type="button"
-          data-testid="bottom-nav-collapse-toggle"
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`p-1.5 rounded-full bg-[#0A0A0A] light:bg-[#FBF9F4] border border-gray-700 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer ${isCollapsed ? 'ml-3 sm:ml-5 mb-1 -mt-0.5' : 'absolute left-4 sm:left-6 -top-3.5'}`}
-          title={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
-          aria-label={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
-        >
-          {isCollapsed ? <CollapseUpIcon className="w-4 h-4" /> : <CollapseDownIcon className="w-4 h-4" />}
-        </button>
+        <div className="ml-3 sm:ml-5 w-[calc(100%-5.25rem)] sm:w-[calc(100%-6.5rem)] max-w-md flex justify-center">
+          <button
+            type="button"
+            data-testid="bottom-nav-collapse-toggle"
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="relative before:content-[''] before:absolute before:-inset-x-4 before:-inset-y-3 px-4 h-5 rounded-full bg-[#0A0A0A]/80 light:bg-[#FBF9F4] border border-gray-800 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center active:scale-95 transition-all mt-0.5 cursor-pointer"
+            title={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
+            aria-label={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
+          >
+            {isCollapsed ? <CollapseUpIcon className="w-3 h-3" /> : <CollapseDownIcon className="w-3 h-3" />}
+          </button>
+        </div>
       )}
     </div>
   );
