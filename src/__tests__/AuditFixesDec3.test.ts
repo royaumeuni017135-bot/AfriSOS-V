@@ -2670,3 +2670,14 @@ describe('Raphaël : photo dans l\'en-tête et visionneuse', () => {
     expect(read('src/components/Copilot/ChatAvatars.tsx')).toContain('raphael-photo-viewer');
   });
 });
+
+describe('Vitrine Raphaël : recadrage et forme', () => {
+  it('recadrage avant enregistrement, forme rond / carré arrondi, visionneuse sans grand fond noir', () => {
+    const m = read('src/components/Copilot/RaphaelVitrineModal.tsx');
+    expect(m).toContain('raphael-photo-cropper');
+    expect(m).toContain('raphael-shape-rounded');
+    const a = read('src/components/Copilot/ChatAvatars.tsx');
+    expect(a).toContain('bg-black/45');
+    expect(a).not.toContain('bg-black/85');
+  });
+});
