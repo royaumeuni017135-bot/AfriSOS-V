@@ -2352,7 +2352,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="w-full max-w-full md:max-w-2xl desktop:max-w-[820px] mx-auto relative h-0">
             <div 
               data-testid="floating-sos-container"
-              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-4 desktop:bottom-6 desktop:right-6"
+              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px-var(--afrisos-sos-shift,0px))] right-4 desktop:bottom-6 desktop:right-6"
             >
               <button
                 data-testid="floating-sos-button"
