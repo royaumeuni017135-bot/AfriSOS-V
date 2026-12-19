@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { RaphaelChatAvatar } from '../Copilot/ChatAvatars';
 import { QUICK_PAGE_OPTIONS } from '../../config/quickPages';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
@@ -1618,7 +1619,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         case 'raphael_ia':
         default:
           return {
-            icon: <Sparkles className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />,
+            icon: <RaphaelChatAvatar size={22} viewable={false} />,
             accent: 'border-[var(--afrisos-gold)]/30 hover:border-[var(--afrisos-gold)]'
           };
       }

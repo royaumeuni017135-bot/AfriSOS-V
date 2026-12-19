@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { RaphaelChatAvatar } from '../Copilot/ChatAvatars';
 import { InfoBubble } from '../ui/InfoBubble';
 import { AccountPasswordSection } from '../shared/AccountPasswordSection';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
@@ -451,7 +452,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       id: 'raphael_ia',
       label: 'Raphaël IA',
       subtitle: 'Copilote de sécurité',
-      icon: <Sparkles className="w-4 h-4 text-[#D4AF37]" />,
+      icon: <RaphaelChatAvatar size={22} viewable={false} />,
       iconColorClass: 'bg-[#D4AF37]/10 border-[#D4AF37]/25',
       ...isQuickActionAvailable('copilot', 'drawer_security_vigilance')
     }

@@ -2726,3 +2726,15 @@ describe('Découpage de server.ts : le Support a son propre fichier', () => {
     expect(sv).not.toContain('"/api/support/message"');
   });
 });
+
+describe('Raphaël : sa photo partout, badge Maintenance bien placé', () => {
+  it('menu, accueil, carte, réglages et page « bientôt disponible » utilisent l\'avatar de Raphaël', () => {
+    for (const f of ['src/components/Navigation/LeftDrawer.tsx', 'src/components/Views/HomeView.tsx', 'src/components/Views/MapView.tsx', 'src/components/Views/SettingsView.tsx', 'src/components/ModuleStatusGuard.tsx']) {
+      expect(read(f)).toContain('RaphaelChatAvatar');
+    }
+  });
+  it('le badge du Chat Assistance est rattaché à son bouton (relative)', () => {
+    const d = read('src/components/Navigation/LeftDrawer.tsx');
+    expect(d).toMatch(/onOpenSupportChat\(\);\s*\}\}\s*className="relative w-full p-2\.5/);
+  });
+});

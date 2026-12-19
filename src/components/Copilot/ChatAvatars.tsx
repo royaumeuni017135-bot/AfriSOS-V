@@ -30,7 +30,7 @@ export function useRaphaelVitrine(): Vitrine {
   return v;
 }
 
-export const RaphaelChatAvatar: React.FC<{ size?: number }> = ({ size = 28 }) => {
+export const RaphaelChatAvatar: React.FC<{ size?: number; viewable?: boolean }> = ({ size = 28, viewable = true }) => {
   const v = useRaphaelVitrine();
   const [open, setOpen] = useState(false);
   const style = { width: size, height: size };
@@ -38,10 +38,10 @@ export const RaphaelChatAvatar: React.FC<{ size?: number }> = ({ size = 28 }) =>
   const radius = v.shape === 'rounded' ? 'rounded-lg' : 'rounded-full';
   const circle = (
     <span data-testid="raphael-chat-avatar" style={style} className={`shrink-0 ${radius} overflow-hidden bg-[#241E0C] light:bg-[#FAF3E0] border border-[#D4AF37]/60 flex items-center justify-center`}>
-      {hasPhoto ? <img src={v.photo} alt="Raphaël" className="w-full h-full object-cover" /> : <Bot className="w-4 h-4 text-[#D4AF37]" />}
+      {hasPhoto ? <img src={v.photo} alt="Raphaël" className="w-full h-full object-cover" /> : <Bot style={{ width: Math.round(size * 0.55), height: Math.round(size * 0.55) }} className="text-[#D4AF37]" />}
     </span>
   );
-  if (!hasPhoto) return circle;
+  if (!hasPhoto || !viewable) return circle;
   const viewer = (
     <div data-testid="raphael-photo-viewer" role="dialog" aria-label="Photo de Raphaël" onClick={() => setOpen(false)} className="fixed inset-0 z-[600] bg-black/45 flex items-center justify-center p-6 cursor-pointer">
       <div className="flex flex-col items-center">
