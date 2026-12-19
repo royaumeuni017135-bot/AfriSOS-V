@@ -318,7 +318,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             >
               {(() => { const SlotIcon = slotUsable ? (NAV_SLOT_ICONS[chosenSlot] || SentinelIcon) : SentinelIcon; return <SlotIcon className={getNavTabIconClass(slotUsable ? slotActive : activeTab === 'sentinel')} />; })()}
               <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
-                {slotUsable ? slotOption.label : 'Sentinelles'}
+                {chosenSlot !== 'sentinel' ? slotOption.label : 'Personnes disparues'}
               </span>
             </button>
           )}
