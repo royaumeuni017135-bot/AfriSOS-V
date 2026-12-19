@@ -2663,3 +2663,10 @@ describe('Barre flottante : bouton plier/déplier toujours présent', () => {
     expect(read('src/components/Navigation/BottomNav.tsx')).toContain('const showCollapseToggle = !isFixedMode;');
   });
 });
+
+describe('Raphaël : photo dans l\'en-tête et visionneuse', () => {
+  it('l\'icône de l\'en-tête est la photo, cliquable pour la voir', () => {
+    expect(read('src/components/Views/CopilotView.tsx')).toContain('icon={RaphaelHeaderIcon}');
+    expect(read('src/components/Copilot/ChatAvatars.tsx')).toContain('raphael-photo-viewer');
+  });
+});
