@@ -196,7 +196,7 @@ describe('Profil — Localisation honnête (Invité & Connecté) et Synchronisat
     expect(cloudSnapshot.fontFamily).toBe('playfair');
     expect(cloudSnapshot.textSize).toBe('grand');
     expect(cloudSnapshot.navBarPosition).toBe('top');
-    expect(cloudSnapshot.navBarStyle).toBe('floating');
+    expect(cloudSnapshot.navBarStyleV2).toBe('floating');
     expect(cloudSnapshot.appPrefs.soundAlerts).toBe(false);
     expect(cloudSnapshot.appPrefs.hapticFeedback).toBe(false);
 

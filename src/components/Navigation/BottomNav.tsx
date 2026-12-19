@@ -103,8 +103,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   }, []);
 
   const activeNavConfig = overrideNavConfig || studioNavConfig;
-  // Par défaut pour tous les comptes, la barre est collée en bas ('fixed'), sauf si l'utilisateur choisit 'floating' dans les Paramètres
-  const effectiveMode = overrideNavConfig?.mode || userNavStyle || 'fixed';
+  // Par défaut pour tous les comptes, la barre est flottante à gauche (SOS à droite, au même niveau) ; 'fixed' seulement si l'utilisateur le choisit dans les Paramètres
+  const effectiveMode = overrideNavConfig?.mode || userNavStyle || 'floating';
   const navMode = effectiveMode === 'floating' ? 'floating' : 'fixed';
   const isFixedMode = navMode === 'fixed';
   // Seule la barre flottante est pliable et dépliable ; lorsqu'elle est collée au bas (fixed), aucun bouton de pliage n'est affiché
@@ -127,11 +127,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       ? '68px'
       : isCollapsed
       ? '36px'
-      : (showCollapseToggle ? '88px' : '72px');
+      : '72px';
+    // Bouton SOS : au même niveau que la barre flottante (à droite) ; au-dessus de la barre si elle est collée au bas
+    const sosShift = isPopupBlockingNav || isFixedMode ? '0px' : `${parseInt(targetH, 10) + 6}px`;
 
     if (root.style.getPropertyValue('--afrisos-bottom-nav-h') !== targetH) {
       root.style.setProperty('--afrisos-bottom-nav-h', targetH);
       root.style.setProperty('--bottom-nav-h', targetH);
+    }
+    if (root.style.getPropertyValue('--afrisos-sos-shift') !== sosShift) {
+      root.style.setProperty('--afrisos-sos-shift', sosShift);
     }
   }, [navMode, isFixedMode, isCollapsed, showCollapseToggle, isPopupBlockingNav]);
 
@@ -141,6 +146,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       if (typeof document !== 'undefined') {
         document.documentElement.style.setProperty('--afrisos-bottom-nav-h', '0px');
         document.documentElement.style.setProperty('--bottom-nav-h', '0px');
+        document.documentElement.style.setProperty('--afrisos-sos-shift', '0px');
       }
     };
   }, []);
@@ -181,7 +187,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <div
       data-testid="bottom-nav"
-      className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center transition-all duration-300 desktop:hidden ${
+      className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col ${isFixedMode ? 'items-center' : 'items-start'} transition-all duration-300 desktop:hidden ${
         isCollapsed
           ? 'pb-[max(0.75rem,var(--safe-bottom,0px))]'
           : isFixedMode
@@ -229,7 +235,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             ? `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,var(--safe-bottom,0px))] pl-[max(0.5rem,var(--safe-left,0px))] pr-[max(0.5rem,var(--safe-right,0px))] sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
                 isCollapsed ? 'hidden' : 'flex justify-center'
               }`
-            : `w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-2 sm:px-4 shadow-xl transition-colors duration-200 ${
+            : `ml-3 sm:ml-5 w-[calc(100%-5.25rem)] sm:w-[calc(100%-6.5rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-2 sm:px-4 shadow-xl transition-colors duration-200 ${
                 isCollapsed ? 'hidden' : 'flex'
               }`
         }
@@ -360,7 +366,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           type="button"
           data-testid="bottom-nav-collapse-toggle"
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className={`p-1.5 rounded-full bg-[#0A0A0A] light:bg-[#FBF9F4] border border-gray-700 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all -mt-0.5 cursor-pointer ${isCollapsed ? 'mb-1' : 'mb-0.5'}`}
+          className={`p-1.5 rounded-full bg-[#0A0A0A] light:bg-[#FBF9F4] border border-gray-700 light:border-[#D5CEBF] text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer ${isCollapsed ? 'ml-3 sm:ml-5 mb-1 -mt-0.5' : 'absolute left-4 sm:left-6 -top-3.5'}`}
           title={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
           aria-label={isCollapsed ? "Ouvrir la barre de navigation" : "Réduire la barre de navigation"}
         >

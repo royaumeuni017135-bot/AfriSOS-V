@@ -115,6 +115,7 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 import {
   getInitialNavBarPosition,
   getInitialNavBarStyle,
+  DEFAULT_NAV_BAR_STYLE,
   NavigationConfigService,
   NavBarPosition,
   NavBarStyle
@@ -134,7 +135,7 @@ export function buildCurrentUserPreferences() {
     fontFamily: getStoredFontFamily(),
     textSize: getStoredTextSize(),
     navBarPosition: getInitialNavBarPosition(),
-    navBarStyle: getInitialNavBarStyle(),
+    navBarStyleV2: getInitialNavBarStyle(),
     appPrefs: getStoredPreferences(),
     notifPrefs: NotificationService.getPreferences(),
     sosSendMode: getSosSendMode(),
@@ -263,9 +264,9 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
           ? effectivePrefs.navBarPosition
           : 'bottom';
       const restoredNavStyle: NavBarStyle =
-        effectivePrefs.navBarStyle === 'floating' || effectivePrefs.navBarStyle === 'fixed'
-          ? effectivePrefs.navBarStyle
-          : 'fixed';
+        effectivePrefs.navBarStyleV2 === 'floating' || effectivePrefs.navBarStyleV2 === 'fixed'
+          ? effectivePrefs.navBarStyleV2
+          : DEFAULT_NAV_BAR_STYLE;
       NavigationConfigService.setUserBarPosition(restoredNavPos);
       NavigationConfigService.setUserBarStyle(restoredNavStyle);
 
