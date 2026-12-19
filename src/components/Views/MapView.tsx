@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { RaphaelChatAvatar } from '../Copilot/ChatAvatars';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { closeOnMap } from '../../services/MapClosureService';
 import { notDeployedMessage } from '../../utils/cityAccess';
@@ -1867,7 +1868,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     title="Ouvrir Raphaël (Copilot IA)"
                     aria-label="Assistant Raphaël"
                   >
-                    <Bot className="w-6 h-6 text-[#D4AF37] group-hover:scale-110 transition-transform" />
+                    <RaphaelChatAvatar size={36} viewable={false} />
                   </button>
                 </div>
               )}
