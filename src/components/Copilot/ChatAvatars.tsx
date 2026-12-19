@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { createPortal } from 'react-dom';
 import { Bot } from 'lucide-react';
 import { db, isFirestore } from '../../config/firebase';
 
-interface Vitrine { photo: string; showPhoto: boolean }
+export type VitrineShape = 'circle' | 'rounded';
+interface Vitrine { photo: string; showPhoto: boolean; shape: VitrineShape }
 const SAFE_PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
 /** Photo de Raphaël choisie par le Fondateur (Vitrine). Lecture seule, partagée par toutes les bulles. */
-let shared: Vitrine = { photo: '', showPhoto: true };
+let shared: Vitrine = { photo: '', showPhoto: true, shape: 'circle' };
 const listeners = new Set<(v: Vitrine) => void>();
 let started = false;
 function startOnce() {
@@ -17,7 +19,7 @@ function startOnce() {
     started = true;
     onSnapshot(doc(db, 'appSettings', 'raphaelVitrine'), (s) => {
       const d: any = s.exists() ? s.data() : {};
-      shared = { photo: typeof d.photo === 'string' && SAFE_PHOTO.test(d.photo) ? d.photo : '', showPhoto: d.showPhoto !== false };
+      shared = { photo: typeof d.photo === 'string' && SAFE_PHOTO.test(d.photo) ? d.photo : '', showPhoto: d.showPhoto !== false, shape: d.shape === 'rounded' ? 'rounded' : 'circle' };
       listeners.forEach((l) => l(shared));
     }, () => {});
   } catch { /* sans photo : l'icône robot reste affichée */ }
@@ -33,24 +35,27 @@ export const RaphaelChatAvatar: React.FC<{ size?: number }> = ({ size = 28 }) =>
   const [open, setOpen] = useState(false);
   const style = { width: size, height: size };
   const hasPhoto = v.showPhoto && Boolean(v.photo);
+  const radius = v.shape === 'rounded' ? 'rounded-lg' : 'rounded-full';
   const circle = (
-    <span data-testid="raphael-chat-avatar" style={style} className="shrink-0 rounded-full overflow-hidden bg-[#241E0C] light:bg-[#FAF3E0] border border-[#D4AF37]/60 flex items-center justify-center">
+    <span data-testid="raphael-chat-avatar" style={style} className={`shrink-0 ${radius} overflow-hidden bg-[#241E0C] light:bg-[#FAF3E0] border border-[#D4AF37]/60 flex items-center justify-center`}>
       {hasPhoto ? <img src={v.photo} alt="Raphaël" className="w-full h-full object-cover" /> : <Bot className="w-4 h-4 text-[#D4AF37]" />}
     </span>
   );
   if (!hasPhoto) return circle;
+  const viewer = (
+    <div data-testid="raphael-photo-viewer" role="dialog" aria-label="Photo de Raphaël" onClick={() => setOpen(false)} className="fixed inset-0 z-[600] bg-black/45 flex items-center justify-center p-6 cursor-pointer">
+      <div className="flex flex-col items-center">
+        <img src={v.photo} alt="Raphaël" className={`block w-[min(78vw,340px)] h-[min(78vw,340px)] object-cover ${v.shape === 'rounded' ? 'rounded-3xl' : 'rounded-full'} border-2 border-[#D4AF37]/70`} />
+        <span className="mt-3 px-3 py-1 rounded-full bg-black/60 text-xs font-bold text-white">Raphaël · touchez pour fermer</span>
+      </div>
+    </div>
+  );
   return (
     <>
-      <button type="button" data-testid="raphael-avatar-open" aria-label="Voir la photo de Raphaël" onClick={(e) => { e.stopPropagation(); setOpen(true); }} className="shrink-0 rounded-full cursor-pointer active:scale-95 transition-transform">
+      <button type="button" data-testid="raphael-avatar-open" aria-label="Voir la photo de Raphaël" onClick={(e) => { e.stopPropagation(); setOpen(true); }} className={`shrink-0 ${radius} cursor-pointer active:scale-95 transition-transform`}>
         {circle}
       </button>
-      {open && (
-        <div data-testid="raphael-photo-viewer" role="dialog" aria-label="Photo de Raphaël" onClick={() => setOpen(false)} className="fixed inset-0 z-[600] bg-black/85 flex flex-col items-center justify-center p-6 cursor-pointer">
-          <img src={v.photo} alt="Raphaël" className="max-w-full max-h-[75vh] rounded-2xl object-contain border border-[#D4AF37]/50" />
-          <span className="mt-4 text-sm font-bold text-white">Raphaël</span>
-          <span className="mt-1 text-xs text-gray-300">Touchez pour fermer</span>
-        </div>
-      )}
+      {open && (typeof document !== 'undefined' ? createPortal(viewer, document.body) : viewer)}
     </>
   );
 };
