@@ -108,7 +108,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const navMode = effectiveMode === 'floating' ? 'floating' : 'fixed';
   const isFixedMode = navMode === 'fixed';
   // Seule la barre flottante est pliable et dépliable ; lorsqu'elle est collée au bas (fixed), aucun bouton de pliage n'est affiché
-  const showCollapseToggle = !isFixedMode && activeNavConfig.showCollapseToggle !== false;
+  const showCollapseToggle = !isFixedMode;
 
   // Si la barre passe en mode collée au bas (fixed) ou si le pliage est désactivé, s'assurer qu'elle reste dépliée
   useEffect(() => {
