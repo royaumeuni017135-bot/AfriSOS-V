@@ -2657,3 +2657,9 @@ describe('Barre du bas : jamais Sentinelles', () => {
     expect(read('src/components/Navigation/BottomNav.tsx')).not.toContain(": 'Sentinelles'}");
   });
 });
+
+describe('Barre flottante : bouton plier/déplier toujours présent', () => {
+  it('visible dès que la barre est flottante', () => {
+    expect(read('src/components/Navigation/BottomNav.tsx')).toContain('const showCollapseToggle = !isFixedMode;');
+  });
+});
