@@ -91,7 +91,6 @@ describe('secteurs entreprise', () => {
     expect(read('src/config/defaultModules.ts')).toMatch(/id: 'protection_gifts',[\s\S]{0,800}status: 'HIDDEN'/);
     expect(read('server.ts')).toMatch(/registerProtectionGiftRoutes\(app/);
     expect(read('firestore.rules')).toMatch(/match \/giftCodes\/\{docId\} \{ allow read, write: if false; \}/);
-    expect(read('src/components/Views/WalletView.tsx')).toMatch(/<ProtectionGiftCard \/>/);
     expect(read('src/components/founder/FamilyCenter.tsx')).toMatch(/<FounderFamilyGiftPanel \/>/);
   });
 });

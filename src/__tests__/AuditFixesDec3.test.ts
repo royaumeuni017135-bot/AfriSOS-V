@@ -2687,3 +2687,20 @@ describe('Raphaël : message d\'accueil de la Vitrine affiché', () => {
     expect(read('src/components/Views/CopilotView.tsx')).toContain("msg.id === 'welcome_1' ? vitrineWelcome");
   });
 });
+
+describe('Nettoyage : ancien portefeuille et comparaisons mortes retirés', () => {
+  it('WalletView n\'existe plus, les comparaisons impossibles non plus', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Views/WalletView.tsx'))).toBe(false);
+    expect(read('src/App.tsx')).not.toContain("(target as string) === 'wallet'");
+    expect(read('src/components/Views/IntelligenceView.tsx')).not.toContain("(effectivePlanId as string) !== 'FREE'");
+  });
+});
+
+describe('Allègement : logos SVG et images inutilisées', () => {
+  it('les logos SVG pèsent moins de 250 Ko et les 6 vieilles images ne sont plus là', () => {
+    for (const f of ['afrisos-symbol.svg', 'afrisos-logo.svg', 'afrisos-master-logo.svg']) {
+      expect(fs.statSync(path.resolve(__dirname, '../../public/branding/' + f)).size).toBeLessThan(250 * 1024);
+    }
+    expect(fs.existsSync(path.resolve(__dirname, '../assets/images/afrisos_logo_fix_1790488855318.jpg'))).toBe(false);
+  });
+});
