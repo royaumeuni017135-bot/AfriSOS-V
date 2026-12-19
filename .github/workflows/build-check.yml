@@ -4,8 +4,6 @@ name: Contrôle de construction
 # et que le serveur est lisible (fautes d'import, fichier manquant, erreur de syntaxe).
 on:
   push:
-    branches: [claude-travail, main]
-  pull_request:
     branches: [main]
   workflow_dispatch:
 

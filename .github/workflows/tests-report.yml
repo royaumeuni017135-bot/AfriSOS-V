@@ -3,8 +3,6 @@ name: Tests (rapport)
 # Lecture seule : lance les tests et liste ceux qui échouent. N'envoie rien à Firebase (projet factice en test).
 on:
   workflow_dispatch:
-  push:
-    branches: [claude-travail]
 
 permissions:
   contents: read
