@@ -21,7 +21,7 @@ Relevé le 19/12/2026 (lecture du code ; à re-vérifier avant publication) :
 
 ## 2. Ce qu'on ne sait PAS (risques)
 
-- L'application **Android** (dépôt séparé `AfriSOS`) peut écrire d'autres champs directement : non vérifié. Si elle en écrit, une liste d'autorisés la casserait.
+- L'ancien dépôt Android `AfriSOS` (Kotlin) est **abandonné** (confirmé par le Fondateur le 19/12/2026) : seule la PWA `AfriSOS-V` est utilisée. Ce point n'est donc plus un risque.
 - Le serveur (Admin SDK) n'est pas concerné par les règles.
 - Il faut relancer l'inventaire juste avant publication (le code évolue).
 
@@ -49,7 +49,7 @@ Le Fondateur reste autorisé partout.
 ## 5. Plan de publication
 
 1. Contrôle automatique des règles disponible (quota GitHub rétabli ou budget).
-2. Vérifier l'application Android (champs écrits).
+2. (Android : abandonné, rien à vérifier.)
 3. Test au simulateur de la console Firebase avec les cas du §4.
 4. Publication par le Fondateur, un moment calme ; point de retour : conserver le texte actuel des règles.
 5. Surveiller 24 h : profil, avatar, préférences, vote.
