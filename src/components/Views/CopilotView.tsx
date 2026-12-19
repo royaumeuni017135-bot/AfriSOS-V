@@ -62,7 +62,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
 import { RaphaelVitrineModal } from '../Copilot/RaphaelVitrineModal';
-import { RaphaelChatAvatar, UserChatAvatar } from '../Copilot/ChatAvatars';
+import { RaphaelChatAvatar, RaphaelHeaderIcon, UserChatAvatar } from '../Copilot/ChatAvatars';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
@@ -2206,7 +2206,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
           </div>
         }
-        icon={Bot}
+        icon={RaphaelHeaderIcon}
         onBack={onBack}
         className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 py-2"
         rightAction={
