@@ -2611,3 +2611,15 @@ describe('Tests : jamais le vrai Firebase', () => {
     expect(s).toContain('IS_TEST_RUN');
   });
 });
+
+describe('Support : interrupteur de l’assistant IA', () => {
+  it('éteint par défaut, fournisseurs multiples, réglé par le fondateur', () => {
+    const m = read('server/admin/supportBotSettings.ts');
+    expect(m).toContain('enabled: false');
+    for (const p of ['gemini', 'anthropic', 'openai']) expect(m).toContain(`"${p}"`);
+    const sv = read('server.ts');
+    expect(sv).toContain('if (!botCfg.enabled) return;');
+    expect(sv).toContain('registerSupportBotSettingsRoutes(app');
+    expect(read('src/components/founder/SupportCenter.tsx')).toContain('<SupportBotSettingsPanel />');
+  });
+});
