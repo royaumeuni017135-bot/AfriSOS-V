@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { MessageSquare, X } from 'lucide-react';
 import { db, isFirestore } from '../../config/firebase';
 
@@ -18,7 +18,8 @@ export const FounderSupportAlert: React.FC<{ onOpen: () => void }> = ({ onOpen }
   useEffect(() => {
     if (!isFirestore(db)) return;
     const unsub = onSnapshot(
-      collection(db, 'supportConversations'),
+      // Seulement les conversations en attente (et non toute la collection) : léger et peu coûteux.
+      query(collection(db, 'supportConversations'), where('status', '==', 'AWAITING_FOUNDER')),
       (snap) => {
         let fresh: Alert | null = null;
         snap.docs.forEach((d) => {
