@@ -2687,3 +2687,11 @@ describe('Raphaël : message d\'accueil de la Vitrine affiché', () => {
     expect(read('src/components/Views/CopilotView.tsx')).toContain("msg.id === 'welcome_1' ? vitrineWelcome");
   });
 });
+
+describe('Nettoyage : ancien portefeuille et comparaisons mortes retirés', () => {
+  it('WalletView n\'existe plus, les comparaisons impossibles non plus', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Views/WalletView.tsx'))).toBe(false);
+    expect(read('src/App.tsx')).not.toContain("(target as string) === 'wallet'");
+    expect(read('src/components/Views/IntelligenceView.tsx')).not.toContain("(effectivePlanId as string) !== 'FREE'");
+  });
+});

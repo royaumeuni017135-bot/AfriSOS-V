@@ -325,7 +325,7 @@ export const IntelligenceView: React.FC<IntelligenceViewProps> = ({
       />
 
       {/* Plan payant actif (Chauffeur Premium, Pro, Ultra) : bandeau léger */}
-      {isPremiumChauffeur && (effectivePlanId as string) !== 'FREE' && (isSimulated || planIsActive) && (
+      {isPremiumChauffeur && (isSimulated || planIsActive) && (
         <ActivePassBanner name={`Plan ${PLAN_DISPLAY_NAMES[effectivePlanId]}`} expiresAt={isSimulated ? undefined : planExpiresAt} testId="plan-active-banner" />
       )}
 

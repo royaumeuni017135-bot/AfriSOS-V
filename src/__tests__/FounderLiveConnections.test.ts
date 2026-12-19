@@ -227,14 +227,6 @@ describe('Rappel « jetons non retirables » sur chaque écran de jetons', () =>
   });
 });
 
-describe('Portefeuille : crédit FCFA', () => {
-  it('précise que le crédit paie les abonnements et les jetons, jamais retirable', () => {
-    const w = read('src/components/Views/WalletView.tsx');
-    expect(w).toContain('wallet-xof-notice');
-    expect(w).toContain('jamais retirable en argent');
-  });
-});
-
 describe('Boutique de style : la bannière équipée se voit', () => {
   it('bannière visible et profil rafraîchi après achat/équipement', () => {
     const p = read('src/components/Views/ProfileView.tsx');
