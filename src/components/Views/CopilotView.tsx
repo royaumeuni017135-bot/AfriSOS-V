@@ -62,6 +62,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
 import { RaphaelVitrineModal } from '../Copilot/RaphaelVitrineModal';
+import { RaphaelChatAvatar, UserChatAvatar } from '../Copilot/ChatAvatars';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
@@ -2672,10 +2673,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   key={msg.id}
                   className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                 >
-                  {/* Message Bubble */}
+                  {/* Message Bubble (avec la photo à côté, comme dans une messagerie) */}
+                  <div className={`flex items-end gap-2 max-w-full ${isUser ? 'flex-row-reverse' : ''}`}>
+                  {isUser ? <UserChatAvatar src={(user as any)?.avatar} name={(user as any)?.name} /> : <RaphaelChatAvatar />}
                   <div
                     data-copilot-bubble="true"
-                    className={`max-w-[92%] sm:max-w-[80%] px-4 py-2.5 rounded-2xl space-y-1.5 ${
+                    className={`max-w-[calc(100%-40px)] sm:max-w-[80%] px-4 py-2.5 rounded-2xl space-y-1.5 ${
                       isUser
                         ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm'
                         : 'bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm'
@@ -2793,6 +2796,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       </div>
                     </div>
                   </div>
+                  </div>
 
                   {/* Bouton discret de feedback sous la réponse de Raphaël si bug ou idée détecté */}
                   {!isUser && feedbackIntent && isLastAssistantMessageInBlock && (
@@ -2840,10 +2844,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
             {isTyping && (
               <div className="flex flex-col gap-1.5 w-fit">
-                <div className="flex items-center gap-1.5 px-4 py-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] w-fit" aria-label="Raphaël écrit">
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} className="block w-2 h-2 rounded-full bg-[#D4AF37] animate-bounce" style={{ animationDelay: `${i * 160}ms`, animationDuration: '0.9s' }} />
-                  ))}
+                <div className="flex items-center gap-2" aria-label="Raphaël réfléchit">
+                  <RaphaelChatAvatar />
+                  <div className="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] w-fit">
+                    {[0, 1, 2].map((i) => (
+                      <span key={i} className="block w-1 h-1 rounded-full bg-[#D4AF37] animate-bounce" style={{ animationDelay: `${i * 160}ms`, animationDuration: '0.9s' }} />
+                    ))}
+                    <span className="text-[11px] text-gray-400 light:text-[#57524D] pl-1">Raphaël réfléchit…</span>
+                  </div>
                 </div>
                 {showWakingServerMessage && (
                   <p className="text-[10px] text-amber-400 light:text-amber-700 px-1">
