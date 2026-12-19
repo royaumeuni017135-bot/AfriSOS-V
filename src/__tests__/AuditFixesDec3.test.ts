@@ -2541,7 +2541,7 @@ describe('Aide : lien contact discret et textes à jour (photos/vidéos légère
 
 describe('Support : assistant automatique dans la conversation', () => {
   it('le serveur répond dans la conversation sans liste de numéros', () => {
-    const sv = read('server.ts');
+    const sv = read('server/support/supportRoutes.ts');
     expect(sv).toContain('supportBotAutoReply');
     expect(sv).toContain('senderRole: "BOT"');
     expect(read('src/components/Views/SupportChatView.tsx')).not.toContain('SupportAutoAssistant');
@@ -2710,5 +2710,19 @@ describe('Crédit FCFA abandonné : plus de pop-up de recharge', () => {
     expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/SaspayRechargePopup.tsx'))).toBe(false);
     expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/RechargeCodesCard.tsx'))).toBe(true);
     expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/ProtectionGiftCard.tsx'))).toBe(true);
+  });
+});
+
+describe('Découpage de server.ts : le Support a son propre fichier', () => {
+  it('les 4 routes Support sont dans server/support et server.ts les branche', () => {
+    const sup = read('server/support/supportRoutes.ts');
+    for (const r of ['/api/support/message', '/api/admin/support/reply', '/api/admin/support/close', '/api/support/read']) {
+      expect(sup).toContain(r);
+    }
+    const sv = read('server.ts');
+    expect(sv).toContain('registerSupportRoutes(app,');
+    expect(sv).toContain('export const handleSupportMessage');
+    expect(sv).not.toContain('supportBotAutoReply');
+    expect(sv).not.toContain('"/api/support/message"');
   });
 });
