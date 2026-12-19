@@ -58,7 +58,7 @@ import { useAppVersion } from '../../hooks/useAppVersion';
 import { useTrustIndex } from '../../hooks/useTrustIndex';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 import { UserAvatar } from '../shared/UserAvatar';
-import { RaphaelChatAvatar } from '../Copilot/ChatAvatars';
+import { Bot } from 'lucide-react';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { ZoneSelectorModal } from '../modals/ZoneSelectorModal';
 import { CommunicationsService } from '../../services/communityService';
@@ -765,7 +765,9 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                     className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <RaphaelChatAvatar size={34} viewable={false} />
+                      <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 group-hover:bg-cyan-500 group-hover:text-black transition-colors shrink-0">
+                        <Bot className="w-4 h-4" />
+                      </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
