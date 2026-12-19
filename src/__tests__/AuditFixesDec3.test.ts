@@ -2623,3 +2623,13 @@ describe('Support : interrupteur de l’assistant IA', () => {
     expect(read('src/components/founder/SupportCenter.tsx')).toContain('<SupportBotSettingsPanel />');
   });
 });
+
+describe('Raphaël : photos dans la conversation', () => {
+  it('chaque message a sa photo à côté, et l’attente affiche « Raphaël réfléchit… »', () => {
+    const s = read('src/components/Views/CopilotView.tsx');
+    expect(s).toContain('<RaphaelChatAvatar />');
+    expect(s).toContain('<UserChatAvatar');
+    expect(s).toContain('Raphaël réfléchit…');
+    expect(read('src/components/Copilot/ChatAvatars.tsx')).toContain("'appSettings', 'raphaelVitrine'");
+  });
+});
