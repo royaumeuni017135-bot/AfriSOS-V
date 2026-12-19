@@ -2728,10 +2728,11 @@ describe('Découpage de server.ts : le Support a son propre fichier', () => {
 });
 
 describe('Raphaël : sa photo partout, badge Maintenance bien placé', () => {
-  it('menu, accueil, carte, réglages et page « bientôt disponible » utilisent l\'avatar de Raphaël', () => {
-    for (const f of ['src/components/Navigation/LeftDrawer.tsx', 'src/components/Views/HomeView.tsx', 'src/components/Views/MapView.tsx', 'src/components/Views/SettingsView.tsx', 'src/components/ModuleStatusGuard.tsx']) {
-      expect(read(f)).toContain('RaphaelChatAvatar');
-    }
+  it('la photo est sur la page « bientôt disponible » ; le menu garde l\'icône robot dessinée', () => {
+    expect(read('src/components/ModuleStatusGuard.tsx')).toContain('RaphaelChatAvatar');
+    const d = read('src/components/Navigation/LeftDrawer.tsx');
+    expect(d).not.toContain('RaphaelChatAvatar');
+    expect(d).toContain('<Bot className="w-4 h-4" />');
   });
   it('le badge du Chat Assistance est rattaché à son bouton (relative)', () => {
     const d = read('src/components/Navigation/LeftDrawer.tsx');
