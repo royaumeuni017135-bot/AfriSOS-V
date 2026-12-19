@@ -235,7 +235,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             ? `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,var(--safe-bottom,0px))] pl-[max(0.5rem,var(--safe-left,0px))] pr-[max(0.5rem,var(--safe-right,0px))] sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
                 isCollapsed ? 'hidden' : 'flex justify-center'
               }`
-            : `ml-3 sm:ml-5 w-[calc(100%-5.25rem)] sm:w-[calc(100%-6.5rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-2 sm:px-4 shadow-xl transition-colors duration-200 ${
+            : `ml-3 sm:ml-5 w-[calc(100%-5.25rem)] sm:w-[calc(100%-6.5rem)] max-w-md bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1.5 px-1 sm:px-4 shadow-xl transition-colors duration-200 ${
                 isCollapsed ? 'hidden' : 'flex'
               }`
         }
@@ -247,12 +247,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               type="button"
               data-testid="bottom-tab-home"
               onClick={() => onTabChange('home')}
-              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
+              className={`flex-[0.9] flex flex-col items-center justify-center min-w-0 min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
                 activeTab === 'home' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
               }`}
             >
               <HomeIcon className={getNavTabIconClass(activeTab === 'home')} />
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
                 Accueil
               </span>
             </button>
@@ -263,19 +263,19 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               type="button"
               data-testid="bottom-tab-map"
               onClick={() => onTabChange('map')}
-              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
+              className={`flex-[0.9] flex flex-col items-center justify-center min-w-0 min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
                 activeTab === 'map' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
               }`}
             >
               <MapIcon className={getNavTabIconClass(activeTab === 'map')} />
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
                 Carte
               </span>
             </button>
           )}
           {/* 3. Signaler (Bouton central mis en relief, rond doré légèrement sorti de la barre) */}
           {showReport && (
-            <div className="relative -top-5 flex flex-col items-center w-16 shrink-0">
+            <div className="relative -top-5 flex flex-col items-center w-14 shrink-0">
               <button
                 type="button"
                 data-testid="nav-report-button"
@@ -312,12 +312,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               data-testid="bottom-tab-sentinel"
               data-nav-slot={slotUsable ? chosenSlot : 'sentinel'}
               onClick={() => (slotUsable ? onOpenNavSlot!(slotOption.target) : onTabChange('sentinel'))}
-              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
+              className={`flex-1 flex flex-col items-center justify-center min-w-0 min-h-[48px] h-12 py-1 transition-colors cursor-pointer ${
                 (slotUsable ? slotActive : activeTab === 'sentinel') ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
               }`}
             >
               {(() => { const SlotIcon = slotUsable ? (NAV_SLOT_ICONS[chosenSlot] || SentinelIcon) : SentinelIcon; return <SlotIcon className={getNavTabIconClass(slotUsable ? slotActive : activeTab === 'sentinel')} />; })()}
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-normal break-words text-center max-w-full">
                 {chosenSlot !== 'sentinel' ? slotOption.label : 'Personnes disparues'}
               </span>
             </button>
@@ -328,7 +328,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               type="button"
               data-testid="bottom-tab-alerts"
               onClick={() => onTabChange('alerts')}
-              className={`flex-1 flex flex-col items-center justify-center min-w-[48px] min-h-[48px] h-12 py-1 relative transition-colors cursor-pointer ${
+              className={`flex-[1.25] flex flex-col items-center justify-center min-w-0 min-h-[48px] h-12 py-1 relative transition-colors cursor-pointer ${
                 activeTab === 'alerts' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
               }`}
             >
@@ -336,7 +336,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               {unreadAlertsCount > 0 && (
                 <span data-testid="bottom-tab-alerts-badge" className={NAV_UNREAD_BADGE_CLASS} />
               )}
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
                 Notifications
               </span>
             </button>
@@ -352,7 +352,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               }`}
             >
               <ProfileIcon className={getNavTabIconClass(activeTab === 'profile')} />
-              <span className="text-[10px] sm:text-[11px] leading-tight mt-0.5 font-bold tracking-tight truncate max-w-[68px] text-center">
+              <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
                 Profil
               </span>
             </button>
