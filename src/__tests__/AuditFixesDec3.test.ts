@@ -2704,3 +2704,11 @@ describe('Allègement : logos SVG et images inutilisées', () => {
     expect(fs.existsSync(path.resolve(__dirname, '../assets/images/afrisos_logo_fix_1790488855318.jpg'))).toBe(false);
   });
 });
+
+describe('Crédit FCFA abandonné : plus de pop-up de recharge', () => {
+  it('le pop-up de recharge du crédit FCFA n\'existe plus ; cartes cadeau/codes conservées', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/SaspayRechargePopup.tsx'))).toBe(false);
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/RechargeCodesCard.tsx'))).toBe(true);
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/ProtectionGiftCard.tsx'))).toBe(true);
+  });
+});
