@@ -2633,3 +2633,11 @@ describe('Raphaël : photos dans la conversation', () => {
     expect(read('src/components/Copilot/ChatAvatars.tsx')).toContain("'appSettings', 'raphaelVitrine'");
   });
 });
+
+describe('Nettoyage : fichiers jamais utilisés retirés', () => {
+  it('ces fichiers orphelins n’existent plus', () => {
+    for (const f of ['src/services/SupportService.ts', 'src/services/SentinelDispatchService.ts', 'src/services/SupportAssistantService.ts', 'src/components/IncidentTrustCard.tsx', 'src/components/modals/LegalDocumentModal.tsx']) {
+      expect(fs.existsSync(path.resolve(__dirname, '../../', f))).toBe(false);
+    }
+  });
+});
