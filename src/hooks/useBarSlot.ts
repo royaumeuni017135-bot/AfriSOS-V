@@ -1,6 +1,5 @@
 import { useModuleRegistry } from '../context/ModuleRegistryContext';
 import { useNavSlot } from './useNavSlot';
-import { useSentinelAccess } from './useSentinelAccess';
 import { DEFAULT_NAV_SLOT, NAV_SLOT_OPTIONS, NavSlotId } from '../config/navSlot';
 
 /**
@@ -11,12 +10,11 @@ import { DEFAULT_NAV_SLOT, NAV_SLOT_OPTIONS, NavSlotId } from '../config/navSlot
  */
 export function useBarSlot(): NavSlotId {
   const raw = useNavSlot();
-  const sentinelAccess = useSentinelAccess();
   const { isModuleVisible } = useModuleRegistry();
-  const chosen: NavSlotId = raw === 'sentinel' && !sentinelAccess ? DEFAULT_NAV_SLOT : raw;
-  if (chosen === 'sentinel') return 'sentinel';
+  // Sentinelles n'existe plus pour personne tant que ses conditions ne sont pas remplies : jamais proposé sur la barre
+  const chosen: NavSlotId = raw === 'sentinel' ? DEFAULT_NAV_SLOT : raw;
   const opt = NAV_SLOT_OPTIONS.find(o => o.id === chosen);
   const usable = !!opt && (typeof isModuleVisible !== 'function' || isModuleVisible(opt.moduleId, 'nav') !== false);
   if (usable) return chosen;
-  return sentinelAccess ? 'sentinel' : DEFAULT_NAV_SLOT;
+  return DEFAULT_NAV_SLOT;
 }

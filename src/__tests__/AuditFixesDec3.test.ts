@@ -2649,3 +2649,11 @@ describe('Barre du bas flottante par défaut, SOS à côté', () => {
     expect(read('src/components/Views/HomeView.tsx')).toContain('var(--afrisos-sos-shift,0px)');
   });
 });
+
+describe('Barre du bas : jamais Sentinelles', () => {
+  it('l\'emplacement libre retombe toujours sur Personnes disparues', () => {
+    const hook = read('src/hooks/useBarSlot.ts');
+    expect(hook).not.toContain("return 'sentinel'");
+    expect(read('src/components/Navigation/BottomNav.tsx')).not.toContain(": 'Sentinelles'}");
+  });
+});
