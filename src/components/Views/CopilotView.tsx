@@ -62,7 +62,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
 import { RaphaelVitrineModal } from '../Copilot/RaphaelVitrineModal';
-import { RaphaelChatAvatar, RaphaelHeaderIcon, UserChatAvatar } from '../Copilot/ChatAvatars';
+import { RaphaelChatAvatar, RaphaelHeaderIcon, UserChatAvatar, useRaphaelVitrine } from '../Copilot/ChatAvatars';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
@@ -186,6 +186,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     (raphaelSkillsMod?.mode as any) || (raphaelSkillsMod?.status as any) || 'COMING_SOON';
 
   const userEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const vitrineWelcome = useRaphaelVitrine().welcome.trim();
   const isFounderUser = isSuperFounder || PublicationService.isFounder(userEmail, user) || user?.role === 'FOUNDER' || (user as any)?.isFounder === true;
 
   // Sub-feature hooks
@@ -2699,7 +2700,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     {isUser ? (
                       <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                     ) : (
-                      renderFormattedText(msg.text)
+                      renderFormattedText(vitrineWelcome && msg.id === 'welcome_1' ? vitrineWelcome : msg.text)
                     )}
 
                     {!isUser && msg.actions && msg.actions.length > 0 && (

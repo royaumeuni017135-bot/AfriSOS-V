@@ -5,11 +5,11 @@ import { Bot } from 'lucide-react';
 import { db, isFirestore } from '../../config/firebase';
 
 export type VitrineShape = 'circle' | 'rounded';
-interface Vitrine { photo: string; showPhoto: boolean; shape: VitrineShape }
+interface Vitrine { photo: string; showPhoto: boolean; shape: VitrineShape; welcome: string }
 const SAFE_PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
 /** Photo de Raphaël choisie par le Fondateur (Vitrine). Lecture seule, partagée par toutes les bulles. */
-let shared: Vitrine = { photo: '', showPhoto: true, shape: 'circle' };
+let shared: Vitrine = { photo: '', showPhoto: true, shape: 'circle', welcome: '' };
 const listeners = new Set<(v: Vitrine) => void>();
 let started = false;
 function startOnce() {
@@ -19,7 +19,7 @@ function startOnce() {
     started = true;
     onSnapshot(doc(db, 'appSettings', 'raphaelVitrine'), (s) => {
       const d: any = s.exists() ? s.data() : {};
-      shared = { photo: typeof d.photo === 'string' && SAFE_PHOTO.test(d.photo) ? d.photo : '', showPhoto: d.showPhoto !== false, shape: d.shape === 'rounded' ? 'rounded' : 'circle' };
+      shared = { photo: typeof d.photo === 'string' && SAFE_PHOTO.test(d.photo) ? d.photo : '', showPhoto: d.showPhoto !== false, shape: d.shape === 'rounded' ? 'rounded' : 'circle', welcome: typeof d.welcome === 'string' ? d.welcome.slice(0, 200) : '' };
       listeners.forEach((l) => l(shared));
     }, () => {});
   } catch { /* sans photo : l'icône robot reste affichée */ }

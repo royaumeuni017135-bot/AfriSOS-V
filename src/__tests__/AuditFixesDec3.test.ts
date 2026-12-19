@@ -2681,3 +2681,9 @@ describe('Vitrine Raphaël : recadrage et forme', () => {
     expect(a).not.toContain('bg-black/85');
   });
 });
+
+describe('Raphaël : message d\'accueil de la Vitrine affiché', () => {
+  it('le premier message utilise le texte de la Vitrine s\'il existe', () => {
+    expect(read('src/components/Views/CopilotView.tsx')).toContain("msg.id === 'welcome_1' ? vitrineWelcome");
+  });
+});
