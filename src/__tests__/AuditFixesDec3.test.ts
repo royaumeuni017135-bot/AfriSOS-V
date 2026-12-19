@@ -2739,3 +2739,16 @@ describe('Raphaël : sa photo partout, badge Maintenance bien placé', () => {
     expect(d).toMatch(/onOpenSupportChat\(\);\s*\}\}\s*className="relative w-full p-2\.5/);
   });
 });
+
+describe('Découpage de server.ts (2/n) : reçus e-mail dans server/receipts', () => {
+  it('les fonctions de reçus sont dans leur fichier et server.ts les branche', () => {
+    const r = read('server/receipts/receipts.ts');
+    for (const f of ['isReceiptAutoSendEnabled', 'deliverReceiptEmail', 'createReceiptAndSend', 'retryFailedReceipts']) {
+      expect(r).toContain(`async function ${f}`);
+    }
+    const sv = read('server.ts');
+    expect(sv).toContain('createReceiptHelpers({');
+    expect(sv).not.toContain('async function deliverReceiptEmail');
+    expect(sv).not.toContain('async function createReceiptAndSend');
+  });
+});
