@@ -3,8 +3,6 @@ name: Vérification des types
 # Lecture seule : liste les erreurs de types du code (sans rien modifier).
 on:
   workflow_dispatch:
-  push:
-    branches: [claude-travail]
 
 permissions:
   contents: read
