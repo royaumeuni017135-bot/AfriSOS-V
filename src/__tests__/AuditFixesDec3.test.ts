@@ -2794,6 +2794,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerSmsUssdRoutes', './server/sms/smsUssdGateway'],
       ['registerOutageRoutes', './server/outage/outageRoutes'],
       ['registerAccountRoutes', './server/account/accountRoutes'],
+      ['registerServiceRequestRoutes', './server/services/serviceRequests'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
