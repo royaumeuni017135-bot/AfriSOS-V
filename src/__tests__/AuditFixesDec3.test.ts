@@ -2805,6 +2805,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['createMissingPersons', './server/missing/missingPersons'],
       ['registerScamCheckRoutes', './server/scam/scamCitizenRoutes'],
       ['registerScamReportRoute', './server/scam/scamCitizenRoutes'],
+      ['registerSignedUrlRoutes', './server/storage/signedUrlRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);

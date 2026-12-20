@@ -12,6 +12,7 @@ import { registerPushRoutes, isAllowedPushEndpoint } from '../../server/push/pus
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { createMissingPersons } from '../../server/missing/missingPersons';
 import { registerScamCheckRoutes, registerScamReportRoute } from '../../server/scam/scamCitizenRoutes';
+import { registerSignedUrlRoutes } from '../../server/storage/signedUrlRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
@@ -46,6 +47,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['arnaques (fondateur)', registerScamAdminRoutes, ['get /api/admin/scam/pending', 'post /api/admin/scam/review']],
     ['arnaques (vérification)', registerScamCheckRoutes, ['get /api/scam/trending', 'post /api/scam/check']],
     ['arnaques (signalement)', registerScamReportRoute, ['post /api/scam/report']],
+    ['liens sécurisés', registerSignedUrlRoutes, ['get /api/admin/identity/signed-url', 'get /api/admin/wallet/proof-signed-url', 'get /api/admin/system/env-status', 'get /api/wallet/proof-signed-url']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {
     const { app, routes } = fakeApp();
