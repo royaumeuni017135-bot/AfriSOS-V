@@ -9,6 +9,7 @@ import { registerFounderDeviceRoutes } from '../../server/founder/founderDevices
 import { registerFounderSettingsRoutes } from '../../server/founder/founderSettings';
 import { registerFounderNotifyRoutes } from '../../server/founder/founderNotify';
 import { registerPushRoutes, isAllowedPushEndpoint } from '../../server/push/pushRoutes';
+import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
@@ -40,6 +41,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['réglages fondateur', registerFounderSettingsRoutes, ['get /api/founder/switches', 'post /api/founder/switches', 'post /api/founder/maintenance-schedule', 'get /api/founder/seo-pages', 'post /api/founder/seo-pages', 'get /api/founder/quick-status', 'get /api/founder/audit-log']],
     ['prévenir le fondateur', registerFounderNotifyRoutes, ['post /api/sos/notify-founder', 'post /api/suggestions/notify-founder']],
     ['notifications push', registerPushRoutes, ['get /api/notifications/vapid-public-key', 'post /api/notifications/subscribe', 'post /api/notifications/unsubscribe', 'post /api/notifications/test', 'post /api/notifications/test-sos', 'post /api/founder/sentinel-profiles/purge-private-fields', 'post /api/sms/test', 'get /api/notifications/devices', 'post /api/notifications/reset-devices', 'delete /api/notifications/devices/:tokenId']],
+    ['arnaques (fondateur)', registerScamAdminRoutes, ['get /api/admin/scam/pending', 'post /api/admin/scam/review']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {
     const { app, routes } = fakeApp();
