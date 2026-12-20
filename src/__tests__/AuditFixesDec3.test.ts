@@ -1086,7 +1086,7 @@ describe('Espace Pro : consentement GPS renforcé', () => {
 
   it('Radar des coupures : annulation par l\'auteur, journal d\'audit, noms visibles du Fondateur', () => {
     const fs = require('fs');
-    const sv = fs.readFileSync('server.ts', 'utf8');
+    const sv = fs.readFileSync('server/outage/outageRoutes.ts', 'utf8');
     expect(sv).toContain('app.post("/api/outage/cancel"');
     expect(sv).toContain('r?.reporterId !== authUser.uid');
     expect(sv).toContain('OUTAGE_REPORTS_DELETED');
@@ -2764,5 +2764,17 @@ describe('Découpage de server.ts (3/n) : passerelle SMS/USSD dans server/sms', 
     expect(sv).toContain('registerSmsUssdRoutes(app,');
     expect(sv).not.toContain('"/api/sms/inbound"');
     expect(sv).toContain('"/api/founder/ussd/simulate"');
+  });
+});
+
+describe('Découpage de server.ts (4/n) : Radar des coupures dans server/outage', () => {
+  it('les 7 routes du radar sont dans leur fichier et server.ts le branche', () => {
+    const o = read('server/outage/outageRoutes.ts');
+    for (const r of ['/api/outage/report', '/api/outage/status', '/api/outage/cancel', '/api/admin/outage/delete']) {
+      expect(o).toContain(r);
+    }
+    const sv = read('server.ts');
+    expect(sv).toContain('registerOutageRoutes(app,');
+    expect(sv).not.toContain('app.post("/api/outage/report"');
   });
 });
