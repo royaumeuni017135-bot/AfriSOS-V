@@ -2778,3 +2778,25 @@ describe('Découpage de server.ts (4/n) : Radar des coupures dans server/outage'
     expect(sv).not.toContain('app.post("/api/outage/report"');
   });
 });
+
+describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', () => {
+  it('consentement, âge, quartier, fin d\'accueil : dans leur fichier ; chaque module branché est importé', () => {
+    const a = read('server/account/accountRoutes.ts');
+    for (const r of ['/api/consent', '/api/age/status', '/api/age/confirm', '/api/profile/home-zone', '/api/profile/welcome-done']) {
+      expect(a).toContain(r);
+    }
+    const sv = read('server.ts');
+    expect(sv).not.toContain('app.post("/api/consent"');
+    // Garde-fou : tout module découpé appelé dans server.ts doit y être importé
+    for (const [fn, file] of [
+      ['registerSupportRoutes', './server/support/supportRoutes'],
+      ['createReceiptHelpers', './server/receipts/receipts'],
+      ['registerSmsUssdRoutes', './server/sms/smsUssdGateway'],
+      ['registerOutageRoutes', './server/outage/outageRoutes'],
+      ['registerAccountRoutes', './server/account/accountRoutes'],
+    ]) {
+      expect(sv).toContain(`${fn}(`);
+      expect(sv).toContain(`import { ${fn} } from "${file}";`);
+    }
+  });
+});

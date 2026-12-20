@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 const gate = fs.readFileSync('src/components/AgeGate.tsx', 'utf8');
 const app = fs.readFileSync('src/App.tsx', 'utf8');
-const srv = fs.readFileSync('server.ts', 'utf8');
+const srv = fs.readFileSync('server/account/accountRoutes.ts', 'utf8');
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 const modal = fs.readFileSync('src/components/AuthRequiredModal.tsx', 'utf8');
 const legal = fs.readFileSync('src/services/legalDocumentsService.ts', 'utf8');
