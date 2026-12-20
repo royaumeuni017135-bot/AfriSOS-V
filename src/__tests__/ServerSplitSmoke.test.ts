@@ -10,6 +10,7 @@ import { registerFounderSettingsRoutes } from '../../server/founder/founderSetti
 import { registerFounderNotifyRoutes } from '../../server/founder/founderNotify';
 import { registerPushRoutes, isAllowedPushEndpoint } from '../../server/push/pushRoutes';
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
+import { createMissingPersons } from '../../server/missing/missingPersons';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
@@ -67,6 +68,18 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     expect(isAllowedPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe(true);
     expect(isAllowedPushEndpoint('http://fcm.googleapis.com/x')).toBe(false);
     expect(isAllowedPushEndpoint('https://evil.example.com/x')).toBe(false);
+  });
+
+  it('personnes disparues : branche ses routes et fournit ses fonctions', () => {
+    const { app, routes: rt } = fakeApp() as any;
+    const routes = Object.keys(rt);
+    const r: any = createMissingPersons(app, { ...deps, isBackgroundJobsDisabled: true } as any);
+    for (const n of ['handleCreateMissingPerson', 'handleListMissingPersons', 'purgeExpiredMissingPersonPhotos', 'setMissingPersonR2TestHooks', 'runMissingPersonsWeeklyReminders']) {
+      expect(typeof r[n]).toBe('function');
+    }
+    expect(routes).toContain('get /api/missing-persons/config');
+    expect(routes).toContain('post /api/missing-persons/:id/tip');
+    expect(routes).toContain('post /api/admin/missing-persons/:id/moderate');
   });
 
   it('radar : refuse proprement un signalement sans connexion', async () => {

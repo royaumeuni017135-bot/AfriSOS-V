@@ -971,7 +971,7 @@ describe('Textes des jetons : vrais, clairs, publiables', () => {
 
 describe('Fiche « Personnes disparues » soumise : alerte en temps réel au Fondateur', () => {
   it('notification fondateur + push, sans donnée sensible, et ouverture sur l\'onglet dédié', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server/missing/missingPersons.ts', 'utf8');
     expect(s).toContain('missing_pending_${docRef.id}');
     expect(s).toContain('Nouvelle fiche à vérifier');
     expect(s).toContain('route=founder_missing');
@@ -2802,6 +2802,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerFounderNotifyRoutes', './server/founder/founderNotify'],
       ['registerPushRoutes', './server/push/pushRoutes'],
       ['registerScamAdminRoutes', './server/scam/scamAdminRoutes'],
+      ['createMissingPersons', './server/missing/missingPersons'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
