@@ -757,7 +757,7 @@ describe('Chasseur d\'arnaque - phase 3', () => {
     for (const k of ['afrisos_scam_share', 'scam-trending', 'scam-qr-scan', 'scam-warn-relative', '/api/scam/trending']) expect(v).toContain(k);
     expect(fs.readFileSync('public/manifest.json', 'utf8')).toContain('share_target');
     expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain('scam-share');
-    expect(fs.readFileSync('server.ts', 'utf8')).toContain('/api/scam/trending');
+    expect(fs.readFileSync('server/scam/scamCitizenRoutes.ts', 'utf8')).toContain('/api/scam/trending');
   });
 });
 
@@ -2803,6 +2803,8 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerPushRoutes', './server/push/pushRoutes'],
       ['registerScamAdminRoutes', './server/scam/scamAdminRoutes'],
       ['createMissingPersons', './server/missing/missingPersons'],
+      ['registerScamCheckRoutes', './server/scam/scamCitizenRoutes'],
+      ['registerScamReportRoute', './server/scam/scamCitizenRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);

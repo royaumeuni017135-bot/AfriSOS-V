@@ -11,6 +11,7 @@ import { registerFounderNotifyRoutes } from '../../server/founder/founderNotify'
 import { registerPushRoutes, isAllowedPushEndpoint } from '../../server/push/pushRoutes';
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { createMissingPersons } from '../../server/missing/missingPersons';
+import { registerScamCheckRoutes, registerScamReportRoute } from '../../server/scam/scamCitizenRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
@@ -43,6 +44,8 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['prévenir le fondateur', registerFounderNotifyRoutes, ['post /api/sos/notify-founder', 'post /api/suggestions/notify-founder']],
     ['notifications push', registerPushRoutes, ['get /api/notifications/vapid-public-key', 'post /api/notifications/subscribe', 'post /api/notifications/unsubscribe', 'post /api/notifications/test', 'post /api/notifications/test-sos', 'post /api/founder/sentinel-profiles/purge-private-fields', 'post /api/sms/test', 'get /api/notifications/devices', 'post /api/notifications/reset-devices', 'delete /api/notifications/devices/:tokenId']],
     ['arnaques (fondateur)', registerScamAdminRoutes, ['get /api/admin/scam/pending', 'post /api/admin/scam/review']],
+    ['arnaques (vérification)', registerScamCheckRoutes, ['get /api/scam/trending', 'post /api/scam/check']],
+    ['arnaques (signalement)', registerScamReportRoute, ['post /api/scam/report']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {
     const { app, routes } = fakeApp();
