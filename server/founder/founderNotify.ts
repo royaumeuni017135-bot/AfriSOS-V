@@ -122,7 +122,7 @@ export function registerFounderNotifyRoutes(app: Express, deps: FounderNotifyDep
     const adminDb = deps.getAdminDb();
     const vapidKeys = deps.getVapidKeys();
     const isBackgroundJobsDisabled = deps.isBackgroundJobsDisabled;
-  const FOUNDER_UID = deps.founderUid;
+    const FOUNDER_UID = deps.founderUid;
     const authUser = (req as any).authUser;
     if (deps.rejectIfEmailUnverified(res, authUser)) return;
     const uid = authUser.uid;
