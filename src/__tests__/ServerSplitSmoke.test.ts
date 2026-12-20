@@ -4,6 +4,7 @@ import { registerSmsUssdRoutes } from '../../server/sms/smsUssdGateway';
 import { registerOutageRoutes } from '../../server/outage/outageRoutes';
 import { registerAccountRoutes } from '../../server/account/accountRoutes';
 import { registerServiceRequestRoutes } from '../../server/services/serviceRequests';
+import { registerPhoneRoutes } from '../../server/phone/phoneRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
@@ -30,6 +31,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['sms/ussd', registerSmsUssdRoutes, ['post /api/sms/inbound', 'post /api/ussd/callback']],
     ['radar', registerOutageRoutes, ['post /api/outage/report', 'get /api/outage/status', 'post /api/outage/cancel', 'post /api/admin/outage/delete']],
     ['services', registerServiceRequestRoutes, ['post /api/services/request']],
+    ['téléphone', registerPhoneRoutes, ['post /api/founder/ussd/simulate', 'post /api/auth/phone/request', 'post /api/auth/phone/verify', 'post /api/phone/link/request', 'post /api/phone/link/verify', 'get /api/phone/link/status', 'post /api/phone/link/unlink-request', 'post /api/phone/link/unlink']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {
     const { app, routes } = fakeApp();

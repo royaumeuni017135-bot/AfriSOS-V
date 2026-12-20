@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
-const server = readFileSync(new URL("../../server.ts", import.meta.url), "utf8");
+const server =
+  readFileSync(new URL("../../server.ts", import.meta.url), "utf8") +
+  readFileSync(new URL("../phone/phoneRoutes.ts", import.meta.url), "utf8");
 
 describe("SMS : aucun envoi ne contourne le garde", () => {
   it("les fournisseurs ne sont appelés que par sendSmsGuarded", () => {

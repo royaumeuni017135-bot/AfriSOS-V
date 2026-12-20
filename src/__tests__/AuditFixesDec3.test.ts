@@ -126,7 +126,7 @@ describe('Lot "tout corriger" (trajet, favoris, sécurité)', () => {
     expect(read('src/components/Views/ProfileView.tsx')).not.toMatch(/5\.3489 \+ \(Math\.random/);
   });
   it('sécurité : clé wallet liée au compte, anti-devinette liaison téléphone', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/phone/phoneRoutes.ts');
     expect(s).toMatch(/wallet_\$\{uid\}_\$\{idempotencyKey\}/);
     expect(s).toMatch(/phone_link_verify_user/);
   });
@@ -2763,7 +2763,7 @@ describe('Découpage de server.ts (3/n) : passerelle SMS/USSD dans server/sms', 
     const sv = read('server.ts');
     expect(sv).toContain('registerSmsUssdRoutes(app,');
     expect(sv).not.toContain('"/api/sms/inbound"');
-    expect(sv).toContain('"/api/founder/ussd/simulate"');
+    expect(read('server/phone/phoneRoutes.ts')).toContain('"/api/founder/ussd/simulate"');
   });
 });
 
@@ -2795,6 +2795,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerOutageRoutes', './server/outage/outageRoutes'],
       ['registerAccountRoutes', './server/account/accountRoutes'],
       ['registerServiceRequestRoutes', './server/services/serviceRequests'],
+      ['registerPhoneRoutes', './server/phone/phoneRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
