@@ -75,6 +75,7 @@ import { registerFounderDeviceRoutes } from "./server/founder/founderDevices";
 import { registerFounderSettingsRoutes } from "./server/founder/founderSettings";
 import { registerFounderNotifyRoutes } from "./server/founder/founderNotify";
 import { registerPushRoutes } from "./server/push/pushRoutes";
+import { registerScamAdminRoutes } from "./server/scam/scamAdminRoutes";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
 import { capBalance, exceedsBalanceCap } from "./server/wallet/balanceCap";
@@ -9171,82 +9172,10 @@ registerOutageRoutes(app, {
   rejectIfEmailUnverified: (...a: any[]) => (rejectIfEmailUnverified as any)(...a),
 });
 
-// File de validation fondateur & modération des signalements d'arnaques
-app.get("/api/admin/scam/pending", async (req, res) => {
-  const authUser = await verifyFounderAuth(req);
-  if (!authUser.authorized) {
-    return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error || "Accès réservé au Fondateur." });
-  }
-
-  try {
-    if (!adminDb) return res.json({ success: true, reports: [] });
-    const snap = await adminDb.collection("scamReports")
-      .where("status", "==", "PENDING")
-      .get();
-    const reports = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    reports.sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-    return res.json({ success: true, reports });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
-  }
-});
-
-app.post("/api/admin/scam/review", async (req, res) => {
-  const authUser = await verifyFounderAuth(req);
-  if (!authUser.authorized) {
-    return res.status(403).json({ success: false, error: "FORBIDDEN", message: authUser.error || "Accès réservé au Fondateur." });
-  }
-
-  const { reportId, status, rejectionReason } = req.body || {};
-  if (!reportId || !['VALIDATED', 'REJECTED'].includes(status)) {
-    return res.status(400).json({ success: false, error: "INVALID_REQUEST", message: "reportId et status ('VALIDATED' ou 'REJECTED') requis." });
-  }
-
-  try {
-    if (!adminDb) {
-      return res.status(500).json({ success: false, error: "DATABASE_UNAVAILABLE" });
-    }
-
-    const docRef = adminDb.collection("scamReports").doc(reportId);
-    const snap = await docRef.get();
-    if (!snap.exists) {
-      return res.status(404).json({ success: false, error: "NOT_FOUND", message: "Signalement introuvable." });
-    }
-
-    await docRef.update({
-      status,
-      reviewedAt: new Date().toISOString(),
-      reviewedBy: authUser.email || authUser.uid,
-      ...(rejectionReason ? { rejectionReason: String(rejectionReason).trim() } : {})
-    });
-
-    // Remerciement honnête : seulement quand le signalement est réellement validé (une seule fois par signalement)
-    if (status === 'VALIDATED') {
-      try {
-        const rid = String((snap.data() || {}).reporterId || "");
-        if (rid) {
-          const nid = `scam_validated_${reportId}`.slice(0, 140);
-          await adminDb.collection("users").doc(rid).collection("notifications").doc(nid).set({
-            id: nid,
-            title: "Merci, ton signalement est validé",
-            message: "Ton signalement d'arnaque a été validé : il aide à protéger d'autres personnes. Retrouve tes badges dans ton Profil.",
-            type: "activity",
-            severity: "faible",
-            iconName: "ShieldCheck",
-            read: false,
-            createdAt: new Date().toISOString(),
-            metadata: { kind: "scam_report_validated", reportId }
-          }, { merge: true });
-        }
-      } catch (nErr) {
-        console.warn("[Scam validate] Remerciement non envoyé:", nErr);
-      }
-    }
-
-    return res.json({ success: true, message: `Signalement ${status === 'VALIDATED' ? 'validé' : 'rejeté'} avec succès.` });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: "SERVER_ERROR", message: publicErrorMessage(err) });
-  }
+// Arnaques (validation par le Fondateur) : voir server/scam/scamAdminRoutes.ts
+registerScamAdminRoutes(app, {
+  getAdminDb: () => adminDb,
+  verifyFounderAuth: (req) => verifyFounderAuth(req),
 });
 
 // Route Preuve Horodatée souveraine : calcul SHA-256 et horodatage serveur, bucket privé afrisos-private

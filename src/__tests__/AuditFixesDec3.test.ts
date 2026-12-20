@@ -898,7 +898,7 @@ describe('Page favorite : « Espace Pro » retiré', () => {
 
 describe('Remerciement pour signalement d\'arnaque validé', () => {
   it('notification envoyée au signaleur, une seule fois, seulement si VALIDATED', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server/scam/scamAdminRoutes.ts', 'utf8');
     expect(s).toContain('scam_validated_${reportId}');
     expect(s).toContain("kind: \"scam_report_validated\"");
     expect(s).toContain("if (status === 'VALIDATED') {");
@@ -2801,6 +2801,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerFounderSettingsRoutes', './server/founder/founderSettings'],
       ['registerFounderNotifyRoutes', './server/founder/founderNotify'],
       ['registerPushRoutes', './server/push/pushRoutes'],
+      ['registerScamAdminRoutes', './server/scam/scamAdminRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
