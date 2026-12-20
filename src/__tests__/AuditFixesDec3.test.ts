@@ -2752,3 +2752,17 @@ describe('Découpage de server.ts (2/n) : reçus e-mail dans server/receipts', (
     expect(sv).not.toContain('async function createReceiptAndSend');
   });
 });
+
+describe('Découpage de server.ts (3/n) : passerelle SMS/USSD dans server/sms', () => {
+  it('les routes SMS et USSD sont dans leur fichier, désactivées par défaut, et server.ts les branche', () => {
+    const g = read('server/sms/smsUssdGateway.ts');
+    expect(g).toContain('/api/sms/inbound');
+    expect(g).toContain('/api/ussd/callback');
+    expect(g).toContain('smsUssdEnabled');
+    expect(g).toContain('timingSafeEqual');
+    const sv = read('server.ts');
+    expect(sv).toContain('registerSmsUssdRoutes(app,');
+    expect(sv).not.toContain('"/api/sms/inbound"');
+    expect(sv).toContain('"/api/founder/ussd/simulate"');
+  });
+});
