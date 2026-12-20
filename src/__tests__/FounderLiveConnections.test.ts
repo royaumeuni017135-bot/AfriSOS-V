@@ -582,7 +582,7 @@ describe('Trois fonctions branchées, cachées par défaut (interrupteurs Fondat
     expect(read('src/components/Views/ProfileView.tsx')).toContain("'outage_radar_card', 'report_scam_hint', 'partner_reputation'");
   });
   it('radar des coupures : lecture serveur protégée par le module + carte sur l\'accueil', () => {
-    expect(read('server.ts')).toContain('/api/outage/status');
+    expect(read('server/outage/outageRoutes.ts')).toContain('/api/outage/status');
     expect(read('server.ts')).toContain('"outage_radar_card", "Radar des coupures"');
     expect(read('src/components/Views/HomeView.tsx')).toContain("isModuleVisible('outage_radar_card')");
   });
@@ -819,7 +819,7 @@ describe('Radar des coupures : listes, position, panneau Fondateur', () => {
     expect(c).toContain('outage-use-position');
   });
   it('serveur : module fermé = pas de signalement, zones normalisées, routes Fondateur', () => {
-    const s = rd('server.ts');
+    const s = rd('server/outage/outageRoutes.ts');
     const i = s.indexOf('app.post("/api/outage/report"');
     expect(s.slice(i, i + 1200)).toContain('assertModuleOperationalForCitizen');
     expect(s).toContain('canonicalZone(');
@@ -837,7 +837,7 @@ describe('Radar des coupures : listes, position, panneau Fondateur', () => {
 
 describe('Alerte automatique de coupure dans le fil (serveur)', () => {
   const fs = require('fs');
-  const s = fs.readFileSync('server.ts', 'utf8');
+  const s = fs.readFileSync('server/outage/outageRoutes.ts', 'utf8');
   it('désactivée par défaut, 2 personnes minimum, sans doublon', () => {
     const i = s.indexOf('outageFeedSettings');
     const seg = s.slice(i, i + 2500);
