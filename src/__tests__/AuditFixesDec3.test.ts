@@ -2798,6 +2798,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerPhoneRoutes', './server/phone/phoneRoutes'],
       ['registerFounderDeviceRoutes', './server/founder/founderDevices'],
       ['registerFounderSettingsRoutes', './server/founder/founderSettings'],
+      ['registerFounderNotifyRoutes', './server/founder/founderNotify'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);

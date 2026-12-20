@@ -7,6 +7,7 @@ import { registerServiceRequestRoutes } from '../../server/services/serviceReque
 import { registerPhoneRoutes } from '../../server/phone/phoneRoutes';
 import { registerFounderDeviceRoutes } from '../../server/founder/founderDevices';
 import { registerFounderSettingsRoutes } from '../../server/founder/founderSettings';
+import { registerFounderNotifyRoutes } from '../../server/founder/founderNotify';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
@@ -36,6 +37,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['téléphone', registerPhoneRoutes, ['post /api/founder/ussd/simulate', 'post /api/auth/phone/request', 'post /api/auth/phone/verify', 'post /api/phone/link/request', 'post /api/phone/link/verify', 'get /api/phone/link/status', 'post /api/phone/link/unlink-request', 'post /api/phone/link/unlink']],
     ['appareils fondateur', registerFounderDeviceRoutes, ['post /api/founder/devices/ping', 'get /api/founder/devices', 'post /api/founder/devices/revoke', 'get /api/founder/notif-prefs', 'post /api/founder/notif-prefs']],
     ['réglages fondateur', registerFounderSettingsRoutes, ['get /api/founder/switches', 'post /api/founder/switches', 'post /api/founder/maintenance-schedule', 'get /api/founder/seo-pages', 'post /api/founder/seo-pages', 'get /api/founder/quick-status', 'get /api/founder/audit-log']],
+    ['prévenir le fondateur', registerFounderNotifyRoutes, ['post /api/sos/notify-founder', 'post /api/suggestions/notify-founder']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {
     const { app, routes } = fakeApp();
