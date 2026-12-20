@@ -79,7 +79,6 @@ const PhotoCropper: React.FC<{ file: File; onCancel: () => void; onDone: (dataUr
           <button type="button" onClick={validate} disabled={!nat} className="flex-1 min-h-[48px] rounded-xl bg-[#D4AF37] text-black text-sm font-black disabled:opacity-50">Valider</button>
         </div>
       </div>
-      {cropFile && <PhotoCropper file={cropFile} onCancel={() => setCropFile(null)} onDone={(d) => { setPhoto(d); setCropFile(null); }} />}
     </div>
   );
 };

@@ -2060,7 +2060,7 @@ describe('Logos des réseaux choisis par le fondateur', () => {
 
 describe('Sécurité fondateur : coupure réelle des appareils, préférences privées, console propre', () => {
   it('révocation = sessions invalidées côté serveur + reconnexion annoncée', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/founder/founderDevices.ts');
     expect(s).toContain('reloginRequired: true');
     expect((s.match(/revokeRefreshTokens\(f\.uid\)/g) || []).length).toBeGreaterThanOrEqual(2);
     const p = read('src/components/founder/FounderSettingsPanel.tsx');
@@ -2068,7 +2068,7 @@ describe('Sécurité fondateur : coupure réelle des appareils, préférences pr
     expect(p).toContain('auth?.signOut()');
   });
   it('préférences de notifications dans un espace privé (repli sur l\'ancien, puis suppression)', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/founder/founderDevices.ts');
     expect(s).toContain('collection("founderPrivate").doc("notifPrefs")');
     expect(s).toContain('readFounderNotifPrefs');
     expect(s).toContain('collection("publicConfig").doc("founderNotifPrefs").delete()');
@@ -2796,9 +2796,22 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerAccountRoutes', './server/account/accountRoutes'],
       ['registerServiceRequestRoutes', './server/services/serviceRequests'],
       ['registerPhoneRoutes', './server/phone/phoneRoutes'],
+      ['registerFounderDeviceRoutes', './server/founder/founderDevices'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
     }
+  });
+});
+
+describe('Vitrine Raphaël : outil de recadrage', () => {
+  it("le recadrage n'utilise pas les variables de l'écran parent (plantage évité)", () => {
+    const s = read('src/components/Copilot/RaphaelVitrineModal.tsx');
+    const start = s.indexOf('const PhotoCropper');
+    const end = s.indexOf('export const RaphaelVitrineModal');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    expect(s.slice(start, end)).not.toContain('cropFile');
+    expect(s.slice(end)).toContain('cropFile && <PhotoCropper');
   });
 });
