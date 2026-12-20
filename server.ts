@@ -67,6 +67,7 @@ import { registerSupportBotSettingsRoutes } from "./server/admin/supportBotSetti
 import { registerSupportRoutes } from "./server/support/supportRoutes";
 import { createReceiptHelpers } from "./server/receipts/receipts";
 import { registerSmsUssdRoutes } from "./server/sms/smsUssdGateway";
+import { registerOutageRoutes } from "./server/outage/outageRoutes";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
 import { capBalance, exceedsBalanceCap } from "./server/wallet/balanceCap";
