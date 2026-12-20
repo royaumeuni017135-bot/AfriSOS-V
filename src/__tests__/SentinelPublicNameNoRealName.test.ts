@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
 const svc = readFileSync(resolve(__dirname, '../services/SentinelService.ts'), 'utf-8');
-const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8');
+const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8') + readFileSync(resolve(__dirname, '../../server/push/pushRoutes.ts'), 'utf-8');
 
 describe('Profil Sentinelle public : pas de vrai nom', () => {
   it('le client publie le pseudo public à la place du nom', () => {

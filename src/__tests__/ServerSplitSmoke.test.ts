@@ -8,6 +8,7 @@ import { registerPhoneRoutes } from '../../server/phone/phoneRoutes';
 import { registerFounderDeviceRoutes } from '../../server/founder/founderDevices';
 import { registerFounderSettingsRoutes } from '../../server/founder/founderSettings';
 import { registerFounderNotifyRoutes } from '../../server/founder/founderNotify';
+import { registerPushRoutes, isAllowedPushEndpoint } from '../../server/push/pushRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
@@ -38,6 +39,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['appareils fondateur', registerFounderDeviceRoutes, ['post /api/founder/devices/ping', 'get /api/founder/devices', 'post /api/founder/devices/revoke', 'get /api/founder/notif-prefs', 'post /api/founder/notif-prefs']],
     ['réglages fondateur', registerFounderSettingsRoutes, ['get /api/founder/switches', 'post /api/founder/switches', 'post /api/founder/maintenance-schedule', 'get /api/founder/seo-pages', 'post /api/founder/seo-pages', 'get /api/founder/quick-status', 'get /api/founder/audit-log']],
     ['prévenir le fondateur', registerFounderNotifyRoutes, ['post /api/sos/notify-founder', 'post /api/suggestions/notify-founder']],
+    ['notifications push', registerPushRoutes, ['get /api/notifications/vapid-public-key', 'post /api/notifications/subscribe', 'post /api/notifications/unsubscribe', 'post /api/notifications/test', 'post /api/notifications/test-sos', 'post /api/founder/sentinel-profiles/purge-private-fields', 'post /api/sms/test', 'get /api/notifications/devices', 'post /api/notifications/reset-devices', 'delete /api/notifications/devices/:tokenId']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {
     const { app, routes } = fakeApp();
@@ -56,6 +58,13 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     const { app } = fakeApp();
     const r: any = registerFounderDeviceRoutes(app, deps);
     expect(typeof r.readFounderNotifPrefs).toBe('function');
+  });
+
+  it('push : n\'accepte que les vrais services de notification', () => {
+    expect(isAllowedPushEndpoint('https://fcm.googleapis.com/fcm/send/abc')).toBe(true);
+    expect(isAllowedPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe(true);
+    expect(isAllowedPushEndpoint('http://fcm.googleapis.com/x')).toBe(false);
+    expect(isAllowedPushEndpoint('https://evil.example.com/x')).toBe(false);
   });
 
   it('radar : refuse proprement un signalement sans connexion', async () => {
