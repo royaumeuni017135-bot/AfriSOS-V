@@ -18,9 +18,10 @@ describe('Audit du 3 décembre : corrections', () => {
     expect(rules).toMatch(/memberIds', \[request\.auth\.uid\]\)\.hasOnly\(\[request\.auth\.uid\]\)/);
   });
   it('l\'abonnement push n\'accepte que les vrais services de notification', () => {
-    expect(srv).toMatch(/isAllowedPushEndpoint\(String\(subscription\.endpoint\)\)/);
-    expect(srv).toMatch(/fcm\.googleapis\.com/);
-    expect(srv).toMatch(/\.push\.services\.mozilla\.com/);
+    const push = fs.readFileSync('server/push/pushRoutes.ts', 'utf8');
+    expect(push).toMatch(/isAllowedPushEndpoint\(String\(subscription\.endpoint\)\)/);
+    expect(push).toMatch(/fcm\.googleapis\.com/);
+    expect(push).toMatch(/\.push\.services\.mozilla\.com/);
   });
   it('le mode test (VITEST) ne désactive jamais la protection en production', () => {
     expect(srv).toMatch(/Boolean\(process\.env\.VITEST\) && process\.env\.NODE_ENV !== "production"/);
@@ -1485,7 +1486,7 @@ describe('Roue : le Fondateur peut rétablir son solde après des tours de test'
 
 describe('Test de notification : message clair quand le serveur n\'a pas les clés', () => {
   it('le test dit si les clés VAPID manquent ou si les notifications sont coupées', () => {
-    const s = read('server.ts');
+    const s = read('server/push/pushRoutes.ts');
     expect(s).toContain('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY');
     expect(s).toContain('DISABLE_BACKGROUND_JOBS=true dans Render');
   });
@@ -2799,6 +2800,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerFounderDeviceRoutes', './server/founder/founderDevices'],
       ['registerFounderSettingsRoutes', './server/founder/founderSettings'],
       ['registerFounderNotifyRoutes', './server/founder/founderNotify'],
+      ['registerPushRoutes', './server/push/pushRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
