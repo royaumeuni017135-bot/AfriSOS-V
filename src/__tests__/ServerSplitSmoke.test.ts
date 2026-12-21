@@ -21,6 +21,7 @@ import { createReceiptHelpers } from '../../server/receipts/receipts';
 // et déclarer exactement les mêmes routes qu'avant le découpage.
 const noop: any = async () => null;
 const deps: any = {
+  isBackgroundJobsDisabled: true,
   getAdminDb: () => null, getAdminAuth: () => null,
   authenticateFirebaseRequest: noop, verifyFounderAuth: noop, getGeminiClient: noop,
   getPrimaryGeminiModel: () => 'm', sendFounderPushNotification: noop,
