@@ -2205,8 +2205,9 @@ describe('Audit 2 : codes sûrs, invité sans alerte réelle, voisinage limité'
     expect(sv).toContain('secureRandomCode(10)');
     expect(sv).not.toContain('Math.floor(100000 + Math.random() * 900000)');
     expect(sv).toContain("verifiedUserId === 'guest' ||");
-    expect(sv).toContain('FieldValue.arrayUnion(authUser.uid)');
-    expect(sv).toContain('__nbJoinHits');
+    const nb = read('server/community/neighborhood.ts');
+    expect(nb).toContain('FieldValue.arrayUnion(authUser.uid)');
+    expect(nb).toContain('__nbJoinHits');
   });
 });
 
@@ -2806,6 +2807,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerScamCheckRoutes', './server/scam/scamCitizenRoutes'],
       ['registerScamReportRoute', './server/scam/scamCitizenRoutes'],
       ['registerSignedUrlRoutes', './server/storage/signedUrlRoutes'],
+      ['registerNeighborhoodRoutes', './server/community/neighborhood'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
