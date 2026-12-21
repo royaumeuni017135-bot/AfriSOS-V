@@ -10,6 +10,9 @@ import { registerFounderSettingsRoutes } from '../../server/founder/founderSetti
 import { registerFounderNotifyRoutes } from '../../server/founder/founderNotify';
 import { registerPushRoutes, isAllowedPushEndpoint } from '../../server/push/pushRoutes';
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
+import { createMissingPersons } from '../../server/missing/missingPersons';
+import { registerScamCheckRoutes, registerScamReportRoute } from '../../server/scam/scamCitizenRoutes';
+import { registerSignedUrlRoutes } from '../../server/storage/signedUrlRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
@@ -42,6 +45,9 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['prévenir le fondateur', registerFounderNotifyRoutes, ['post /api/sos/notify-founder', 'post /api/suggestions/notify-founder']],
     ['notifications push', registerPushRoutes, ['get /api/notifications/vapid-public-key', 'post /api/notifications/subscribe', 'post /api/notifications/unsubscribe', 'post /api/notifications/test', 'post /api/notifications/test-sos', 'post /api/founder/sentinel-profiles/purge-private-fields', 'post /api/sms/test', 'get /api/notifications/devices', 'post /api/notifications/reset-devices', 'delete /api/notifications/devices/:tokenId']],
     ['arnaques (fondateur)', registerScamAdminRoutes, ['get /api/admin/scam/pending', 'post /api/admin/scam/review']],
+    ['arnaques (vérification)', registerScamCheckRoutes, ['get /api/scam/trending', 'post /api/scam/check']],
+    ['arnaques (signalement)', registerScamReportRoute, ['post /api/scam/report']],
+    ['liens sécurisés', registerSignedUrlRoutes, ['get /api/admin/identity/signed-url', 'get /api/admin/wallet/proof-signed-url', 'get /api/admin/system/env-status', 'get /api/wallet/proof-signed-url']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {
     const { app, routes } = fakeApp();
@@ -67,6 +73,18 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     expect(isAllowedPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe(true);
     expect(isAllowedPushEndpoint('http://fcm.googleapis.com/x')).toBe(false);
     expect(isAllowedPushEndpoint('https://evil.example.com/x')).toBe(false);
+  });
+
+  it('personnes disparues : branche ses routes et fournit ses fonctions', () => {
+    const { app, routes: rt } = fakeApp() as any;
+    const routes = Object.keys(rt);
+    const r: any = createMissingPersons(app, { ...deps, isBackgroundJobsDisabled: true } as any);
+    for (const n of ['handleCreateMissingPerson', 'handleListMissingPersons', 'purgeExpiredMissingPersonPhotos', 'setMissingPersonR2TestHooks', 'runMissingPersonsWeeklyReminders']) {
+      expect(typeof r[n]).toBe('function');
+    }
+    expect(routes).toContain('get /api/missing-persons/config');
+    expect(routes).toContain('post /api/missing-persons/:id/tip');
+    expect(routes).toContain('post /api/admin/missing-persons/:id/moderate');
   });
 
   it('radar : refuse proprement un signalement sans connexion', async () => {
