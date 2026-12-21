@@ -9,6 +9,7 @@ import { registerFounderDeviceRoutes } from '../../server/founder/founderDevices
 import { registerFounderSettingsRoutes } from '../../server/founder/founderSettings';
 import { registerFounderNotifyRoutes } from '../../server/founder/founderNotify';
 import { registerPushRoutes, isAllowedPushEndpoint } from '../../server/push/pushRoutes';
+import { registerReferralRoutes } from '../../server/community/referral';
 import { registerNeighborhoodRoutes } from '../../server/community/neighborhood';
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { createMissingPersons } from '../../server/missing/missingPersons';
@@ -20,6 +21,7 @@ import { createReceiptHelpers } from '../../server/receipts/receipts';
 // et déclarer exactement les mêmes routes qu'avant le découpage.
 const noop: any = async () => null;
 const deps: any = {
+  isBackgroundJobsDisabled: true,
   getAdminDb: () => null, getAdminAuth: () => null,
   authenticateFirebaseRequest: noop, verifyFounderAuth: noop, getGeminiClient: noop,
   getPrimaryGeminiModel: () => 'm', sendFounderPushNotification: noop,
@@ -49,6 +51,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['arnaques (vérification)', registerScamCheckRoutes, ['get /api/scam/trending', 'post /api/scam/check']],
     ['arnaques (signalement)', registerScamReportRoute, ['post /api/scam/report']],
     ['liens sécurisés', registerSignedUrlRoutes, ['get /api/admin/identity/signed-url', 'get /api/admin/wallet/proof-signed-url', 'get /api/admin/system/env-status', 'get /api/wallet/proof-signed-url']],
+    ['parrainage', registerReferralRoutes, ['post /api/referral/my-code', 'get /api/referral/status', 'post /api/referral/redeem', 'get /api/founder/referral/settings', 'post /api/founder/referral/settings', 'get /api/founder/referral/pending', 'post /api/founder/referral/reward']],
     ['voisinage', registerNeighborhoodRoutes, ['get /api/neighborhood/groups', 'post /api/neighborhood/groups', 'post /api/neighborhood/join', 'post /api/neighborhood/:id/leave', 'get /api/neighborhood/:id/messages', 'post /api/neighborhood/:id/messages', 'post /api/neighborhood/:id/messages/:msgId/report', 'delete /api/neighborhood/:id/messages/:msgId']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {

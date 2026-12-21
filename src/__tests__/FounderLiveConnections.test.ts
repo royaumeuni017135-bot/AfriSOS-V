@@ -49,9 +49,9 @@ describe('Signalements de publications visibles par le Fondateur', () => {
 });
 
 describe('Parrainage : bonus piloté par le Fondateur', () => {
-  const s = read('server.ts');
+  const s = read('server/community/referral.ts');
   it('les routes de bonus sont réservées au Fondateur et refusent un bonus à 0', () => {
-    const block = s.slice(s.indexOf('/api/founder/referral/settings'), s.indexOf('registerNeighborhoodRoutes(app'));
+    const block = s.slice(s.indexOf('/api/founder/referral/settings'));
     expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(4);
     expect(block).toContain("Définis d'abord le bonus");
     expect(block).toContain('Conditions non remplies');
@@ -446,7 +446,7 @@ describe('Écran de démarrage : avion qui survole la ville', () => {
 
 
 describe('Parrainage : cadeau de bienvenue, récompense du parrain quand le filleul est actif', () => {
-  const server = read('server.ts');
+  const server = read('server.ts') + read('server/community/referral.ts');
   it('le filleul reçoit son cadeau une seule fois, après email vérifié', () => {
     expect(server).toContain('const grantReferralWelcome');
     expect(server).toContain('refereeWelcomeGranted');
