@@ -2192,7 +2192,7 @@ describe('Vibrations distinctes et parrainage renforcé', () => {
     expect(read('src/services/NotificationService.ts')).toContain('[500, 200, 500, 200, 500]');
   });
   it('parrainage : e-mails jetables refusés et plafond par connexion', () => {
-    const sv = read('server.ts');
+    const sv = read('server.ts') + read('server/community/referral.ts');
     expect(sv).toContain('REFERRAL_DISPOSABLE_DOMAINS');
     expect(sv).toContain('REFERRAL_MAX_PER_IP_PER_DAY');
     expect(sv).toContain('ipHash');
@@ -2808,6 +2808,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerScamReportRoute', './server/scam/scamCitizenRoutes'],
       ['registerSignedUrlRoutes', './server/storage/signedUrlRoutes'],
       ['registerNeighborhoodRoutes', './server/community/neighborhood'],
+      ['registerReferralRoutes', './server/community/referral'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
