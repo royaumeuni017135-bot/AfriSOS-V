@@ -51,7 +51,7 @@ describe('Signalements de publications visibles par le Fondateur', () => {
 describe('Parrainage : bonus piloté par le Fondateur', () => {
   const s = read('server.ts');
   it('les routes de bonus sont réservées au Fondateur et refusent un bonus à 0', () => {
-    const block = s.slice(s.indexOf('/api/founder/referral/settings'), s.indexOf('Voisinage : groupes privés'));
+    const block = s.slice(s.indexOf('/api/founder/referral/settings'), s.indexOf('registerNeighborhoodRoutes(app'));
     expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(4);
     expect(block).toContain("Définis d'abord le bonus");
     expect(block).toContain('Conditions non remplies');
