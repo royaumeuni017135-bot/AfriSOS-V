@@ -24,7 +24,7 @@ describe('Communauté de confiance : modules masqués par défaut', () => {
 });
 
 describe('Routes serveur de la communauté', () => {
-  const server = read('server.ts') + read('server/community/neighborhood.ts') + read('server/community/referral.ts');
+  const server = read('server.ts') + read('server/community/neighborhood.ts') + read('server/community/referral.ts') + read('server/community/communityExtras.ts');
   it.each([
     '/api/referral/my-code',
     '/api/referral/redeem',
@@ -50,7 +50,7 @@ describe('Routes serveur de la communauté', () => {
 
 describe('Interrupteur appliqué côté serveur', () => {
   it('les 9 routes de voisinage/transparence passent par gateCommunity et les 2 routes de parrainage par gateReferral (masqué = refusé)', () => {
-    const server = read('server.ts') + read('server/community/neighborhood.ts') + read('server/community/referral.ts');
+    const server = read('server.ts') + read('server/community/neighborhood.ts') + read('server/community/referral.ts') + read('server/community/communityExtras.ts');
     expect(server.match(/gateCommunity\(req, res,/g)?.length).toBe(9);
     expect(server.match(/gateReferral\(req, res\)/g)?.length).toBe(2);
     expect(server).toContain('defaultStatus: "HIDDEN"');

@@ -13,7 +13,7 @@ describe('Connexions en direct (Fondateur)', () => {
     expect(m!.isCitizenVisible).toBe(false);
   });
   it('la liste est réservée au Fondateur et le suivi dépend de l’interrupteur', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/community/communityExtras.ts');
     const block = s.slice(s.indexOf('/api/founder/connections'), s.indexOf('statistiques de la communauté'));
     expect(block).toContain('getFounderUids');
     expect(block).toContain('Réservé au Fondateur');
@@ -32,7 +32,7 @@ describe('Connexions en direct : invisible pour Raphaël et les citoyens', () =>
 
 describe('Connexions en direct : comptes supprimés séparés', () => {
   it('une 4e liste isole les comptes supprimés ou inexistants', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/community/communityExtras.ts');
     expect(s).toContain('removed: removed.sort');
     expect(s).toContain('PENDING_DELETION');
     expect(read('src/components/founder/FounderLiveConnections.tsx')).toContain('Supprimés / inexistants');
