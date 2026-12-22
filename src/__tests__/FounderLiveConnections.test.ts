@@ -153,7 +153,7 @@ describe('Parrainage autonome (sans Communauté de confiance)', () => {
     expect((m as any)?.parentId).toBeUndefined();
   });
   it('le serveur accepte referral_share seul pour le code et la saisie de code', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/wheel/wheelRoutes.ts');
     expect(s).toContain('gateReferral');
     expect(s).not.toContain('gateCommunity(req, res, "referral"');
   });
@@ -184,7 +184,7 @@ describe('Roue à jetons', () => {
     expect(WHEEL_SECTORS.length).toBe(WHEEL_PRIZES.length);
   });
   it('le serveur tire au sort côté serveur, exige les CGU et refuse un réglage trop généreux', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/wheel/wheelRoutes.ts');
     expect(s).toContain('gateWheel');
     expect(s).toContain('crypto.randomInt');
     expect(s).toContain('TOS_REQUIRED');
