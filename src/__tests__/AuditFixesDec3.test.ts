@@ -2810,6 +2810,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerNeighborhoodRoutes', './server/community/neighborhood'],
       ['registerReferralRoutes', './server/community/referral'],
       ['registerCommunityExtraRoutes', './server/community/communityExtras'],
+      ['registerAccountTrashRoutes', './server/account/accountTrash'],
       ['registerStyleShopRoutes', './server/style/styleShop'],
       ['registerWheelRoutes', './server/wheel/wheelRoutes'],
       ['registerCommunicationsRoutes', './server/communications/communicationsRoutes'],
