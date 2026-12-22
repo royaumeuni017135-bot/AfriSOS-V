@@ -8,7 +8,7 @@ describe('Voix de Raphaël retirées de la vente', () => {
   it('interrupteur éteint ; catalogue serveur et achat les refusent ; achetées déjà restent', () => {
     expect(VOICES_ON_SALE).toBe(false);
     expect(STYLE_CATALOG.some((i) => i.kind === 'voice')).toBe(true); // données gardées pour plus tard
-    const s = read('server.ts') + read('server/style/styleShop.ts');
+    const s = read('server.ts') + read('server/style/styleShop.ts') + read('server/wheel/wheelRoutes.ts');
     expect(s).toMatch(/VOICES_ON_SALE \|\| i\.kind !== 'voice' \|\| owned\.includes\(i\.id\)/);
     expect(s).toMatch(/item\.kind === 'voice' && !VOICES_ON_SALE/);
     // La Roue ne tire que dans des listes d'articles précises : aucune voix dedans.
