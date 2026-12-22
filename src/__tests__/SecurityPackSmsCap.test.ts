@@ -52,6 +52,7 @@ describe('Serveur : le plafond est réservé avant l\'envoi et rendu en cas d\'�
     expect(server).toContain('packSmsCapReached');
   });
   it('le Fondateur peut régler totalSmsCap (0 à 100000)', () => {
-    expect(server).toContain('totalSmsCap doit être un entier compris entre 0 et 100000');
+    const packModule = readFileSync(resolve(__dirname, '../../server/security/securityPack.ts'), 'utf-8');
+    expect(server + packModule).toContain('totalSmsCap doit être un entier compris entre 0 et 100000');
   });
 });
