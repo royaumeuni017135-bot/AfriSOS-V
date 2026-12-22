@@ -1432,7 +1432,7 @@ describe('Réduction de bienvenue (3 premiers achats) et nouveaux lots de la Rou
     expect(perkRemaining(5)).toBe(0);
   });
   it('le serveur applique la réduction à la boutique de style et à celle des avatars, et compte les achats', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/style/styleShop.ts');
     expect(s).toContain('/api/shop/first-purchase-perk');
     expect((s.match(/shopPerks/g) || []).length).toBeGreaterThanOrEqual(3);
     expect(s).toContain('const paid = perkPrice(price, perkUsed)');
@@ -2809,6 +2809,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerSignedUrlRoutes', './server/storage/signedUrlRoutes'],
       ['registerNeighborhoodRoutes', './server/community/neighborhood'],
       ['registerReferralRoutes', './server/community/referral'],
+      ['registerStyleShopRoutes', './server/style/styleShop'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);

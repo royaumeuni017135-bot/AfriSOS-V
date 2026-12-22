@@ -85,7 +85,7 @@ describe('Campagnes automatiques + annonces dans Communication & Alertes', () =>
 });
 
 describe('Boutique de style (jetons)', () => {
-  const s = read('server.ts');
+  const s = read('server.ts') + read('server/style/styleShop.ts');
   it('le module est masqué par défaut', () => {
     expect(CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'style_shop')?.status).toBe('HIDDEN');
   });
@@ -111,7 +111,7 @@ describe('Boutique de style (jetons)', () => {
 });
 
 describe('Boutique de style : ventes et éditions limitées', () => {
-  const s = read('server.ts');
+  const s = read('server.ts') + read('server/style/styleShop.ts');
   it('les ventes sont comptées dans la même transaction que l’achat', () => {
     const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
     expect(b).toContain('styleStats');
@@ -519,7 +519,7 @@ describe('Guide « Comment vérifier le RCCM » (Fondateur)', () => {
 
 describe('Fonds d\'écran réservés au Fondateur', () => {
   it('retirés de la boutique, de l\'achat et de l\'équipement citoyen', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/style/styleShop.ts');
     expect(srv).toContain("filter(i => i.kind !== 'wallpaper')");
     expect(srv).toContain('/api/founder/wallpaper');
     expect(read('src/components/profile/StyleShopModal.tsx')).toContain('PUBLIC_STYLE_KINDS');

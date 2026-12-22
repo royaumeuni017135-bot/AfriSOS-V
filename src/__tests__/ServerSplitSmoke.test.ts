@@ -9,6 +9,7 @@ import { registerFounderDeviceRoutes } from '../../server/founder/founderDevices
 import { registerFounderSettingsRoutes } from '../../server/founder/founderSettings';
 import { registerFounderNotifyRoutes } from '../../server/founder/founderNotify';
 import { registerPushRoutes, isAllowedPushEndpoint } from '../../server/push/pushRoutes';
+import { registerStyleShopRoutes } from '../../server/style/styleShop';
 import { registerReferralRoutes } from '../../server/community/referral';
 import { registerNeighborhoodRoutes } from '../../server/community/neighborhood';
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
@@ -51,6 +52,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['arnaques (vérification)', registerScamCheckRoutes, ['get /api/scam/trending', 'post /api/scam/check']],
     ['arnaques (signalement)', registerScamReportRoute, ['post /api/scam/report']],
     ['liens sécurisés', registerSignedUrlRoutes, ['get /api/admin/identity/signed-url', 'get /api/admin/wallet/proof-signed-url', 'get /api/admin/system/env-status', 'get /api/wallet/proof-signed-url']],
+    ['boutique de style', registerStyleShopRoutes, ['get /api/style/catalog', 'get /api/shop/first-purchase-perk', 'post /api/style/purchase', 'post /api/style/equip', 'post /api/founder/wallpaper', 'get /api/founder/style/settings', 'post /api/founder/style/settings', 'get /api/founder/style/stats']],
     ['parrainage', registerReferralRoutes, ['post /api/referral/my-code', 'get /api/referral/status', 'post /api/referral/redeem', 'get /api/founder/referral/settings', 'post /api/founder/referral/settings', 'get /api/founder/referral/pending', 'post /api/founder/referral/reward']],
     ['voisinage', registerNeighborhoodRoutes, ['get /api/neighborhood/groups', 'post /api/neighborhood/groups', 'post /api/neighborhood/join', 'post /api/neighborhood/:id/leave', 'get /api/neighborhood/:id/messages', 'post /api/neighborhood/:id/messages', 'post /api/neighborhood/:id/messages/:msgId/report', 'delete /api/neighborhood/:id/messages/:msgId']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
