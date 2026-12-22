@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { STYLE_CATALOG, VOICES_ON_SALE } from '../shared/styleShop';
+import { WHEEL_PRIZES } from '../shared/wheelFortune';
 const read = (p: string) => readFileSync(p, 'utf8');
 
 describe('Voix de Raphaël retirées de la vente', () => {
@@ -10,7 +11,11 @@ describe('Voix de Raphaël retirées de la vente', () => {
     const s = read('server.ts') + read('server/style/styleShop.ts');
     expect(s).toMatch(/VOICES_ON_SALE \|\| i\.kind !== 'voice' \|\| owned\.includes\(i\.id\)/);
     expect(s).toMatch(/item\.kind === 'voice' && !VOICES_ON_SALE/);
-    expect(s).toMatch(/\(i\.kind !== 'voice'\) && !owned\.has\(i\.id\)/);
+    // La Roue ne tire que dans des listes d'articles précises : aucune voix dedans.
+    expect(s).toMatch(/\(prizeDrawn\.itemIds \|\| \[\]\)\.includes\(i\.id\) && !owned\.has\(i\.id\)/);
+    const wheelIds = WHEEL_PRIZES.flatMap((p) => p.itemIds || []);
+    expect(wheelIds.length).toBeGreaterThan(0);
+    wheelIds.forEach((id) => expect(STYLE_CATALOG.find((i) => i.id === id)?.kind).not.toBe('voice'));
   });
   it('l\'onglet Voix n\'apparaît que si la personne en possède', () => {
     expect(read('src/components/profile/StyleShopModal.tsx')).toMatch(/k\.id !== 'voice' \|\| items\.some/);
