@@ -532,7 +532,7 @@ describe('Fonds d\'écran réservés au Fondateur', () => {
 
 describe('Compte Fondateur indestructible', () => {
   it('serveur : suppression refusée partout, bouton remplacé par un cadenas', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/account/accountTrash.ts');
     expect(srv).toContain('isSupremeFounderUid(targetUid)');
     expect(srv).toContain('Le compte Fondateur ne peut pas être mis en corbeille ni supprimé.');
     const pv = read('src/components/Views/ProfileView.tsx');
