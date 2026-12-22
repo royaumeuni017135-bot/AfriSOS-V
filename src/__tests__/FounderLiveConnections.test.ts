@@ -63,7 +63,7 @@ describe('Parrainage : bonus piloté par le Fondateur', () => {
 });
 
 describe('Campagnes automatiques + annonces dans Communication & Alertes', () => {
-  const s = read('server.ts');
+  const s = read('server.ts') + read('server/communications/communicationsRoutes.ts');
   it('le module campagnes est masqué par défaut et le moteur l’ignore tant qu’il n’est pas actif', () => {
     const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'campaigns');
     expect(m?.status).toBe('HIDDEN');

@@ -914,7 +914,7 @@ describe('En-tête qui tremble au toucher', () => {
 
 describe('Sentinelles rare : invitation à mi-parcours, page réservée', () => {
   it('serveur : invitation unique, notification vers Communications, module ouvert requis', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/communications/communicationsRoutes.ts', 'utf8');
     expect(s).toContain('/api/sentinel/invitation/check');
     expect(s).toContain('isModuleStatusActive("sentinel")');
     expect(s).toContain('metCount < 2');
@@ -2811,6 +2811,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerReferralRoutes', './server/community/referral'],
       ['registerStyleShopRoutes', './server/style/styleShop'],
       ['registerWheelRoutes', './server/wheel/wheelRoutes'],
+      ['registerCommunicationsRoutes', './server/communications/communicationsRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
