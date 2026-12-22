@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 const r = (p: string) => fs.readFileSync(p, 'utf8');
 describe('Roue : mode fondateur (test)', () => {
-  const server = r('server.ts');
+  const server = r('server.ts') + r('server/wheel/wheelRoutes.ts');
   it('le lot forcé exige env + fondateur suprême + code serveur', () => {
     const i = server.indexOf('MODE FONDATEUR (test)');
     const bloc = server.slice(i, i + 900);

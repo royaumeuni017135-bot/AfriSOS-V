@@ -1228,7 +1228,7 @@ describe('Dossier utilisateur : compartiments et retrait de jetons', () => {
 });
 
 describe('Registre de jetons de test séparé', () => {
-  const server = fs.readFileSync('server.ts', 'utf8');
+  const server = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wheel/wheelRoutes.ts', 'utf8');
   const blk = server.slice(server.indexOf('app.post("/api/founder/test-tokens/credit"'), server.indexOf('app.get("/api/founder/wheel/stats"'));
   it('le crédit de test ne touche jamais le solde réel', () => {
     expect(blk).toContain('doc("test")');
@@ -1373,7 +1373,7 @@ describe('Solde de test visible pour le Fondateur', () => {
 
 describe('Remise à zéro du solde de test', () => {
   it('serveur (mêmes protections que le crédit, solde réel intact) et bouton', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wheel/wheelRoutes.ts', 'utf8');
     const i = s.indexOf('/api/founder/test-tokens/reset');
     const b = s.slice(i, i + 1800);
     expect(b).toContain('testTokensGate(req, res)');
@@ -1463,7 +1463,7 @@ describe('Alertes de sécurité du Fondateur : e-mail et SMS seulement', () => {
 
 describe('Roue : le Fondateur peut rétablir son solde après des tours de test', () => {
   it('le serveur retire les gains, rend les mises, supprime les lots gagnés et exige le code', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/wheel/wheelRoutes.ts');
     const b = s.slice(s.indexOf('app.post("/api/founder/wheel/restore"'), s.indexOf('app.get("/api/founder/wheel/settings"'));
     expect(b).toContain('testTokensGate');
     expect(b).toContain('checkTestCode');
@@ -2810,6 +2810,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerNeighborhoodRoutes', './server/community/neighborhood'],
       ['registerReferralRoutes', './server/community/referral'],
       ['registerStyleShopRoutes', './server/style/styleShop'],
+      ['registerWheelRoutes', './server/wheel/wheelRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`import { ${fn} } from "${file}";`);
