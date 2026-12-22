@@ -7,7 +7,7 @@ describe('Voix de Raphaël retirées de la vente', () => {
   it('interrupteur éteint ; catalogue serveur et achat les refusent ; achetées déjà restent', () => {
     expect(VOICES_ON_SALE).toBe(false);
     expect(STYLE_CATALOG.some((i) => i.kind === 'voice')).toBe(true); // données gardées pour plus tard
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/style/styleShop.ts');
     expect(s).toMatch(/VOICES_ON_SALE \|\| i\.kind !== 'voice' \|\| owned\.includes\(i\.id\)/);
     expect(s).toMatch(/item\.kind === 'voice' && !VOICES_ON_SALE/);
     expect(s).toMatch(/\(i\.kind !== 'voice'\) && !owned\.has\(i\.id\)/);
@@ -50,7 +50,7 @@ describe('Grande boutique', () => {
     }
   });
   it('achat de style : déjà possédé refusé, transaction, un seul portefeuille', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/style/styleShop.ts');
     expect(s).toMatch(/if \(inv\.exists\) return \{ code: "OWNED" as const \}/);
   });
 });
