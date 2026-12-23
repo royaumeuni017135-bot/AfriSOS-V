@@ -558,7 +558,7 @@ describe('Pro SaaS étape 2 : rôle Lecteur appliqué par le serveur', () => {
 
 describe('Pro SaaS étape 2 : invitation avec rôle Lecteur', () => {
   it("l'invitation serveur accepte LECTEUR et le formulaire le propose", () => {
-    const srv2 = fs.readFileSync('server.ts', 'utf8');
+    const srv2 = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/pro/proBusiness.ts', 'utf8');
     const modals = fs.readFileSync('src/components/pro/ProModals.tsx', 'utf8');
     expect(srv2).toContain('["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"]');
     expect(modals).toContain('value="LECTEUR"');
@@ -618,7 +618,7 @@ describe('Pro SaaS étape 5 : avantages réellement livrés', () => {
 });
 
 describe('Espace Pro : choix Chauffeur indépendant ou Entreprise', () => {
-  const srvC = fs.readFileSync('server.ts', 'utf8');
+  const srvC = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/pro/proBusiness.ts', 'utf8');
   const modalC = fs.readFileSync('src/components/pro/ProModals.tsx', 'utf8');
   const dashC = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
   it('le serveur enregistre le type de compte et interdit les membres à un chauffeur seul', () => {
@@ -2795,6 +2795,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['createReceiptHelpers', './server/receipts/receipts'],
       ['registerSmsUssdRoutes', './server/sms/smsUssdGateway'],
       ['registerOutageRoutes', './server/outage/outageRoutes'],
+      ['registerProBusinessRoutes', './server/pro/proBusiness'],
       ['registerAccountRoutes', './server/account/accountRoutes'],
       ['registerServiceRequestRoutes', './server/services/serviceRequests'],
       ['registerPhoneRoutes', './server/phone/phoneRoutes'],
