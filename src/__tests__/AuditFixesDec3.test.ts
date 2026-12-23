@@ -659,7 +659,7 @@ describe('Pack Communauté : forfait réel', () => {
 });
 
 describe('Prix de lancement Pro : compteur réel tenu par le serveur', () => {
-  const srvL = fs.readFileSync('server.ts', 'utf8');
+  const srvL = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8');
   const lp = fs.readFileSync('src/config/launchPricing.ts', 'utf8');
   const modalL = fs.readFileSync('src/components/SubscriptionPlansModal.tsx', 'utf8');
   it('le serveur recalcule le prix et compte chaque achat', () => {
@@ -1319,7 +1319,7 @@ describe('Catalogue avatars : grille de prix + motifs africains', () => {
     expect(src.slice(i, i + 9000)).not.toContain('dasharray');
   });
   it("le serveur n'écrase les prix que sur demande explicite", () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8');
     expect(s).toContain('req.body?.applyPriceGrid === true');
     expect(fs.readFileSync('src/components/founder/FinanceCenter.tsx', 'utf8')).toContain('avatar-apply-price-grid');
   });
@@ -2797,6 +2797,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerOutageRoutes', './server/outage/outageRoutes'],
       ['registerProBusinessRoutes', './server/pro/proBusiness'],
       ['registerVerificationRoutes', './server/verification/verificationRoutes'],
+      ['registerAvatarCatalogRoutes', './server/avatars/avatarCatalog'],
       ['registerIntegrityRoutes', './server/integrity/integrityRoutes'],
       ['registerReportAnalyzeRoutes', './server/community/reportAnalyze'],
       ['registerAccountRoutes', './server/account/accountRoutes'],
