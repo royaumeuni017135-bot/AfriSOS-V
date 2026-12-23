@@ -2797,6 +2797,8 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerOutageRoutes', './server/outage/outageRoutes'],
       ['registerProBusinessRoutes', './server/pro/proBusiness'],
       ['registerVerificationRoutes', './server/verification/verificationRoutes'],
+      ['registerIntegrityRoutes', './server/integrity/integrityRoutes'],
+      ['registerReportAnalyzeRoutes', './server/community/reportAnalyze'],
       ['registerAccountRoutes', './server/account/accountRoutes'],
       ['registerServiceRequestRoutes', './server/services/serviceRequests'],
       ['registerPhoneRoutes', './server/phone/phoneRoutes'],
