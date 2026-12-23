@@ -1,0 +1,38 @@
+# Rapport claude-a-decoupage n°1
+
+- Bloc déplacé : `// ==================== PRO BUSINESS API ====================`, lignes 15427-15965 de server.ts (avant)
+  - ⚠️ Écart avec la consigne initiale (fin ligne 16075, ~12 routes) : la section ne contient en réalité que **4 routes brutes** (fin réelle = `});` de la dernière route, ligne 15965). Les lignes 15967-16075 sont des appels `register*Routes(...)` DÉJÀ modularisés pour d'autres fonctionnalités (ProFleet, ProTeamNotify, ProtectionGift, Partner, SentinelIdentity, RechargeCode, SupportBotSettings, UserDossier, RaphaelProposal, FounderGate, EnvVault, Gamification, Directory, PartnerChoice) — non touchées, laissées à leur place, conformément à la règle « jusqu'au `});` de la dernière route ».
+- Module créé : `server/pro/proBusiness.ts`
+- Fonction : `registerProBusinessRoutes(app, deps)` — renvoie : `{ getBusinessAccess }` (utilisé plus loin dans server.ts, section VÉRIFICATION D'IDENTITÉ & D'ENTREPRISE PRO, lignes ~16207/16411/16469)
+- Routes (méthode + chemin) :
+  - `POST /api/pro/business/create`
+  - `POST /api/pro/business/delete`
+  - `POST /api/pro/member/add`
+  - `POST /api/pro/vehicle/add`
+- Dépendances passées (`ProBusinessRoutesDeps`) :
+  - `getAdminDb: () => adminDb`
+  - `authenticateFirebaseRequest`
+  - `rejectIfEmailUnverified`
+  - `assertModuleOperationalForCitizen`
+  - Imports statiques refaits directement dans le module (sans passer par deps) :
+    - `ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector, isNewVehicleType, cleanSectorLabel` depuis `../../src/shared/businessSectors`
+    - `PLAN_LIMITS as SERVER_PLAN_LIMITS` depuis `../../src/shared/proLimits`
+    - `generateProInviteCode` depuis `./fleetRoutes`
+- Ligne d'import ajoutée dans server.ts : `import { registerProBusinessRoutes } from "./server/pro/proBusiness";` juste après `import { registerOutageRoutes } from "./server/outage/outageRoutes";` (emplacement imposé)
+- Imports nettoyés dans server.ts (devenus inutiles après le déplacement) :
+  - Suppression complète de la ligne 13 (`ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector, isNewVehicleType, cleanSectorLabel` depuis `./src/shared/businessSectors`)
+  - Ligne 31 réduite : `PLAN_LIMITS as SERVER_PLAN_LIMITS` retiré, `PLAN_DISPLAY_NAMES` conservé (toujours utilisé ailleurs)
+  - Ligne 55 réduite : `generateProInviteCode` retiré, `registerProFleetRoutes` conservé (toujours utilisé ailleurs)
+- Tests modifiés : `src/__tests__/BusinessSectors.test.ts` — 3 assertions redirigées de `read('server.ts')` vers `read('server/pro/proBusiness.ts')` (lignes concernant `isNewProSector`, `isNewVehicleType`, `cleanSectorLabel`). Les assertions voisines portant sur `fleetRoutes.ts` sont inchangées.
+- Résultat verify.sh : syntaxe OK (0 partout) / noms OK (aucun avertissement hors les 2 `setImmediate` attendus) / routes identiques (435) / imports OK
+- Résultat identite.py : `DIFFERENCES : 2` (uniquement les 2 lignes de fin attendues : `return { getBusinessAccess };` + `}`, conforme au précédent `server/style/styleShop.ts`)
+- Tests exécutés (`npx vitest run`) :
+  - `BusinessSectors.test.ts` : 12/13 passent ; le seul échec (`ProDashboardView.tsx`, regex `isTestMode && simState`) est **sans rapport** avec le bloc déplacé — à vérifier avec le chef de chantier si besoin, non introduit par ce découpage (zone du fichier non touchée).
+  - `AuditFixesDec3.test.ts` (fichier **non modifié**, comme demandé) : 322/347 passent. Comparaison avant/après (via `git stash`) : **23 échecs préexistants** (sans rapport avec ce bloc) + **2 échecs attendus et documentés**, causés par ce découpage :
+    - ligne 563 : `expect(srv2).toContain('["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"]')` — ce littéral est maintenant dans `server/pro/proBusiness.ts`, plus dans `server.ts`.
+    - lignes 625-626 : `expect(srvC).toContain('accountType,')` et `'Un compte chauffeur indépendant n'a pas d'équipe'` — idem.
+    Ces 2 échecs sont la conséquence directe et connue du déplacement ; conformément à la consigne (« Ne modifie PAS AuditFixesDec3.test.ts »), le fichier a été laissé intact sans correction.
+- Points d'attention :
+  - L'écart de périmètre par rapport à l'estimation initiale (fin ligne 16075 → fin réelle 15965) doit être confirmé par le chef de chantier : les 14 appels `register*Routes` restants (lignes 15967-16075) n'ont pas été touchés et restent à traiter, le cas échéant, dans un autre lot.
+  - `node_modules` n'était pas installé dans cet environnement de travail ; un `npm install` a été nécessaire pour lancer les tests réels (vitest). `package-lock.json` généré par cet `npm install` a été supprimé avant commit (le projet utilise `bun.lock` comme fichier de verrouillage unique).
+  - Aucun push vers `main`, aucune PR, aucune fusion — uniquement `git push origin claude-a-decoupage`.
