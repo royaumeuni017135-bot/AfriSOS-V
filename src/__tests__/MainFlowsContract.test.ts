@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
  * ils échouent si quelqu'un retire par erreur une protection essentielle.
  */
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
-const server = read('server.ts') + read('server/founder/founderNotify.ts') + read('server/community/communityExtras.ts');
+const server = read('server.ts') + read('server/founder/founderNotify.ts') + read('server/community/communityExtras.ts') + read('server/notifications/authorNotifications.ts');
 const rules = read('firestore.rules');
 
 describe('Routes serveur essentielles présentes', () => {
