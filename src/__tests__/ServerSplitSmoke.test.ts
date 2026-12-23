@@ -18,6 +18,7 @@ import { registerReferralRoutes } from '../../server/community/referral';
 import { registerNeighborhoodRoutes } from '../../server/community/neighborhood';
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { registerSecurityPackRoutes } from '../../server/security/securityPack';
+import { registerWatcherNumberRoutes } from '../../server/watcher/watcherNumbers';
 import { createMissingPersons } from '../../server/missing/missingPersons';
 import { registerScamCheckRoutes, registerScamReportRoute } from '../../server/scam/scamCitizenRoutes';
 import { registerSignedUrlRoutes } from '../../server/storage/signedUrlRoutes';
@@ -53,6 +54,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['réglages fondateur', registerFounderSettingsRoutes, ['get /api/founder/switches', 'post /api/founder/switches', 'post /api/founder/maintenance-schedule', 'get /api/founder/seo-pages', 'post /api/founder/seo-pages', 'get /api/founder/quick-status', 'get /api/founder/audit-log']],
     ['prévenir le fondateur', registerFounderNotifyRoutes, ['post /api/sos/notify-founder', 'post /api/suggestions/notify-founder']],
     ['notifications push', registerPushRoutes, ['get /api/notifications/vapid-public-key', 'post /api/notifications/subscribe', 'post /api/notifications/unsubscribe', 'post /api/notifications/test', 'post /api/notifications/test-sos', 'post /api/founder/sentinel-profiles/purge-private-fields', 'post /api/sms/test', 'get /api/notifications/devices', 'post /api/notifications/reset-devices', 'delete /api/notifications/devices/:tokenId']],
+    ['numéros de veilleur', registerWatcherNumberRoutes, ['get /api/watcher-numbers/catalog', 'post /api/admin/watcher-numbers/update-category-price', 'post /api/admin/watcher-numbers/update-number', 'post /api/admin/watcher-numbers/add-number', 'post /api/admin/watcher-numbers/delete-number', 'post /api/admin/watcher-numbers/toggle-block', 'post /api/watcher-numbers/request', 'get /api/watcher-numbers/my-requests', 'get /api/admin/watcher-numbers/requests', 'post /api/admin/watcher-numbers/process-request', 'post /api/admin/watcher-numbers/backfill-owners', 'post /api/watcher-numbers/purchase']],
     ['pack sécurité', registerSecurityPackRoutes, ['get /api/security-packs', 'post /api/admin/security-packs/update', 'post /api/admin/security-packs/delete', 'post /api/admin/security-packs/settings', 'post /api/admin/security-packs/trial-settings', 'post /api/security-packs/trial/start', 'get /api/security-packs/me', 'post /api/security-packs/purchase']],
     ['arnaques (fondateur)', registerScamAdminRoutes, ['get /api/admin/scam/pending', 'post /api/admin/scam/review']],
     ['arnaques (vérification)', registerScamCheckRoutes, ['get /api/scam/trending', 'post /api/scam/check']],
