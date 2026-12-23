@@ -2803,6 +2803,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerFounderNotifyRoutes', './server/founder/founderNotify'],
       ['registerPushRoutes', './server/push/pushRoutes'],
       ['registerScamAdminRoutes', './server/scam/scamAdminRoutes'],
+      ['registerSecurityPackRoutes', './server/security/securityPack'],
       ['createMissingPersons', './server/missing/missingPersons'],
       ['registerScamCheckRoutes', './server/scam/scamCitizenRoutes'],
       ['registerScamReportRoute', './server/scam/scamCitizenRoutes'],
