@@ -35,7 +35,7 @@ describe('secteurs entreprise', () => {
     expect(isNewProSector('Taxi')).toBe(false);
   });
   it('serveur : module vérifié à la création et à la modification', () => {
-    expect(read('server.ts')).toMatch(/isNewProSector\(sector\)[\s\S]{0,200}"business_sectors"/);
+    expect(read('server/pro/proBusiness.ts')).toMatch(/isNewProSector\(sector\)[\s\S]{0,200}"business_sectors"/);
     expect(read('server/pro/fleetRoutes.ts')).toMatch(/isNewProSector\(sector\)[\s\S]{0,200}"business_sectors"/);
   });
   it('module caché par défaut', () => {
@@ -65,7 +65,7 @@ describe('secteurs entreprise', () => {
     expect(read('src/components/pro/ProModals.tsx')).toMatch(/role="radiogroup"[\s\S]{0,200}sectorCards/);
   });
   it('serveur : type d\'unité de secteur refusé pour un autre secteur', () => {
-    expect(read('server.ts')).toMatch(/isNewVehicleType\(type\) && !isNewProSector\(access\.biz\.sector\)/);
+    expect(read('server/pro/proBusiness.ts')).toMatch(/isNewVehicleType\(type\) && !isNewProSector\(access\.biz\.sector\)/);
   });
   it('nom de secteur écrit par l\'utilisateur (Autre)', () => {
     const ok = cleanSectorLabel('  Pharmacie  de   quartier ');
@@ -78,7 +78,7 @@ describe('secteurs entreprise', () => {
     expect(displaySector('Autre', 'Pharmacie')).toBe('Pharmacie');
     expect(displaySector('Transport', null)).toBe('Transport');
     expect(displaySector('Sante', null)).toContain('Santé');
-    expect(read('server.ts')).toMatch(/cleanSectorLabel\(sector === "Autre"/);
+    expect(read('server/pro/proBusiness.ts')).toMatch(/cleanSectorLabel\(sector === "Autre"/);
     expect(read('server/pro/fleetRoutes.ts')).toMatch(/cleanSectorLabel\(sector === "Autre"/);
   });
   it('notifications d\'équipe : module caché, routes branchées, SOS prévient les responsables', () => {
