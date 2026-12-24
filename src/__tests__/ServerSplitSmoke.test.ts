@@ -19,6 +19,7 @@ import { registerNeighborhoodRoutes } from '../../server/community/neighborhood'
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { registerIntegrityRoutes } from '../../server/integrity/integrityRoutes';
 import { registerReportAnalyzeRoutes } from '../../server/community/reportAnalyze';
+import { registerFounderBackfillRoutes } from '../../server/identity/founderBackfillRoutes';
 import { registerAvatarTokenGrantRoutes } from '../../server/avatars/avatarTokenGrant';
 import { registerAvatarCatalogRoutes } from '../../server/avatars/avatarCatalog';
 import { registerVerificationRoutes } from '../../server/verification/verificationRoutes';
@@ -65,6 +66,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['numéros de veilleur', registerWatcherNumberRoutes, ['get /api/watcher-numbers/catalog', 'post /api/admin/watcher-numbers/update-category-price', 'post /api/admin/watcher-numbers/update-number', 'post /api/admin/watcher-numbers/add-number', 'post /api/admin/watcher-numbers/delete-number', 'post /api/admin/watcher-numbers/toggle-block', 'post /api/watcher-numbers/request', 'get /api/watcher-numbers/my-requests', 'get /api/admin/watcher-numbers/requests', 'post /api/admin/watcher-numbers/process-request', 'post /api/admin/watcher-numbers/backfill-owners', 'post /api/watcher-numbers/purchase']],
     ['intégrité', registerIntegrityRoutes, ['post /api/publications/:id/report', 'post /api/alerts/:id/acknowledge', 'post /api/alerts/:id/doubt']],
     ['analyse signalement', registerReportAnalyzeRoutes, ['post /api/report/analyze']],
+    ['rattrapage identifiants publics', registerFounderBackfillRoutes, ['post /api/founder/backfill-public-ids', 'post /api/founder/backfill-author-public-ids']],
     ['octroi jetons avatars', registerAvatarTokenGrantRoutes, ['post /api/admin/avatars/grant-tokens', 'post /api/admin/tokens/credit']],
     ['catalogue avatars et packs', registerAvatarCatalogRoutes, ['post /api/admin/avatars/seed', 'post /api/admin/avatars/update', 'get /api/pricing/launch', 'get /api/tokens/packs', 'post /api/admin/tokens/packs/update', 'post /api/admin/tokens/packs/delete', 'post /api/admin/tokens/packs/seed']],
     ['vérification identité', registerVerificationRoutes, ['post /api/verification/request', 'get /api/verification/my-request', 'post /api/verification/supplement', 'get /api/admin/verification/requests', 'post /api/admin/verification/review', 'get /api/admin/verification/signed-url']],
