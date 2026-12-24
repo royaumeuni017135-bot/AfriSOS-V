@@ -1022,6 +1022,10 @@ function MainAppContent() {
 
   useEffect(() => {
     const handlePopState = () => {
+      if ((window as any).__afrisosSuppressPhotoViewerPop) {
+        (window as any).__afrisosSuppressPhotoViewerPop = false;
+        return;
+      }
       const p = window.location.pathname.toLowerCase();
       setIsFounderRoute(window.location.pathname === '/The_Throne_Of_Sylvester_Founder');
       setIsVerifyPassRoute(window.location.pathname.startsWith('/verify-pass'));

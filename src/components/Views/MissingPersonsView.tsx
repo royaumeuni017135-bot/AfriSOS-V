@@ -5,7 +5,7 @@ import {
   UserSearch,
   PhoneCall,
   AlertTriangle,
-  Plus,
+  PenLine,
   MapPin,
   Calendar,
   ShieldAlert,
@@ -19,14 +19,16 @@ import {
   Loader2,
   Lock,
   X,
-  ImageOff
+  ImageOff,
+  BookOpen,
+  Phone
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { CITY_PRESETS } from '../../data/locations';
 import { missingSinceLabel } from '../../utils/missingPosterCanvas';
-import { FirstHoursGuide, CommuneAlertCard, FoundWall, PosterButton, ScamWarning, MissingPersonsConfig } from './MissingPersonsExtras';
+import { CommuneAlertCard, FoundWall, PosterButton, ScamWarning, MissingPersonsConfig } from './MissingPersonsExtras';
 import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { MissingPersonsTestBar, TestVerdict } from '../founder/MissingPersonsTestBar';
 import { FounderSandboxService } from '../../utils/founderSandbox';
@@ -247,25 +249,44 @@ const MissingPersonPhotoViewer: React.FC<{
   onClose: () => void;
 }> = ({ src, onClose }) => {
   const overlayRef = useRef<HTMLDivElement | null>(null);
-  const closedByPopStateRef = useRef(false);
+  const pushedHistoryRef = useRef(false);
+  const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  const closeViewerOnly = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    if (pushedHistoryRef.current && window.history.state?.missingPersonPhotoViewer) {
+      pushedHistoryRef.current = false;
+      (window as any).__afrisosSuppressPhotoViewerPop = true;
+      window.history.back();
+    }
+    onCloseRef.current();
+  }, []);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    const stateMarker = { missingPersonPhotoViewer: true };
-    window.history.pushState(stateMarker, '');
+    if (!window.history.state?.missingPersonPhotoViewer) {
+      window.history.pushState({ missingPersonPhotoViewer: true }, '');
+      pushedHistoryRef.current = true;
+    }
 
-    const handlePopState = () => {
-      closedByPopStateRef.current = true;
+    const handlePopState = (e: PopStateEvent) => {
+      if ((window as any).__afrisosSuppressPhotoViewerPop) {
+        return;
+      }
+      e.stopImmediatePropagation();
+      pushedHistoryRef.current = false;
+      closingRef.current = true;
       onCloseRef.current();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onCloseRef.current();
+        closeViewerOnly();
       }
     };
 
@@ -280,7 +301,8 @@ const MissingPersonPhotoViewer: React.FC<{
       e.preventDefault();
     };
 
-    window.addEventListener('popstate', handlePopState);
+    // Phase de capture pour intercepter le bouton Retour avant le routeur global de l'application
+    window.addEventListener('popstate', handlePopState, true);
     window.addEventListener('keydown', handleKeyDown);
     if (overlayEl) {
       overlayEl.addEventListener('touchmove', handleTouchMove, { passive: false });
@@ -291,7 +313,7 @@ const MissingPersonPhotoViewer: React.FC<{
 
     return () => {
       document.body.style.overflow = prevOverflow;
-      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('popstate', handlePopState, true);
       window.removeEventListener('keydown', handleKeyDown);
       if (overlayEl) {
         overlayEl.removeEventListener('touchmove', handleTouchMove);
@@ -299,11 +321,8 @@ const MissingPersonPhotoViewer: React.FC<{
         overlayEl.removeEventListener('gesturestart', handleGesture);
         overlayEl.removeEventListener('gesturechange', handleGesture);
       }
-      if (!closedByPopStateRef.current && window.history.state?.missingPersonPhotoViewer) {
-        window.history.back();
-      }
     };
-  }, []);
+  }, [closeViewerOnly]);
 
   if (typeof document === 'undefined') return null;
 
@@ -312,29 +331,18 @@ const MissingPersonPhotoViewer: React.FC<{
       ref={overlayRef}
       role="dialog"
       aria-modal="true"
-      aria-label={MISSING_PERSON_PHOTO_ALT}
+      aria-label="Aperçu photo — toucher en dehors de la photo pour revenir"
       data-testid="missing-photo-viewer"
-      onClick={onClose}
-      className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center p-4 select-none"
+      onClick={closeViewerOnly}
+      className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center p-4 select-none cursor-pointer"
       style={{ touchAction: 'none' }}
     >
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onClose();
-        }}
-        aria-label="Fermer la photo"
-        className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] z-10 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/25 flex items-center justify-center cursor-pointer"
-      >
-        <X className="w-6 h-6" />
-      </button>
       <img
         src={src}
         alt={MISSING_PERSON_PHOTO_ALT}
         draggable={false}
         onClick={(e) => e.stopPropagation()}
-        className="max-w-full max-h-full w-full h-full object-contain select-none"
+        className="max-w-full max-h-[88vh] w-auto h-auto object-contain select-none cursor-default rounded-lg"
         style={{ touchAction: 'none' }}
       />
     </div>,
@@ -348,7 +356,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   onNotify
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal, user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'declare'>('public');
+  const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'guide'>('public');
   // « Nouvelle fiche » s'ouvre en fenêtre au centre de l'écran, par-dessus la page
   const [declareOpen, setDeclareOpen] = useState(false);
   const [serverCfg, setCfg] = useState<MissingPersonsConfig>({
@@ -719,46 +727,40 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         onBack={onBack}
         className="mx-0"
         rightAction={
-          <div className="flex items-center gap-1">
           <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
-          <button
-            onClick={handleOpenDeclareTab}
-            className="px-3 py-2 rounded-xl bg-amber-500 text-black font-bold text-xs flex items-center gap-1.5 hover:bg-amber-400 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Déclarer
-          </button>
-          </div>
         }
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Bandeau obligatoire Police / Secours */}
-        <div className="p-3.5 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-700/30 text-red-100 light:text-red-900 space-y-2">
+        <div className="px-2.5 py-3 sm:p-3.5 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-700/30 text-red-100 light:text-red-900 space-y-2">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="w-5 h-5 text-red-400 light:text-red-800 shrink-0 mt-0.5" />
             <p className="text-xs font-bold leading-relaxed">
               AfriSOS ne remplace pas la police. En cas de disparition, préviens d&apos;abord les autorités.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex flex-nowrap items-center justify-between gap-1 sm:gap-2 pt-1">
             <a
               href="tel:110"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-200 light:text-red-900"
+              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
             >
-              <PhoneCall className="w-3 h-3" /> Police : 110 / 170
+              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
+              <span>Police : <span className="font-mono">110 / 170</span></span>
             </a>
             <a
               href="tel:180"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-200 light:text-red-900"
+              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
             >
-              <PhoneCall className="w-3 h-3" /> Pompiers : 180
+              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
+              <span>Pompiers : <span className="font-mono">180</span></span>
             </a>
             <a
               href="tel:112"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-500/40 text-[11px] font-mono font-bold text-red-200 light:text-red-900"
+              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
             >
-              <PhoneCall className="w-3 h-3" /> Urgences : 112
+              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
+              <span>Urgences : <span className="font-mono">112</span></span>
             </a>
           </div>
         </div>
@@ -781,10 +783,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         ) : (
           <>
             {/* Navigation par onglets */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => setActiveTab('public')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                className={`flex-auto min-w-0 px-2 sm:px-3 py-2 rounded-xl text-[10.5px] min-[400px]:text-xs font-bold leading-tight border transition-all text-center whitespace-nowrap ${
                   activeTab === 'public'
                     ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                     : 'bg-white/5 light:bg-white border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513]'
@@ -794,23 +796,25 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               </button>
               <button
                 onClick={() => setActiveTab('mine')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                className={`flex-auto min-w-0 px-2 sm:px-3 py-2 rounded-xl text-[10.5px] min-[400px]:text-xs font-bold leading-tight border transition-all text-center whitespace-nowrap ${
                   activeTab === 'mine'
                     ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                     : 'bg-white/5 light:bg-white border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513]'
                 }`}
               >
-                Mes déclarations ({myItems.length})
+                Mes fiches ({myItems.length})
               </button>
               <button
-                onClick={handleOpenDeclareTab}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                  declareOpen
-                    ? 'bg-amber-500 text-black border-amber-500'
+                onClick={() => setActiveTab('guide')}
+                data-testid="missing-tab-guide"
+                className={`flex-auto min-w-0 px-2 sm:px-3 py-2 rounded-xl text-[10.5px] min-[400px]:text-xs font-bold leading-tight border transition-all text-center whitespace-nowrap inline-flex items-center justify-center gap-1 ${
+                  activeTab === 'guide'
+                    ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
                     : 'bg-white/5 light:bg-white border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513]'
                 }`}
               >
-                Nouvelle fiche
+                <BookOpen className="w-3.5 h-3.5 shrink-0 hidden min-[390px]:inline" />
+                <span>Guide d&apos;urgence</span>
               </button>
             </div>
 
@@ -839,7 +843,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     onNotify={onNotify}
                   />
                 )}
-                <FirstHoursGuide cfg={cfg} />
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
@@ -902,13 +905,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                         Effacer les filtres
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={handleOpenDeclareTab}
-                      className="px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-black min-h-[40px]"
-                    >
-                      Déclarer une disparition
-                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -991,6 +987,61 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             )}
 
             {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} />}
+
+            {/* ONGLET 3 : GUIDE D'URGENCE (premiers réflexes, numéros utiles & prévention arnaques) */}
+            {activeTab === 'guide' && (
+              <div className="space-y-4" data-testid="missing-guide-panel">
+                <div className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3">
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="w-5 h-5 text-[#D4AF37] light:text-[#7A5900] shrink-0" />
+                    <h2 className="text-sm font-black">Que faire dans les premières heures ?</h2>
+                  </div>
+                  <ol className="list-decimal pl-5 space-y-2 text-xs leading-relaxed text-gray-200 light:text-[#171513]">
+                    {(cfg.guideSteps.length > 0
+                      ? cfg.guideSteps
+                      : [
+                          "Préviens immédiatement la police ou la gendarmerie la plus proche — n'attends pas 24 heures, surtout pour un enfant ou une personne vulnérable.",
+                          'Rassemble une photo récente et nette, les vêtements portés, le dernier lieu connu et les signes distinctifs.',
+                          'Vérifie auprès des proches, de l’école, du lieu de travail, des hôpitaux et des gares à proximité.',
+                          'Déclare ensuite la disparition sur AfriSOS avec le bouton « Déclarer » pour alerter la communauté après vérification.',
+                          'Signale immédiatement aux autorités toute personne qui demande de l’argent en échange d’informations.'
+                        ]
+                    ).map((step, idx) => (
+                      <li key={idx}>{step}</li>
+                    ))}
+                  </ol>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-2.5">
+                  <h3 className="text-sm font-black flex items-center gap-2">
+                    <Phone className="w-4 h-4 text-[#D4AF37] light:text-[#7A5900] shrink-0" />
+                    Numéros utiles
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {[
+                      { label: 'Police secours', number: '110' },
+                      { label: 'Gendarmerie', number: '170' },
+                      { label: 'Pompiers (GSPM)', number: '180' },
+                      { label: 'Urgences', number: '112' },
+                      ...cfg.guideNumbers.filter(
+                        (n) => !['110', '170', '180', '112'].includes(n.number.replace(/\s/g, ''))
+                      )
+                    ].map((entry, idx) => (
+                      <a
+                        key={`${entry.number}-${idx}`}
+                        href={`tel:${entry.number.replace(/\s/g, '')}`}
+                        className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-xs font-bold text-gray-100 light:text-[#171513] hover:border-[#D4AF37]/60"
+                      >
+                        <span className="truncate">{entry.label}</span>
+                        <span className="font-mono text-[#D4AF37] light:text-[#7A5900] shrink-0">{entry.number}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+
+                <ScamWarning />
+              </div>
+            )}
 
             {/* ONGLET 2 : MES DÉCLARATIONS (avec bouton "Retirer ma fiche") */}
             {activeTab === 'mine' && (
@@ -1493,6 +1544,19 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           src={viewerPhotoSrc}
           onClose={() => setViewerPhotoSrc(null)}
         />
+      )}
+      {!declareOpen && !viewerPhotoSrc && (
+        <button
+          type="button"
+          onClick={handleOpenDeclareTab}
+          data-testid="missing-declare-fab"
+          aria-label="Déclarer une personne disparue"
+          title="Déclarer une personne disparue"
+          className="fixed right-4 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] z-30 w-14 h-14 rounded-full bg-amber-500 hover:bg-amber-400 active:scale-95 text-black shadow-xl shadow-amber-950/40 border-2 border-amber-300/70 flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer"
+        >
+          <PenLine className="w-5 h-5 -rotate-12 stroke-[2.3]" />
+          <span className="text-[9px] font-black leading-none tracking-tight">Déclarer</span>
+        </button>
       )}
     </div>
   );

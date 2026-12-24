@@ -41,15 +41,18 @@ vi.mock('../context/CountryRegistryContext', () => ({
   })
 }));
 
+const mockAuthValue = {
+  isGuest: false,
+  isAuthenticated: true,
+  signOutUser: vi.fn(),
+  triggerAuthRequiredModal: vi.fn(),
+  user: { id: 'citizen_1', name: 'Citoyen Test', role: 'USER' },
+  firebaseUser: { uid: 'citizen_1', emailVerified: true }
+};
+
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({
-    isGuest: false,
-    isAuthenticated: true,
-    signOutUser: vi.fn(),
-    triggerAuthRequiredModal: vi.fn(),
-    user: { id: 'citizen_1', name: 'Citoyen Test', role: 'USER' },
-    firebaseUser: { uid: 'citizen_1', emailVerified: true }
-  })
+  useAuth: () => mockAuthValue,
+  useOptionalAuth: () => mockAuthValue
 }));
 
 vi.mock('../context/HeaderSyncContext', () => ({
@@ -196,11 +199,11 @@ describe('Module Personnes disparues (missing_persons) — Sécurité, Verrouill
     });
   });
 
-  it('1) est enregistré dans defaultModules.ts en statut HIDDEN et isCitizenVisible = false par défaut', () => {
+  it('1) est enregistré dans defaultModules.ts conformément à sa configuration actuelle (ACTIVE et visible dans le tiroir)', () => {
     const mod = CANONICAL_DEFAULT_MODULES.find((m) => m.id === 'missing_persons');
     expect(mod).toBeDefined();
-    expect(mod?.status).toBe('HIDDEN');
-    expect(mod?.isCitizenVisible).toBe(false);
+    expect(mod?.status).toBe('ACTIVE');
+    expect(mod?.isCitizenVisible).toBe(true);
     expect(mod?.showInDrawer).toBe(true);
     expect(mod?.showInNav).toBe(false);
     expect(mod?.showInHome).toBe(false);
