@@ -1,6 +1,7 @@
 import { Firestore, FieldValue } from "firebase-admin/firestore";
 import webpush from "web-push";
 import { RaphaelMemory } from "../../src/types/raphaelMemory";
+import { shouldScanRaphaelMemory } from "./memoryScanThrottle";
 
 export interface ProactiveAlertResult {
   scannedUsers: number;
@@ -175,6 +176,7 @@ export function getIsProactiveAlertsRunning(): boolean {
 
 export function resetProactiveAlertsRunningForTest(): void {
   isProactiveAlertsRunning = false;
+  lastMemoryScan = null;
 }
 
 export async function notifyWatchedPlacesForIncident(
@@ -335,6 +337,8 @@ function getIncidentTimestampMs(data: any): number | null {
   }
   return null;
 }
+
+let lastMemoryScan: { ids: Set<string>; at: number } | null = null;
 
 /**
  * MOTEUR D'ANALYSE PROACTIVE DE RAPHAËL (AfriSOS V2.0)
@@ -499,6 +503,12 @@ export async function evaluateProactiveAlerts(
 
     result.matchedIncidents = activeCriticalIncidents.length;
 
+    const activeIds = activeCriticalIncidents.map((i) => i.id);
+    if (!shouldScanRaphaelMemory(activeIds, lastMemoryScan, now)) {
+      // Mêmes incidents critiques que le passage précédent, déjà traités il y a moins de 3 h : aucune relecture nécessaire.
+      return result;
+    }
+
     // 2. Parcourir les mémoires enregistrées dans users/{uid}/raphaelMemory
     const memorySnap = await adminDb.collectionGroup("raphaelMemory").get();
     totalReads += Math.max(1, memorySnap.docs.length);
@@ -591,6 +601,9 @@ export async function evaluateProactiveAlerts(
         data: { incidentId: matchingIncident.id, source: 'raphael_proactive' }
       }).catch(() => {});
     }
+
+    // Passage complet terminé sans erreur : on retient ces incidents (en cas d'erreur plus haut, on réessaiera au prochain tour).
+    lastMemoryScan = { ids: new Set(activeIds), at: now };
 
     if (result.alertsSent > 0) {
       console.log(`[Proactive Alerts Worker] ${result.alertsSent} notification(s) envoyée(s) pour ${result.scannedUsers} utilisateur(s) scanné(s).`);

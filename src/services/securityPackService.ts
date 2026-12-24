@@ -54,6 +54,7 @@ let pendingPurchaseAttempt: {
   packId: string;
   expectedPriceXof: number;
   idempotencyKey: string;
+  customKey?: string;
 } | null = null;
 
 function generateIdempotencyKey(): string {
@@ -161,7 +162,8 @@ export async function startFreeTrial(): Promise<StartTrialResult> {
 
 export async function purchasePack(
   packId: string,
-  expectedPriceXof: number
+  expectedPriceXof: number,
+  customSms?: { smsCount: number; days: number }
 ): Promise<SecurityPackPurchaseResult> {
   if (!assertEmailVerifiedForAction()) {
     return {
@@ -174,12 +176,14 @@ export async function purchasePack(
   if (
     !pendingPurchaseAttempt ||
     pendingPurchaseAttempt.packId !== packId ||
-    pendingPurchaseAttempt.expectedPriceXof !== expectedPriceXof
+    pendingPurchaseAttempt.expectedPriceXof !== expectedPriceXof ||
+    pendingPurchaseAttempt.customKey !== (customSms ? `${customSms.smsCount}/${customSms.days}` : undefined)
   ) {
     pendingPurchaseAttempt = {
       packId,
       expectedPriceXof,
-      idempotencyKey: generateIdempotencyKey()
+      idempotencyKey: generateIdempotencyKey(),
+      customKey: customSms ? `${customSms.smsCount}/${customSms.days}` : undefined
     };
   }
 
@@ -196,7 +200,8 @@ export async function purchasePack(
       body: JSON.stringify({
         packId,
         expectedPriceXof,
-        idempotencyKey
+        idempotencyKey,
+        ...(customSms ? { customSms } : {})
       })
     });
 
@@ -252,5 +257,54 @@ export async function purchasePack(
       error: err?.message || 'Erreur réseau lors de l\'achat du Pack Sécurité.',
       idempotencyKey
     };
+  }
+}
+
+export interface PackCheckoutResult {
+  ok: boolean;
+  orderId?: string;
+  checkoutUrl?: string;
+  amountXof?: number;
+  error?: string;
+  priceChanged?: boolean;
+}
+
+/** Démarre le paiement direct (Mobile Money via SasPay) d'un Pack Sécurité. Le prix final est recalculé par le serveur. */
+export async function startPackCheckout(
+  packId: string,
+  expectedPriceXof: number,
+  customSms?: { smsCount: number; days: number },
+  giftTo?: string
+): Promise<PackCheckoutResult> {
+  try {
+    const idToken = await getFirebaseIdToken();
+    const res = await fetch('/api/saspay/pack-checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ packId, expectedPriceXof, customSms, giftTo: giftTo || undefined })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.checkoutUrl) {
+      return { ok: true, orderId: String(data.orderId), checkoutUrl: String(data.checkoutUrl), amountXof: Number(data.amountXof) || undefined };
+    }
+    return { ok: false, error: data?.error || data?.message || "Le paiement n'a pas pu démarrer.", priceChanged: res.status === 409 };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || 'Erreur réseau.' };
+  }
+}
+
+/** Demande au serveur si la commande SasPay est payée (le pack s'active alors tout seul). */
+export async function confirmPackPayment(orderId: string): Promise<'PAID' | 'PENDING' | 'UNKNOWN'> {
+  try {
+    const idToken = await getFirebaseIdToken();
+    const res = await fetch('/api/saspay/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+      body: JSON.stringify({ orderId })
+    });
+    const data = await res.json().catch(() => ({}));
+    return data?.state === 'PAID' ? 'PAID' : data?.state === 'PENDING' ? 'PENDING' : 'UNKNOWN';
+  } catch {
+    return 'UNKNOWN';
   }
 }

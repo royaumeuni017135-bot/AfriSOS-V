@@ -3,6 +3,7 @@ import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { MainTab } from './BottomNav';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { SentinelleUser, CityPreset } from '../../types';
 import { UserAvatar } from '../shared/UserAvatar';
 import { getPublicAuthorName } from '../../utils/publicIdentity';
@@ -332,7 +333,11 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   };
 
   // Check item visibility based strictly on module registry & LeftDrawer constraints
+  const sentinelAccess = useSentinelAccess();
+
   const checkItemVisible = (item: NavItemConfig, sectionModuleId?: string): boolean => {
+    // Sentinelles : visible seulement pour ceux qui y ont droit (même règle que le mobile, la barre du haut et la boutique)
+    if (item.id === 'sentinel') return sentinelAccess;
     if (item.requiresFounder && !effectiveIsSuperFounder) return false;
     if (item.requiresScamHunter && ((!isScamHunterActive && !effectiveIsSuperFounder) || !onOpenScamReport)) return false;
 
@@ -345,7 +350,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
 
     // Special top-level items (e.g. sentinel or alerts) can be visible in nav or drawer
     if (item.id === 'sentinel') {
-      return isModuleVisible('sentinel', 'nav') || isModuleVisible('sentinel', 'drawer') || true;
+      return sentinelAccess;
     }
     if (item.id === 'alerts') {
       return isModuleVisible('alerts', 'nav') || isModuleVisible('alerts', 'drawer');

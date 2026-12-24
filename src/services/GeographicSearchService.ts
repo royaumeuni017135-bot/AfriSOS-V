@@ -168,6 +168,8 @@ export class GeographicSearchService {
    * oriented toward the user's real GPS position (viewbox ±0.5°, bounded=0, countrycodes=ci),
    * combined with the local offline database.
    */
+  private static searchCache = new Map<string, { at: number; value: GeographicPoint[] }>();
+
   static async searchPlacesAsync(
     query: string,
     currentCity?: CityPreset,
@@ -178,6 +180,15 @@ export class GeographicSearchService {
 
     if (!q || q.length < 2 || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
       return localResults;
+    }
+
+    // Mémoire des recherches récentes : moins d'appels au service public gratuit (Nominatim limite à ~1 appel/s).
+    const cacheOn = !((import.meta as any).env?.MODE === 'test');
+    const gpsForCache = userGps !== undefined ? userGps : GeographicSearchService.lastKnownGps;
+    const cacheKey = `${q.toLowerCase()}|${gpsForCache ? `${gpsForCache.lat.toFixed(1)},${gpsForCache.lng.toFixed(1)}` : 'x'}`;
+    if (cacheOn) {
+      const hit = GeographicSearchService.searchCache.get(cacheKey);
+      if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.value;
     }
 
     try {
@@ -237,7 +248,12 @@ export class GeographicSearchService {
               combined.push(local);
             }
           }
-          return combined.slice(0, 15);
+          const finalList = combined.slice(0, 15);
+          if (cacheOn) {
+            if (GeographicSearchService.searchCache.size > 80) GeographicSearchService.searchCache.clear();
+            GeographicSearchService.searchCache.set(cacheKey, { at: Date.now(), value: finalList });
+          }
+          return finalList;
         }
       }
     } catch (e) {

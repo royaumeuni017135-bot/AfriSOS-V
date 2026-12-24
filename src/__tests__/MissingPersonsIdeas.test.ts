@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { missingSinceLabel, daysSince } from '../utils/missingPosterCanvas';
 
-const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8');
+const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8') + readFileSync(resolve(__dirname, '../../server/missing/missingPersons.ts'), 'utf-8') + readFileSync(resolve(__dirname, '../../server/community/referral.ts'), 'utf-8');
 const view = readFileSync(resolve(__dirname, '../components/Views/MissingPersonsView.tsx'), 'utf-8');
 
 describe('Personnes disparues : 6 idées', () => {

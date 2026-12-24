@@ -1,0 +1,29 @@
+name: Contrôle de construction
+
+# Ce contrôle ne modifie jamais l'application : il vérifie que le site se construit
+# et que le serveur est lisible (fautes d'import, fichier manquant, erreur de syntaxe).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  construction:
+    name: Construction de l'application
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer les dépendances
+        run: npm install --ignore-scripts --no-fund --legacy-peer-deps
+      - name: Construire le site (vite build)
+        run: npm run build
+      - name: Vérifier que le serveur est lisible (imports et syntaxe)
+        run: |
+          npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --log-level=error --outfile=/tmp/server-check.mjs
+          echo "Serveur : imports et syntaxe OK" >> "$GITHUB_STEP_SUMMARY"

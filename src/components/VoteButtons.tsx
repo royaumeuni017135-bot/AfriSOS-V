@@ -312,7 +312,7 @@ export const VoteButtons: React.FC<VoteButtonsProps> = React.memo(({
         title={isIncidentItem ? 'Confirmer ce signalement' : "J'aime"}
       >
         <ThumbsUp
-          className={`w-4 h-4 shrink-0 ${effectiveIsLiked ? 'fill-current text-[#0B5D3B] dark:text-emerald-400' : ''}`}
+          className={`w-4 h-4 shrink-0 ${effectiveIsLiked ? 'fill-current text-[#0B5D3B] dark:text-emerald-300' : ''}`}
         />
         <span
           data-testid={`like-count-${itemId}`}

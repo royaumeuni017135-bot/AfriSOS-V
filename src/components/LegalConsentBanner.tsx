@@ -33,7 +33,14 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
 }) => {
   const [visible, setVisible] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  // Après « Consulter » : le pop-up se réduit à une fine barre collée en bas, pour ne plus cacher le texte
+  const [compact, setCompact] = useState<boolean>(false);
   const [publishedVersions, setPublishedVersions] = useState<{ privacy: number; terms: number } | null>(null);
+
+  // Dit au tutoriel de bienvenue s'il doit attendre : 'pending' = politique à accepter, 'ok' = rien à accepter
+  const publishConsent = (state: 'pending' | 'ok') => {
+    try { (window as any).__afrisosConsent = state; window.dispatchEvent(new Event('afrisos_consent_changed')); } catch { /* ignore */ }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -42,6 +49,7 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
       // 1. Garde : invité, non connecté, ou déjà fermé pour cette session
       if (isGuest || !user || !firebaseUser || sessionConsentDismissed) {
         if (isMounted) setVisible(false);
+        publishConsent('ok');
         return;
       }
 
@@ -84,10 +92,12 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
         const needsConsent = userPrivacyVer < privacyDoc.version || userTermsVer < termsDoc.version;
         if (isMounted) {
           setVisible(needsConsent);
+          publishConsent(needsConsent ? 'pending' : 'ok');
         }
       } catch (err) {
         console.warn('[LegalConsentBanner] Erreur vérification textes légaux:', err);
         if (isMounted) setVisible(false);
+        publishConsent('ok');
       }
     }
 
@@ -113,16 +123,41 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
       // Rechargement immédiat du profil utilisateur pour faire disparaître l'avis définitivement
       await refreshUserProfile();
       setVisible(false);
+      publishConsent('ok');
     } catch (err: any) {
       console.warn('[LegalConsentBanner] Erreur consentement (409 ou indisponibilité):', err);
       // Sur 409 ou erreur : message court et fermeture pour cette session en mémoire sans réessai
       sessionConsentDismissed = true;
       setVisible(false);
+      publishConsent('ok');
       showToast('Les textes légaux ne sont pas encore disponibles');
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (compact) {
+    return (
+      <div
+        role="dialog"
+        aria-label="Mise à jour des textes légaux"
+        data-testid="legal-banner-compact"
+        className="fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,300px)] bg-white/95 dark:bg-slate-900/95 border border-[#D4AF37] rounded-full pl-4 pr-1.5 py-1 shadow-2xl backdrop-blur-md flex items-center gap-2"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)' }}
+      >
+        <button type="button" onClick={onOpenLegal} className="flex-1 min-w-0 text-left text-[11px] font-bold text-slate-700 dark:text-gray-200 truncate cursor-pointer">
+          Textes légaux mis à jour
+        </button>
+        <button
+          disabled={isSubmitting}
+          onClick={handleAccept}
+          className="min-h-[40px] px-4 rounded-full bg-[#D4AF37] hover:bg-[#c29f30] text-xs font-black text-slate-950 cursor-pointer shadow-md disabled:opacity-50"
+        >
+          {isSubmitting ? 'Envoi…' : "J'accepte"}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -139,7 +174,7 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button
-          onClick={onOpenLegal}
+          onClick={() => { setCompact(true); onOpenLegal(); }}
           className="min-h-[40px] px-2 rounded-xl bg-slate-100 dark:bg-gray-800 hover:bg-slate-200 dark:hover:bg-gray-700 text-xs font-bold text-slate-800 dark:text-gray-200 cursor-pointer"
         >
           Consulter

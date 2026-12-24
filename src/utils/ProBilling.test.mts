@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { splitInvoice, daysUntil, isSubscriptionReceiptLabel } from './proBilling.ts';
+assert.deepEqual(splitInvoice(10000, 10500), { netXof: 10000, feesXof: 500, totalXof: 10500 });
+assert.deepEqual(splitInvoice(10000, 9000), { netXof: 10000, feesXof: 0, totalXof: 10000 });
+assert.equal(daysUntil('2026-12-10T00:00:00Z', Date.parse('2026-12-06T12:00:00Z')), 4);
+assert.equal(daysUntil('2020-01-01T00:00:00Z', Date.now()), 0);
+assert.equal(daysUntil(null, 0), null);
+assert.ok(isSubscriptionReceiptLabel('Abonnement PRO (mensuel)'));
+assert.ok(!isSubscriptionReceiptLabel('Achat de jetons'));
+console.log('ok');

@@ -3,6 +3,13 @@ import { db, isFirestore } from '../config/firebase';
 
 export type AvailabilityMode = 'ONLINE' | 'REPLY_WITHIN_24H' | 'OFFLINE';
 
+export type NetworkKind = 'wa-contact' | 'wa-group' | 'wa-channel' | 'facebook' | 'instagram' | 'tiktok';
+
+/** Seules les petites images (data:image/...) enregistrées par le fondateur sont acceptées comme logos. */
+export function safeNetworkIcon(v?: string): string {
+  return typeof v === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length < 60000 ? v : '';
+}
+
 export interface AppContactSettings {
   email?: string;
   phone?: string;
@@ -13,6 +20,9 @@ export interface AppContactSettings {
   availabilityMode?: AvailabilityMode;
   facebookUrl?: string;
   tiktokUrl?: string;
+  instagramUrl?: string;
+  whatsappChannelUrl?: string;
+  networkIcons?: Partial<Record<NetworkKind, string>>;
   updatedAt?: string;
 }
 
@@ -25,7 +35,9 @@ export const DEFAULT_CONTACT_SETTINGS: AppContactSettings = {
   supportHours: '',
   availabilityMode: 'ONLINE',
   facebookUrl: '',
-  tiktokUrl: ''
+  tiktokUrl: '',
+  instagramUrl: '',
+  whatsappChannelUrl: ''
 };
 
 export function getWhatsAppLink(whatsapp?: string, message?: string): string {
@@ -88,6 +100,18 @@ export function validateContactSettings(data: AppContactSettings): { valid: bool
     }
   }
 
+  if (data.instagramUrl && data.instagramUrl.trim()) {
+    if (!data.instagramUrl.trim().startsWith('https://')) {
+      errors.push("Le lien Instagram doit impérativement commencer par https://");
+    }
+  }
+
+  if (data.whatsappChannelUrl && data.whatsappChannelUrl.trim()) {
+    if (!data.whatsappChannelUrl.trim().startsWith('https://')) {
+      errors.push("Le lien de la chaîne WhatsApp doit impérativement commencer par https://");
+    }
+  }
+
   return {
     valid: errors.length === 0,
     errors
@@ -99,7 +123,7 @@ export function validateContactSettings(data: AppContactSettings): { valid: bool
  */
 export async function saveContactSettings(settings: Partial<AppContactSettings>): Promise<void> {
   if (!isFirestore(db)) {
-    throw new Error("Firestore n'est pas initialisé.");
+    throw new Error("La base de données n'est pas initialisée.");
   }
   const ref = doc(db, 'appSettings', 'contact');
   await setDoc(ref, {

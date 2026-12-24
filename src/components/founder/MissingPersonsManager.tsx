@@ -54,7 +54,9 @@ interface MissingPersonsManagerProps {
 export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ onNotify }) => {
   const [items, setItems] = useState<FounderMissingPersonItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  // Arrivée depuis l'alerte « Nouvelle fiche à vérifier » : on ouvre sur les fiches en attente
+  const focusIdRef = React.useRef<string | null>((() => { try { return sessionStorage.getItem('afrisos_founder_missing_focus'); } catch { return null; } })());
+  const [statusFilter, setStatusFilter] = useState<string>(focusIdRef.current ? 'PENDING' : 'ALL');
   const [search, setSearch] = useState('');
   const [communeFilter, setCommuneFilter] = useState('');
   const [sortBy, setSortBy] = useState<'NEW' | 'OLD' | 'TIPS'>('NEW');
@@ -147,6 +149,16 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
   };
 
   const normTxt = (v: string) => (v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  React.useEffect(() => {
+    const id = focusIdRef.current;
+    if (!id || loading) return;
+    const el = document.getElementById(`missing-item-${id}`);
+    if (el) {
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* ignore */ }
+      try { sessionStorage.removeItem('afrisos_founder_missing_focus'); } catch { /* ignore */ }
+    }
+  }, [loading, items]);
+
   const communes = Array.from(new Set(items.map((i) => i.city).filter(Boolean))).sort();
   const sq = normTxt(search.trim());
   const filteredItems = items
@@ -283,7 +295,8 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
           {filteredItems.map((item) => (
             <div
               key={item.id}
-              className="p-4 rounded-2xl bg-[#111318] border border-white/10 space-y-3"
+              id={`missing-item-${item.id}`}
+              className={`p-4 rounded-2xl bg-[#111318] border space-y-3 ${focusIdRef.current === item.id ? 'border-[#D4AF37] ring-2 ring-[#D4AF37]/40' : 'border-white/10'}`}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>

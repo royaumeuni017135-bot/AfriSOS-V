@@ -18,7 +18,7 @@ export type SupportStatus = 'AWAITING_FOUNDER' | 'ANSWERED' | 'CLOSED';
 
 export interface FirestoreSupportMessage {
   id: string;
-  senderRole: 'USER' | 'FOUNDER';
+  senderRole: 'USER' | 'FOUNDER' | 'BOT';
   text: string;
   createdAt?: any;
 }
@@ -279,13 +279,12 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
       <div className="px-4 py-2 bg-[#FAF7F0] dark:bg-[#0A0A0A] border-b border-[#E5E0D5] dark:border-gray-800/80 text-[11px] text-[#6B6661] dark:text-gray-400 flex items-center gap-2 shrink-0">
         <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
         <span className="truncate">
-          Vous échangez directement avec les conseillers officiels AfriSOS. Confidentialité garantie.
+          Écrivez votre message : un assistant vous répond tout de suite, puis un conseiller prend le relais.
         </span>
       </div>
 
       {/* 3. Fil de conversation direct */}
       <main className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 afrisos-keyboard-scroll-pad">
-        
         {isInitialLoading ? (
           <div className="py-12 text-center text-xs font-mono text-gray-500 flex flex-col items-center gap-2">
             <Loader2 className="w-5 h-5 text-[#D4AF37] animate-spin" />
@@ -327,13 +326,13 @@ export const SupportChatView: React.FC<SupportChatViewProps> = ({
               >
                 {/* Entête du message */}
                 <div className="flex items-center gap-1.5 px-1">
-                  {!isUser && (
+                  {!isUser && m.senderRole !== 'BOT' && (
                     <span className="px-1.5 py-0.2 rounded bg-[#D4AF37]/15 text-[#D4AF37] text-[9px] font-mono font-bold border border-[#D4AF37]/30">
                       Officiel
                     </span>
                   )}
                   <span className="text-[10px] font-mono font-medium text-[#6B6661] dark:text-gray-400">
-                    {isUser ? 'Vous' : 'Conseiller AfriSOS'}
+                    {isUser ? 'Vous' : m.senderRole === 'BOT' ? 'Assistant AfriSOS (automatique)' : 'Conseiller AfriSOS'}
                   </span>
                   <span className="text-[9px] font-mono text-[#A8A29E] dark:text-gray-500">
                     {formattedTime}

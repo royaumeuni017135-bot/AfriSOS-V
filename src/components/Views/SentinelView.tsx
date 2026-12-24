@@ -508,6 +508,10 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
         const wA = SEVERITY_WEIGHT[a.severity] || 1;
         const wB = SEVERITY_WEIGHT[b.severity] || 1;
         if (wB !== wA) return wB - wA;
+        // Mise en avant du Pass Sentinelle : à gravité égale, ses signalements passent en premier
+        const pA = a.authorHasPass ? 1 : 0;
+        const pB = b.authorHasPass ? 1 : 0;
+        if (pB !== pA) return pB - pA;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
   }, [incidents]);
@@ -2363,7 +2367,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
                     if (!isStrictRuleActive) {
                       return (
                         <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-[10px] text-[#A98720] dark:text-[#D4AF37] leading-relaxed font-semibold">
-                          🎁 Avantage de lancement bêta — Cette alerte peut encore être confirmée par tous les citoyens. Cette règle deviendra plus stricte dès que le réseau de Sentinelles de votre zone sera actif ({activeSentinelsInZone}/{(config.betaSentinelsThreshold ?? 5)} Sentinelles actives).
+                          🎁 Avantage de lancement — Cette alerte peut encore être confirmée par tous les citoyens. Cette règle deviendra plus stricte dès que le réseau de Sentinelles de votre zone sera actif ({activeSentinelsInZone}/{(config.betaSentinelsThreshold ?? 5)} Sentinelles actives).
                         </div>
                       );
                     }

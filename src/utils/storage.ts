@@ -1,4 +1,8 @@
+import { normalizeQuickReplace } from '../config/quickPages';
+import { ProTextScale, DEFAULT_PRO_TEXT_SCALE, normalizeProTextScale } from '../config/proTextScale';
+import { NavSlotId, DEFAULT_NAV_SLOT, normalizeNavSlot } from '../config/navSlot';
 import { Incident, SentinelleUser, FavoritePlace, NotificationItem, RiskLevel, CitizenPublication } from '../types';
+import { getSosSendMode, setSosSendMode } from '../services/SosSendModeService';
 import { IncidentRepository, isMockIncident } from '../repositories/IncidentRepository';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 import { UserRepository } from '../repositories/UserRepository';
@@ -111,6 +115,7 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 import {
   getInitialNavBarPosition,
   getInitialNavBarStyle,
+  DEFAULT_NAV_BAR_STYLE,
   NavigationConfigService,
   NavBarPosition,
   NavBarStyle
@@ -130,11 +135,24 @@ export function buildCurrentUserPreferences() {
     fontFamily: getStoredFontFamily(),
     textSize: getStoredTextSize(),
     navBarPosition: getInitialNavBarPosition(),
-    navBarStyle: getInitialNavBarStyle(),
+    navBarStyleV2: getInitialNavBarStyle(),
     appPrefs: getStoredPreferences(),
     notifPrefs: NotificationService.getPreferences(),
+    sosSendMode: getSosSendMode(),
     updatedAt: new Date().toISOString()
   }));
+}
+
+/**
+ * Sur l'adresse secrète du fondateur (FoundPort), les réglages restent propres à cet appareil/adresse :
+ * rien n'est envoyé au compte et rien n'est repris du compte, donc l'appli normale n'est pas influencée.
+ */
+function isFounderPortalIsolated(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('afrisos_is_founder_host') === '1';
+  } catch {
+    return false;
+  }
 }
 
 export function setCloudSettingsReady(ready: boolean): void {
@@ -150,7 +168,7 @@ export async function flushCloudSettingsSync(explicitUid?: string): Promise<void
     clearTimeout(cloudSyncTimer);
     cloudSyncTimer = null;
   }
-  if (isRestoringFromCloud) return;
+  if (isRestoringFromCloud || isFounderPortalIsolated()) return;
 
   const currentUid = explicitUid || auth?.currentUser?.uid || UserRepository.get()?.id;
   if (!currentUid || currentUid === 'guest_user_id') return;
@@ -173,7 +191,7 @@ export async function flushCloudSettingsSync(explicitUid?: string): Promise<void
 }
 
 export function scheduleCloudSettingsSync(): void {
-  if (isRestoringFromCloud) return;
+  if (isRestoringFromCloud || isFounderPortalIsolated()) return;
   const uid = auth?.currentUser?.uid || UserRepository.get()?.id;
   if (!uid || uid === 'guest_user_id') return;
 
@@ -206,10 +224,13 @@ if (typeof window !== 'undefined' && !(window as any).__afrisosNotifPrefsListene
   window.addEventListener('afrisos:nav-bar-style-changed', () => {
     scheduleCloudSettingsSync();
   });
+  window.addEventListener('afrisos:sos-send-mode-changed', () => {
+    scheduleCloudSettingsSync();
+  });
 }
 
 export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
-  if (!uid || uid === 'guest_user_id') return;
+  if (!uid || uid === 'guest_user_id' || isFounderPortalIsolated()) return;
 
   let effectivePrefs = (cloudPrefs && typeof cloudPrefs === 'object') ? cloudPrefs : null;
   if (!effectivePrefs && typeof localStorage !== 'undefined') {
@@ -243,9 +264,9 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
           ? effectivePrefs.navBarPosition
           : 'bottom';
       const restoredNavStyle: NavBarStyle =
-        effectivePrefs.navBarStyle === 'floating' || effectivePrefs.navBarStyle === 'fixed'
-          ? effectivePrefs.navBarStyle
-          : 'fixed';
+        effectivePrefs.navBarStyleV2 === 'floating' || effectivePrefs.navBarStyleV2 === 'fixed'
+          ? effectivePrefs.navBarStyleV2
+          : DEFAULT_NAV_BAR_STYLE;
       NavigationConfigService.setUserBarPosition(restoredNavPos);
       NavigationConfigService.setUserBarStyle(restoredNavStyle);
 
@@ -260,13 +281,19 @@ export function restoreOrInitCloudSettings(uid: string, cloudPrefs: any): void {
               : currentApp.quickActionsEnabled,
           quickActionsOrder: normalizeQuickActionsOrder(
             effectivePrefs.appPrefs.quickActionsOrder ?? currentApp.quickActionsOrder
-          )
+          ),
+          navSlotV2: normalizeNavSlot(effectivePrefs.appPrefs.navSlotV2 ?? currentApp.navSlotV2),
+          proTextScale: normalizeProTextScale(effectivePrefs.appPrefs.proTextScale ?? currentApp.proTextScale),
+          quickActionsReplace: normalizeQuickReplace(effectivePrefs.appPrefs.quickActionsReplace ?? currentApp.quickActionsReplace)
         };
         inMemoryPrefsFallback = mergedApp;
         localStorage.setItem('afrisos_preferences_v1', JSON.stringify(mergedApp));
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('afrisos_preferences_updated', { detail: mergedApp }));
         }
+      }
+      if (effectivePrefs.sosSendMode === 'auto' || effectivePrefs.sosSendMode === 'manual') {
+        setSosSendMode(effectivePrefs.sosSendMode, { silent: true });
       }
       if (effectivePrefs.notifPrefs && typeof effectivePrefs.notifPrefs === 'object') {
         const currentNotif = NotificationService.getPreferences();
@@ -367,6 +394,9 @@ export interface AppPreferences {
   raphaelSummary: boolean;
   quickActionsEnabled: boolean;
   quickActionsOrder: HomeQuickActionId[];
+  navSlotV2: NavSlotId;
+  proTextScale: ProTextScale;
+  quickActionsReplace: Record<string, string>;
 }
 
 let inMemoryPrefsFallback: AppPreferences | null = null;
@@ -384,7 +414,10 @@ export function getStoredPreferences(): AppPreferences {
           emergencyAlerts: parsed.emergencyAlerts ?? true,
           raphaelSummary: parsed.raphaelSummary ?? true,
           quickActionsEnabled: typeof parsed.quickActionsEnabled === 'boolean' ? parsed.quickActionsEnabled : false,
-          quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder)
+          quickActionsOrder: normalizeQuickActionsOrder(parsed.quickActionsOrder),
+          navSlotV2: normalizeNavSlot(parsed.navSlotV2),
+          proTextScale: normalizeProTextScale(parsed.proTextScale),
+          quickActionsReplace: normalizeQuickReplace(parsed.quickActionsReplace)
         };
       }
       inMemoryPrefsFallback = null;
@@ -395,21 +428,30 @@ export function getStoredPreferences(): AppPreferences {
         emergencyAlerts: true,
         raphaelSummary: true,
         quickActionsEnabled: false,
-        quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER]
+        quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
+        navSlotV2: DEFAULT_NAV_SLOT,
+        proTextScale: DEFAULT_PRO_TEXT_SCALE,
+        quickActionsReplace: {}
       };
     }
   } catch {
     if (inMemoryPrefsFallback) {
       return {
         ...inMemoryPrefsFallback,
-        quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder)
+        quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
+        navSlotV2: normalizeNavSlot(inMemoryPrefsFallback.navSlotV2),
+        proTextScale: normalizeProTextScale(inMemoryPrefsFallback.proTextScale),
+        quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
       };
     }
   }
   if (inMemoryPrefsFallback) {
     return {
       ...inMemoryPrefsFallback,
-      quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder)
+      quickActionsOrder: normalizeQuickActionsOrder(inMemoryPrefsFallback.quickActionsOrder),
+        navSlotV2: normalizeNavSlot(inMemoryPrefsFallback.navSlotV2),
+        proTextScale: normalizeProTextScale(inMemoryPrefsFallback.proTextScale),
+        quickActionsReplace: normalizeQuickReplace(inMemoryPrefsFallback.quickActionsReplace)
     };
   }
   return {
@@ -419,7 +461,10 @@ export function getStoredPreferences(): AppPreferences {
     emergencyAlerts: true,
     raphaelSummary: true,
     quickActionsEnabled: false,
-    quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER]
+    quickActionsOrder: [...DEFAULT_QUICK_ACTIONS_ORDER],
+        navSlotV2: DEFAULT_NAV_SLOT,
+        proTextScale: DEFAULT_PRO_TEXT_SCALE,
+        quickActionsReplace: {}
   };
 }
 
@@ -430,7 +475,10 @@ export function savePreferences(prefs: Partial<AppPreferences>): AppPreferences 
     ...prefs,
     quickActionsOrder: normalizeQuickActionsOrder(
       prefs.quickActionsOrder !== undefined ? prefs.quickActionsOrder : current.quickActionsOrder
-    )
+    ),
+    navSlotV2: normalizeNavSlot(prefs.navSlotV2 !== undefined ? prefs.navSlotV2 : current.navSlotV2),
+    proTextScale: normalizeProTextScale(prefs.proTextScale !== undefined ? prefs.proTextScale : current.proTextScale),
+    quickActionsReplace: normalizeQuickReplace(prefs.quickActionsReplace !== undefined ? prefs.quickActionsReplace : current.quickActionsReplace)
   };
   inMemoryPrefsFallback = updated;
   try {
@@ -465,6 +513,7 @@ export function saveTextSize(size: TextSize): void {
   try {
     localStorage.setItem('afrisos_text_size', size);
     scheduleCloudSettingsSync();
+    window.dispatchEvent(new CustomEvent('afrisos_text_size_updated', { detail: size }));
   } catch (e) {
     console.error('Failed to save text size', e);
   }
@@ -1087,6 +1136,10 @@ export async function updateIncidentSituationStatus(
     console.warn('[Storage] Publication sync warning:', e);
   }
 
-  return await IncidentRepository.update(incidentId, updates);
+  // Seul le Fondateur peut écrire intelligenceStatus côté serveur : pour l'auteur, on n'envoie que confidenceStatus « résolu »
+  // + currentStatus « terminé » (suffisants pour que les autres utilisateurs voient l'incident terminé).
+  const callerRole = String(UserRepository.get()?.role || '');
+  const isFounderCaller = callerRole === 'FOUNDER' || callerRole === 'SUPER_FOUNDER';
+  return await IncidentRepository.update(incidentId, updates, isFounderCaller ? undefined : { firestoreOmit: ['intelligenceStatus'] });
 }
 

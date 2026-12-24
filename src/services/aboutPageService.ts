@@ -129,7 +129,7 @@ export function validateAboutSettings(data: AboutPageSettings): { valid: boolean
 
 export async function saveAboutSettings(settings: AboutPageSettings): Promise<void> {
   if (!isFirestore(db)) {
-    throw new Error("Firestore n'est pas initialisé.");
+    throw new Error("La base de données n'est pas initialisée.");
   }
   const ref = doc(db, 'appSettings', 'about');
   await setDoc(

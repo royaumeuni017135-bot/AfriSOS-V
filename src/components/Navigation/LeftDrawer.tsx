@@ -1,10 +1,16 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { PUBLIC_SEO_PAGES } from '../../config/publicSeoPages';
+import { PublicPagesEditorModal } from '../founder/PublicPagesEditorModal';
+import { parseAppLink, APP_LINK_ERRORS } from '../../utils/openAppLink';
+import { QuickPanelModal } from '../founder/QuickPanelModal';
 import { 
   X, 
   User, 
   Crown, 
   Briefcase, 
   ShieldCheck, 
+  Info,
   Compass, 
   Inbox, 
   Settings, 
@@ -37,6 +43,8 @@ import {
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { SentinelleUser, CityPreset } from '../../types';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
+import { useBarSlot } from '../../hooks/useBarSlot';
 import { IVORIAN_COMMUNES_AND_CITIES, SupportedCountry } from '../../data/locations';
 import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
@@ -47,29 +55,32 @@ import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
+import { useTrustIndex } from '../../hooks/useTrustIndex';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 import { UserAvatar } from '../shared/UserAvatar';
+import { Bot } from 'lucide-react';
 import { getUserStatusLabel } from '../../utils/userStatus';
 import { ZoneSelectorModal } from '../modals/ZoneSelectorModal';
 import { CommunicationsService } from '../../services/communityService';
-import { COMMUNICATIONS_SEEN_EVENT } from '../Views/CommunicationsView';
+import { COMMUNICATIONS_SEEN_EVENT } from '../../utils/communicationsEvents';
 
 const FounderStatusBadge: React.FC<{ status: ModuleStatus }> = ({ status }) => {
   if (status === 'ACTIVE') return null;
-  let text = 'DÉSACTIVÉ';
-  let color = 'bg-red-500/20 light:bg-red-50 text-red-300 light:text-red-800 border-red-500/40 light:border-red-300';
+  // Simple indication discrète (visible seulement par le fondateur), collée en haut à droite
+  let text = 'désactivé';
+  let color = 'text-red-500 light:text-red-700';
   if (status === 'COMING_SOON') {
-    text = 'BIENTÔT DISPONIBLE';
-    color = 'bg-[#D4AF37]/20 light:bg-[#8C7322]/15 text-[#D4AF37] light:text-[#8C7322] border-[#D4AF37]/40 light:border-[#8C7322]/40';
+    text = 'bientôt disponible';
+    color = 'text-[#D4AF37] light:text-[#8C7322]';
   } else if (status === 'MAINTENANCE') {
-    text = 'MAINTENANCE';
-    color = 'bg-amber-500/20 light:bg-amber-50 text-amber-300 light:text-amber-800 border-amber-500/40 light:border-amber-300';
+    text = 'maintenance';
+    color = 'text-amber-400 light:text-amber-700';
   } else if (status === 'HIDDEN') {
-    text = 'MASQUÉ';
-    color = 'bg-gray-700/50 light:bg-stone-200 text-gray-300 light:text-stone-700 border-gray-600 light:border-stone-300';
+    text = 'masqué';
+    color = 'text-gray-400 light:text-stone-600';
   }
   return (
-    <span className={`text-[8px] font-mono font-black px-1.5 py-0.5 rounded border uppercase shrink-0 ${color}`}>
+    <span data-testid="founder-status-badge" className={`absolute top-0.5 right-2 text-[10px] leading-none font-medium lowercase pointer-events-none ${color}`}>
       {text}
     </span>
   );
@@ -105,6 +116,7 @@ interface LeftDrawerProps {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSupportChat?: () => void;
+  onOpenAbout?: () => void;
   onOpenPwaDiagnostic?: () => void;
   onOpenFounderDashboard?: () => void;
   isSuperFounder?: boolean;
@@ -139,6 +151,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   onOpenSettings,
   onOpenHelp,
   onOpenSupportChat,
+  onOpenAbout,
   onOpenPwaDiagnostic,
   onOpenFounderDashboard,
   isSuperFounder,
@@ -148,11 +161,8 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const appVersionState = useAppVersion();
 
   const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
-  const effectiveIsSuperFounder = Boolean(
-    isSuperFounder ||
-    registryIsSuperFounder ||
-    (user && user.id && user.id !== 'guest_user_id' && user.role === 'FOUNDER')
-  );
+  // En mode utilisateur, le fondateur voit exactement ce que voit un citoyen (isSuperFounder dépend du Mode Fondateur)
+  const effectiveIsSuperFounder = Boolean(isSuperFounder || registryIsSuperFounder);
   const checkDrawerVisible = (moduleId: string): boolean =>
     effectiveIsSuperFounder || isModuleVisible(moduleId, 'drawer');
   const { visibleCountriesList } = useCountryRegistry();
@@ -173,6 +183,15 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const [isZoneMetricsExpanded, setIsZoneMetricsExpanded] = useState(false);
   const [expandedCountry, setExpandedCountry] = useState<string>('CI');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isPublicPagesOpen, setIsPublicPagesOpen] = useState(false);
+  const [editingPage, setEditingPage] = useState<{ path: string; label: string } | null>(null);
+  const [isOpenLinkOpen, setIsOpenLinkOpen] = useState(false);
+  const [isQuickOpen, setIsQuickOpen] = useState(false);
+  // Menu plus court : seule la section Sécurité est ouverte au départ, les autres se déplient d'un toucher
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ security: true, discovery: false, myspace: false, support: true });
+  const toggleSection = (k: string) => setOpenSections(prev => ({ ...prev, [k]: !prev[k] }));
+  const [openLinkValue, setOpenLinkValue] = useState('');
+  const [openLinkError, setOpenLinkError] = useState('');
   const [inactiveNotice, setInactiveNotice] = useState<string | null>(null);
 
   const filteredIvorianCities = useMemo(() => {
@@ -206,6 +225,8 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
 
   const isSentinelModuleActive = getModuleStatus('sentinel') === 'ACTIVE';
   const effectiveUser = (!isGuest && user && user.id !== 'guest_user_id') ? (authUser || user) : null;
+  const drawerIsFounder = Boolean(user && (user.role === 'FOUNDER' || (user as any).isFounder === true || (user as any).role === 'SUPER_FOUNDER'));
+  const realTrustIndex = useTrustIndex(effectiveUser?.id, Boolean(effectiveUser) && !drawerIsFounder);
   const statusLabel = getUserStatusLabel(effectiveUser, {
     isSentinelModuleActive,
     authCreationTime: firebaseUser?.metadata?.creationTime
@@ -244,12 +265,18 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSectionMySpace = checkDrawerVisible('drawer_my_space_offers');
   const showSectionAppSupport = checkDrawerVisible('drawer_app_support');
 
-  const showMap = showSectionSecurity && checkDrawerVisible('map');
-  const showFamily = showSectionSecurity && checkDrawerVisible('family');
-  const showTripProtection = showSectionSecurity && checkDrawerVisible('trip_protection');
+  // La page choisie pour la barre du bas n'est plus répétée dans le menu (elle y revient si on en choisit une autre).
+  // La Carte est déjà dans la barre du bas : jamais dans le menu.
+  const barSlot = useBarSlot();
+  const showMap = false;
+  const showFamily = showSectionSecurity && checkDrawerVisible('family') && barSlot !== 'family';
+  const showTripProtection = showSectionSecurity && checkDrawerVisible('trip_protection') && barSlot !== 'trip_protection';
   const showCopilot = showSectionSecurity && checkDrawerVisible('copilot');
 
   const showSentinel = checkDrawerVisible('sentinel');
+  // Sentinelles n'apparaît dans le menu que s'il a perdu sa place dans la barre du bas (page favorite choisie et utilisable)
+  const sentinelAccess = useSentinelAccess();
+  const sentinelLostNavPlace = barSlot !== 'sentinel';
   const showIntelligence = showSectionDiscovery && checkDrawerVisible('intelligence');
   const showInbox = showSectionDiscovery && checkDrawerVisible('inbox');
 
@@ -276,10 +303,10 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       window.removeEventListener(COMMUNICATIONS_SEEN_EVENT, onSeen);
     };
   }, [firebaseUser?.uid, showInbox]);
-  const showExplore = showSectionDiscovery && checkDrawerVisible('explore');
-  const showPublications = showSectionDiscovery && checkDrawerVisible('publications');
-  const showServices = showSectionDiscovery && checkDrawerVisible('services');
-  const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons');
+  const showExplore = showSectionDiscovery && checkDrawerVisible('explore') && barSlot !== 'explore';
+  const showPublications = showSectionDiscovery && checkDrawerVisible('publications') && barSlot !== 'publications';
+  const showServices = showSectionDiscovery && checkDrawerVisible('services') && barSlot !== 'services';
+  const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons') && barSlot !== 'missing_persons';
   const showCommunityTrust = showSectionDiscovery && checkDrawerVisible('community_trust');
 
   const showPro = showSectionMySpace && checkDrawerVisible('pro_dashboard');
@@ -289,8 +316,12 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showSettings = showSectionAppSupport && checkDrawerVisible('settings');
   const showHelp = showSectionAppSupport && checkDrawerVisible('support');
   const showSupportChat = showSectionAppSupport && checkDrawerVisible('support_chat');
+  // « Qui est derrière AfriSOS » : dernier bouton du menu (visibilité suivie par le module « about »)
+  const showAboutPage = showSectionAppSupport && isModuleVisible('about');
   const showPwa = showSectionAppSupport && effectiveIsSuperFounder && checkDrawerVisible('pwa_diagnostic');
   const showFounder = effectiveIsSuperFounder && checkDrawerVisible('founder_throne');
+  // Pages publiques (SEO) : raccourcis réservés au Fondateur, sous « Diagnostic PWA »
+  const showPublicPages = showSectionAppSupport && effectiveIsSuperFounder;
 
   // Disable background scrolling when drawer is open
   useEffect(() => {
@@ -319,7 +350,98 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  const publicPagesModal = isPublicPagesOpen && showPublicPages && typeof document !== 'undefined' ? createPortal(
+    <div
+      data-testid="public-pages-modal"
+      data-desktop-overlay="true"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+      onClick={() => setIsPublicPagesOpen(false)}
+    >
+      <div
+        className="w-full max-w-sm rounded-3xl bg-[#0B0B0C] light:bg-white border border-[#D4AF37]/40 p-5 space-y-3 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-white light:text-[#171513]">Pages publiques</h3>
+          <button type="button" onClick={() => setIsPublicPagesOpen(false)} aria-label="Fermer" className="px-3 py-1.5 rounded-full bg-white/10 light:bg-black/5 text-xs font-bold text-white light:text-[#171513] cursor-pointer">Fermer ✕</button>
+        </div>
+        <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Ces pages sont lues par Google. Touche le nom pour l'ouvrir, ou « Modifier » pour changer ses textes.</p>
+        {PUBLIC_SEO_PAGES.map((pg) => (
+          <div key={pg.path} className="flex items-stretch gap-2">
+            <button
+              type="button"
+              data-testid={`public-page-${pg.path.slice(1)}`}
+              onClick={() => { try { window.open(pg.path, '_blank', 'noopener'); } catch { window.location.assign(pg.path); } }}
+              className="flex-1 min-w-0 min-h-[44px] px-4 rounded-xl bg-[#D4AF37] text-black text-xs font-black text-left flex items-center justify-between gap-2 cursor-pointer active:scale-[0.98] transition-transform"
+            >
+              <span className="truncate">{pg.label}</span>
+              <span className="font-mono text-[10px] opacity-70 shrink-0 hidden min-[400px]:inline">{pg.path}</span>
+            </button>
+            <button
+              type="button"
+              data-testid={`public-page-edit-${pg.path.slice(1)}`}
+              onClick={() => setEditingPage({ path: pg.path, label: pg.label })}
+              className="shrink-0 min-h-[44px] px-3 rounded-xl bg-white/10 light:bg-black/5 border border-[#D4AF37]/40 text-white light:text-[#171513] text-xs font-black cursor-pointer active:scale-95 transition-transform"
+            >
+              Modifier
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>,
+    document.body
+  ) : null;
+
+  const openLinkModal = isOpenLinkOpen && showPublicPages && typeof document !== 'undefined' ? createPortal(
+    <div
+      data-testid="open-link-modal"
+      data-desktop-overlay="true"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+      onClick={() => setIsOpenLinkOpen(false)}
+    >
+      <div
+        className="w-full max-w-sm rounded-3xl bg-[#0B0B0C] light:bg-white border border-[#D4AF37]/40 p-5 space-y-3 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-white light:text-[#171513]">Ouvrir un lien</h3>
+          <button type="button" onClick={() => setIsOpenLinkOpen(false)} aria-label="Fermer" className="px-3 py-1.5 rounded-full bg-white/10 light:bg-black/5 text-xs font-bold text-white light:text-[#171513] cursor-pointer">Fermer</button>
+        </div>
+        <p className="text-[11px] text-gray-400 light:text-[#6B6661]">Colle un lien AfriSOS (par exemple une invitation « contact proche ») puis valide : la page s'ouvre ici.</p>
+        <input
+          type="text"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          data-testid="open-link-input"
+          value={openLinkValue}
+          onChange={(e) => { setOpenLinkValue(e.target.value); setOpenLinkError(''); }}
+          placeholder="https://afrisos.online/c/…"
+          className="w-full min-h-[44px] px-3 rounded-xl bg-white/10 light:bg-black/5 border border-white/10 light:border-black/10 text-xs text-white light:text-[#171513]"
+        />
+        {openLinkError && <p data-testid="open-link-error" className="text-[11px] font-bold text-red-400">{openLinkError}</p>}
+        <button
+          type="button"
+          data-testid="open-link-submit"
+          onClick={() => {
+            const r = parseAppLink(openLinkValue, window.location.hostname);
+            if (r.ok === false) { setOpenLinkError(APP_LINK_ERRORS[r.reason]); return; }
+            window.location.assign(r.target);
+          }}
+          className="w-full min-h-[44px] px-4 rounded-xl bg-[#D4AF37] text-black text-xs font-black cursor-pointer active:scale-95 transition-all"
+        >
+          Ouvrir
+        </button>
+      </div>
+    </div>,
+    document.body
+  ) : null;
+
+  const pageEditorModal = editingPage && showPublicPages ? <PublicPagesEditorModal path={editingPage.path} label={editingPage.label} onClose={() => setEditingPage(null)} /> : null;
+
+  const quickModal = isQuickOpen && showPublicPages ? <QuickPanelModal onClose={() => setIsQuickOpen(false)} /> : null;
+
+  if (!isOpen) return (<>{publicPagesModal}{openLinkModal}{quickModal}{pageEditorModal}</>);
 
   return (
     <div className="drawer fixed inset-0 z-[9999] flex animate-in fade-in duration-200">
@@ -409,7 +531,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       {statusLabel}
                     </span>
                     <span className="text-[10px] font-mono font-bold text-emerald-400 light:text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                      {user.trustScore}/100 Confiance
+                      {drawerIsFounder ? `${user.trustScore}/100 Confiance` : (realTrustIndex !== null ? `${realTrustIndex}/100 Confiance` : 'Confiance : en calcul')}
                     </span>
                   </div>
                 </div>
@@ -486,7 +608,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   onClose();
                   onOpenDailySummary();
                 }}
-                className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99] min-h-[44px] cursor-pointer"
+                className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99] min-h-[44px] cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] shrink-0">
@@ -506,16 +628,40 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* B. SECTION 1: SÉCURITÉ & VIGILANCE */}
           {showSectionSecurity && (showMap || showTripProtection || showFamily || showCopilot) && (
             <div className="space-y-1.5" data-testid="drawer-security-section">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+              <div className="relative flex items-center justify-between px-1">
+                <button type="button" data-testid="drawer-section-toggle-security" aria-expanded={openSections.security} onClick={() => toggleSection('security')} className="w-full min-h-[44px] px-3 rounded-xl flex flex-row-reverse items-center justify-between gap-2 text-left text-xs font-mono font-bold uppercase tracking-wider text-[#8a6d12] dark:text-[#D4AF37] light:text-[#7A5B00] bg-transparent border border-[#D4AF37]/30 active:bg-[#D4AF37]/10 transition-colors">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openSections.security ? '' : '-rotate-90'}`} />
                   SÉCURITÉ & VIGILANCE
-                </span>
+                </button>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_security_vigilance')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1.5 pt-1 ml-4 pl-2 border-l border-[#D4AF37]/30 ${openSections.security ? '' : 'hidden'}`}>
+                {/* Sentinelles : visible ici seulement s'il a perdu sa place dans la barre du bas */}
+                {showSentinel && sentinelAccess && sentinelLostNavPlace && onOpenSentinelHub && (
+                  <button
+                    data-testid="drawer-sentinel-item"
+                    onClick={() => {
+                      onClose();
+                      onOpenSentinelHub();
+                    }}
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Sentinelles</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">Veille citoyenne & missions</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
                 {/* Carte Interactive & Radars */}
                 {showMap && onOpenMap && (
                   <button
@@ -523,7 +669,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenMap();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99] min-h-[44px]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99] min-h-[44px]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
@@ -554,7 +700,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenTripProtection();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-red-500/10 text-red-400 group-hover:bg-red-500 group-hover:text-black transition-colors shrink-0">
@@ -585,7 +731,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenFamily();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 group-hover:bg-indigo-500 group-hover:text-black transition-colors shrink-0">
@@ -616,11 +762,11 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenCopilot();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 group-hover:bg-cyan-500 group-hover:text-black transition-colors shrink-0">
-                        <Sparkles className="w-4 h-4" />
+                        <Bot className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -646,16 +792,17 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* C. SECTION 2: DÉCOUVERTE & SERVICES */}
           {showSectionDiscovery && (showExplore || showPublications || showServices || showMissingPersons || showIntelligence || showInbox || ((isScamHunterActive || effectiveIsSuperFounder) && Boolean(onOpenScamReport))) && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+              <div className="relative flex items-center justify-between px-1">
+                <button type="button" data-testid="drawer-section-toggle-discovery" aria-expanded={openSections.discovery} onClick={() => toggleSection('discovery')} className="w-full min-h-[44px] px-3 rounded-xl flex flex-row-reverse items-center justify-between gap-2 text-left text-xs font-mono font-bold uppercase tracking-wider text-[#8a6d12] dark:text-[#D4AF37] light:text-[#7A5B00] bg-transparent border border-[#D4AF37]/30 active:bg-[#D4AF37]/10 transition-colors">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openSections.discovery ? '' : '-rotate-90'}`} />
                   DÉCOUVERTES & SERVICES
-                </span>
+                </button>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_discovery_services')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1.5 pt-1 ml-4 pl-2 border-l border-[#D4AF37]/30 ${openSections.discovery ? '' : 'hidden'}`}>
                 {/* Publications Citoyennes */}
                 {showPublications && onOpenPublications && (
                   <button
@@ -663,7 +810,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenPublications();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
@@ -694,7 +841,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenExplore();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
@@ -725,7 +872,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenServices();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-orange-500/10 text-orange-400 group-hover:bg-orange-500 group-hover:text-black transition-colors shrink-0">
@@ -756,7 +903,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenMissingPersons();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors shrink-0">
@@ -786,7 +933,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenCommunityTrust();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors shrink-0">
@@ -817,7 +964,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenIntelligence();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors shrink-0">
@@ -848,7 +995,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenCommunications();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400 group-hover:bg-amber-500 group-hover:text-black transition-colors shrink-0">
@@ -877,14 +1024,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
-                {/* Chasseur d'arnaques (Scam Hunter) - Bêta */}
+                {/* Chasseur d'arnaques (Scam Hunter) */}
                 {isScamHunterActive && onOpenScamReport && (
                   <button
                     onClick={() => {
                       onClose();
                       onOpenScamReport();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500 group-hover:bg-amber-500 group-hover:text-black transition-colors shrink-0">
@@ -894,9 +1041,6 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
                             Chasseur d'arnaques
-                          </span>
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-600 dark:text-amber-400">
-                            BÊTA
                           </span>
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
@@ -914,16 +1058,17 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* D. SECTION 3: MON ESPACE & OFFRES */}
           {showSectionMySpace && (showWallet || showMonetization || showPro) && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+              <div className="relative flex items-center justify-between px-1">
+                <button type="button" data-testid="drawer-section-toggle-myspace" aria-expanded={openSections.myspace} onClick={() => toggleSection('myspace')} className="w-full min-h-[44px] px-3 rounded-xl flex flex-row-reverse items-center justify-between gap-2 text-left text-xs font-mono font-bold uppercase tracking-wider text-[#8a6d12] dark:text-[#D4AF37] light:text-[#7A5B00] bg-transparent border border-[#D4AF37]/30 active:bg-[#D4AF37]/10 transition-colors">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openSections.myspace ? '' : '-rotate-90'}`} />
                   MON ESPACE & OFFRES
-                </span>
+                </button>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_my_space_offers')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1.5 pt-1 ml-4 pl-2 border-l border-[#D4AF37]/30 ${openSections.myspace ? '' : 'hidden'}`}>
                 {/* Wallet */}
                 {showWallet && (
                   <button
@@ -931,7 +1076,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenWallet?.();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
@@ -940,14 +1085,14 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-xs font-bold text-[#171513] dark:text-white block">
-                            Wallet
+                            Boutique
                           </span>
                           {isSuperFounder && (
                             <FounderStatusBadge status={getModuleStatus('wallet')} />
                           )}
                         </div>
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
-                          Crédit prépayé & services
+                          Jetons, offres & abonnements
                         </span>
                       </div>
                     </div>
@@ -962,7 +1107,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenMonetization();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
@@ -993,7 +1138,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenPro();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
@@ -1023,16 +1168,17 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           {/* E. SECTION 4: APPLICATION & SUPPORT */}
           {showSectionAppSupport && (showSettings || showHelp || showSupportChat || showPwa) && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-gray-400 light:text-[#8C867E] block">
+              <div className="relative flex items-center justify-between px-1">
+                <button type="button" data-testid="drawer-section-toggle-support" aria-expanded={openSections.support} onClick={() => toggleSection('support')} className="w-full min-h-[44px] px-3 rounded-xl flex flex-row-reverse items-center justify-between gap-2 text-left text-xs font-mono font-bold uppercase tracking-wider text-[#8a6d12] dark:text-[#D4AF37] light:text-[#7A5B00] bg-transparent border border-[#D4AF37]/30 active:bg-[#D4AF37]/10 transition-colors">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${openSections.support ? '' : '-rotate-90'}`} />
                   APPLICATION & SUPPORT
-                </span>
+                </button>
                 {effectiveIsSuperFounder && (
                   <FounderStatusBadge status={getModuleStatus('drawer_app_support')} />
                 )}
               </div>
 
-              <div className="space-y-1">
+              <div className={`space-y-1.5 pt-1 ml-4 pl-2 border-l border-[#D4AF37]/30 ${openSections.support ? '' : 'hidden'}`}>
                 {/* Paramètres */}
                 {showSettings && (
                   <button
@@ -1040,7 +1186,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenSettings();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-gray-800 light:bg-[#EFECE3] text-gray-300 light:text-[#171513] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
@@ -1071,7 +1217,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenHelp();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400 group-hover:bg-blue-500 group-hover:text-black transition-colors shrink-0">
@@ -1102,7 +1248,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenSupportChat();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 hover:border-[#D4AF37] transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 hover:border-[#D4AF37] transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-[#D4AF37] text-black font-bold shrink-0">
@@ -1131,6 +1277,29 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                   </button>
                 )}
 
+                {/* Qui est derrière AfriSOS : juste après la Messagerie */}
+                {showAboutPage && onOpenAbout && (
+                  <button
+                    data-testid="drawer-about-item"
+                    onClick={() => {
+                      onClose();
+                      onOpenAbout();
+                    }}
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-[#D4AF37]/10 text-[#D4AF37] group-hover:bg-[#D4AF37] group-hover:text-black transition-colors shrink-0">
+                        <Info className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Qui est derrière AfriSOS</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">Le fondateur, nos engagements, contact</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
                 {/* Diagnostic PWA */}
                 {showPwa && onOpenPwaDiagnostic && (
                   <button
@@ -1138,7 +1307,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                       onClose();
                       onOpenPwaDiagnostic();
                     }}
-                    className="w-full p-2.5 rounded-xl bg-white/5 light:bg-[#FFFFFF] border border-white/5 light:border-[#E5E0D5] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between text-left group active:scale-[0.99]"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400 group-hover:bg-purple-500 group-hover:text-black transition-colors shrink-0">
@@ -1156,6 +1325,69 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
                         <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">
                           Statut cache & SW
                         </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
+                {/* Tableau rapide (lecture seule) — Fondateur seulement */}
+                {showPublicPages && (
+                  <button
+                    type="button"
+                    data-testid="drawer-quick-panel"
+                    onClick={() => setIsQuickOpen(true)}
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors shrink-0">
+                        <Activity className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Tableau rapide</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">SMS, paiement, version, état du site</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
+                {/* Ouvrir un lien (invitation contact proche…) — Fondateur seulement */}
+                {showPublicPages && (
+                  <button
+                    type="button"
+                    data-testid="drawer-open-link"
+                    onClick={() => { setOpenLinkValue(''); setOpenLinkError(''); setIsOpenLinkOpen(true); }}
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-sky-500/10 text-sky-400 group-hover:bg-sky-500 group-hover:text-black transition-colors shrink-0">
+                        <Globe className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Ouvrir un lien</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">Coller une invitation ou un lien AfriSOS</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
+                  </button>
+                )}
+
+                {/* Pages publiques (SEO) — Fondateur seulement */}
+                {showPublicPages && (
+                  <button
+                    type="button"
+                    data-testid="drawer-public-pages"
+                    onClick={() => setIsPublicPagesOpen(true)}
+                    className="relative w-full p-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] shadow-[0_1px_0_rgba(0,0,0,0.3)] light:shadow-[0_1px_0_#E5E0D5] active:translate-y-px hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black transition-colors shrink-0">
+                        <Globe className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#171513] dark:text-white block">Pages publiques</span>
+                        <span className="text-[10px] text-gray-400 light:text-[#6B6661] block truncate">À propos, FAQ… (visibles par Google)</span>
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-[#D4AF37] shrink-0" />
@@ -1252,6 +1484,10 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           setShowCityMenu(false);
         }}
       />
+      {publicPagesModal}
+      {openLinkModal}
+      {quickModal}
+      {pageEditorModal}
     </div>
   );
 };

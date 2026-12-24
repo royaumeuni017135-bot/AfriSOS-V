@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, sortFeedItems } from '../../hooks/useUnifiedFeed';
 import { 
@@ -40,7 +41,7 @@ import { voteIncident } from '../../utils/storage';
 import { getVoteErrorMessage } from '../VoteButtons';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 
-export type FeedFilter = 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED' | 'HIDDEN';
+export type FeedFilter = 'ONGOING' | 'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED' | 'HIDDEN';
 
 export interface FeedItemGroup {
   id: string;
@@ -155,14 +156,22 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   const photoFeedOff = useFeatureBlocked('publications_photo');
   const videoFeedOff = useFeatureBlocked('publications_video');
 
+  const founderModeActive = useFounderModeActive();
   const isSuperFounder = useMemo(() => {
-    return PublicationService.isFounder(user.email);
-  }, [user.email]);
+    return founderModeActive && PublicationService.isFounder(user.email);
+  }, [user.email, founderModeActive]);
   
   // États locaux
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
+  // Le fil n'est montré qu'après la réponse du serveur (sinon une publication supprimée peut clignoter) ; repli après 3 s ou hors ligne.
+  const [feedReady, setFeedReady] = useState<boolean>(() => !PublicationRepository.isAwaitingServerConfirmation?.() || (typeof navigator !== 'undefined' && navigator.onLine === false));
+  useEffect(() => {
+    if (feedReady) return;
+    const t = setTimeout(() => setFeedReady(true), 3000);
+    return () => clearTimeout(t);
+  }, [feedReady]);
   const [isLoadingMoreFeed, setIsLoadingMoreFeed] = useState(false);
-  const [filter, setFilter] = useState<FeedFilter>(initialFilter);
+  const [filter, setFilter] = useState<FeedFilter>(initialFilter === 'ALL' ? 'ONGOING' : initialFilter); // « En cours » est le filtre par défaut
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'RESOLVED'>('ALL');
   const [savedIds, setSavedIds] = useState<string[]>(() => PublicationService.getSavedPublicationIds(user.id));
   const [calendarSelectedDate, setCalendarSelectedDate] = useState<string | null>(null);
@@ -173,7 +182,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     return IncidentRepository.isDemoMode() ? raw : raw.filter(inc => !isMockIncident(inc));
   }, [incidents, selectedCity]);
 
-  // 2. Flux unifié (exactement le même hook que HomeView.tsx)
+  // 2. Flux unifié (même hook que HomeView.tsx). Dans le fil communautaire, les publications expirées restent visibles (marquées « terminé ») ; l'accueil, lui, ne montre que l'actif.
   const currentUid = firebaseUser?.uid || user.id;
   const { feedItems: allFeedItems } = useUnifiedFeed(
     alerts, 
@@ -181,7 +190,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
     publications, 
     selectedCity, 
     currentUid, 
-    { excludeMine: false, includeHidden: isSuperFounder, includeExpired: filter === 'EXPIRED' || statusFilter === 'RESOLVED' || Boolean(focusedPublicationId) }
+    { excludeMine: false, includeHidden: isSuperFounder, includeExpired: true }
   );
 
   // État de la Bottom-Sheet dédiée aux commentaires (Android First)
@@ -245,6 +254,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
         });
         return reuseUnchangedPublications(prev, mergedPubs);
       });
+      if (!PublicationRepository.isAwaitingServerConfirmation?.()) setFeedReady(true);
       console.log('[PUB_LIFECYCLE] FEED_STATE', { count: merged.length, ids: merged.map(p => p.id) });
 
       // Audit logs requested by the user
@@ -568,6 +578,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {
         id: firebaseUser?.uid || auth?.currentUser?.uid || user.id,
         name: getPublicAuthorName(user),
+        publicPseudo: user.publicPseudo,
         avatar: getSafePublicAvatar(user, user.publicAvatar),
         level: user.level
       },
@@ -694,9 +705,23 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   };
 
   // Filtering feed items according to active filter tab
+  // « En cours » = tout ce qui est encore actif (ni expiré, ni terminé/résolu)
+  const isOngoingItem = (i: VigilanceFeedItem): boolean => {
+    if (i.itemType === 'INCIDENT' && i.incidentData) {
+      return !isIncidentExpired(i.incidentData) && i.incidentData.intelligenceStatus !== 'EXPIRED' && i.status !== 'RESOLVED';
+    }
+    if (i.itemType === 'PUBLICATION' && i.publicationData) {
+      return !isPublicationExpired(i.publicationData, incidents) && i.publicationData.currentStatus !== 'termine';
+    }
+    return i.status !== 'RESOLVED';
+  };
+
   const filteredFeedItems = useMemo(() => {
     let items: VigilanceFeedItem[] = [];
     switch (filter) {
+      case 'ONGOING':
+        items = allFeedItems.filter(isOngoingItem);
+        break;
       case 'PHOTOS':
         items = allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO');
         break;
@@ -791,6 +816,7 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
   // Compteurs réels exacts
   const counts = useMemo(() => {
     return {
+      ongoing: allFeedItems.filter(isOngoingItem).length,
       all: allFeedItems.length,
       photos: allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'PHOTO').length,
       videos: allFeedItems.filter(i => i.itemType === 'PUBLICATION' && i.publicationData?.mediaType === 'VIDEO').length,
@@ -864,6 +890,24 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
 
       {/* 2. FILTRES DE CONTENU (Android First - Horizontaux) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs" id="publications-filters">
+        <button
+          type="button"
+          data-testid="filter-ongoing"
+          onClick={() => setFilter('ONGOING')}
+          className={`px-3 py-2 rounded-2xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 min-h-[40px] ${
+            filter === 'ONGOING'
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800'
+          }`}
+        >
+          <span>🟢 En cours</span>
+          {counts.ongoing > 0 && (
+            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-black/20 text-white">
+              {counts.ongoing}
+            </span>
+          )}
+        </button>
+
         <button
           type="button"
           onClick={() => setFilter('ALL')}
@@ -1036,7 +1080,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
       {!showFeed && !isSuperFounder ? null : (
         <div className="space-y-4" id="publications-list">
 
-        {filteredFeedItems.length === 0 ? (
+        {!feedReady ? (
+          <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80" data-testid="publications-loading">
+            <span className="text-sm font-bold text-gray-600 dark:text-gray-400 animate-pulse">Chargement du fil…</span>
+          </div>
+        ) : filteredFeedItems.length === 0 ? (
           <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 space-y-3">
             <span className="text-3xl block">📡</span>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">
@@ -1051,6 +1099,11 @@ export const PublicationsView: React.FC<PublicationsViewProps> = ({
                 ? 'Les alertes et incidents résolus ou ayant dépassé leur durée de vie apparaissent ici.'
                 : 'Partagez la première photo ou vidéo pour tenir votre quartier informé des conditions réelles.'}
             </p>
+            {filter === 'EXPIRED' && (
+              <p data-testid="expired-diagnostic" className="text-[10px] font-mono text-gray-500 dark:text-gray-500">
+                Diagnostic : {publications.length} publication(s) chargée(s), {publications.filter(p => p.isIndefinite).length} sans durée, {allFeedItems.length} élément(s) dans le fil, {counts.expired} expiré(s).
+              </p>
+            )}
           </div>
         ) : (
           groupedFeedItems.map((group) => (

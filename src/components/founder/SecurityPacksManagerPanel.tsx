@@ -97,6 +97,7 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
             setFreeSettings({
               freeDailySosSmsLimit: Number(data.settings.freeDailySosSmsLimit ?? DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit),
               freeMaxAutoContacts: Number(data.settings.freeMaxAutoContacts ?? DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts),
+              smsUnitPriceXof: Number(data.settings.smsUnitPriceXof) > 0 ? Number(data.settings.smsUnitPriceXof) : DEFAULT_SECURITY_SETTINGS.smsUnitPriceXof,
               updatedAt: data.settings.updatedAt,
               updatedBy: data.settings.updatedBy
             });
@@ -148,6 +149,7 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
               setFreeSettings({
                 freeDailySosSmsLimit: Number(d.freeDailySosSmsLimit ?? DEFAULT_SECURITY_SETTINGS.freeDailySosSmsLimit),
                 freeMaxAutoContacts: Number(d.freeMaxAutoContacts ?? DEFAULT_SECURITY_SETTINGS.freeMaxAutoContacts),
+                smsUnitPriceXof: Number(d.smsUnitPriceXof) > 0 ? Number(d.smsUnitPriceXof) : DEFAULT_SECURITY_SETTINGS.smsUnitPriceXof,
                 updatedAt: d.updatedAt,
                 updatedBy: d.updatedBy
               });
@@ -308,7 +310,8 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
         },
         body: JSON.stringify({
           freeDailySosSmsLimit: Number(freeSettings.freeDailySosSmsLimit),
-          freeMaxAutoContacts: Number(freeSettings.freeMaxAutoContacts)
+          freeMaxAutoContacts: Number(freeSettings.freeMaxAutoContacts),
+          smsUnitPriceXof: Number(freeSettings.smsUnitPriceXof || 15)
         })
       });
       const data = await res.json();
@@ -466,7 +469,7 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
             <div>
               <label className="block text-[9.5px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">
                 SOS av. SMS / jour (0-50)
@@ -507,6 +510,27 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
               />
             </div>
 
+            <div>
+              <label className="block text-[9.5px] font-mono font-bold text-gray-700 dark:text-gray-300 mb-1">
+                Prix de vente d'un SMS (F)
+              </label>
+              <input
+                type="number"
+                min={5}
+                max={200}
+                required
+                value={freeSettings.smsUnitPriceXof ?? 15}
+                onChange={(e) =>
+                  setFreeSettings({
+                    ...freeSettings,
+                    smsUnitPriceXof: Number(e.target.value)
+                  })
+                }
+                className="w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-mono font-black text-xs"
+              />
+              <span className="block text-[9px] text-gray-500 dark:text-gray-400 mt-0.5">Si tu le changes, les totaux de SMS des packs sont recalculés.</span>
+            </div>
+
             <button
               type="submit"
               disabled={savingFreeSettings}
@@ -535,7 +559,7 @@ export const SecurityPacksManagerPanel: React.FC<SecurityPacksManagerPanelProps>
           <p className="text-[10.5px] text-gray-600 dark:text-gray-400">
             Chaque utilisateur ne peut le faire qu'une seule fois. Il s'arrête tout seul à la fin du délai (6 SOS/jour, 5 contacts, comme un pack). Seul « Nouvelle campagne » permet à tout le monde de le refaire.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
             <label className="flex items-center gap-2 min-h-[40px] font-bold text-gray-800 dark:text-gray-200 cursor-pointer">
               <input type="checkbox" checked={trialEnabled} onChange={(e) => setTrialEnabled(e.target.checked)} className="w-4 h-4" />
               Essai ouvert aux utilisateurs

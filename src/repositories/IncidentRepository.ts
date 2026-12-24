@@ -397,7 +397,7 @@ export class IncidentRepository {
   static async syncToFirestoreWithTimeout(
     incident: Incident,
     timeoutMs = 45000
-  ): Promise<{ synced: boolean; timedOut: boolean; error?: string }> {
+  ): Promise<{ synced: boolean; timedOut: boolean; error?: string; denied?: boolean; deniedMessage?: string }> {
     if (!db) return { synced: false, timedOut: false };
     const currentAuthUid = auth?.currentUser?.uid;
     const effectiveAuthorId = currentAuthUid || incident.authorId || 'sentinel_guest';
@@ -408,7 +408,7 @@ export class IncidentRepository {
     });
 
     let timer: any;
-    const timeoutPromise = new Promise<{ synced: boolean; timedOut: boolean; error?: string }>((resolve) => {
+    const timeoutPromise = new Promise<{ synced: boolean; timedOut: boolean; error?: string; denied?: boolean; deniedMessage?: string }>((resolve) => {
       timer = setTimeout(() => {
         console.warn(`[IncidentRepository] Firestore sync a dépassé le délai maximal de ${timeoutMs}ms pour ${incident.id}`);
         this.handleSyncFailure(incident);
@@ -421,23 +421,38 @@ export class IncidentRepository {
         clearTimeout(timer);
         return { synced: true, timedOut: false };
       })
-      .catch((err: any) => {
+      .catch(async (err: any) => {
         clearTimeout(timer);
         console.warn(`[IncidentRepository] Erreur écriture Firestore pour ${incident.id}:`, err);
         if (isPermissionDenied(err)) {
           // Refus de droits : on explique la vraie cause (e-mail, pseudo, session) au lieu d'un message trompeur
-          void explainWriteDenied(err).then((r) => {
-            try {
-              NotificationRepository.add({ title: 'Action bloquée', message: r.message, type: 'system', iconName: 'AlertTriangle' });
-            } catch { /* ignore */ }
-          });
-          return { synced: false, timedOut: false, error: err?.message };
+          let message = '';
+          try {
+            const r = await explainWriteDenied(err);
+            message = r.message;
+            NotificationRepository.add({ title: 'Signalement non publié', message: r.message, type: 'system', iconName: 'AlertTriangle' });
+          } catch { /* ignore */ }
+          return { synced: false, timedOut: false, error: err?.message, denied: true, deniedMessage: message };
         }
         this.handleSyncFailure(incident);
         return { synced: false, timedOut: false, error: err?.message };
       });
 
     return Promise.race([writePromise, timeoutPromise]);
+  }
+
+  /**
+   * Signalement refusé par le serveur : on retire la copie gardée sur ce téléphone (pour ne pas faire croire
+   * qu'il est publié) et on libère le délai anti-spam pour que la personne puisse réessayer tout de suite.
+   */
+  static discardRefused(incidentId: string): void {
+    try {
+      this.saveAll(this.getAll().filter(i => i.id !== incidentId));
+      const uid = auth?.currentUser?.uid;
+      if (uid) lastIncidentCreationTimes.delete(uid);
+    } catch (e) {
+      console.error('Erreur discardRefused:', e);
+    }
   }
 
   /**
@@ -528,7 +543,7 @@ export class IncidentRepository {
     setTimeout(() => { this.retryPendingSync(); }, 12000);
   }
 
-  static async update(incidentId: string, updates: Partial<Incident>, options?: { strict?: boolean }): Promise<Incident[]> {
+  static async update(incidentId: string, updates: Partial<Incident>, options?: { strict?: boolean; firestoreOmit?: string[] }): Promise<Incident[]> {
     const all = this.getAll();
     if (!assertEmailVerifiedForAction()) {
       if (options?.strict) {
@@ -550,6 +565,8 @@ export class IncidentRepository {
               delete cleanUpdates[key];
             }
           });
+          // Champs gardés en local seulement (réservés au Fondateur côté serveur : les règles refuseraient tout l'envoi)
+          (options?.firestoreOmit || []).forEach(key => { delete cleanUpdates[key]; });
           await updateDoc(incidentRef, cleanUpdates);
         }
       } catch (err: any) {
@@ -584,7 +601,7 @@ export class IncidentRepository {
         const incidentRef = doc(db, 'incidents', incidentId);
         const timeoutPromise = new Promise<never>((_, reject) => {
           timeoutId = setTimeout(() => {
-            const timeoutErr: any = new Error('Timeout suppression Firestore (10s)');
+            const timeoutErr: any = new Error('Timeout suppression (10s)');
             timeoutErr.code = 'delete-timeout';
             reject(timeoutErr);
           }, 10000);

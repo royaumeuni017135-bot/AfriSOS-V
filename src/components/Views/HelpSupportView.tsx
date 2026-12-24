@@ -4,7 +4,7 @@ import {
   ArrowLeft, 
   HelpCircle, 
   Search, 
-  MessageSquare, 
+  MessageSquare, PhoneCall, 
   User, 
   ShieldCheck, 
   AlertTriangle, 
@@ -22,7 +22,6 @@ import {
   Wallet,
   Briefcase,
   Globe,
-  Share2,
   ExternalLink
 } from 'lucide-react';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
@@ -30,14 +29,18 @@ import { db, isFirestore } from '../../config/firebase';
 import { SentinelleUser } from '../../types';
 import { useSubFeature, useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { PageHeader } from '../Navigation/PageHeader';
+import { NetworkBadge } from '../common/NetworkBadge';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { subscribeToContactSettings, AppContactSettings, getWhatsAppLink } from '../../services/contactConfigService';
-import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA, isFaqCategoryEnabled } from '../../services/faqConfigService';
+import { subscribeToFaqSettings, FAQCategoryData, INITIAL_FAQ_DATA, isFaqCategoryEnabled, FAQ_ITEM_MODULES } from '../../services/faqConfigService';
 
 interface HelpSupportViewProps {
   onBack: () => void;
   user: SentinelleUser;
   onOpenSupportChat: () => void;
   onOpenLegalTexts?: () => void;
+  /** Ouvre « Qui est derrière AfriSOS » directement sur la section contact */
+  onOpenAbout?: () => void;
 }
 
 export interface FAQItem {
@@ -74,7 +77,7 @@ const CATEGORY_INFO_MAP: Record<string, { title: string; description: string; de
   carte: { title: '🗺️ Carte & Radars', description: 'Incidents temps réel, zones de vigilance & filtres', defaultOrder: 2 },
   trajet: { title: '🛡️ Protection de Trajet', description: 'Accompagnement intelligent, checkpoints & déviations', defaultOrder: 3 },
   notifications: { title: '🔔 Alertes & Notifications', description: 'Canaux d’alerte, push, sonneries & périmètre', defaultOrder: 4 },
-  wallet: { title: '💳 Wallet & Portefeuille', description: 'Recharges Mobile Money, retraits & commissions', defaultOrder: 5 },
+  wallet: { title: '🛍️ Boutique & Paiements', description: 'Jetons, offres, abonnements et reçus', defaultOrder: 5 },
   compte: { title: '👤 Compte & Profil', description: 'Connexion Google, identité, score de confiance & profil', defaultOrder: 6 },
   business: { title: '💼 Abonnements & Espace Pro', description: 'Flottes, convois, surveillance d’entreprises et formules business', defaultOrder: 7 },
   pro: { title: '💼 Abonnements & Espace Pro', description: 'Flottes, convois, surveillance d’entreprises et formules business', defaultOrder: 7 },
@@ -88,7 +91,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   onBack,
   user,
   onOpenSupportChat,
-  onOpenLegalTexts
+  onOpenLegalTexts, onOpenAbout
 }) => {
   const { modules, getModule, isModuleVisible, isModuleOperationalForCitizen } = useModuleRegistry();
   const showSupportFaq = isModuleVisible('support_faq');
@@ -227,6 +230,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   };
 
   // Filtrage citoyen via la fonction commune unique isModuleVisible et statut désactivé par le fondateur
+  const sentinelAccessHelp = useSentinelAccess();
   const activeAndVisibleEntries = useMemo(() => {
     const isCategoryModuleVisible = (catId?: string): boolean => {
       if (!catId) return true;
@@ -238,7 +242,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       // 2. Synchronisation avec le registre des modules
       if (catId === 'wallet') return isModuleVisible('wallet');
       if (catId === 'business' || catId === 'pro') return isModuleVisible('monetization') || isModuleVisible('pro_dashboard');
-      if (catId === 'sentinelle') return isModuleVisible('sentinel');
+      if (catId === 'sentinelle') return isModuleVisible('sentinel') && sentinelAccessHelp;
       if (catId === 'trajet') return isModuleVisible('trip_protection');
       if (catId === 'carte') return isModuleVisible('map');
       return true;
@@ -255,6 +259,9 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
             return false;
           }
         }
+        // Question liée à un module : si le module est masqué ou fermé, la question disparaît aussi
+        const linked = FAQ_ITEM_MODULES[entry.id];
+        if (linked && !isModuleVisible(linked)) return false;
         return true;
       });
     }
@@ -266,6 +273,9 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
       if (!isFaqCategoryEnabled(cat)) return;
       if (!isCategoryModuleVisible(cat.id)) return;
       (cat.items || []).forEach((item, itemIdx) => {
+        // Question liée à un module : masquée avec lui
+        const linkedModule = FAQ_ITEM_MODULES[item.id];
+        if (linkedModule && !isModuleVisible(linkedModule)) return;
         fallbackEntries.push({
           id: item.id || `faq_${cat.id}_${itemIdx}`,
           categoryId: cat.id || 'assistance',
@@ -279,7 +289,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
     });
 
     return fallbackEntries;
-  }, [faqEntries, appSettingsCategories, modules, getModule, isModuleVisible]);
+  }, [faqEntries, appSettingsCategories, modules, getModule, isModuleVisible, sentinelAccessHelp]);
 
   // Construction des catégories groupées, triées et avec catégories vides cachées
   const faqCategories: FAQCategory[] = useMemo(() => {
@@ -452,106 +462,30 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                   href={waLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-2.5 px-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] dark:text-[#25D366] border border-[#25D366]/30 transition-all cursor-pointer"
+                  className="w-full min-h-[44px] py-2.5 px-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] dark:text-[#25D366] border border-[#25D366]/30 transition-all cursor-pointer"
                 >
-                  <Share2 className="w-4 h-4" />
+                  <NetworkBadge kind="wa-contact" size={28} iconUrl={contactSettings?.networkIcons?.['wa-contact']} />
                   <span>Écrire sur WhatsApp</span>
                 </a>
               )}
             </div>
+            {onOpenAbout && (
+              <button
+                type="button"
+                data-testid="help-contact-link"
+                onClick={() => {
+                  try { sessionStorage.setItem('afrisos_about_scroll', 'contact'); } catch { /* ignore */ }
+                  onOpenAbout();
+                }}
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 text-xs font-bold text-[#D4AF37] light:text-[#8A6D0B] hover:underline cursor-pointer"
+              >
+                <PhoneCall className="w-4 h-4" />
+                <span>Vous voulez nous contacter ? Cliquez ici</span>
+              </button>
+            )}
           </div>
         );
       })()}
-
-      {/* Official Contact Details Card */}
-      {hasAnyContact && contactSettings && (
-        <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-[#E5E0D5] dark:border-gray-800/80 pb-2">
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#6B6661] dark:text-gray-400">
-              Coordonnées Officielles & Réseaux
-            </span>
-            {contactSettings.supportHours && (
-              <span className="text-[10px] font-mono text-[#D4AF37] flex items-center gap-1">
-                <Clock className="w-3 h-3" />
-                <span>{contactSettings.supportHours}</span>
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {contactSettings.email && (
-              <a 
-                href={`mailto:${contactSettings.email}`}
-                className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold text-[#171513] dark:text-white flex items-center justify-between group transition-all cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <span className="text-base shrink-0">✉️</span>
-                  <span className="truncate">{contactSettings.email}</span>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-1" />
-              </a>
-            )}
-
-            {contactSettings.phone && (
-              <a 
-                href={`tel:${contactSettings.phone}`}
-                className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold text-[#171513] dark:text-white flex items-center justify-between group transition-all cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <span className="text-base shrink-0">📞</span>
-                  <span className="truncate">{contactSettings.phone}</span>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-1" />
-              </a>
-            )}
-
-            {contactSettings.facebookUrl && (
-              <a
-                href={contactSettings.facebookUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold text-[#171513] dark:text-white flex items-center justify-between group transition-all cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <Globe className="w-4 h-4 text-blue-500 shrink-0" />
-                  <span className="truncate">Facebook Officiel</span>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-1" />
-              </a>
-            )}
-
-            {contactSettings.tiktokUrl && (
-              <a
-                href={contactSettings.tiktokUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold text-[#171513] dark:text-white flex items-center justify-between group transition-all cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <Share2 className="w-4 h-4 text-pink-500 shrink-0" />
-                  <span className="truncate">TikTok AfriSOS</span>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-1" />
-              </a>
-            )}
-
-            {contactSettings.whatsappGroupUrl && (
-              <a
-                href={contactSettings.whatsappGroupUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-2xl bg-[#FAF7F0] dark:bg-[#111114] border border-[#E5E0D5] dark:border-gray-800 hover:border-[#D4AF37] text-xs font-bold text-[#171513] dark:text-white flex items-center justify-between group transition-all cursor-pointer min-h-[44px] sm:col-span-3"
-              >
-                <div className="flex items-center gap-2 truncate">
-                  <MessageSquare className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span className="truncate">Rejoindre le Groupe WhatsApp Officiel AfriSOS</span>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-emerald-400 group-hover:text-[#D4AF37] shrink-0 ml-1" />
-              </a>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* 3. Contenu FAQ ou État collection vide */}
       {totalQuestionsCount === 0 && !loadingFaq ? (
@@ -579,7 +513,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
               type="text" 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher une question (ex: Wallet, SOS, Trajet, GPS, PWA)..."
+              placeholder="Rechercher une question (ex: Boutique, SOS, Trajet, GPS, PWA)..."
               className="w-full pl-10 pr-16 py-3 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-xs text-[#171513] dark:text-white placeholder-gray-400 focus:border-[#D4AF37] outline-none shadow-xs transition-all"
             />
             {searchQuery && (

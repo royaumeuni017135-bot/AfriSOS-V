@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Users, UserPlus, Crown, Sparkles, AlertCircle, ChevronDown, ChevronUp, Copy, Check, Car } from 'lucide-react';
 import { BusinessMember, SubscriptionPlanId } from '../../types';
 import { ProButton, ProTrashButton } from './ProButton';
+import { getSectorVocab } from '../../shared/businessSectors';
 
 interface ProTeamProps {
   members: BusinessMember[];
@@ -13,6 +14,7 @@ interface ProTeamProps {
   onDeleteMember: (member: BusinessMember) => void;
   onOpenPlans: () => void;
   isSubmitting?: boolean;
+  sector?: string | null;
 }
 
 export const ProTeam: React.FC<ProTeamProps> = ({
@@ -23,8 +25,10 @@ export const ProTeam: React.FC<ProTeamProps> = ({
   onInviteMember,
   onDeleteMember,
   onOpenPlans,
-  isSubmitting = false
+  isSubmitting = false,
+  sector
 }) => {
+  const vocab = getSectorVocab(sector);
   const [isOpen, setIsOpen] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const isLimitReached = members.length >= maxMembers;
@@ -42,27 +46,33 @@ export const ProTeam: React.FC<ProTeamProps> = ({
     switch (role) {
       case 'OWNER':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 flex items-center gap-1">
+          <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 flex items-center gap-1">
             <Crown className="w-3 h-3 text-[#8A6A12] dark:text-[#D4AF37]" /> Propriétaire
           </span>
         );
       case 'ADMIN':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-500/30">
+          <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-500/30">
             Administrateur
           </span>
         );
       case 'FIELD_ORGANIZER':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+          <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-500/30">
             Chef de terrain
+          </span>
+        );
+      case 'LECTEUR':
+        return (
+          <span className="px-2 py-0.5 rounded text-xs font-bold bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
+            Lecteur
           </span>
         );
       case 'MEMBER':
       default:
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-500/30">
-            Chauffeur / Agent
+          <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-500/30">
+            {getSectorVocab(sector).memberRole}
           </span>
         );
     }
@@ -92,7 +102,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                 <ChevronDown className="w-4 h-4 text-[#57524D] dark:text-[#CBD5E1]" />
               )}
             </div>
-            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono">
               {members.length} / {maxMembers} max
             </p>
           </div>
@@ -117,7 +127,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
           {inviteCode && (
             <div className="p-3 rounded-2xl bg-[#0F141F] text-white border border-[#D4AF37]/40 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <span className="block text-[10px] uppercase font-bold text-[#D4AF37]">
+                <span className="block text-xs uppercase font-bold text-[#D4AF37]">
                   Code d'invitation équipe
                 </span>
                 <span className="font-mono text-xs font-black tracking-wider text-white">
@@ -142,7 +152,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                 <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <strong className="font-bold">Limite de membres atteinte ({members.length} / {maxMembers})</strong>
               </div>
-              <p className="text-[11px] leading-relaxed">
+              <p className="text-xs leading-relaxed">
                 Votre forfait actuel autorise jusqu'à {maxMembers} membres. Passez à un forfait supérieur pour ajouter plus de collaborateurs.
               </p>
               <ProButton
@@ -170,7 +180,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                     </span>
                     {renderRoleBadge(m.role)}
                     <span
-                      className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold ${
+                      className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${
                         m.onDuty
                           ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
                           : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA]'
@@ -178,13 +188,23 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                     >
                       {m.onDuty ? 'EN SERVICE' : 'HORS SERVICE'}
                     </span>
+                    <span
+                      data-testid={`gps-consent-badge-${m.id}`}
+                      className={`px-2 py-0.5 rounded text-xs font-bold ${
+                        m.gpsConsent?.given
+                          ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      {m.gpsConsent?.given ? 'GPS : accord donné' : 'GPS : en attente'}
+                    </span>
                   </div>
-                  <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
                     {m.email}
                   </p>
                   {m.assignedVehicleName && (
-                    <p className="text-[10px] text-[#8A6A12] dark:text-[#D4AF37] font-mono mt-1 flex items-center gap-1">
-                      <Car className="w-3 h-3" /> Véhicule : <strong>{m.assignedVehicleName}</strong>
+                    <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37] font-mono mt-1 flex items-center gap-1">
+                      <Car className="w-3 h-3" /> {vocab.unitPrefix}<strong>{m.assignedVehicleName}</strong>
                     </p>
                   )}
                 </div>

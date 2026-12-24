@@ -28,17 +28,75 @@ export interface AppFaqConfig {
  * à ses activations/désactivations ni à ses textes. Dès qu'il enregistre sa FAQ, il garde la main : ses
  * suppressions sont alors respectées (FAQ_ADDITIONS_VERSION est mémorisée).
  */
-export const FAQ_ADDITIONS_VERSION = '2026-11-a';
-const FAQ_ADDITION_IDS: string[] = ['faq_sig_7', 'faq_sig_8', 'faq_sig_9', 'faq_sig_10', 'faq_carte_8', 'faq_carte_9', 'faq_carte_10', 'faq_notif_5', 'faq_wallet_6', 'faq_compte_3', 'faq_compte_4', 'faq_biz_6', 'faq_biz_7', 'faq_sent_4', 'faq_ass_3'];
+export const FAQ_ADDITIONS_VERSION = '2026-12-a';
+const FAQ_ADDITION_IDS_NOV: string[] = ['faq_sig_7', 'faq_sig_8', 'faq_sig_9', 'faq_sig_10', 'faq_carte_8', 'faq_carte_9', 'faq_carte_10', 'faq_notif_5', 'faq_wallet_6', 'faq_compte_3', 'faq_compte_4', 'faq_biz_6', 'faq_biz_7', 'faq_sent_4', 'faq_ass_3'];
+const FAQ_ADDITION_IDS_DEC: string[] = ['faq_sig_11', 'faq_sig_12', 'faq_notif_6', 'faq_compte_5'];
+
+/**
+ * Corrections de décembre 2026 : empreinte (hash) de l'ANCIENNE réponse par défaut.
+ * Si la réponse enregistrée par le Fondateur est encore exactement l'ancien texte par défaut, elle est remplacée
+ * par le texte corrigé. Si le Fondateur l'a modifiée lui-même, on n'y touche jamais.
+ */
+const FAQ_LEGACY_ANSWER_HASHES: Record<string, string> = {
+  faq_compte_5: 'zmbtac','faq_sig_3': '1xi0cx2', 'faq_sig_4': '1632wy4', 'faq_carte_2': '1wiiw0r', 'faq_carte_3': '1qoas3f', 'faq_carte_4': '1mrlf8k', 'faq_trajet_1': '1dl2c0k', 'faq_trajet_3': 'dgkk7o', 'faq_trajet_4': '1w9zw57', 'faq_trajet_5': '7v3yo6', 'faq_trajet_6': 't6sclb', 'faq_notif_3': '1uxkjj', 'faq_notif_4': 'b273ai', 'faq_wal_1': '5mvfcg', 'faq_wal_2': '1dx2w94', 'faq_wal_3': '1nmwz3z', 'faq_wal_4': '1d5241q', 'faq_wal_5': '18azsvi', 'faq_wallet_6': '1x1ns8g', 'faq_biz_2': '1ee1tyo', 'faq_biz_3': 'r3v7zx', 'faq_biz_4': 'yhnf2o', 'faq_biz_5': '3rffjo', 'faq_sent_1': '9kooki', 'faq_sent_3': '1akavbc', 'faq_ass_1': '1y1i52t', 'faq_ass_2': 'nmznd9', 'faq_cpt_1': '1auekhm', 'faq_cpt_2': '1ag3exc', 'faq_sig_2': '1tyf3et', 'faq_sig_6': 'ydpl23'};
+
+function faqTextHash(s: string): string {
+  let x = 5381;
+  for (let i = 0; i < s.length; i++) x = ((x * 33) ^ s.charCodeAt(i)) >>> 0;
+  return x.toString(36);
+}
+
+/**
+ * Module du registre auquel chaque question est liée : si le fondateur masque ou ferme ce module,
+ * la question disparaît aussi de l'aide (même logique que les sections entières).
+ */
+export const FAQ_ITEM_MODULES: Record<string, string> = {
+  faq_sig_1: 'report',
+  faq_sig_3: 'report_photo',
+  faq_sig_4: 'report',
+  faq_sig_5: 'report',
+  faq_sig_6: 'sos',
+  faq_sig_7: 'scam_report',
+  faq_sig_8: 'outage_radar_card',
+  faq_sig_9: 'security_pack',
+  faq_sig_11: 'sos',
+  faq_sig_12: 'missing_persons',
+  faq_carte_8: 'explore',
+  faq_carte_9: 'explore',
+  faq_carte_10: 'explore',
+  faq_notif_5: 'daily_summary',
+  faq_notif_6: 'inbox',
+  faq_biz_6: 'services',
+  faq_biz_7: 'services',
+  faq_sent_4: 'profile_progression',
+  faq_carte_6: 'map_location_picker',
+  faq_notif_3: 'settings_notifications',
+  faq_notif_4: 'settings_notification_sounds',
+  faq_ass_2: 'support_chat',
+  faq_biz_3: 'pro_dashboard',
+  faq_biz_4: 'pro_dashboard',
+  faq_ass_1: 'support_chat',
+  faq_ass_3: 'copilot'
+};
 
 export function mergeNewDefaultFaqItems(saved: FAQCategoryData[], savedVersion?: string): FAQCategoryData[] {
   if (savedVersion === FAQ_ADDITIONS_VERSION) return saved;
+  const wanted = savedVersion === '2026-11-a' ? FAQ_ADDITION_IDS_DEC : [...FAQ_ADDITION_IDS_NOV, ...FAQ_ADDITION_IDS_DEC];
   const known = new Set(saved.flatMap(c => (c.items || []).map(i => i.id)));
+  const allDefaults = INITIAL_FAQ_DATA.flatMap(c => c.items || []);
   return saved.map(cat => {
     const def = INITIAL_FAQ_DATA.find(d => d.id === cat.id);
-    if (!def) return cat;
-    const extra = (def.items || []).filter(i => FAQ_ADDITION_IDS.includes(i.id) && !known.has(i.id));
-    return extra.length ? { ...cat, items: [...(cat.items || []), ...extra] } : cat;
+    const corrected = (cat.items || []).map(it => {
+      const legacy = FAQ_LEGACY_ANSWER_HASHES[it.id];
+      const fresh = allDefaults.find(d => d.id === it.id);
+      if (legacy && fresh && typeof it.answer === 'string' && faqTextHash(it.answer) === legacy) {
+        return { ...it, question: fresh.question, answer: fresh.answer, keywords: fresh.keywords };
+      }
+      return it;
+    });
+    if (!def) return { ...cat, items: corrected };
+    const extra = (def.items || []).filter(i => wanted.includes(i.id) && !known.has(i.id));
+    return { ...cat, items: extra.length ? [...corrected, ...extra] : corrected };
   });
 }
 
@@ -58,19 +116,19 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_sig_2',
         question: 'Quelle est la différence entre Signalement et SOS ?',
-        answer: 'Un Signalement informe la communauté d’un obstacle ou danger public (chaussée coupée, feu tricolore en panne, travaux non balisés). L’alerte SOS est une alerte d’urgence vitale ou d’agression directe vous concernant personnellement : elle est transmise en priorité absolue avec signal d’alarme aux Sentinelles et secours à proximité.',
+        answer: "Un signalement informe la communauté d’un obstacle ou d’un danger public (route coupée, feu en panne, travaux non balisés). L’alerte SOS est pour une urgence vitale ou une agression qui vous concerne personnellement : elle est envoyée en priorité à vos contacts de confiance, avec votre position.",
         keywords: ['différence', 'sos', 'urgence', 'signalement', 'agression', 'danger vital']
       },
       {
         id: 'faq_sig_3',
         question: 'Comment ajouter une photo ou une preuve média ?',
-        answer: 'Dans le formulaire de signalement, appuyez sur l’icône caméra « Prendre une photo / Joindre une image ». Vous pouvez capturer une photo en direct ou sélectionner un fichier depuis votre galerie (formats JPG, PNG, WebP jusqu’à 10 Mo). Le média est téléversé et visible par les autres usagers.',
+        answer: "Dans le formulaire de signalement, touchez l’icône caméra : vous pouvez prendre une photo sur le moment ou en choisir une dans votre galerie. La photo est envoyée avec votre signalement et visible par les autres usagers.",
         keywords: ['photo', 'image', 'médias', 'preuve', 'appareil photo', 'caméra', 'téléverser', 'galerie']
       },
       {
         id: 'faq_sig_4',
         question: 'Comment fonctionne le signalement hors connexion ?',
-        answer: 'Si votre connexion Internet est indisponible au moment de votre alerte, AfriSOS stocke automatiquement le signalement dans votre file d’attente locale sécurisée (OfflineReportQueue). Dès que votre téléphone retrouve du réseau, l’envoi est acheminé automatiquement sans perte de données.',
+        answer: "Si vous n’avez pas de connexion Internet au moment de votre signalement, AfriSOS le garde en attente sur votre téléphone. Dès que le réseau revient, il est envoyé automatiquement, sans que vous ayez à le refaire.",
         keywords: ['hors connexion', 'offline', 'sans réseau', 'file d’attente', 'queue', 'connexion coupée']
       },
       {
@@ -82,7 +140,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_sig_6',
         question: 'Comment déclencher une alerte SOS d’urgence ?',
-        answer: 'Appuyez sur le bouton SOS d’urgence (ou maintenez le bouton d’alerte selon votre configuration). Confirmez l’envoi pour diffuser instantanément votre position GPS exacte et votre fiche d’urgence aux contacts de secours et Sentinelles du secteur.',
+        answer: "Touchez le bouton SOS (ou maintenez le bouton d’alerte selon votre configuration) puis confirmez l’envoi. Votre position GPS et votre fiche d’urgence sont alors envoyées à vos contacts de confiance. Si vous ne pouvez pas toucher l’écran normalement, voyez le mode discret.",
         keywords: ['déclencher sos', 'bouton sos', 'panique', 'urgence immédiate', 'secours']
       },
       {
@@ -108,6 +166,18 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Pourquoi dois-je vérifier mon e-mail pour certaines actions ?',
         answer: "Pour limiter les faux comptes et les faux signalements, certaines actions (signaler une coupure, récupérer des gains de mission…) demandent un e-mail vérifié. Ouvrez le message de vérification reçu dans votre boîte e-mail (pensez aux courriers indésirables), touchez le lien, puis revenez dans AfriSOS.",
         keywords: ['e-mail', 'vérifier', 'vérification', 'courriel', 'compte non vérifié']
+      },
+      {
+        id: 'faq_sig_11',
+        question: "Qu’est-ce que le mode discret (SOS silencieux) ?",
+        answer: "C’est une façon d’envoyer une alerte SOS sans bruit ni message à l’écran, quand vous ne pouvez pas parler ou utiliser l’application normalement. Dans les Réglages, ouvrez « Mode discret (SOS silencieux) » et suivez les 3 étapes : vous ajoutez la page « Notes » à votre écran d’accueil. Dans cette page noire, 3 appuis rapides ou un appui long de 3 secondes envoient l’alerte. Vous pouvez aussi activer l’option « 4 secousses » du téléphone (désactivée par défaut). Pour que cela marche : être connecté(e) à un compte, avoir au moins un contact de confiance, et avoir un téléphone déverrouillé. Sans réseau, l’alerte est mise en attente puis envoyée au retour du réseau (dans la limite de 30 minutes).",
+        keywords: ['mode discret', 'sos silencieux', 'notes', 'secousses', 'discret', 'alerte sans bruit']
+      },
+      {
+        id: 'faq_sig_12',
+        question: "Comment déclarer une personne disparue ?",
+        answer: "Appelez d’abord la police ou la gendarmerie sans attendre. Ensuite, ouvrez « Personnes disparues » et déclarez la fiche, avec une photo récente et une description. La fiche reste en attente : personne d’autre ne la voit tant que l’équipe AfriSOS ne l’a pas vérifiée et validée. Les avis publiés sont vérifiés et n’affichent ni adresse précise ni position GPS.",
+        keywords: ['personne disparue', 'disparition', 'avis de recherche', 'enfant disparu', 'retrouver']
       }
     ]
   },
@@ -125,19 +195,19 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_carte_2',
         question: 'Que signifie une zone ouverte (OPEN) ?',
-        answer: 'Une zone avec le statut « OPEN » bénéficie d’un déploiement complet AfriSOS : présence effective de Sentinelles certifiées, géolocalisation active et réactivité opérationnelle garantie.',
+        answer: "Une zone « OPEN » est une zone où AfriSOS est ouvert : les Sentinelles y sont présentes, la localisation est active et les services de l’application y sont disponibles.",
         keywords: ['zone ouverte', 'open', 'commune ouverte', 'déploiement', 'territoire']
       },
       {
         id: 'faq_carte_3',
         question: 'Que signifie une zone verrouillée (LOCKED) ?',
-        answer: 'Une zone « LOCKED » est un secteur territorial en phase de pré-déploiement ou soumis à restriction administrative temporaire. La consultation reste accessible, mais certaines actions d’intervention y sont temporairement suspendues jusqu’au déploiement du réseau local.',
+        answer: "Une zone « LOCKED » est une zone où AfriSOS n’est pas encore pleinement ouvert, ou qui est temporairement restreinte. Vous pouvez la consulter, mais certaines actions y sont suspendues jusqu’à son ouverture.",
         keywords: ['zone verrouillée', 'locked', 'fermé', 'restreint', 'pré-déploiement', 'territoire']
       },
       {
         id: 'faq_carte_4',
         question: 'Pourquoi certains modules peuvent-ils être indisponibles ?',
-        answer: 'L’accès aux modules est régulé par les gardes de statut (ModuleStatusGuard) selon l’état de votre commune ou d’un décret souverain. Si un module est temporairement indisponible, un message explicatif vous indique sa remise en service prochaine.',
+        answer: "Un module peut être fermé temporairement dans votre commune, ou par décision de l’équipe AfriSOS. Dans ce cas, un message vous l’explique et vous indique qu’il sera bientôt remis en service.",
         keywords: ['module indisponible', 'accès refusé', 'maintenance', 'garde statut', 'décret']
       },
       {
@@ -181,12 +251,12 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
   {
     id: 'trajet',
     title: '🚗 Trajet protégé & Guidage',
-    description: 'Calcul d’itinéraires OSRM, déviations sécurisées & protection continue',
+    description: 'Itinéraires, incidents sur le tracé & prévenir vos proches',
     items: [
       {
         id: 'faq_trajet_1',
         question: 'Comment créer un trajet protégé ?',
-        answer: 'Accédez au menu latéral puis cliquez sur « Trajet protégé ». Indiquez votre destination, ajustez le point de départ si nécessaire, puis lancez le calcul de sécurité pour obtenir un itinéraire surveillé.',
+        answer: "Ouvrez le menu latéral puis touchez « Protection de Trajet ». Indiquez votre destination, ajustez le point de départ si nécessaire, puis lancez le calcul pour obtenir votre itinéraire.",
         keywords: ['créer trajet', 'trajet protégé', 'planifier', 'déplacement', 'voyage']
       },
       {
@@ -198,25 +268,25 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_trajet_3',
         question: 'Comment est calculé l’itinéraire ?',
-        answer: 'Le calcul repose sur le moteur routier réel OSRM (Open Source Routing Machine). L’algorithme analyse le réseau de voirie existant pour déterminer le tracé carrossable optimal tout en contournant les incidents critiques signalés.',
+        answer: "L’itinéraire est calculé avec un vrai moteur d’itinéraires routiers, sur le réseau de routes existant. AfriSOS analyse ensuite les incidents signalés le long du tracé et peut vous proposer un trajet alternatif.",
         keywords: ['calculer', 'itinéraire', 'osrm', 'moteur routier', 'tracé']
       },
       {
         id: 'faq_trajet_4',
         question: 'Que signifient la distance et la durée affichées ?',
-        answer: 'La distance représente la longueur totale du parcours en kilomètres. La durée est une estimation du temps de route calculée d’après les vitesses réglementaires et les ralentissements répertoriés.',
+        answer: "La distance est la longueur totale du parcours, en kilomètres. La durée est une estimation du temps de route : elle peut varier selon la circulation.",
         keywords: ['distance', 'durée', 'temps', 'kilomètres', 'estimation temps']
       },
       {
         id: 'faq_trajet_5',
-        question: 'Comment fonctionne la protection active du trajet ?',
-        answer: 'Tout au long de votre trajet, AfriSOS surveille les abords de votre axe. Si un barrage, un incendie ou un incident grave survient sur votre route, vous recevez une alerte sonore et visuelle immédiate avec proposition de déviation sécurisée.',
+        question: "Comment fonctionne la protection du trajet ?",
+        answer: "Au moment du calcul, AfriSOS regarde s’il y a des incidents signalés sur votre tracé et peut vous proposer un trajet alternatif. Si vous avez un Cercle familial, vos proches sont prévenus à votre départ et à votre arrivée. Près de votre destination, AfriSOS vous demande « Tu es arrivé(e) ? » pour confirmer. Ce n’est pas un suivi en direct de votre position, et cela ne remplace pas une alerte SOS en cas de danger.",
         keywords: ['protection trajet', 'déviation', 'contournement', 'alerte route', 'surveillance active']
       },
       {
         id: 'faq_trajet_6',
         question: 'Pourquoi un itinéraire peut-il être indisponible ?',
-        answer: 'Un itinéraire ne peut aboutir si les points de départ ou d’arrivée se situent en dehors du réseau routier carrossable, si une coupure réseau bloque l’interrogation du serveur de routage, ou si tous les axes d’accès sont déclarés infranchissables.',
+        answer: "Un itinéraire peut être impossible si le départ ou l’arrivée est en dehors des routes connues, si votre connexion est coupée, ou si tous les accès sont signalés comme infranchissables.",
         keywords: ['itinéraire indisponible', 'impossible de calculer', 'erreur trajet', 'route coupée']
       }
     ]
@@ -241,13 +311,13 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_notif_3',
         question: 'Comment gérer mes préférences de notifications ?',
-        answer: 'Rendez-vous dans les Paramètres de votre téléphone ou de votre navigateur pour autoriser ou restreindre l’envoi de notifications. Dans l’application, vous pouvez également marquer vos alertes comme lues ou supprimer l’historique.',
+        answer: "Autorisez ou limitez les notifications dans les réglages de votre téléphone ou de votre navigateur. Dans l’application, vous pouvez aussi marquer vos alertes comme lues ou les supprimer.",
         keywords: ['gérer notifications', 'désactiver', 'activer', 'paramètres alertes', 'préférences']
       },
       {
         id: 'faq_notif_4',
         question: 'Pourquoi le son d’alerte ne retentit-il pas toujours ?',
-        answer: 'Le carillon sonore in-app utilise l’API Web Audio du navigateur et retentit lorsque l’application est active au premier plan. Lorsque l’application est en veille ou fermée, la sonnerie dépend des autorisations Push de votre système Android et du mode « Ne pas déranger » de votre appareil.',
+        answer: "Le son d’alerte retentit lorsque l’application est ouverte à l’écran. Lorsqu’elle est en veille ou fermée, le son dépend des autorisations de notification de votre téléphone Android et de son mode « Ne pas déranger ».",
         keywords: ['son', 'sonnerie', 'silencieux', 'retentir', 'audio', 'ne pas déranger', 'veille']
       },
       {
@@ -255,48 +325,54 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Qu’est-ce que le « Sommaire du jour » ?',
         answer: "C’est le point de situation de la ville choisie : il résume les alertes officielles et les incidents en cours, et se met à jour en direct. Ouvrez-le depuis le menu latéral. La croix en haut à droite le ferme et vous ramène au menu latéral.",
         keywords: ['sommaire du jour', 'résumé', 'point de situation', 'synthèse', 'menu latéral']
+      },
+      {
+        id: 'faq_notif_6',
+        question: "Que devient une notification que je supprime ?",
+        answer: "Elle va d’abord dans la corbeille, pour que vous puissiez la récupérer. Dans l’onglet Corbeille, choisissez de la garder 7, 15 ou 30 jours (30 jours par défaut) : passé ce délai, elle est effacée pour de bon. Le bouton « Tout supprimer » vide la corbeille tout de suite, après une confirmation.",
+        keywords: ['corbeille', 'supprimer notification', 'récupérer', 'vider', '7 jours', '30 jours']
       }
     ]
   },
   {
     id: 'wallet',
-    title: '💰 Wallet & Paiements',
-    description: 'Recharges Mobile Money (Orange, MTN, Moov, Wave), débits & historique',
+    title: '🛍️ Boutique & Paiements',
+    description: 'Jetons, offres, abonnements et reçus (Mobile Money : Orange, MTN, Moov, Wave)',
     items: [
       {
         id: 'faq_wal_1',
-        question: 'Comment consulter mon solde Wallet ?',
-        answer: 'Ouvrez le menu latéral puis cliquez sur « Portefeuille (Wallet) ». Votre solde en FCFA s’affiche directement sur la carte numérique sécurisée, avec votre statut et votre identifiant de compte.',
-        keywords: ['consulter solde', 'solde wallet', 'combien', 'argent', 'compte fcfa']
+        question: 'Comment payer un abonnement ou une offre ?',
+        answer: "Ouvrez « Offres & abonnements », choisissez votre offre puis touchez « Acheter ». Une page de paiement Mobile Money sécurisée s’ouvre (Orange Money, MTN, Moov ou Wave). Dès que le paiement est reçu, votre offre s’active toute seule. Le prix affiché est le prix final.",
+        keywords: ['payer', 'abonnement', 'offre', 'acheter', 'mobile money', 'orange money', 'mtn', 'moov', 'wave']
       },
       {
         id: 'faq_wal_2',
-        question: 'Comment recharger mon portefeuille avec Mobile Money ?',
-        answer: 'Dans la vue Wallet, appuyez sur « Recharger », choisissez votre opérateur (Orange Money, MTN Mobile Money, Moov Money ou Wave), saisissez le montant souhaité en FCFA puis validez l’opération via le prompt USSD sécurisé sur votre téléphone.',
-        keywords: ['recharger', 'orange money', 'mtn', 'moov', 'wave', 'dépôt', 'paiement mobile']
+        question: 'Où acheter des jetons ?',
+        answer: "Dans la Boutique (menu latéral), section « Mes jetons », touchez « Acheter des jetons ». Vous payez directement par Mobile Money. Les jetons servent ensuite dans les boutiques de l’application (avatars, styles, compétences de Raphaël).",
+        keywords: ['jetons', 'acheter jetons', 'boutique', 'recharger']
       },
       {
         id: 'faq_wal_3',
-        question: 'Comment fonctionne le débit du portefeuille ?',
-        answer: 'Votre solde n’est débité que lors d’actions volontaires : souscription d’un abonnement Sentinelle, activation d’une formule Pro Business ou paiement d’un service de dépannage partenaire. Chaque opération génère un justificatif numérique avec référence horodatée.',
-        keywords: ['débit', 'prélèvement', 'facturation', 'dépense', 'achat']
+        question: 'Où voir mes abonnements, les résilier ou les renouveler ?',
+        answer: "Dans « Offres & abonnements », touchez « Gérer mes abonnements » : vous voyez chaque abonnement actif avec sa date de fin, vous pouvez le résilier (arrêt immédiat, sans remboursement) ou le renouveler, et vous retrouvez votre historique.",
+        keywords: ['gérer abonnements', 'résilier', 'renouveler', 'historique', 'date de fin']
       },
       {
         id: 'faq_wal_4',
-        question: 'Où consulter l’historique de mes opérations ?',
-        answer: 'Faites défiler l’écran du Wallet vers le bas. La section « Historique des transactions » détaille l’ensemble de vos recharges, paiements et transferts avec date, heure, référence unique et statut (Validé, En cours, Échoué).',
-        keywords: ['historique', 'relevé', 'transactions', 'opérations', 'justificatif', 'reçu']
+        question: 'Vais-je recevoir un reçu ?',
+        answer: "Oui. Après chaque achat payé, un reçu est envoyé à votre adresse e-mail. Vous pouvez aussi le retrouver dans « Gérer mes abonnements », section « Mes reçus de paiement », puis l’imprimer ou l’enregistrer en PDF.",
+        keywords: ['reçu', 'justificatif', 'facture', 'e-mail', 'mail']
       },
       {
         id: 'faq_wal_5',
-        question: 'Que faire en cas de problème ou d’échec lors d’une recharge ?',
-        answer: 'Si votre compte Mobile Money a été débité sans que votre solde AfriSOS ne s’actualise sous 5 minutes, relevez le numéro de transaction de votre opérateur et cliquez sur « Contacter l’Assistance » pour une régularisation immédiate par nos conseillers.',
-        keywords: ['problème recharge', 'échec paiement', 'argent débité', 'réclamation wallet', 'litige']
+        question: 'Que faire si j’ai payé mais que mon offre n’est pas active ?',
+        answer: "Patientez 5 minutes puis rouvrez « Gérer mes abonnements ». Si votre compte Mobile Money a été débité et que rien n’apparaît, relevez le numéro de transaction de votre opérateur et touchez « Contacter l’Assistance » pour une régularisation.",
+        keywords: ['problème paiement', 'échec paiement', 'argent débité', 'litige', 'offre non active']
       },
       {
         id: 'faq_wallet_6',
         question: 'Que sont les jetons AfriSOS, sont-ils de l’argent ?',
-        answer: "Non. Les jetons ne sont pas de l’argent : ils ne peuvent jamais être retirés, vendus, échangés contre de l’argent ni transférés à une autre personne. Ils servent uniquement aux services, aux cosmétiques et aux avantages d’AfriSOS. Les jetons achetés ou dépensés ne sont pas remboursables, sauf erreur de notre part. Les jetons offerts (parrainage, campagnes, cadeaux) sont un bonus qu’AfriSOS peut annuler en cas de fraude ou de comptes multiples. Les prix et les offres peuvent changer.",
+        answer: "Non. Les jetons ne sont pas de l’argent : ils ne peuvent jamais être retirés, vendus ni échangés contre de l’argent. Vous pouvez seulement en offrir à un proche avec un code cadeau : les jetons sont alors retirés de votre compte. Ils servent uniquement aux services, aux cosmétiques et aux avantages d’AfriSOS. Les jetons achetés ou dépensés ne sont pas remboursables, sauf erreur de notre part. Les jetons offerts (parrainage, campagnes, cadeaux) sont un bonus qu’AfriSOS peut annuler en cas de fraude ou de comptes multiples. Les prix et les offres peuvent changer.",
         keywords: ['jetons', 'jeton', 'tokens', 'remboursement', 'règles des jetons', 'boutique']
       }
     ]
@@ -309,13 +385,13 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_cpt_1',
         question: 'Comment créer ou connecter mon compte Google ?',
-        answer: 'Accédez aux Paramètres ou cliquez sur « Se connecter avec Google ». Votre authentification est assurée instantanément par Google et Firebase Authentication, garantissant la synchronisation de vos points, badges et historique.',
+        answer: "Ouvrez les Paramètres ou touchez « Se connecter avec Google ». Google vous identifie en un instant, et vos points, badges et historique sont retrouvés sur votre compte.",
         keywords: ['connexion google', 'créer compte', 'se connecter', 'authentification', 'login']
       },
       {
         id: 'faq_cpt_2',
         question: 'Pourquoi la connexion à un compte est-elle nécessaire ?',
-        answer: 'La connexion permet de lier durablement votre identité à vos points de vigilance, votre score de confiance, votre portefeuille Wallet et vos contacts d’urgence. Elle vous permet de retrouver vos données en cas de changement de smartphone.',
+        answer: "La connexion rattache à votre compte vos points, votre score de confiance, votre portefeuille et vos contacts d’urgence. Vous retrouvez ainsi vos données si vous changez de téléphone.",
         keywords: ['pourquoi connexion', 'intérêt compte', 'sauvegarde données', 'changer téléphone']
       },
       {
@@ -329,6 +405,12 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
         question: 'Comment supprimer mon compte ?',
         answer: "Ouvrez votre Profil et touchez « Supprimer mon compte », puis confirmez. Avant de le faire, pensez à utiliser vos jetons, car ils ne sont ni remboursables ni transférables. Pour toute question avant de supprimer, contactez l’assistance.",
         keywords: ['supprimer compte', 'effacer', 'quitter', 'désinscription', 'données']
+      },
+      {
+        id: 'faq_compte_5',
+        question: "À quoi sert l’économie de données ?",
+        answer: "Dans les Réglages, l’option « Économie de données » évite de charger à l’avance les vidéos et les écrans en arrière-plan, et n’affiche pas les aperçus de vidéos sans image. Quand vous envoyez une photo ou une vidéo, elles sont aussi préparées plus légères (vidéos en 720p). Cela se fait aussi tout seul si votre connexion est lente. C’est utile si votre forfait est limité.",
+        keywords: ['économie de données', 'forfait', 'data', 'réseau lent', 'vidéos', 'internet']
       }
     ]
   },
@@ -346,25 +428,25 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_biz_2',
         question: 'Comment créer un compte entreprise ?',
-        answer: 'Ouvrez le menu latéral > « AfriSOS Pro ». Remplissez le formulaire de création avec la raison sociale de votre entreprise, le secteur d’activité (Transport, Logistique, Commerce, etc.), le numéro RCCM et votre e-mail professionnel.',
+        answer: "Ouvrez le menu latéral puis « Espace Pro ». Remplissez le formulaire de création avec la raison sociale de votre entreprise, son secteur d’activité (transport, logistique, commerce, etc.), son numéro RCCM et votre e-mail professionnel.",
         keywords: ['créer entreprise', 'compte pro', 'rccm', 'raison sociale', 'société']
       },
       {
         id: 'faq_biz_3',
         question: 'Comment ajouter un véhicule à ma flotte ?',
-        answer: 'Depuis le tableau de bord Pro, ouvrez la section Flottes > « Ajouter un véhicule ». Renseignez le numéro d’immatriculation, la marque, le modèle, le type (Moto, Berline, Camionnette, Poids lourd) et assignez un chauffeur attitré.',
+        answer: "Dans le tableau de bord Pro, ouvrez l’onglet Véhicules et ajoutez votre véhicule en suivant le formulaire.",
         keywords: ['ajouter véhicule', 'flotte', 'camion', 'moto', 'immatriculation', 'voiture']
       },
       {
         id: 'faq_biz_4',
         question: 'Comment ajouter un collaborateur et lui attribuer un rôle ?',
-        answer: 'Dans le tableau de bord Pro > section Collaborateurs > « Ajouter un membre ». Saisissez son nom, son e-mail et choisissez son rôle : Propriétaire (OWNER), Administrateur (ADMIN), Chauffeur (DRIVER), Répartiteur (DISPATCHER) ou Agent (AGENT).',
+        answer: "Dans le tableau de bord Pro, ouvrez la section de l’équipe puis touchez « Ajouter un membre ». Saisissez son nom et son e-mail, puis choisissez son rôle.",
         keywords: ['collaborateur', 'membre', 'inviter', 'chauffeur', 'rôle', 'admin', 'dispatcher']
       },
       {
         id: 'faq_biz_5',
         question: 'Comment résilier ou modifier mon abonnement Pro ?',
-        answer: 'Vous pouvez ajuster ou résilier votre formule d’abonnement à tout moment depuis les Paramètres Pro de votre compte ou en sollicitant directement un conseiller du support dédié.',
+        answer: "Vous pouvez gérer ou résilier votre formule dans « Offres & abonnements », puis « Gérer mes abonnements ». Pour toute demande particulière, contactez l’assistance depuis cette page.",
         keywords: ['résilier pro', 'changer formule', 'modifier abonnement pro', 'désabonnement']
       },
       {
@@ -388,8 +470,8 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
     items: [
       {
         id: 'faq_sent_1',
-        question: 'Comment devenir Sentinelle Officielle du Quartier ?',
-        answer: 'Participez activement à la vie citoyenne en émettant des signalements véridiques et confirmés. Dès que vous atteignez 500 points de vigilance et maintenez un Score de Confiance supérieur à 80, le badge officiel de Sentinelle vous est automatiquement décerné.',
+        question: "Comment devenir Sentinelle ?",
+        answer: "Les grades de Sentinelle montent avec votre XP : Initiée, Active (dès 500 XP), Experte (dès 1 500 XP), Senior (dès 3 500 XP) puis Lead (dès 7 000 XP). L’XP vient de vos signalements confirmés par d’autres personnes. Le statut de Sentinelle officielle du quartier, lui, est accordé par l’équipe AfriSOS après examen d’une candidature.",
         keywords: ['devenir sentinelle', 'sentinelle officielle', 'badge sentinelle', 'vigilance', 'quartier']
       },
       {
@@ -400,8 +482,8 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       },
       {
         id: 'faq_sent_3',
-        question: 'À quoi servent les points gagnés ?',
-        answer: 'Les points accumulés valorisent votre contribution civique, débloquent des grades honorifiques (Sentinelle d’Or, Gardien Territorial, Élite) et confèrent une priorité immédiate lors de la publication de vos alertes sur la carte.',
+        question: "À quoi sert l’XP ?",
+        answer: "L’XP valorise votre contribution : elle fait monter votre niveau et votre grade de Sentinelle. Elle ne s’obtient pas en publiant seulement, mais quand d’autres personnes confirment vos signalements.",
         keywords: ['points', 'points gagnés', 'grades', 'récompenses', 'honneur']
       },
       {
@@ -420,13 +502,13 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_ass_1',
         question: 'Comment contacter directement l’équipe d’assistance ?',
-        answer: 'Appuyez sur le bouton « Démarrer une conversation » en haut de cette page ou dans le menu d’aide. Vous serez mis en relation directe et sécurisée avec un conseiller officiel AfriSOS.',
+        answer: "Touchez le bouton « Démarrer une conversation » en haut de cette page. Vous serez mis en relation directe et sécurisée avec l’équipe AfriSOS.",
         keywords: ['contacter assistance', 'support client', 'parler conseiller', 'aide humaine', 'service client']
       },
       {
         id: 'faq_ass_2',
         question: 'Quels sont les horaires et délais de réponse du support ?',
-        answer: 'La prise en charge est assurée selon le mode de disponibilité en vigueur (en ligne ou réponse sous 24 h). Les demandes soumises via la messagerie du support sont traitées dès qu\'un conseiller prend le relais.',
+        answer: "La prise en charge dépend du mode de disponibilité affiché (en ligne, ou réponse sous 24 h). Votre message est traité dès qu’un conseiller le prend en charge.",
         keywords: ['délai réponse', 'horaires', 'disponibilité', 'temps attente', 'quand répondent-ils']
       },
       {
@@ -444,7 +526,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
  */
 export async function saveFaqSettings(categories: FAQCategoryData[]): Promise<void> {
   if (!isFirestore(db)) {
-    throw new Error("Firestore n'est pas initialisé.");
+    throw new Error("La base de données n'est pas initialisée.");
   }
   const ref = doc(db, 'appSettings', 'faq');
   await setDoc(ref, {

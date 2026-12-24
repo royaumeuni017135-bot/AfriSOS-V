@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { 
   MapPin, 
   Maximize2, 
+  Minimize2,
   Radio, 
   Clock, 
   Activity,
@@ -18,6 +19,13 @@ interface DesktopRightPanelProps {
   onOpenSOS?: () => void;
   onSelectIncident?: (incident: Incident) => void;
   onCollapse?: () => void;
+  /** Carte agrandie par-dessus la page (au plus la moitié de l'écran) */
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
+  /** La vraie carte de l'application, affichée dans le tiroir */
+  mapSlot?: React.ReactNode;
+  /** La page Carte est déjà ouverte au milieu : pas de seconde carte */
+  mapInCenter?: boolean;
 }
 
 export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
@@ -26,8 +34,16 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
   selectedCity,
   onOpenMap,
   onSelectIncident,
-  onCollapse
+  onCollapse,
+  isExpanded = false,
+  onToggleExpand,
+  mapSlot,
+  mapInCenter = false
 }) => {
+  // Cliquer sur la carte l'agrandit sur la moitié de l'écran : la page reste visible derrière, jamais remplacée.
+  const handleMap = onToggleExpand ? onToggleExpand : onOpenMap;
+  // Vraie carte dans le tiroir : la carte occupe tout le tiroir, sans défilement et sans rien en dessous.
+  const realMapMode = Boolean(mapSlot) || mapInCenter;
   const [mapHovered, setMapHovered] = useState(false);
 
   // Filtrer les alertes récentes ou incidents de la ville sélectionnée
@@ -67,10 +83,10 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
       aria-label="Panneau latéral d'alerte et de carte"
       className="w-full h-full flex flex-col bg-[#050505] light:bg-[#FBF9F4] max-xl:border-l xl:border-l-0 border-r border-gray-800/80 light:border-[#E5E0D5] p-4 select-none overflow-hidden"
     >
-      <div className="space-y-5 overflow-y-auto pr-1 flex-1">
+      <div className={realMapMode ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'space-y-5 overflow-y-auto pr-1 flex-1'}>
         
         {/* 1. SECTION : CARTE EN DIRECT */}
-        <section aria-labelledby="section-live-map">
+        <section aria-labelledby="section-live-map" className={realMapMode ? 'flex-1 min-h-0 flex flex-col' : undefined}>
           <div className="flex items-center justify-between gap-1.5 mb-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <span className="relative flex h-2 w-2 shrink-0">
@@ -84,12 +100,13 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={onOpenMap}
+                onClick={handleMap}
                 className="px-2 py-1 rounded-lg bg-white/5 light:bg-black/5 hover:bg-white/10 light:hover:bg-black/10 text-[10px] font-bold text-gray-300 light:text-gray-700 hover:text-[#D4AF37] light:hover:text-[#8C7322] flex items-center gap-1 transition-colors cursor-pointer"
-                title="Agrandir la carte en plein écran"
+                title={isExpanded ? 'Réduire la carte' : 'Agrandir la carte (moitié de l\'écran)'}
+                data-testid="desktop-map-toggle"
               >
-                <span>Agrandir</span>
-                <Maximize2 className="w-3 h-3" />
+                <span>{isExpanded ? 'Réduire' : 'Agrandir'}</span>
+                {isExpanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
               </button>
 
               {onCollapse && (
@@ -107,16 +124,29 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             </div>
           </div>
 
-          {/* Mini-carte stylisée interactive cliquable */}
+          {/* Carte réelle de l'application (même carte que la page Carte) */}
+          {mapInCenter ? (
+            <div data-testid="desktop-map-in-center" className="w-full rounded-2xl p-4 text-xs font-bold text-center" style={{ background: '#FEF3C7', color: '#78350F', border: '1px solid #D4AF37' }}>
+              🗺️ La carte est déjà ouverte au milieu de l'écran.
+            </div>
+          ) : mapSlot ? (
+            <div
+              data-testid="desktop-real-map"
+              className={`relative w-full flex-1 min-h-[260px] rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7]`}
+            >
+              {mapSlot}
+            </div>
+          ) : (
+          /* Repli : mini-carte dessinée (carte réelle indisponible) */
           <div
             role="button"
             tabIndex={0}
-            onClick={onOpenMap}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onOpenMap(); }}
+            onClick={() => { if (!isExpanded) handleMap(); }}
+            onKeyDown={(e) => { if (!isExpanded && (e.key === 'Enter' || e.key === ' ')) handleMap(); }}
             onMouseEnter={() => setMapHovered(true)}
             onMouseLeave={() => setMapHovered(false)}
-            className="relative w-full h-40 rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7] shadow-inner group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
-            title="Cliquer pour ouvrir la carte complète"
+            className={`relative w-full ${isExpanded ? 'h-[55vh]' : 'h-40'} rounded-2xl overflow-hidden border border-white/10 light:border-[#E5E0D5] bg-[#05070B] light:bg-[#EAE4D7] shadow-inner group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]`}
+            title={isExpanded ? 'Carte agrandie' : 'Cliquer pour agrandir la carte'}
           >
             {/* Cercles d'ondes radar statiques */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border border-[#D4AF37]/20 pointer-events-none" />
@@ -147,7 +177,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             }`}>
               <div className="px-3 py-1.5 rounded-xl bg-[#D4AF37] text-black font-black text-xs flex items-center gap-1.5 shadow-xl">
                 <Maximize2 className="w-3.5 h-3.5" />
-                <span>Ouvrir la carte</span>
+                <span>{isExpanded ? 'Carte' : 'Agrandir la carte'}</span>
               </div>
             </div>
 
@@ -156,9 +186,11 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
               {incidents.length} signalements
             </div>
           </div>
+          )}
         </section>
 
-        {/* 2. SECTION : DERNIÈRES ALERTES */}
+        {/* 2. SECTION : DERNIÈRES ALERTES (repli seulement : avec la vraie carte, rien sous la carte) */}
+        {!realMapMode && (
         <section aria-labelledby="section-recent-alerts" className="space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
@@ -248,6 +280,7 @@ export const DesktopRightPanel: React.FC<DesktopRightPanelProps> = ({
             </div>
           )}
         </section>
+        )}
 
       </div>
     </aside>

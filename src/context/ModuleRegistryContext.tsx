@@ -14,6 +14,7 @@ import { useAuth } from './AuthContext';
 import { FOUNDER_EMAIL } from '../services/SentinelService';
 import { PublicationService } from '../services/PublicationService';
 import { useSupremeFounderClaim, isSupremeFounder } from '../config/founder';
+import { useFounderModeActive } from '../hooks/useFounderMode';
 
 export const ALWAYS_VISIBLE_MODULE_IDS = new Set([
   'sos',
@@ -69,14 +70,17 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
   const hasSupremeClaim = useSupremeFounderClaim();
   
   // Super founder verification basée sur isSupremeFounder (centralisé et sécurisé)
+  // Mode Fondateur : sans l'interrupteur (Paramètres, code, 12 h), le Fondateur voit l'application comme un citoyen.
+  const founderModeActive = useFounderModeActive();
   const isSuperFounder = useMemo(() => {
+    if (!founderModeActive) return false;
     if (hasSupremeClaim || isSupremeFounder(firebaseUser || user)) return true;
     
     // Whitelist cofondateurs via PublicationService
     if (PublicationService.isFounder(firebaseUser?.email || user?.email, firebaseUser || user)) return true;
     
     return false;
-  }, [firebaseUser, user, hasSupremeClaim]);
+  }, [firebaseUser, user, hasSupremeClaim, founderModeActive]);
 
   // Initial state from versioned localStorage cache
   const cacheInit = useMemo(() => {
@@ -491,7 +495,7 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
       return {
         allowed: false,
         status: drawerParent?.status === 'HIDDEN' ? 'HIDDEN' : 'INACTIVE',
-        reason: `Le module parent "${drawerParent?.name || 'Offres et wallet'}" est actuellement désactivé.`
+        reason: `Le module parent "${drawerParent?.name || 'Offres et boutique'}" est actuellement désactivé.`
       };
     }
 

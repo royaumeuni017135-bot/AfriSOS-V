@@ -5,7 +5,10 @@ import { InfoBubble } from '../ui/InfoBubble';
 import { resetViewScrollPosition } from '../Navigation/ViewScrollContainer';
 import { doc, getFirestore, onSnapshot, collection, updateDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
+import { AccountPasswordSection } from '../shared/AccountPasswordSection';
+import { getAccountPasswordInfo, linkGoogleToCurrentAccount, translatePasswordError } from '../../services/AccountPasswordService';
 import { 
+  Bookmark, 
   ShieldCheck, 
   Award, 
   Trophy, 
@@ -54,7 +57,8 @@ import { getStoredIncidents, formatTimeAgo, resetAllDemoData } from '../../utils
 import { BadgeService, ALL_BADGES, computeBadgeProgress, BADGE_CATEGORY_LABELS } from '../../services/BadgeService';
 import { APP_VERSION } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
-import { FavoriteRepository } from '../../repositories/FavoriteRepository';
+import { FavoriteRepository, isValidCoord } from '../../repositories/FavoriteRepository';
+import { GeographicSearchService } from '../../services/GeographicSearchService';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useAuth, resolvePrivateAvatarPriority } from '../../context/AuthContext';
 import { PublicationService } from '../../services/PublicationService';
@@ -89,8 +93,8 @@ import {
   isCitizenPublicPseudo,
 } from '../../utils/publicIdentity';
 import { isSupremeFounder } from '../../config/founder';
-import { CustomWatcherNumberModal } from '../CustomWatcherNumberModal';
 import { SentinelSpaceCard } from '../sentinel/SentinelSpaceCard';
+import { FlagWaveBanner } from '../profile/FlagWaveBanner';
 import { PublicAvatarPicker } from '../sentinel/PublicAvatarPicker';
 import { EmergencyContactsCard } from '../profile/EmergencyContactsCard';
 import { AvatarDisplayChoice } from '../sentinel/AvatarDisplayChoice';
@@ -351,9 +355,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const equippedAmbiance = getStyleItem((user as any)?.styleAmbiance);
   const showFavorites = checkVisible('profile_favorites');
   const showAccountSettings = checkVisible('profile_account_settings');
-  const showCustomWatcherNumbers = checkVisible('custom_watcher_numbers');
 
-  const [isWatcherNumberModalOpen, setIsWatcherNumberModalOpen] = useState(false);
 
   const isAvatarShopDeactivatedOrHidden = !showAvatarShop;
   const isAvatarShopActiveAndVisible = showAvatarShop;
@@ -400,6 +402,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   // App navigation state
   const [activeTab, setActiveTab] = useState<'overview' | 'badges' | 'favorites' | 'leaderboard' | 'sentinel_space' | 'official'>('overview');
   const [selectedBadgeId, setSelectedBadgeId] = useState<string | null>(null);
+  // Publications enregistrées (bouton « Enregistrer dans les favoris » du fil)
+  const [savedPubsTick, setSavedPubsTick] = useState(0);
+  const savedPubs = useMemo(() => {
+    if (!user?.id || user.id === 'guest_user_id') return [];
+    try {
+      const ids = PublicationService.getSavedPublicationIds(user.id);
+      if (!ids.length) return [];
+      const visible = PublicationService.getPublicationsForUser(user.id, user.email);
+      const byId = new Map(visible.map(p => [p.id, p]));
+      return ids.map(id => byId.get(id)).filter(Boolean) as any[];
+    } catch { return []; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.email, savedPubsTick, activeTab]);
   const [leaderTimeframe, setLeaderTimeframe] = useState<'today' | 'week' | 'month' | 'global'>('today');
   const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);
 
@@ -474,6 +489,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [showResetModal, setShowResetModal] = useState(false);
   const [showSubModal, setShowSubModal] = useState(false);
   const [showAddFavModal, setShowAddFavModal] = useState(false);
+  const [favError, setFavError] = useState<string | null>(null);
+  const [favSaving, setFavSaving] = useState(false);
   
   // Account Deletion State
   const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
@@ -531,6 +548,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [favCustomName, setFavCustomName] = useState('');
   const [favAddress, setFavAddress] = useState('');
   const [favorites, setFavorites] = useState<FavoritePlace[]>(FavoriteRepository.getAll());
+
+  // Favoris synchronisés entre téléphones (compte connecté) : fusion en ligne au chargement, sans bloquer l'écran
+  useEffect(() => {
+    if (isGuest || !firebaseUser?.uid) return;
+    let alive = true;
+    FavoriteRepository.syncFromRemote().then((list) => { if (alive) setFavorites(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [isGuest, firebaseUser?.uid]);
 
   // Edit Profile Form State
   const [editName, setEditName] = useState(user.name || '');
@@ -965,29 +990,43 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     );
   }
 
-  const handleAddFavorite = (e: React.FormEvent) => {
+  const handleAddFavorite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isGuest) {
       triggerAuthRequiredModal('Connectez-vous pour enregistrer des lieux favoris synchronisés.');
       return;
     }
-    if (!favAddress.trim()) return;
-
-    const updated = FavoriteRepository.add({
-      label: favLabel,
-      customName: favCustomName.trim() || undefined,
-      address: favAddress.trim(),
-      lat: 5.3489 + (Math.random() * 0.02 - 0.01),
-      lng: -4.0271 + (Math.random() * 0.02 - 0.01),
-      city: user.city || 'Abidjan',
-      alertRadiusKm: 2,
-      active: true
-    });
-
-    setFavorites(updated);
-    setShowAddFavModal(false);
-    setFavAddress('');
-    setFavCustomName('');
+    if (!favAddress.trim() || favSaving) return;
+    setFavError(null);
+    setFavSaving(true);
+    try {
+      // Vraies coordonnées : on localise l'adresse (plus de position inventée près d'Abidjan).
+      const cityPreset = CITY_PRESETS.find(p => p.name.toLowerCase() === String(user.city || '').toLowerCase()) || CITY_PRESETS[0];
+      let found: any = null;
+      try {
+        const results = await GeographicSearchService.searchPlacesAsync(favAddress.trim(), cityPreset, GeographicSearchService.getLastKnownGps());
+        found = results.find(r => isValidCoord(r.lat, r.lng)) || null;
+      } catch { found = null; }
+      const candidate = {
+        label: favLabel,
+        customName: favCustomName.trim() || undefined,
+        address: favAddress.trim(),
+        lat: found?.lat as number,
+        lng: found?.lng as number,
+        city: found?.city || user.city || 'Abidjan',
+        alertRadiusKm: 2,
+        active: true
+      };
+      const refusal = FavoriteRepository.addRefusal(candidate as any);
+      if (refusal) { setFavError(refusal); return; }
+      const updated = FavoriteRepository.add(candidate as any);
+      setFavorites(updated);
+      setShowAddFavModal(false);
+      setFavAddress('');
+      setFavCustomName('');
+    } finally {
+      setFavSaving(false);
+    }
   };
 
   const handleDeleteFavorite = (id: string) => {
@@ -1154,6 +1193,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           subtitle="Informations publiques & contact"
           icon={Edit3}
           onBack={() => setViewingEditProfile(false)}
+          keepBackOnDesktop
         />
 
         {showEditSuccess && (
@@ -1488,16 +1528,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <label className="text-[11px] font-bold text-gray-700 dark:text-gray-300 block">
                   Nom anonyme public
                 </label>
-                {showCustomWatcherNumbers && (
-                  <button
-                    type="button"
-                    onClick={() => setIsWatcherNumberModalOpen(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/35 text-[#D4AF37] font-bold text-[11px] transition-all hover:scale-[1.02] shadow-sm"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Changer mon numéro</span>
-                  </button>
-                )}
+                {/* Numéro de Veilleur : disponible dans la grande Boutique */}
               </div>
               <div className="relative flex items-center">
                 <input
@@ -1860,7 +1891,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-gray-200 dark:border-gray-800">
                 <span className="text-[10px] text-gray-400 block">Score de Confiance</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">{user.trustScore ?? 50} / 100</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">{isFounder ? `${user.trustScore ?? 99} / 100` : (citizenReliabilityScore !== null ? `${citizenReliabilityScore} / 100` : 'En calcul')}</span>
               </div>
             </div>
           </div>
@@ -1914,19 +1945,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           currentAuraId={user.avatarAuraId}
           currentAccessoryId={user.avatarAccessoryId}
         />
-
-        {/* Modal Numéros de Veilleur d'Exception (prioritaire directement sur la page Modifier mon Profil) */}
-        {showCustomWatcherNumbers && (
-          <CustomWatcherNumberModal
-            isOpen={isWatcherNumberModalOpen}
-            onClose={() => setIsWatcherNumberModalOpen(false)}
-            currentUser={user}
-            onPublicPseudoUpdated={(newPseudo) => {
-              setPurchasedPublicPseudo(newPseudo);
-              if (onUserDataChanged) onUserDataChanged();
-            }}
-          />
-        )}
       </div>
     );
   }
@@ -1974,7 +1992,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         className="p-5 rounded-3xl bg-white dark:bg-[#0A0A0A] border border-[#D4AF37]/35 shadow-xl space-y-4 relative overflow-hidden"
         style={equippedAmbiance?.value ? { borderColor: equippedAmbiance.value, borderWidth: 2 } : undefined}
       >
-        {equippedBanner && <div aria-hidden data-testid="equipped-banner" className="afri-banner-animated -mx-5 -mt-5 h-14" style={{ background: equippedBanner }} />}
+        {equippedBanner && <FlagWaveBanner testId="equipped-banner" background={equippedBanner} height={56} className="-mx-5 -mt-5" />}
         {equippedAmbiance?.emoji && <span aria-hidden className="afri-ambiance-float absolute right-3 top-4 text-2xl opacity-80 pointer-events-none">{equippedAmbiance.emoji}</span>}
         
         {/* Background Decorative Shield */}
@@ -2054,7 +2072,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="button"
                   onClick={onOpenWallet}
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/35 text-[#8A6A12] dark:text-[#FFE58F] font-mono font-bold text-[10.5px] transition-all cursor-pointer shadow-2xs active:scale-95"
-                  title="Voir le solde de la sacoche dans le Wallet"
+                  title="Voir tes jetons dans la grande Boutique"
                 >
                   <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
                   <span>🪙 {userTokenBalance.toLocaleString('fr-FR')} Jetons Avatars</span>
@@ -2066,7 +2084,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-gray-100 dark:border-gray-800">
                 <div
                   className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#8A6A12] dark:text-[#FFE58F] font-mono font-bold text-[10.5px]"
-                  title="Tes jetons sont gardés. Ils seront utilisables à l'ouverture du Wallet."
+                  title="Tes jetons sont gardés. Ils seront utilisables à l'ouverture de la Boutique."
                   data-testid="profile-token-balance-locked"
                 >
                   <Coins className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -2364,7 +2382,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           )}
 
           {/* Minimal Phone Link Block */}
-          {(smsUssdEnabled || isFounder) && (
+          {(smsUssdEnabled || isFounder || (systemConfig as any)?.phoneLinkEnabled === true) && (
             <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/30 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider flex items-center gap-1.5">
@@ -2391,7 +2409,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setUnlinkStep(1)}
-                      className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
+                      className="w-full py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs transition-all min-h-[44px] cursor-pointer"
                     >
                       Délier le numéro
                     </button>
@@ -2400,7 +2418,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <div className="space-y-2">
                       <p className="text-xs text-gray-600 dark:text-gray-300">Veux-tu vraiment délier ce numéro ? Il ne pourra plus jamais être utilisé sur un autre compte.</p>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setUnlinkStep(2)} className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer">Oui, délier</button>
+                        <button type="button" onClick={() => setUnlinkStep(2)} className="flex-1 py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs min-h-[44px] cursor-pointer">Oui, délier</button>
                         <button type="button" onClick={() => setUnlinkStep(0)} className="flex-1 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-100 font-bold text-xs min-h-[44px] cursor-pointer">Annuler</button>
                       </div>
                     </div>
@@ -2428,7 +2446,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             placeholder="Code à 6 chiffres"
                             className="w-full p-3 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#D4AF37] text-xs tracking-widest"
                           />
-                          <button type="button" onClick={handleLinkUnlink} disabled={unlinkCode.length !== 6} className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Confirmer le déliage</button>
+                          <button type="button" onClick={handleLinkUnlink} disabled={unlinkCode.length !== 6} className="w-full py-2.5 rounded-xl bg-red-700 hover:bg-red-800 !text-white font-bold text-xs min-h-[44px] cursor-pointer disabled:opacity-50">Confirmer le déliage</button>
                         </>
                       )}
                       <button type="button" onClick={() => { setUnlinkStep(0); setUnlinkCodeSent(false); setUnlinkCode(''); }} className="w-full py-2 text-[11px] text-gray-500 underline cursor-pointer">Annuler</button>
@@ -2439,7 +2457,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="space-y-2.5 text-xs">
                   <input
                     type="text"
-                    placeholder="Numéro (ex: 0701020304)"
+                    placeholder="Numéro avec +225 (ex : +2250701020304)"
                     value={linkPhone}
                     onChange={(e) => setLinkPhone(e.target.value)}
                     className="w-full p-2.5 rounded-xl bg-gray-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white outline-none"
@@ -2470,8 +2488,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
 
               {linkMessage && (
-                <p className="text-[11px] text-amber-500 font-mono mt-1">{linkMessage}</p>
+                <p className="text-xs text-amber-800 dark:text-amber-300 font-bold mt-1">{linkMessage}</p>
               )}
+            </div>
+          )}
+
+          {/* Compte créé avec un numéro : proposer de lier un e-mail / Gmail (autres portes d'entrée) */}
+          {(isFounder || (systemConfig as any)?.phoneLinkEnabled === true) && firebaseUser && !firebaseUser.email && !getAccountPasswordInfo(firebaseUser).hasGoogle && (
+            <div className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-[#D4AF37]/30 space-y-3">
+              <span className="text-xs font-bold text-gray-900 dark:text-[#D4AF37] uppercase tracking-wider">Lier mon e-mail / Gmail</span>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">Ton compte a été créé avec ton numéro. Ajoute un e-mail ou ton Gmail pour avoir plusieurs portes d'entrée.</p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try { await linkGoogleToCurrentAccount(); setLinkMessage('Gmail lié à ton compte.'); }
+                  catch (e: any) { setLinkMessage(translatePasswordError(e)); }
+                }}
+                className="w-full py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black text-xs min-h-[44px] cursor-pointer"
+              >
+                Lier mon Gmail
+              </button>
+              <AccountPasswordSection />
             </div>
           )}
 
@@ -2605,7 +2642,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-lg shrink-0">🎨</div>
                 <div className="text-left min-w-0">
                   <span className="text-xs font-bold text-gray-900 dark:text-white truncate block">Boutique de style</span>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Couleurs, bannières, titres, voix de Raphaël</p>
+                  <p className="text-[10px] text-gray-500 dark:text-gray-400 truncate mt-0.5">Couleurs, bannières, titres, ambiances</p>
                 </div>
               </div>
               <span className="text-gray-400 text-sm shrink-0">›</span>
@@ -2977,11 +3014,56 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               ))
             )}
           </div>
+
+          <div className="flex items-center justify-between px-1 pt-2">
+            <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Publications enregistrées</h2>
+            <span className="text-[10px] font-bold text-gray-500 dark:text-gray-400">{savedPubs.length}</span>
+          </div>
+          <div className="space-y-2.5">
+            {savedPubs.length === 0 ? (
+              <div className="p-6 text-center bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-850 rounded-3xl text-xs text-gray-500 dark:text-gray-400">
+                Aucune publication enregistrée. Touchez « Enregistrer dans les favoris » sur une publication pour la retrouver ici.
+              </div>
+            ) : (
+              savedPubs.map((pub: any) => (
+                <div key={pub.id} className="p-4 rounded-2xl bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-800/80 flex items-start justify-between gap-3 shadow-sm">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="p-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/25 text-[#D4AF37] shrink-0">
+                      <Bookmark className="w-4 h-4 fill-current" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-black text-gray-900 dark:text-white truncate">{pub.title || pub.caption || 'Publication'}</h3>
+                      <p className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-2 leading-normal mt-0.5">{pub.details || pub.caption}</p>
+                      <p className="text-[10px] text-gray-400 mt-1 truncate">
+                        {pub.authorName || 'Citoyen'}{pub.createdAt ? ` • ${new Date(pub.createdAt).toLocaleDateString('fr-FR')}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => { PublicationService.toggleSavePublication(pub.id, user.id); setSavedPubsTick(n => n + 1); }}
+                    className="p-2.5 rounded-lg text-red-500 hover:bg-red-500/10 shrink-0 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                    title="Retirer des favoris"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
-      {/* TAB 4: Leaderboard */}
+      {/* TAB 4: Leaderboard — bientôt disponible */}
       {activeTab === 'leaderboard' && showProgression && (
+        <div className="p-8 text-center bg-white dark:bg-[#0A0A0A] border border-gray-200 dark:border-gray-850 rounded-3xl space-y-2 animate-in fade-in duration-150">
+          <Trophy className="w-8 h-8 mx-auto text-[#D4AF37]" />
+          <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Classement</h2>
+          <p className="text-xs text-gray-500 dark:text-gray-400">Pas encore disponible. Bientôt disponible !</p>
+        </div>
+      )}
+
+      {/* Ancien classement (gardé, désactivé tant que le classement n'est pas prêt) */}
+      {false && activeTab === 'leaderboard' && showProgression && (
         <div className="space-y-4 animate-in fade-in duration-150">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-sm font-black text-gray-900 dark:text-white font-serif">Classement National</h2>
@@ -3203,19 +3285,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 />
               </div>
 
+              {favError && <p className="text-[11px] font-bold text-red-600 dark:text-red-400" data-testid="fav-error">{favError}</p>}
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAddFavModal(false)}
+                  onClick={() => { setShowAddFavModal(false); setFavError(null); }}
                   className="flex-1 py-3 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-300 font-bold min-h-[44px]"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black min-h-[44px]"
+                  disabled={favSaving}
+                  className="flex-1 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C65A] text-black font-black min-h-[44px] disabled:opacity-60"
                 >
-                  Enregistrer
+                  {favSaving ? 'Localisation…' : 'Enregistrer'}
                 </button>
               </div>
             </form>
@@ -3295,7 +3379,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       {/* Roue Fondateur : activer / masquer la Boutique de style depuis le profil */}
-      <FounderModuleGear ids={['referral_share', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
+      <FounderModuleGear ids={['referral_share', 'main_shop', 'style_shop', 'wheel_fortune', 'outage_radar_card', 'report_scam_hint', 'scam_photo_check', 'partner_reputation', 'partner_choice']} note="Parrainage (carte 🎁), Boutique de style (bouton 🎨), Roue à jetons (bouton 🎡), Radar des coupures (accueil), Alerte anti-arnaque (signalement), Vérification de capture (80 jetons) et Réputation des prestataires : tant qu'ils sont Masqués, les citoyens ne les voient pas. Pour les afficher, choisis Actif." positionClass="bottom-40 desktop:bottom-24" />
 
       {/* Boutique de style Modal */}
       <StyleShopModal isOpen={showStyleShopModal && showStyleShopShortcut} onClose={() => setShowStyleShopModal(false)} onChanged={() => { if (onUserDataChanged) onUserDataChanged(); }} />

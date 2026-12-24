@@ -1,3 +1,13 @@
+// Motifs de vibration distincts (le téléphone décide s'il les applique quand il est verrouillé).
+// SOS : 3 longues secousses · alerte / danger : 2 secousses fermes · paiement : 3 très courtes · reste : 2 courtes.
+function vibrationPatternFor(type) {
+  const t = String(type || '').toUpperCase();
+  if (t === 'SOS') return [500, 200, 500, 200, 500];
+  if (/(ALERT|INCIDENT|DANGER|CRITIQUE)/.test(t)) return [400, 150, 400];
+  if (/(TOPUP|PAYMENT|PAIEMENT|WALLET|PURCHASE|ACHAT)/.test(t)) return [100, 60, 100, 60, 100];
+  return [200, 100, 200];
+}
+
 // ==========================================
 // METADATA STORAGE (IndexedDB)
 // ==========================================
@@ -117,7 +127,7 @@ self.addEventListener('push', (event) => {
           renotify: data.renotify !== undefined ? data.renotify : true,
           requireInteraction: isUrgent,
           silent: false,
-          vibrate: notifType === 'SOS' ? [500, 200, 500, 200, 500] : [200, 100, 200]
+          vibrate: vibrationPatternFor(notifType)
         };
 
         // 2. Affichage de la notification principale
@@ -150,7 +160,12 @@ self.addEventListener('notificationclick', (event) => {
   const notifData = event.notification.data || {};
   const targetId = notifData.targetId || notifData.incidentId || notifData.publicationId || null;
   const targetRoute = notifData.route || (targetId ? 'publication' : 'notifications');
-  const targetUrl = notifData.url || (targetId ? `/?route=${targetRoute}&targetId=${encodeURIComponent(targetId)}` : `/?route=${targetRoute}`);
+  // Sécurité : on n'accepte qu'une adresse de notre propre domaine (jamais un site extérieur).
+  let urlIsOurs = false;
+  try { urlIsOurs = typeof notifData.url === 'string' && new URL(notifData.url, self.location.origin).origin === self.location.origin; } catch (e) { urlIsOurs = false; }
+  const hasRouteInUrl = urlIsOurs && /[?&](route|tab|view|notification)=/.test(notifData.url);
+  const routeUrl = targetId ? `/?route=${targetRoute}&targetId=${encodeURIComponent(targetId)}` : `/?route=${targetRoute}`;
+  const targetUrl = hasRouteInUrl ? notifData.url : routeUrl;
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {

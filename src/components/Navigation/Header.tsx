@@ -1,4 +1,7 @@
+import { useNavSlot } from '../../hooks/useNavSlot';
+import { NavigationConfigService } from '../../services/NavigationConfigService';
 import React, { useState, useMemo } from 'react';
+import { useFounderModeActive, useIsRealFounder } from '../../hooks/useFounderMode';
 import { 
   MapPin, 
   Download,
@@ -26,6 +29,7 @@ import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { UserAvatar } from '../shared/UserAvatar';
 import { ReportSquareButton } from './ReportSquareButton';
+import { FounderFloatingAudioPlayer } from '../founder/FounderFloatingAudioPlayer';
 
 import { ZoneSelectorModal } from '../modals/ZoneSelectorModal';
 
@@ -55,6 +59,7 @@ interface HeaderProps {
   onOpenReport?: () => void;
   onOpenFounderTerritory?: () => void;
   onOpenSovereignSignal?: () => void;
+  onOpenAudioStudio?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -74,7 +79,8 @@ export const Header: React.FC<HeaderProps> = ({
   showReportSquareButton = false,
   onOpenReport,
   onOpenFounderTerritory,
-  onOpenSovereignSignal
+  onOpenSovereignSignal,
+  onOpenAudioStudio
 }) => {
   const { user, firebaseUser, isAuthenticated, isGuest } = useAuth();
   const { isModuleVisible, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
@@ -115,11 +121,15 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   // Contrôle d'accès souverain Fondateur (strictement par identifiant UID ou custom claim)
+  const founderModeActive = useFounderModeActive();
+  const isRealFounder = useIsRealFounder();
   const isFounderUser = Boolean(
     propIsSuperFounder ||
     isRegistrySuperFounder ||
-    isSupremeFounder(firebaseUser || user)
+    (founderModeActive && isSupremeFounder(firebaseUser || user))
   );
+  // Le lecteur audio personnel du Fondateur reste toujours accessible au compte Fondateur réel (même avant l'activation du mode Fondateur)
+  const canUseFounderAudio = isFounderUser || isRealFounder;
 
   // Synchronisation dynamique partagée : GPS réel, météo réelle, heure réelle, alertes réelles
   const syncData = useHeaderSyncContext();
@@ -139,6 +149,9 @@ export const Header: React.FC<HeaderProps> = ({
 
   const showSettings = isModuleVisible('settings', 'nav');
   const showProfile = isModuleVisible('profile', 'nav');
+  // Si la personne a mis « Profil » dans la barre du bas, il disparaît du coin de l'en-tête
+  const navSlotChoice = useNavSlot();
+  const profileInBottomBar = navSlotChoice === 'profile' && NavigationConfigService.getInitialPosition() === 'bottom';
 
   return (
     <div
@@ -233,7 +246,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             ) : null}
 
-            {(showProfile || !!onOpenProfile) && onOpenProfile && (
+            {(showProfile || !!onOpenProfile) && onOpenProfile && !profileInBottomBar && (
               <button
                 onClick={onOpenProfile}
                 className="p-0.5 rounded-full transition-colors shrink-0 relative group w-[36px] h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
@@ -257,15 +270,28 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* LIGNE 2 : SLOGAN ÉLÉGANT EN BAS DE L'EN-TÊTE */}
-        <div className="flex items-center justify-center pt-0.5 pb-0.5">
-          <div className="flex items-center gap-2 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none">
-            <span className="w-5 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent" />
-            <span className="font-medium drop-shadow-2xs">Alertes de ton quartier</span>
-            <span className="text-[#FF3B30] font-normal not-italic">•</span>
-            <span className="font-normal">Sécurité &amp; Solidarité</span>
-            <span className="w-5 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent" />
+        {/* LIGNE 2 : SLOGAN ÉLÉGANT EN BAS DE L'EN-TÊTE + MINI-PISTE AUDIO FONDATEUR SOUS LE CERCLE DE PROFIL */}
+        <div className="relative flex items-center justify-between gap-2 pt-0.5 pb-0.5 min-h-[26px]">
+          <div
+            className={`flex-1 min-w-0 flex items-center ${
+              canUseFounderAudio ? 'justify-start sm:justify-center' : 'justify-center'
+            } gap-2 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none`}
+          >
+            <span className="w-4 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
+            <span className="font-medium drop-shadow-2xs truncate">Alertes de ton quartier</span>
+            <span className="text-[#FF3B30] font-normal not-italic shrink-0">•</span>
+            <span className="font-normal truncate">Sécurité &amp; Solidarité</span>
+            <span className="w-4 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
           </div>
+          {canUseFounderAudio && (
+            <div className="shrink-0 relative z-[45] flex items-center justify-end">
+              <FounderFloatingAudioPlayer
+                isSuperFounder={true}
+                onOpenStudio={onOpenAudioStudio}
+                variant="header-under-profile"
+              />
+            </div>
+          )}
         </div>
 
       </div>

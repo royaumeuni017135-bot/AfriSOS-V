@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FounderCenter } from './FounderCenter';
+import { EnsureFounderAudioProvider } from '../../context/FounderAudioContext';
 import { FounderEntryAnimation } from './FounderEntryAnimation';
 import { applyThemeSynchronously } from '../../utils/theme';
 import { getStoredTheme } from '../../utils/storage';
@@ -34,6 +35,8 @@ interface FounderStandalonePageProps {
   targetFeedbackId?: string | null;
   skipAnimation?: boolean;
   appOnly?: boolean;
+  /** Adresse Fondateur : Google + énigmes sont déjà passés dans l'application, on ne redemande pas un code local. */
+  skipLocalPasscode?: boolean;
 }
 
 type AuthStage = 
@@ -52,7 +55,8 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   initialDeploymentTab = 'preview',
   targetFeedbackId,
   skipAnimation = false,
-  appOnly = false
+  appOnly = false,
+  skipLocalPasscode = false
 }) => {
   const { user, firebaseUser, loading: authLoading, signInWithGoogle, signOutUser, authError } = useAuth();
   
@@ -113,6 +117,10 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
 
   // Initial Security Check: Déterminer si un code existe déjà
   useEffect(() => {
+    if (skipLocalPasscode) {
+      setStage(skipAnimation ? 'dashboard' : 'transition_animation');
+      return;
+    }
     const hasCode = FounderSecurityService.hasFounderPasscode();
     FounderSecurityService.isBiometricsSupported().then(supported => {
       setBioSupported(supported);
@@ -791,6 +799,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
   // ÉTAPE 5 : TABLEAU DE BORD FONDATEUR
   return (
     <div className={`fixed inset-0 z-50 desktop:static desktop:z-auto desktop:w-full desktop:h-full ${theme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF7F0] text-[#171513]'} overflow-hidden transition-colors`}>
+      <EnsureFounderAudioProvider>
       <FounderCenter 
         onBack={onBack || (() => {
           window.location.href = '/';
@@ -801,6 +810,7 @@ export const FounderStandalonePage: React.FC<FounderStandalonePageProps> = ({
         appOnly={appOnly}
         onOpenSecurity={() => setIsSecurityModalOpen(true)}
       />
+      </EnsureFounderAudioProvider>
 
       {/* Modal de changement de code d'accès et gestion Face ID */}
       <FounderSecurityModal 

@@ -635,7 +635,7 @@ export const INITIAL_SKILL_TREE: RaphaelSkillNode[] = [
   {
     id: 'web_grounding',
     name: 'Recoupement Web',
-    description: 'Vérification et recoupement en ligne par Gemini des bulletins météo et communiqués officiels.',
+    description: 'Vérification et recoupement en ligne par l\'IA des bulletins météo et communiqués officiels.',
     branch: 'cognition',
     rank: 3,
     requiredLevel: 3,

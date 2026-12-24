@@ -19,6 +19,8 @@ export interface RouteGeometryResult {
   notes?: string;
 }
 
+const routeCache = new Map<string, { at: number; value: RouteGeometryResult }>();
+
 export class RoutingService {
   /**
    * Attempts to calculate real road routing using OpenStreetMap OSRM public API.
@@ -34,6 +36,14 @@ export class RoutingService {
     // Check if network is online
     if (!navigator.onLine) {
       return this.generateCorridorFallback(origin, destination, directKm, 'Mode hors-ligne : corridor direct actif');
+    }
+
+    // Mémoire des itinéraires récents (5 min) : moins d'appels au service public gratuit OSRM.
+    const cacheOn = !((import.meta as any).env?.MODE === 'test');
+    const cacheKey = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}>${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
+    if (cacheOn) {
+      const hit = routeCache.get(cacheKey);
+      if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.value;
     }
 
     try {
@@ -81,7 +91,7 @@ export class RoutingService {
         }
       }
 
-      return {
+      const realResult: RouteGeometryResult = {
         status: 'REAL_ROUTING',
         distanceKm: roadDistKm,
         estimatedMinutes: roadMins,
@@ -90,6 +100,11 @@ export class RoutingService {
         isLiveRoadNetwork: true,
         notes: 'Itinéraire calculé via réseau routier réel'
       };
+      if (cacheOn) {
+        if (routeCache.size > 40) routeCache.clear();
+        routeCache.set(cacheKey, { at: Date.now(), value: realResult });
+      }
+      return realResult;
     } catch (e) {
       console.warn('[RoutingService] OSRM query failed or timed out, using corridor fallback:', e);
       return this.generateCorridorFallback(origin, destination, directKm, "Calcul d'itinéraire indisponible pour le moment (mode corridor actif)");

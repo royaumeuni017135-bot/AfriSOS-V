@@ -43,7 +43,7 @@ describe('Câblage de la page', () => {
     expect(view).toContain('Je l&apos;ai vu(e)');
   });
   it('les notifications aux familles sont désactivées par défaut côté serveur', () => {
-    const srv = readFileSync('server.ts', 'utf8');
+    const srv = readFileSync('server/missing/missingPersons.ts', 'utf8');
     expect(srv).toContain('familyNotifsEnabled: false');
   });
 });

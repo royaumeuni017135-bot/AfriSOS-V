@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
  * ils échouent si quelqu'un retire par erreur une protection essentielle.
  */
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
-const server = read('server.ts');
+const server = read('server.ts') + read('server/founder/founderNotify.ts') + read('server/community/communityExtras.ts') + read('server/notifications/authorNotifications.ts') + read('server/integrity/integrityRoutes.ts');
 const rules = read('firestore.rules');
 
 describe('Routes serveur essentielles présentes', () => {
@@ -72,7 +72,7 @@ describe('Notifications : pas de copie locale chez l’auteur de l’action', ()
 describe('Reçus e-mail', () => {
   it('relance automatique des envois échoués, avec plafond', () => {
     expect(server).toContain('retryFailedReceipts');
-    expect(server).toContain('attempts >= 5');
+    expect(readFileSync('server/receipts/receipts.ts', 'utf8')).toContain('attempts >= 5');
   });
   it('reçus pour recharge, pack sécurité, jetons et crédit manuel', () => {
     for (const k of ['"TOPUP"', '"SECURITY_PACK"', '"TOKEN_PACK"', '"MANUAL_CREDIT"']) {

@@ -43,7 +43,7 @@ export const PresenceService = {
   founderConnections: () => api<LiveConnectionsData>('GET', '/api/founder/connections')
 };
 
-export interface CommunicationItem { id: string; category: 'alert' | 'news' | 'service' | 'safety'; title: string; message: string; publishAt: string; personal?: boolean; }
+export interface CommunicationItem { id: string; category: 'alert' | 'news' | 'service' | 'safety'; title: string; message: string; publishAt: string; personal?: boolean; kind?: string; }
 export interface CampaignTier { target: number; tokens: number; }
 export interface CampaignInput { name: string; description: string; startsAt: string; endsAt: string; tiers: CampaignTier[]; tokenBudget: number; preAnnounceDays: number; }
 export interface CampaignRow extends CampaignInput { id: string; status: 'DRAFT' | 'LAUNCHED' | 'PAUSED' | 'ENDED'; tokensGranted: number; endedReason?: string; }
@@ -57,6 +57,12 @@ export const CommunicationsService = {
   founderDelete: (id: string) => api<{ success: boolean }>('DELETE', `/api/founder/communications/${id}`)
 };
 
+export const SentinelInviteService = {
+  status: () => api<{ status: 'none' | 'invited' | 'accepted' | 'declined' }>('GET', '/api/sentinel/invitation'),
+  check: () => api<{ created: boolean; status: string }>('POST', '/api/sentinel/invitation/check', {}),
+  respond: (answer: 'accept' | 'decline') => api<{ status: string }>('POST', '/api/sentinel/invitation/respond', { answer })
+};
+
 export const CampaignService = {
   current: () => api<{ campaign: CurrentCampaign | null }>('GET', '/api/campaigns/current'),
   founderList: () => api<{ moduleActive: boolean; items: CampaignRow[] }>('GET', '/api/founder/campaigns'),
@@ -66,6 +72,9 @@ export const CampaignService = {
 };
 
 import type { StyleItem } from '../shared/styleShop';
+export const ShopPerkService = {
+  get: () => api<{ remaining: number; percent: number }>('GET', '/api/shop/first-purchase-perk')
+};
 export const StyleService = {
   catalog: () => api<{ items: Array<StyleItem & { edition?: { maxQuantity: number | null; endsAt: string | null; remaining: number | null } | null }>; owned: string[]; equipped: Record<string, string | null>; balance: number }>('GET', '/api/style/catalog'),
   purchase: (itemId: string, expectedPrice: number) => api<{ balance: number }>('POST', '/api/style/purchase', { itemId, expectedPrice }),
@@ -79,8 +88,16 @@ export const StyleService = {
 export const WheelService = {
   state: () => api<{ cost: number; dailyLimit: number; freeDaily: number; usedToday: number; balance: number; tosAccepted: boolean; blocked: boolean; prizes: Array<{ id: string; label: string; emoji: string; type: string }> }>('GET', '/api/wheel/state'),
   acceptTos: () => api<{ success: boolean }>('POST', '/api/wheel/accept-tos', { agree: true }),
-  spin: (expectedCost: number) => api<{ prize: { id: string; label: string; emoji: string }; won: number; styleName: string | null; balance: number; usedToday: number; dailyLimit: number }>('POST', '/api/wheel/spin', { expectedCost }),
+  spin: (expectedCost: number, founderForce?: { prizeId: string; code: string }) => api<{ prize: { id: string; label: string; emoji: string }; won: number; styleName: string | null; balance: number; usedToday: number; dailyLimit: number }>('POST', '/api/wheel/spin', founderForce ? { expectedCost, founderForce } : { expectedCost }),
+  founderRestore: (code: string, preview: boolean) => api<{ preview: boolean; winTotal: number; stakeTotal: number; styleItems: number; avatars: number; spins: number; newBalance?: number }>('POST', '/api/founder/wheel/restore', { code, preview }),
   founderSettings: () => api<{ cost: number; dailyLimit: number; freeDaily: number; weights: Record<string, number> }>('GET', '/api/founder/wheel/settings'),
   founderSaveSettings: (cost: number, dailyLimit: number, freeDaily: number, weights: Record<string, number>) => api<{ expectedReturn: number }>('POST', '/api/founder/wheel/settings', { cost, dailyLimit, freeDaily, weights }),
   founderStats: () => api<{ spins: number; freeSpins: number; tokensIn: number; tokensOut: number; styleWins: number; byPrize: Record<string, number>; recentWins: Array<{ label: string; tokens: number; createdAt: string }> }>('GET', '/api/founder/wheel/stats')
+};
+
+export const FounderTestTokensService = {
+  status: () => api<{ codeSet: boolean; max: number }>('GET', '/api/founder/test-tokens/status'),
+  setCode: (code: string, oldCode?: string) => api<{ success: boolean }>('POST', '/api/founder/test-tokens/set-code', { code, oldCode }),
+  credit: (amount: number, code: string) => api<{ amount: number; newBalance: number }>('POST', '/api/founder/test-tokens/credit', { amount, code }),
+  reset: (code: string) => api<{ removed: number; newBalance: number }>('POST', '/api/founder/test-tokens/reset', { code })
 };

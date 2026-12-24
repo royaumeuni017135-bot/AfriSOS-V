@@ -91,7 +91,7 @@ describe('securityPackService & SecurityPackModal', () => {
   });
 
   describe('SecurityPackModal', () => {
-    it('affiche l’offre gratuite, la liste des packs actifs et l’état de solde insuffisant', async () => {
+    it('affiche l’offre gratuite, la liste des packs actifs et le paiement direct Mobile Money', async () => {
       const fetchMock = vi.fn((url: string) => {
         if (url === '/api/security-packs') {
           return Promise.resolve({
@@ -150,16 +150,8 @@ describe('securityPackService & SecurityPackModal', () => {
       expect(screen.getByText(/Comment ça marche \?/i)).toBeTruthy();
       // L'explication sort maintenant dans une bulle : on touche le bouton pour la lire.
       fireEvent.click(screen.getByText(/Comment ça marche \?/i));
-      expect(
-        screen.getByText(
-          /Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance/i
-        )
-      ).toBeTruthy();
-      expect(
-        screen.getByText(
-          /Pack Mensuel : 6 alertes × 5 contacts = 30 SMS par jour ; sur 30 jours, 900 SMS au maximum\./i
-        )
-      ).toBeTruthy();
+      expect(screen.getByText(/1 alerte SOS = 1 alerte comptée/i)).toBeTruthy();
+      expect(screen.getByText(/Exemple : 1 alerte avec 3 contacts vérifiés/i)).toBeTruthy();
 
       expect(screen.getByText('Pack Sécurité Mensuel')).toBeTruthy();
       expect(screen.getByText('Pack Sécurité Trimestriel')).toBeTruthy();
@@ -177,18 +169,16 @@ describe('securityPackService & SecurityPackModal', () => {
         )
       ).toBeTruthy();
 
-      const activerButtons = screen.getAllByRole('button', { name: /Activer/i });
-      fireEvent.click(activerButtons[0]);
+      const acheterButtons = screen.getAllByRole('button', { name: /Acheter/i });
+      fireEvent.click(acheterButtons[0]);
 
       await waitFor(() => {
         expect(screen.getByText(/Confirmation d['’]activation/i)).toBeTruthy();
       });
 
-      const rechargeBtns = screen.getAllByRole('button', { name: /Recharger mon portefeuille/i });
-      expect(rechargeBtns.length).toBeGreaterThan(0);
-
-      fireEvent.click(rechargeBtns[0]);
-      expect(onOpenRecharge).toHaveBeenCalledTimes(1);
+      // Paiement direct Mobile Money : plus de solde Wallet ni de bouton de recharge.
+      expect(screen.queryAllByRole('button', { name: /Recharger mon portefeuille/i }).length).toBe(0);
+      expect(screen.getByText(/frais inclus/i)).toBeTruthy();
     });
 
     it('calcule correctement les plafonds de SMS pour les 3 packs exemple', () => {

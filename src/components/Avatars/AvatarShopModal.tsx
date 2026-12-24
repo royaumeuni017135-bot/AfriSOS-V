@@ -11,6 +11,8 @@ import { UserAvatar } from '../shared/UserAvatar';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../../utils/emailVerificationGuard';
 import { TokenTermsNotice } from '../TokenTermsNotice';
+import { useFirstPurchasePerk } from '../../hooks/useFirstPurchasePerk';
+import { FirstPurchasePerkBanner } from '../shared/FirstPurchasePerkBanner';
 
 interface AvatarShopModalProps {
   isOpen: boolean;
@@ -23,6 +25,8 @@ interface AvatarShopModalProps {
   currentFrameId?: string;
   currentAuraId?: string;
   currentAccessoryId?: string;
+  /** Affichée dans la Grande boutique (sans fond plein écran). */
+  embedded?: boolean;
 }
 
 const PAGE_SIZE = 24;
@@ -47,6 +51,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   currentFrameId,
   currentAuraId,
   currentAccessoryId,
+  embedded = false,
 }) => {
   const [catalog, setCatalog] = useState<AvatarShopItem[]>([]);
   const [categories, setCategories] = useState<AvatarCategory[]>([]);
@@ -58,6 +63,8 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeType, setActiveType] = useState<AvatarType | 'all'>('AVATAR');
   const [rarityFilter, setRarityFilter] = useState<AvatarRarity | 'all'>('all');
+  // Classement : ce qui se vend (par défaut), les gratuits, et ce que la personne possède déjà
+  const [shopView, setShopView] = useState<'sale' | 'free' | 'mine'>('sale');
   const [sortBy, setSortOrder] = useState<'newest' | 'price_asc'>('newest');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [showCredits, setShowCredits] = useState(false);
@@ -66,6 +73,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const [selectedItem, setSelectedItem] = useState<AvatarShopItem | null>(null);
   const [showConfirmBuy, setShowConfirmBuy] = useState<boolean>(false);
   const [purchasing, setPurchasing] = useState<boolean>(false);
+  const perk = useFirstPurchasePerk(isOpen);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
 
@@ -137,6 +145,13 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
       if ((item as any).sentinelOnly && !isFounder && !isSentinel) return false;
       if (activeType !== 'all' && item.type !== activeType) return false;
       if (rarityFilter !== 'all' && item.rarity !== rarityFilter) return false;
+      {
+        const isFreeItem = item.tier === 'FREE' || getEffectivePrice(item) === 0;
+        const isMine = !isFreeItem && ownedAvatarIds.includes(item.id);
+        if (shopView === 'sale' && (isFreeItem || isMine)) return false;
+        if (shopView === 'free' && !isFreeItem) return false;
+        if (shopView === 'mine' && !isMine) return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         if (!item.name.toLowerCase().includes(q) && !item.theme?.toLowerCase().includes(q)) return false;
@@ -150,7 +165,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
     });
 
     return list;
-  }, [catalog, activeType, rarityFilter, searchQuery, sortBy, isFounder, isSentinel]);
+  }, [catalog, activeType, rarityFilter, shopView, ownedAvatarIds, searchQuery, sortBy, isFounder, isSentinel]);
 
   const pagedCatalog = useMemo(() => processedCatalog.slice(0, visibleCount), [processedCatalog, visibleCount]);
 
@@ -188,6 +203,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
       setFeedback({ type: 'success', message: `Félicitations ! ${item.name} a été ajouté à votre collection.` });
       setShowConfirmBuy(false);
+      perk.refresh();
     } catch (err: any) {
       setFeedback({ type: 'error', message: err.message });
     } finally {
@@ -263,7 +279,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   const isShopDisabledForCitizen = !isFounder && (avatarModuleStatus !== 'ACTIVE' || !isShopCitizenVisible);
   if (isShopDisabledForCitizen) {
     return (
-      <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200 select-none" role="dialog">
+      <div data-desktop-page="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200 select-none" role="dialog">
         <div className="w-full max-w-md bg-[#121212] text-white rounded-3xl border-2 border-[#D4AF37]/50 p-6 shadow-2xl text-center space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-[#D4AF37] border border-amber-500/30 flex items-center justify-center mx-auto">
             <Lock className="w-7 h-7" />
@@ -290,10 +306,11 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
   }
 
   return (
-    <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200" role="dialog">
-      <div className="w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40 afrisos-desktop-modal">
+    <div data-desktop-page={embedded ? undefined : "true"} className={embedded ? "w-full" : "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md transition-opacity duration-200"} role={embedded ? undefined : "dialog"}>
+      <div className={embedded ? "w-full bg-[#0E0E0E] text-white rounded-2xl overflow-hidden flex flex-col h-[calc(94dvh-132px)] border-2 border-[#D4AF37]/40" : "w-full max-w-md sm:max-w-xl bg-[#0E0E0E] text-white rounded-t-[2.5rem] sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[92vh] border-2 border-[#D4AF37]/40 afrisos-desktop-modal"}>
         
-        {/* Header */}
+        {/* Header (masqué dans la Grande Boutique, qui a déjà le sien) */}
+        {!embedded && (
         <div className="p-4 border-b border-[#2A2A2A] bg-[#141414] flex items-center justify-between sticky top-0 z-20">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-2xl bg-[#D4AF37]/20 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37] shadow-xs">
@@ -315,7 +332,10 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
           </div>
         </div>
 
-        <div className="px-3 pt-2 shrink-0"><TokenTermsNotice /></div>
+        )}
+
+        {!embedded && <div className="px-3 pt-2 shrink-0"><TokenTermsNotice /></div>}
+        <FirstPurchasePerkBanner remaining={perk.remaining} percent={perk.percent} className="mx-3 mt-2 shrink-0" />
         {/* Bannières de Statut de Gouvernance */}
         {avatarModuleStatus === 'MAINTENANCE' && (
           <div className="p-3 bg-amber-950/80 border-b border-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-2 shrink-0">
@@ -337,10 +357,11 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
         )}
 
         {/* Navigation & Search */}
-        <div className="px-4 pt-4 pb-2 space-y-3 bg-[#141414] border-b border-[#2A2A2A]">
+        <div className={`px-4 ${embedded ? 'pt-2' : 'pt-4'} pb-2 space-y-2 bg-[#141414] border-b border-[#2A2A2A]`}>
           {/* Main Tabs */}
           <div className="flex p-1 bg-black/60 rounded-2xl border border-[#2A2A2A] shadow-inner overflow-x-auto no-scrollbar">
-            {(['AVATAR', 'FRAME', 'AURA', 'ACCESSORY'] as const).map(t => (
+            {/* Les accessoires reviendront avec les avatars qui pourront les porter */}
+            {(['AVATAR', 'FRAME', 'AURA'] as const).map(t => (
               <button 
                 key={t}
                 onClick={() => { setActiveType(t); setVisibleCount(PAGE_SIZE); }}
@@ -353,6 +374,14 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                 {t === 'AVATAR' ? <UserAvatar src="" size={14} /> : t === 'FRAME' ? <Eye className="w-3.5 h-3.5" /> : t === 'AURA' ? <Zap className="w-3.5 h-3.5" /> : <Shield className="w-3.5 h-3.5" />}
                 <span>{t === 'AVATAR' ? 'Profils' : t === 'FRAME' ? 'Cadres' : t === 'AURA' ? 'Auras' : 'Accessoires'}</span>
               </button>
+            ))}
+          </div>
+
+          {/* Classement : à acheter / gratuits / mes achats */}
+          <div className="flex gap-2 overflow-x-auto no-scrollbar" data-testid="avatar-shop-views">
+            {([['sale', '🛍️ À acheter'], ['free', '🎁 Gratuits'], ['mine', '✅ Mes achats']] as const).map(([id, label]) => (
+              <button key={id} type="button" onClick={() => { setShopView(id); setVisibleCount(PAGE_SIZE); }}
+                className={`shrink-0 min-h-[44px] px-4 rounded-full text-xs font-black cursor-pointer border ${shopView === id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-black/50 text-gray-300 border-[#2A2A2A]'}`}>{label}</button>
             ))}
           </div>
 
@@ -551,7 +580,8 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                     selectedItem.type === 'AURA' ? currentAuraId === selectedItem.id : 
                     selectedItem.type === 'ACCESSORY' ? currentAccessoryId === selectedItem.id : 
                     selectedItem.type === 'AVATAR' ? (userAvatarUrl === selectedItem.previewUrl || (Boolean(userAvatarUrl) && userAvatarUrl.includes(`afrisos-premium:${selectedItem.id}`))) : false;
-                  const canAfford = tokenBalance >= effectivePrice;
+                  const payPrice = perk.price(effectivePrice);
+                  const canAfford = tokenBalance >= payPrice;
                   const isSoldOut = selectedItem.edition && (selectedItem.edition.soldCount || 0) >= (selectedItem.edition.maxQuantity || 0);
                   const isShopDisabled = !isFounder && ((avatarModuleStatus && avatarModuleStatus !== 'ACTIVE') || !isShopCitizenVisible);
 
@@ -590,7 +620,7 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
 
                   if (!canAfford) return (
                     <div className="w-full space-y-3">
-                      <div className="p-3.5 rounded-2xl bg-amber-950/80 text-[#FFE58F] text-[11px] font-bold border border-[#D4AF37]/30">Il vous manque {effectivePrice - tokenBalance} jetons pour ce trésor.</div>
+                      <div className="p-3.5 rounded-2xl bg-amber-950/80 text-[#FFE58F] text-[11px] font-bold border border-[#D4AF37]/30">Il vous manque {payPrice - tokenBalance} jetons pour ce trésor.</div>
                       <button disabled className="w-full py-3.5 rounded-[1.5rem] bg-gray-800 text-gray-500 font-black text-sm uppercase cursor-not-allowed">Solde insuffisant</button>
                     </div>
                   );
@@ -598,12 +628,12 @@ export const AvatarShopModal: React.FC<AvatarShopModalProps> = ({
                   return !showConfirmBuy ? (
                     <button onClick={() => setShowConfirmBuy(true)} className="w-full py-3.5 rounded-[1.5rem] bg-gradient-to-r from-amber-500 to-[#D4AF37] text-black font-black text-sm uppercase tracking-widest shadow-2xl hover:scale-105 transition-all cursor-pointer flex items-center justify-center gap-2">
                       <span>Débloquer pour 🪙</span>
-                      {offerActive && basePrice > effectivePrice && (
+                      {((offerActive && basePrice > effectivePrice) || payPrice < effectivePrice) && (
                         <span className="line-through opacity-65 text-xs font-mono">
-                          {basePrice}
+                          {payPrice < effectivePrice ? effectivePrice : basePrice}
                         </span>
                       )}
-                      <span>{effectivePrice}</span>
+                      <span>{payPrice}</span>
                     </button>
                   ) : (
                     <div className="w-full space-y-3 animate-in fade-in zoom-in-95">

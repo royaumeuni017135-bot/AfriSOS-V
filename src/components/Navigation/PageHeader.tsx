@@ -1,5 +1,6 @@
 import React from 'react';
 import { AndroidBackButton } from './AndroidBackButton';
+import { useEmbeddedPage } from './EmbeddedPageContext';
 
 export interface PageHeaderProps {
   title: string;
@@ -7,6 +8,8 @@ export interface PageHeaderProps {
   icon?: React.ComponentType<{ className?: string }>;
   onBack?: () => void;
   backLabel?: string;
+  /** Mode PC : garder la flèche quand elle revient à l'intérieur de la page (sinon elle est cachée). */
+  keepBackOnDesktop?: boolean;
   rightAction?: React.ReactNode;
   className?: string;
 }
@@ -17,9 +20,23 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   icon: Icon,
   onBack,
   backLabel = "Retour",
+  keepBackOnDesktop = false,
   rightAction,
   className = ""
 }) => {
+  const embedded = useEmbeddedPage();
+  // Page ouverte depuis la barre du bas : l'en-tête de l'accueil est déjà là, on ne garde que les boutons utiles
+  if (embedded) {
+    return rightAction ? (
+      <div
+        className="flex items-center justify-end gap-[8px] px-[12px] pt-[2px]"
+        style={{ marginTop: 'calc(-1 * var(--page-pad, 0px))' }}
+        data-testid="page-header-embedded"
+      >
+        {rightAction}
+      </div>
+    ) : null;
+  }
   const isFlush = className.includes('mx-0') || className.includes('!m-0');
   const spacingClasses = isFlush
     ? 'afrisos-safe-header px-[12px] py-[10px] top-0'
@@ -41,7 +58,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     >
       <div className="flex items-center justify-between gap-[8px] min-h-[44px]">
         <div className="flex items-center gap-[8px] flex-1 min-w-0">
-          {onBack && <AndroidBackButton onClick={onBack} label={backLabel} />}
+          {onBack && <AndroidBackButton onClick={onBack} label={backLabel} keepOnDesktop={keepBackOnDesktop} />}
           
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-[8px] min-w-0">

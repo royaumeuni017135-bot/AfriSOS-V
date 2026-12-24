@@ -1,7 +1,7 @@
 importScripts('/push-handlers.js');
 
 const CACHE_NAME = 'afrisos-v1.0.1';
-const SW_VERSION = 'v1.4.9';
+const SW_VERSION = 'v1.4.13';
 console.log('[SW] AfriSOS Service Worker version:', SW_VERSION);
 const OFFLINE_FALLBACK_URL = '/offline.html';
 const ASSETS_TO_CACHE = [
@@ -10,12 +10,8 @@ const ASSETS_TO_CACHE = [
   OFFLINE_FALLBACK_URL,
   '/manifest.json',
   '/.well-known/assetlinks.json',
-  '/branding/afrisos-symbol.svg',
-  '/branding/afrisos-symbol-light.svg',
-  '/branding/afrisos-symbol-dark.png',
-  '/branding/afrisos-logo.svg',
-  '/branding/afrisos-logo-dark.svg',
-  '/branding/afrisos-logo-light.svg',
+  // Logo léger (139 Ko). Les anciens fichiers du logo (600 Ko à 1,1 Mo chacun) ne sont plus téléchargés d'avance.
+  '/branding/afrisos-symbol-dark-384.png',
   '/icons/icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -101,7 +97,8 @@ self.addEventListener('fetch', (event) => {
         let timerId;
         const networkPromise = fetch(event.request)
           .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
+            // Écran de secours : on ne mémorise QUE la page d'accueil (jamais /faq, /s/..., etc.)
+            if (networkResponse && networkResponse.status === 200 && url.pathname === '/') {
               const copy = networkResponse.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
             }
@@ -151,7 +148,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 2b. Network-first for dynamic files (manifest, assetlinks)
-  if (url.pathname.endsWith('/manifest.json') || url.pathname.includes('/.well-known/')) {
+  if (url.pathname.endsWith('manifest.json') || url.pathname.includes('/.well-known/')) {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {

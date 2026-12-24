@@ -22,9 +22,11 @@ import { HelpCircle,
   Bot,
   FileText,
   Trash2,
+  Newspaper,
   LayoutTemplate,
   Megaphone,
   UserSearch,
+  Music,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -309,10 +311,10 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
   },
   { 
     id: 'finance', 
-    label: '💰 Finances & Trésorerie', 
+    label: '🛍️ Boutique & Finances', 
     icon: Wallet, 
     badgeKey: 'finance',
-    desc: 'Recharges, retraits & flux',
+    desc: 'Boutique, offres & paiements',
     category: 'finance',
     categoryLabel: 'Wallet / Finance',
     colorHex: '#10B981',
@@ -540,6 +542,17 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     priority: 30
   },
   {
+    id: 'founder-publications',
+    label: '📰 Publications',
+    icon: Newspaper,
+    desc: 'Tout ce que publient les citoyens, avec restauration',
+    category: 'moderation',
+    categoryLabel: 'Sécurité / Modération',
+    colorHex: '#047857',
+    badgeClass: 'text-emerald-700 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
+    priority: 8
+  },
+  {
     id: 'missing-persons',
     label: '🔍 Personnes disparues',
     icon: UserSearch,
@@ -560,5 +573,17 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     colorHex: '#10B981',
     badgeClass: 'text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
     priority: 13
+  },
+  {
+    id: 'audio-studio',
+    label: '🎵 Piste Audio (Musique)',
+    icon: Music,
+    desc: 'Lecteur audio privé, playlist, rangs, téléversement & enregistrement (Fondateur uniquement)',
+    category: 'system',
+    categoryLabel: 'Système / Fondateur',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
+    priority: 14,
+    registryModuleId: 'founder_audio_studio'
   }
 ];

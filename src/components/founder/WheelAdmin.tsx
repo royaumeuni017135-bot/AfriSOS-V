@@ -22,7 +22,7 @@ export const WheelAdmin: React.FC = () => {
 
   const numW = (id: string, def: number) => { const n = Number(weights[id]); return Number.isFinite(n) && weights[id] !== '' ? n : def; };
   const cfg = { cost: Number(cost) || 0, dailyLimit: Number(limit) || 0, freeDaily: Number(free) || 0, weights: Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, numW(p.id, p.weight)])) };
-  const total = WHEEL_PRIZES.reduce((a, p) => a + cfg.weights[p.id], 0);
+  const total = WHEEL_PRIZES.reduce((a, p) => a + (p.oneIn ? 0 : cfg.weights[p.id]), 0);
   const ev = wheelExpectedReturn(cfg);
   const margin = cfg.cost > 0 ? Math.round((1 - ev / cfg.cost) * 100) : 0;
 
@@ -53,7 +53,7 @@ export const WheelAdmin: React.FC = () => {
       </div>
       <p className="text-[11px] text-[#57524D] dark:text-slate-400">Chances par lot (poids). Plus le poids est grand, plus le lot sort souvent. Le serveur refuse un réglage qui rendrait plus de 60 % de la mise.</p>
       <div className="space-y-1.5">
-        {WHEEL_PRIZES.map((p) => (
+        {WHEEL_PRIZES.filter((p) => !p.oneIn).map((p) => (
           <div key={p.id} className="flex items-center gap-2 text-xs text-[#171513] dark:text-slate-200">
             <span className="w-6 text-center">{p.emoji}</span>
             <span className="flex-1 truncate">{p.label}</span>

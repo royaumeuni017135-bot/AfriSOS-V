@@ -1,3 +1,7 @@
+import { FamilyTripShare } from '../Family/FamilyTripShare';
+import { useEntitlement } from '../../hooks/useEntitlement';
+import { ActivePassBanner } from '../common/ActivePassBanner';
+import { FamilyTripAlertService, TripAlertChoice } from '../../services/FamilyTripAlertService';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Navigation, 
@@ -68,6 +72,7 @@ interface TripProtectionViewProps {
   onOpenIntelligence?: () => void;
   onBack?: () => void;
   onTripChange?: (trip: ProtectedTrip | null) => void;
+  onOpenFamily?: () => void;
 }
 
 export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
@@ -76,7 +81,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   onOpenMap,
   onOpenIntelligence,
   onBack,
-  onTripChange
+  onTripChange,
+  onOpenFamily
 }) => {
   const effectiveCity = selectedCity || CITY_PRESETS[0];
 
@@ -105,6 +111,11 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
   // Sub-feature hooks
   const routingSub = useSubFeature('trip_routing');
+  const [familyChoice, setFamilyChoice] = useState<TripAlertChoice | null>(null);
+  const tripPass = useEntitlement('tripPass');
+  // « Tu es arrivé(e) ? » : proposé près de la destination ; on ne ferme jamais le trajet sans la réponse de la personne.
+  const [arrivalPrompt, setArrivalPrompt] = useState(false);
+  const arrivalSnoozeUntilRef = useRef(0);
   const avoidanceSub = useSubFeature('trip_avoidance');
 
   const [activeTab, setActiveTab] = useState<'plan' | 'favorites' | 'history'>('plan');
@@ -121,11 +132,22 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   const [favoritePlaces, setFavoritePlaces] = useState<FavoritePlace[]>(() => ProtectedTripRepository.getFavoritePlaces());
 
   // Search Inputs
-  const [originQuery, setOriginQuery] = useState(() => activeTrip?.origin?.name || '');
-  const [destQuery, setDestQuery] = useState(() => activeTrip?.destination?.name || '');
+  // Lieu choisi depuis la barre de recherche de la carte (« Y aller » / « Partir d'ici »), lu une seule fois.
+  const [mapPrefill] = useState<{ role: 'dest' | 'origin'; point: GeographicPoint } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('afrisos_trip_prefill');
+      if (!raw) return null;
+      sessionStorage.removeItem('afrisos_trip_prefill');
+      const v = JSON.parse(raw);
+      if (v?.point && Number.isFinite(v.point.lat) && Number.isFinite(v.point.lng) && (v.role === 'dest' || v.role === 'origin')) return v;
+    } catch { /* ignoré */ }
+    return null;
+  });
+  const [originQuery, setOriginQuery] = useState(() => (mapPrefill?.role === 'origin' ? mapPrefill.point.name : activeTrip?.origin?.name || ''));
+  const [destQuery, setDestQuery] = useState(() => (mapPrefill?.role === 'dest' ? mapPrefill.point.name : activeTrip?.destination?.name || ''));
   
-  const [selectedOrigin, setSelectedOrigin] = useState<GeographicPoint | null>(() => activeTrip?.origin || null);
-  const [selectedDest, setSelectedDest] = useState<GeographicPoint | null>(() => activeTrip?.destination || null);
+  const [selectedOrigin, setSelectedOrigin] = useState<GeographicPoint | null>(() => (mapPrefill?.role === 'origin' ? mapPrefill.point : activeTrip?.origin || null));
+  const [selectedDest, setSelectedDest] = useState<GeographicPoint | null>(() => (mapPrefill?.role === 'dest' ? mapPrefill.point : activeTrip?.destination || null));
 
   const [showOriginDropdown, setShowOriginDropdown] = useState(false);
   const [showDestDropdown, setShowDestDropdown] = useState(false);
@@ -150,7 +172,11 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   // Live Tracking & GPS Mode State
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [gpsUnavailable, setGpsUnavailable] = useState(false);
-  const [isLiveTracking, setIsLiveTracking] = useState(false);
+  // Le suivi reprend après un retour sur la page si un vrai trajet est en cours (pas un simple aperçu)
+  const [isLiveTracking, setIsLiveTracking] = useState<boolean>(() => {
+    const t = ProtectedTripRepository.getActiveTrip();
+    return Boolean(t && !String(t.id).startsWith('trip_preview'));
+  });
   const [currentGpsPoint, setCurrentGpsPoint] = useState<GeographicPoint | null>(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [mapPickerTarget, setMapPickerTarget] = useState<'origin' | 'dest' | 'fav' | null>(null);
@@ -256,7 +282,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     return GeographicSearchService.searchPlaces(originQuery, effectiveCity);
   }, [originQuery, effectiveCity]);
 
-  const [asyncOriginResults, setAsyncOriginResults] = useState<GeographicPoint[] | null>(null);
+  const [asyncOriginRaw, setAsyncOriginResults] = useState<{ q: string; res: GeographicPoint[] } | null>(null);
   const [isSearchingOrigin, setIsSearchingOrigin] = useState(false);
 
   useEffect(() => {
@@ -271,7 +297,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     const timer = setTimeout(() => {
       GeographicSearchService.searchPlacesAsync(q, effectiveCity, currentGpsPoint)
         .then((res) => {
-          if (!cancelled) setAsyncOriginResults(res);
+          if (!cancelled) setAsyncOriginResults({ q, res });
         })
         .catch(() => {})
         .finally(() => {
@@ -284,13 +310,15 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     };
   }, [originQuery, effectiveCity, currentGpsPoint, selectedOrigin]);
 
+  // Résultats async seulement s'ils correspondent au texte actuel (sinon une ancienne liste s'affiche et on choisit un autre lieu)
+  const asyncOriginResults = asyncOriginRaw && asyncOriginRaw.q === originQuery.trim() ? asyncOriginRaw.res : null;
   const originResults = asyncOriginResults ?? localOriginResults;
 
   const localDestResults = useMemo(() => {
     return GeographicSearchService.searchPlaces(destQuery, effectiveCity);
   }, [destQuery, effectiveCity]);
 
-  const [asyncDestResults, setAsyncDestResults] = useState<GeographicPoint[] | null>(null);
+  const [asyncDestRaw, setAsyncDestResults] = useState<{ q: string; res: GeographicPoint[] } | null>(null);
   const [isSearchingDest, setIsSearchingDest] = useState(false);
 
   useEffect(() => {
@@ -305,7 +333,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     const timer = setTimeout(() => {
       GeographicSearchService.searchPlacesAsync(q, effectiveCity, currentGpsPoint)
         .then((res) => {
-          if (!cancelled) setAsyncDestResults(res);
+          if (!cancelled) setAsyncDestResults({ q, res });
         })
         .catch(() => {})
         .finally(() => {
@@ -318,6 +346,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     };
   }, [destQuery, effectiveCity, currentGpsPoint, selectedDest]);
 
+  // Résultats async seulement s'ils correspondent au texte actuel (sinon une ancienne liste s'affiche et on choisit un autre lieu)
+  const asyncDestResults = asyncDestRaw && asyncDestRaw.q === destQuery.trim() ? asyncDestRaw.res : null;
   const destResults = asyncDestResults ?? localDestResults;
 
   const localFavResults = useMemo(() => {
@@ -382,6 +412,17 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
   useEffect(() => {
     let intervalId: any = null;
     let stopped = false;
+    // Signal de vie pour les proches (sans position) : au plus une fois par minute.
+    let anchor: { lat: number; lng: number } | null = null;
+    let lastPingAt = 0;
+    let movedSincePing = false;
+    let nearDestReadings = 0;
+    const metersBetween = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+      const R = 6371000, rad = Math.PI / 180;
+      const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    };
 
     if (isLiveTracking && navigator.geolocation) {
       const updateLocation = () => {
@@ -396,6 +437,39 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               isGpsPosition: true
             };
             setCurrentGpsPoint(pt);
+
+            // Près de la destination (moins de 100 m, deux relevés de suite) : on demande « Tu es arrivé(e) ? ».
+            const destPt = activeTripRef.current?.destination;
+            if (destPt && Number.isFinite(destPt.lat) && Number.isFinite(destPt.lng)) {
+              const accuracy = Number(pos.coords.accuracy);
+              const dist = metersBetween({ lat: pt.lat, lng: pt.lng }, { lat: destPt.lat, lng: destPt.lng });
+              if (dist <= 100 && (!Number.isFinite(accuracy) || accuracy <= 100)) {
+                nearDestReadings += 1;
+                if (nearDestReadings >= 2 && Date.now() >= arrivalSnoozeUntilRef.current) {
+                  arrivalSnoozeUntilRef.current = Date.now() + 10 * 60_000;
+                  setArrivalPrompt(true);
+                  NotificationService.dispatchNotification({
+                    type: 'alert',
+                    title: '🏁 Tu es arrivé(e) ?',
+                    message: 'Tu es près de ta destination. Ouvre AfriSOS pour confirmer ton arrivée.',
+                    severity: 'faible'
+                  });
+                }
+              } else {
+                nearDestReadings = 0;
+              }
+            }
+
+            if (FamilyTripAlertService.getActiveTripId()) {
+              const here = { lat: pt.lat, lng: pt.lng };
+              if (!anchor) anchor = here;
+              else if (metersBetween(anchor, here) >= 60) { movedSincePing = true; anchor = here; }
+              if (Date.now() - lastPingAt >= 60000) {
+                lastPingAt = Date.now();
+                void FamilyTripAlertService.ping(movedSincePing);
+                movedSincePing = false;
+              }
+            }
 
             // Re-evaluate active trip against current position (une seule évaluation à la fois)
             if (activeTripRef.current && selectedDestRef.current && !syncInFlightRef.current) {
@@ -419,7 +493,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 .finally(() => { syncInFlightRef.current = false; });
             }
           },
-          (err) => console.warn('[TripFollower] Geolocation warning:', err),
+          (err) => {
+            console.warn('[TripFollower] Geolocation warning:', err);
+            // Position refusée : on n'affiche plus « suivi actif » alors que rien n'est suivi
+            if (err && err.code === 1) {
+              setIsLiveTracking(false);
+              setGpsUnavailable(true);
+            }
+          },
           { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
         );
       };
@@ -433,6 +514,28 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       if (intervalId) clearInterval(intervalId);
     };
   }, [isLiveTracking, effectiveCity]);
+
+  // Garde l'écran allumé pendant le suivi (le navigateur ne suit pas la position écran éteint)
+  useEffect(() => {
+    if (!isLiveTracking) return;
+    let lock: any = null;
+    let released = false;
+    const request = async () => {
+      try {
+        if ((navigator as any).wakeLock?.request && document.visibilityState === 'visible') {
+          lock = await (navigator as any).wakeLock.request('screen');
+        }
+      } catch { /* non pris en charge ou refusé : le rappel à l'écran suffit */ }
+    };
+    const onVisible = () => { if (!released && document.visibilityState === 'visible') void request(); };
+    void request();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      released = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      try { lock?.release?.(); } catch { /* ignoré */ }
+    };
+  }, [isLiveTracking]);
 
   // Run Decision Analysis whenever origin, destination or corridor changes
   const runAnalysis = useCallback(async (
@@ -464,6 +567,9 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       setAnalysisResult(null);
     }
   }, [selectedOrigin, selectedDest, corridorRadiusKm, runAnalysis]);
+
+  // Une alternative choisie n'a de sens que pour le trajet analysé : on repart de l'itinéraire initial si le départ/l'arrivée change.
+  useEffect(() => { setSelectedAlternativeId(null); }, [selectedOrigin?.lat, selectedOrigin?.lng, selectedDest?.lat, selectedDest?.lng]);
 
   // Re-sync with incidents when they update
   useEffect(() => {
@@ -513,23 +619,53 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
     const orig = selectedOrigin;
     if (!orig || !dest) return;
 
-    const trip = await TripProtectionService.startProtectedTrip(
-      orig,
-      dest,
-      incidents,
-      corridorRadiusKm
-    );
-    
+    let trip: ProtectedTrip;
+    try {
+      trip = await TripProtectionService.startProtectedTrip(
+        orig,
+        dest,
+        incidents,
+        corridorRadiusKm,
+        selectedAlternativeId
+      );
+    } catch (err) {
+      console.warn('[TripFollower] Impossible de démarrer le trajet protégé:', err);
+      window.alert("Impossible de démarrer le suivi du trajet pour le moment. Réessaie dans un instant.");
+      return;
+    }
+
     setActiveTrip(trip);
     if (trip.analysis) setAnalysisResult(trip.analysis);
     setIsLiveTracking(true);
     if (onTripChange) onTripChange(trip);
     setHistoryTrips(ProtectedTripRepository.getTripHistory());
+
+    // Protection des proches : ne bloque jamais le trajet, mais dit honnêtement si ça n'a pas marché.
+    if (familyChoice && familyChoice.recipientIds.length > 0) {
+      const oName = (orig.name || 'Départ').split('(')[0].trim();
+      const dName = (dest.name || 'Destination').split('(')[0].trim();
+      FamilyTripAlertService.start(familyChoice, oName, dName, trip.estimatedMinutes).then((r) => {
+        NotificationService.dispatchNotification({
+          type: 'alert',
+          title: r.ok ? '🛡️ Proches prévenus' : '⚠️ Proches non prévenus',
+          message: r.ok
+            ? `${r.notified} proche${(r.notified || 0) > 1 ? 's' : ''} prévenu${(r.notified || 0) > 1 ? 's' : ''}.${r.skipped ? ` ${r.skipped} n'a pas pu l'être (alertes de trajet coupées).` : ''}`
+            : (r.error || 'Tes proches n\'ont pas été prévenus.'),
+          severity: r.ok ? 'faible' : 'modere'
+        });
+      });
+    }
+
+    // Le suivi démarre → on ouvre la carte pour voir le trajet en direct (action visible)
+    onOpenMap();
   };
 
   // Stop Live Tracking
   const handleStopLiveTracking = (status: 'ARRIVED' | 'CANCELLED' = 'ARRIVED') => {
     ProtectedTripRepository.finishActiveTrip(status);
+    void FamilyTripAlertService.end(status);
+    arrivalSnoozeUntilRef.current = 0;
+    setArrivalPrompt(false);
     setActiveTrip(null);
     setIsLiveTracking(false);
     setSelectedDest(null);
@@ -598,7 +734,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       id: `fav_${Date.now()}`,
       userId: firebaseUser?.uid,
       type: newFavType,
-      label: newFavLabel.trim() || (newFavType === 'HOME' ? 'Maison' : (newFavType === 'WORK' ? 'Travail' : 'École')),
+      label: newFavLabel.trim() || (newFavType === 'HOME' ? 'Maison' : (newFavType === 'WORK' ? 'Travail' : (newFavType === 'SCHOOL' ? 'École' : 'Autre lieu'))),
       point: selectedFavPoint,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -729,7 +865,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 1: PLANIFIER UN TRAJET */}
       {activeTab === 'plan' && (
-        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full afrisos-keyboard-scroll-pad">
+        <div className="px-2.5 sm:px-4 py-3 space-y-5 w-full afrisos-keyboard-scroll-pad">
           {!routingSub.active && (
             <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 font-sans">
               <X className="w-5 h-5 shrink-0" />
@@ -738,6 +874,20 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           )}
           
           <div className={!routingSub.active ? 'opacity-50 pointer-events-none select-none' : ''}>
+          {/* Pass Trajet actif : dit ce que le pass change ici (rien d'autre que ce que le serveur fait vraiment) */}
+          {tripPass.active && (
+            <ActivePassBanner name="Pass Trajet" expiresAt={tripPass.expiresAt} testId="trip-pass-active">
+              {(() => {
+                const hasFamilyTrip = !!(activeTrip && isLiveTracking && FamilyTripAlertService.getActiveTripId());
+                if (hasFamilyTrip && activeTrip) {
+                  const eta = Date.parse(activeTrip.startedAt || '') + (Number(activeTrip.estimatedMinutes) || 0) * 60_000;
+                  const hhmm = Number.isFinite(eta) ? new Date(eta).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+                  return `Tes proches sont prévenus une seule fois si tu n'es pas arrivé(e)${hhmm ? ` à ${hhmm}` : ' à l\'heure prévue'} (+ 15 min).`;
+                }
+                return "Choisis tes proches avant de partir : suivi jusqu'à 72 h et alerte si tu es en retard.";
+              })()}
+            </ActivePassBanner>
+          )}
           {/* Active Live Tracking Banner if trip in progress */}
           {activeTrip && isLiveTracking && (
             <div className="p-4 rounded-3xl bg-gradient-to-r from-[#D4AF37]/20 via-[#0A0A0A] to-[#0A0A0A] border-2 border-[#D4AF37] shadow-xl space-y-3 animate-in fade-in">
@@ -761,6 +911,14 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <div className="font-bold truncate">{activeTrip.origin?.name || 'Départ'} → {activeTrip.destination?.name || 'Destination'}</div>
                 <div className="text-[11px] text-gray-400 mt-0.5">
                   Surveillance continue du corridor ({activeTrip.corridorRadiusKm || 1.5} km) • Indice: {activeTrip.routeIndex || 85}/100
+                </div>
+                {activeTrip.followedAlternativeName && (
+                  <div className="text-[11px] text-emerald-400 light:text-emerald-700 mt-0.5" data-testid="followed-alternative">
+                    Itinéraire suivi : {activeTrip.followedAlternativeName}
+                  </div>
+                )}
+                <div className="text-[10px] text-amber-400 light:text-amber-700 mt-1">
+                  Garde l'écran ouvert : le suivi s'arrête si le téléphone se verrouille.
                 </div>
               </div>
 
@@ -884,7 +1042,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
                   {originResults.map((pt, idx) => (
                     <div
-                      key={idx}
+                      key={`${pt.name}-${pt.lat}-${pt.lng}-${idx}`}
                       onClick={() => {
                         setSelectedOrigin(pt);
                         setOriginQuery(pt.name);
@@ -970,7 +1128,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                 <div className="absolute left-0 right-0 top-full mt-1 z-20 bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-700 light:border-[#E5E0D5] rounded-2xl shadow-2xl max-h-48 overflow-y-auto">
                   {destResults.map((pt, idx) => (
                     <div
-                      key={idx}
+                      key={`${pt.name}-${pt.lat}-${pt.lng}-${idx}`}
                       onClick={() => {
                         setSelectedDest(pt);
                         setDestQuery(pt.name);
@@ -1067,7 +1225,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
               </p>
             </div>
           ) : analysisResult ? (
-            <div ref={resultSectionRef} className="space-y-4 animate-in fade-in">
+            <div ref={resultSectionRef} className="space-y-5 animate-in fade-in">
               
               {/* CARTE SCORE D'INDICE & ÉTAT DU TRAJET */}
               <div className="p-5 rounded-3xl bg-gradient-to-br from-[#0A0A0A] via-[#111111] to-[#050505] light:from-[#FFFFFF] light:via-[#FAF7F0] light:to-[#F5F2EB] border border-[#D4AF37]/35 light:border-[#D4AF37]/40 shadow-xl space-y-4">
@@ -1141,6 +1299,8 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   * Indice basé sur les informations AfriSOS disponibles en temps réel. AfriSOS n'assume aucune sécurité absolue et ne remplace pas votre vigilance.
                 </div>
 
+                <FamilyTripShare onChange={setFamilyChoice} onOpenFamily={onOpenFamily} />
+
                 {/* ACTIONS BOUTONS */}
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   <button
@@ -1175,7 +1335,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
               {/* 5. SITUATIONS SUR LE TRAJET (Détails B4 / B5) */}
               {avoidanceSub.visible && (
-                <div className={`space-y-4 ${!avoidanceSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
+                <div className={`space-y-5 ${!avoidanceSub.active ? 'opacity-50 pointer-events-none select-none' : ''}`}>
                   {!avoidanceSub.active && (
                     <div className="p-4 rounded-3xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2.5 font-sans pointer-events-auto select-text">
                       <X className="w-5 h-5 shrink-0" />
@@ -1282,7 +1442,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
                       <div className="space-y-2.5">
                         {/* Primary Route Card */}
-                        <div className={`p-4 rounded-3xl border transition-all ${
+                        <div onClick={() => setSelectedAlternativeId(null)} className={`p-4 rounded-3xl border cursor-pointer transition-all ${
                           selectedAlternativeId === null 
                             ? 'bg-[#111111] light:bg-[#FAF7F0] border-[#D4AF37] shadow-md' 
                             : 'bg-[#0A0A0A] light:bg-[#FFFFFF] border-gray-800 light:border-[#E5E0D5]'
@@ -1340,7 +1500,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                       </div>
 
                       <p className="text-[10px] text-gray-400 light:text-[#6B6661] italic px-1">
-                        💡 AfriSOS présente les options avec leur indice calculé. Le choix de l'itinéraire vous appartient toujours.
+                        💡 Touche un itinéraire pour le choisir : c'est celui-là qui sera évalué et suivi quand tu démarres. Le choix t'appartient toujours.
                       </p>
                     </div>
                   )}
@@ -1359,6 +1519,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
                   Sélectionnez votre départ et votre destination dans la liste ou sur la carte pour lancer l'analyse du trajet.
                 </p>
               </div>
+              <FamilyTripShare onChange={setFamilyChoice} onOpenFamily={onOpenFamily} />
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
@@ -1408,7 +1569,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 2: FAVORIS (Maison, Travail, École, etc.) */}
       {activeTab === 'favorites' && (
-        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full">
+        <div className="px-2.5 sm:px-4 py-3 space-y-5 w-full">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-black text-[#171513] dark:text-white">Lieux Favoris</h3>
@@ -1559,7 +1720,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
 
       {/* TAB 3: HISTORIQUE DES TRAJETS */}
       {activeTab === 'history' && (
-        <div className="px-2.5 sm:px-4 py-3 space-y-3.5 w-full">
+        <div className="px-2.5 sm:px-4 py-3 space-y-5 w-full">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-black text-[#171513] dark:text-white">Historique des Trajets</h3>
@@ -1635,11 +1796,12 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
             </div>
 
             {/* Type selector */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {[
                 { id: 'HOME', label: 'Maison', icon: '🏠' },
                 { id: 'WORK', label: 'Travail', icon: '💼' },
-                { id: 'SCHOOL', label: 'École', icon: '🎓' }
+                { id: 'SCHOOL', label: 'École', icon: '🎓' },
+                { id: 'OTHER', label: 'Autre', icon: '📍' }
               ].map(t => (
                 <button
                   key={t.id}
@@ -1816,6 +1978,22 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
           setMapPickerTarget(null);
         }}
       />
+
+      {arrivalPrompt && activeTrip && (
+        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/60 px-4 pb-6" role="dialog" aria-modal="true" aria-labelledby="arrival-title" data-testid="arrival-prompt">
+          <div className="w-full max-w-sm rounded-3xl bg-[#0A0A0A] light:bg-white border border-[#D4AF37]/60 p-5 space-y-3 shadow-2xl">
+            <h3 id="arrival-title" className="text-base font-black text-white light:text-[#171513]">🏁 Tu es arrivé(e) ?</h3>
+            <p className="text-xs text-gray-300 light:text-[#44403C]">
+              Tu es à moins de 100 m de {(activeTrip.destination?.name || 'ta destination').split('(')[0].trim()}.
+              {FamilyTripAlertService.getActiveTripId() ? ' Si tu confirmes, tes proches sont prévenus que tu es bien arrivé(e).' : ''}
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button type="button" onClick={() => handleStopLiveTracking('ARRIVED')} className="flex-1 min-h-[44px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs">Oui, je suis arrivé(e)</button>
+              <button type="button" onClick={() => setArrivalPrompt(false)} className="flex-1 min-h-[44px] rounded-2xl border border-gray-600 text-gray-200 light:text-[#171513] font-bold text-xs">Pas encore</button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

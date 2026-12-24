@@ -61,6 +61,8 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
+import { RaphaelVitrineModal } from '../Copilot/RaphaelVitrineModal';
+import { RaphaelChatAvatar, RaphaelHeaderIcon, UserChatAvatar, useRaphaelVitrine } from '../Copilot/ChatAvatars';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
@@ -184,6 +186,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     (raphaelSkillsMod?.mode as any) || (raphaelSkillsMod?.status as any) || 'COMING_SOON';
 
   const userEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const vitrineWelcome = useRaphaelVitrine().welcome.trim();
   const isFounderUser = isSuperFounder || PublicationService.isFounder(userEmail, user) || user?.role === 'FOUNDER' || (user as any)?.isFounder === true;
 
   // Sub-feature hooks
@@ -220,6 +223,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   }, [isFounderUser, skillsMode, isShopModalOpen, isShopAvailable]);
 
+  const [isVitrineOpen, setIsVitrineOpen] = useState(false);
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
   const [isLoadingProgress, setIsLoadingProgress] = useState(true);
@@ -294,6 +298,72 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }, delay);
   };
   const isTypingRef = useRef<boolean>(false);
+  // --- COUPER À LA VOIX (mode Live, interrupteur Fondateur « copilot_live_bargein », éteint par défaut) ---
+  // Pendant que Raphaël parle, on mesure le volume du micro (annulation d'écho activée).
+  // Il ne se coupe que si le son dépasse nettement le niveau de sa propre voix, de façon continue.
+  const bargeInEnabledRef = useRef<boolean>(false);
+  bargeInEnabledRef.current = getModule('copilot_live_bargein')?.status === 'ACTIVE';
+  const bargeStreamRef = useRef<MediaStream | null>(null);
+  const bargeCtxRef = useRef<AudioContext | null>(null);
+  const bargeTimerRef = useRef<any>(null);
+  const bargeWantedRef = useRef<boolean>(false);
+  const bargeDeniedRef = useRef<boolean>(false);
+  const stopBargeInMonitor = () => {
+    bargeWantedRef.current = false;
+    if (bargeTimerRef.current) { clearInterval(bargeTimerRef.current); bargeTimerRef.current = null; }
+    try { bargeStreamRef.current?.getTracks().forEach(t => t.stop()); } catch {}
+    bargeStreamRef.current = null;
+    try { bargeCtxRef.current?.close(); } catch {}
+    bargeCtxRef.current = null;
+  };
+  const startBargeInMonitor = async () => {
+    if (!bargeInEnabledRef.current || !isLiveRef.current || bargeDeniedRef.current) return;
+    if (bargeWantedRef.current) return;
+    bargeWantedRef.current = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+      });
+      // La lecture s'est peut-être déjà arrêtée pendant l'ouverture du micro : on le libère aussitôt
+      if (!bargeWantedRef.current || !isLiveRef.current) { stream.getTracks().forEach(t => t.stop()); return; }
+      const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) { stream.getTracks().forEach(t => t.stop()); bargeWantedRef.current = false; return; }
+      const ctx: AudioContext = new Ctx();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      bargeStreamRef.current = stream;
+      bargeCtxRef.current = ctx;
+      const buf = new Float32Array(analyser.fftSize);
+      const startedAt = Date.now();
+      let baseline = 0;
+      let loud = 0;
+      bargeTimerRef.current = setInterval(() => {
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const rms = Math.sqrt(sum / buf.length);
+        // 1) Pendant les 0,8 premières secondes : on mesure l'écho de la propre voix de Raphaël (référence)
+        if (Date.now() - startedAt < 800) { baseline = Math.max(baseline, rms); return; }
+        // 2) Ensuite : il faut un son bien plus fort que cette référence, pendant au moins 0,3 s de suite
+        const threshold = Math.max(0.08, baseline * 2.5);
+        loud = rms > threshold ? loud + 1 : Math.max(0, loud - 1);
+        if (loud >= 6) {
+          stopBargeInMonitor();
+          stopSpeaking();
+          isSpeakingCancelledRef.current = false;
+          rearmLive(250);
+        }
+      }, 50);
+    } catch {
+      // Micro refusé ou indisponible : on n'insiste pas pendant cette session
+      bargeDeniedRef.current = true;
+      bargeWantedRef.current = false;
+    }
+  };
+  // Dernière phrase prononcée par Raphaël : sert à ignorer l'écho du haut-parleur capté par le micro en mode Live
+  const lastSpokenRef = useRef<string>('');
+  const normalizeSpeech = (t: string) => t.toLowerCase().replace(/[^a-z0-9à-ÿ ]/g, ' ').replace(/\s+/g, ' ').trim();
   const [chatNotice, setChatNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<any>(null);
   const showNotice = (msg: string) => {
@@ -835,6 +905,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   };
 
   const stopSpeaking = () => {
+    stopBargeInMonitor();
     if (!isSpeechSynthesisSupported) return;
     isSpeakingCancelledRef.current = true;
     if (speechTimeoutRef.current) {
@@ -862,6 +933,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     if (index >= queue.length) {
       setPlayingMessageId(null);
       setIsSpeaking(false);
+      stopBargeInMonitor();
       if (isLiveRef.current && !isSpeakingCancelledRef.current) {
         rearmLive(400);
       }
@@ -918,6 +990,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       utterance.onstart = () => {
         setPlayingMessageId(messageId);
         setIsSpeaking(true);
+        if (isLiveRef.current) void startBargeInMonitor();
       };
 
       utterance.onend = () => {
@@ -933,6 +1006,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
           setPlayingMessageId(null);
           setIsSpeaking(false);
 
+          stopBargeInMonitor();
           // Réarmement automatique de la capture vocale "Live" si le mode vocal est actif
           if ((isVoiceModeRef.current || isLiveRef.current) && isSpeechRecognitionSupported && !isListeningRef.current) {
             if (isLiveRef.current) rearmLive(300);
@@ -978,6 +1052,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
     stopSpeaking();
     isSpeakingCancelledRef.current = false;
+    lastSpokenRef.current = normalizeSpeech(rawText);
 
     const segments = splitTextIntoSegments(rawText);
     if (segments.length === 0) return;
@@ -1035,6 +1110,8 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     try {
       // Mémorise le texte déjà existant dans le champ avant de commencer à parler
       baseQueryRef.current = inputQuery.trim();
+      // Repart d'un texte propre : évite de renvoyer l'ancienne phrase si rien n'est capté cette fois
+      latestQueryRef.current = baseQueryRef.current;
       isVoiceModeRef.current = true;
       isSpeakingCancelledRef.current = false;
 
@@ -1131,6 +1208,17 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
         const hadText = Boolean(latestQueryRef.current.trim()) && shouldAutoSendVoiceRef.current;
         if (isLiveRef.current && !hadText) rearmLive(500);
 
+        // Mode Live : si le micro a capté Raphaël lui-même (écho du haut-parleur), on ignore et on réécoute
+        if (isLiveRef.current && shouldAutoSendVoiceRef.current) {
+          const heard = normalizeSpeech(latestQueryRef.current.slice(baseQueryRef.current.length));
+          if (heard.length >= 3 && lastSpokenRef.current.includes(heard)) {
+            shouldAutoSendVoiceRef.current = false;
+            latestQueryRef.current = baseQueryRef.current;
+            setInputQuery(baseQueryRef.current);
+            rearmLive(700);
+          }
+        }
+
         // Envoi automatique si la dictée s'est terminée naturellement avec un texte transcrit
         if (shouldAutoSendVoiceRef.current) {
           shouldAutoSendVoiceRef.current = false;
@@ -1185,6 +1273,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
   useEffect(() => {
     return () => {
       isLiveRef.current = false;
+      stopBargeInMonitor();
       stopSpeaking();
       if (silenceTimerRef.current) {
         clearTimeout(silenceTimerRef.current);
@@ -1821,6 +1910,15 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     } finally {
       setIsTyping(false);
       abortControllerRef.current = null;
+      // Mode Live : si Raphaël ne parle pas (voix absente, erreur, réponse vide), on réécoute quand même
+      if (isLiveRef.current) {
+        setTimeout(() => {
+          const speakingNow = speechQueueRef.current.length > 0
+            && currentQueueIndexRef.current < speechQueueRef.current.length
+            && !isSpeakingCancelledRef.current;
+          if (isLiveRef.current && !speakingNow && !isListeningRef.current && !isTypingRef.current) rearmLive(300);
+        }, 2500);
+      }
     }
   };
 
@@ -2109,12 +2207,22 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
           </div>
         }
-        icon={Bot}
+        icon={RaphaelHeaderIcon}
         onBack={onBack}
         className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 py-2"
         rightAction={
           <div className="flex flex-col items-end gap-1">
             <div className="flex items-center gap-1.5">
+              {isFounderUser && (
+                <button
+                  type="button"
+                  data-testid="raphael-vitrine-button"
+                  onClick={() => setIsVitrineOpen(true)}
+                  className="min-h-[36px] px-2.5 rounded-lg bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 text-[11px] font-bold cursor-pointer"
+                >
+                  Vitrine
+                </button>
+              )}
               {/* Audio Auto-Speech Toggle */}
               {isSpeechSynthesisSupported && (
                 <button
@@ -2566,10 +2674,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   key={msg.id}
                   className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                 >
-                  {/* Message Bubble */}
+                  {/* Message Bubble (avec la photo à côté, comme dans une messagerie) */}
+                  <div className={`flex items-end gap-2 max-w-full ${isUser ? 'flex-row-reverse' : ''}`}>
+                  {isUser ? <UserChatAvatar src={(user as any)?.avatar} name={(user as any)?.name} /> : <RaphaelChatAvatar />}
                   <div
                     data-copilot-bubble="true"
-                    className={`max-w-[92%] sm:max-w-[80%] px-4 py-2.5 rounded-2xl space-y-1.5 ${
+                    className={`max-w-[calc(100%-40px)] sm:max-w-[80%] px-4 py-2.5 rounded-2xl space-y-1.5 ${
                       isUser
                         ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm'
                         : 'bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm'
@@ -2590,7 +2700,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     {isUser ? (
                       <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                     ) : (
-                      renderFormattedText(msg.text)
+                      renderFormattedText(vitrineWelcome && msg.id === 'welcome_1' ? vitrineWelcome : msg.text)
                     )}
 
                     {!isUser && msg.actions && msg.actions.length > 0 && (
@@ -2687,6 +2797,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       </div>
                     </div>
                   </div>
+                  </div>
 
                   {/* Bouton discret de feedback sous la réponse de Raphaël si bug ou idée détecté */}
                   {!isUser && feedbackIntent && isLastAssistantMessageInBlock && (
@@ -2734,10 +2845,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
             {isTyping && (
               <div className="flex flex-col gap-1.5 w-fit">
-                <div className="flex items-center gap-1.5 px-4 py-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] w-fit" aria-label="Raphaël écrit">
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} className="block w-2 h-2 rounded-full bg-[#D4AF37] animate-bounce" style={{ animationDelay: `${i * 160}ms`, animationDuration: '0.9s' }} />
-                  ))}
+                <div className="flex items-center gap-2" aria-label="Raphaël réfléchit">
+                  <RaphaelChatAvatar />
+                  <div className="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] w-fit">
+                    {[0, 1, 2].map((i) => (
+                      <span key={i} className="block w-1 h-1 rounded-full bg-[#D4AF37] animate-bounce" style={{ animationDelay: `${i * 160}ms`, animationDuration: '0.9s' }} />
+                    ))}
+                    <span className="text-[11px] text-gray-400 light:text-[#57524D] pl-1">Raphaël réfléchit…</span>
+                  </div>
                 </div>
                 {showWakingServerMessage && (
                   <p className="text-[10px] text-amber-400 light:text-amber-700 px-1">
@@ -3094,6 +3209,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       )}
 
       {/* MODALE BOUTIQUE DE TECHNIQUES RAPHAËL */}
+      {isFounderUser && isVitrineOpen && <RaphaelVitrineModal onClose={() => setIsVitrineOpen(false)} />}
       <RaphaelSkillShopModal
         isOpen={isShopModalOpen}
         onClose={() => setIsShopModalOpen(false)}

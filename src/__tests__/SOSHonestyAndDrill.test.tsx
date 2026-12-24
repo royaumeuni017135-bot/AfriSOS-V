@@ -381,7 +381,7 @@ describe('SOS Honnêteté, Notification Fondateur, Écouteur Livraison & Mode Ex
     expect(founderCallIndex).toBeLessThan(emptyContactsCheckIndex);
 
     // 4. Route dédiée authentifiée /api/sos/notify-founder présente
-    expect(serverSrc).toContain('app.post("/api/sos/notify-founder"');
+    expect(serverSrc + fs.readFileSync(path.join(rootDir, 'server/founder/founderNotify.ts'), 'utf-8')).toContain('app.post("/api/sos/notify-founder"');
 
     // 5. Unification sur GEMINI_MODEL et gemini-3.8-flash
     expect(DEFAULT_PRIMARY_GEMINI_MODEL).toBe('gemini-3.8-flash');

@@ -869,6 +869,21 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
 
                 <div>
                   <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400 mb-0.5">
+                    Jetons offerts en plus (%) : vide = 5 % normal / 12 % promo
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    placeholder="auto"
+                    value={pack.bonusPercent ?? ''}
+                    onChange={(e) => updateLocalPack(pack.id, { bonusPercent: e.target.value === '' ? null : Number(e.target.value) })}
+                    className="w-full p-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[9px] font-mono font-bold text-gray-600 dark:text-gray-400 mb-0.5">
                     Ruban Offre Spéciale
                   </label>
                   <input
@@ -935,7 +950,7 @@ export const TokenPricingManagerPanel: React.FC<TokenPricingManagerPanelProps> =
                       onChange={(e) => updateLocalPack(pack.id, { isSpecialOffer: e.target.checked })}
                       className="rounded accent-rose-600"
                     />
-                    <span className="text-rose-600 dark:text-rose-400">🔥 Offre Spéciale</span>
+                    <span className="text-rose-600 dark:text-rose-400">🔥 Promotion (section Promotions de la Boutique)</span>
                   </label>
 
                   <label className="flex items-center gap-1.5 cursor-pointer">

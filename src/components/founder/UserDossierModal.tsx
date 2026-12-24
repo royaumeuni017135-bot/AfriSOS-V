@@ -81,6 +81,16 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
   const [chatBusy, setChatBusy] = useState(false);
   const [chatInfo, setChatInfo] = useState('');
   const [localStatus, setLocalStatus] = useState(user.status);
+  const [tab, setTab] = useState<'profil' | 'boutique' | 'activite' | 'assistance' | 'raphael' | 'actions'>('profil');
+  // Assistance : conversations du citoyen (ouvertes + archives), lecture seule
+  const [supConvs, setSupConvs] = useState<null | Array<{ id: string; status: string; createdAt: string; updatedAt: string; closedAt: string; preview: string }>>(null);
+  const [supErr, setSupErr] = useState('');
+  const [supOpenId, setSupOpenId] = useState<string | null>(null);
+  const [supMsgs, setSupMsgs] = useState<Record<string, Array<{ id: string; from: string; text: string; at: string }> | 'loading' | 'error'>>({});
+  const [debitAmount, setDebitAmount] = useState('');
+  const [debitReason, setDebitReason] = useState('');
+  const [debitBusy, setDebitBusy] = useState(false);
+  const [debitMsg, setDebitMsg] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,6 +100,26 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
     setLoading(false);
   }, [user.id]);
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    if (tab !== 'assistance' || supConvs !== null) return;
+    let alive = true;
+    (async () => {
+      const r = await api('GET', `/api/admin/users/${encodeURIComponent(user.id)}/support`);
+      if (!alive) return;
+      if (r.ok) { setSupConvs(r.data.conversations || []); setSupErr(''); } else { setSupErr(r.data.error || 'Lecture impossible.'); }
+    })();
+    return () => { alive = false; };
+  }, [tab, supConvs, user.id]);
+
+  const toggleSupConv = async (convId: string) => {
+    if (supOpenId === convId) { setSupOpenId(null); return; }
+    setSupOpenId(convId);
+    if (Array.isArray(supMsgs[convId])) return;
+    setSupMsgs(m => ({ ...m, [convId]: 'loading' }));
+    const r = await api('GET', `/api/admin/users/${encodeURIComponent(user.id)}/support/${encodeURIComponent(convId)}`);
+    setSupMsgs(m => ({ ...m, [convId]: r.ok ? (r.data.messages || []) : 'error' }));
+  };
 
   const acc = data?.account;
   const protectedAcc = isSupremeTarget || !!data?.protectedAccount;
@@ -109,6 +139,17 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
     setBusy(false);
     if (r.ok) { notify(`Compte ${user.name} mis en corbeille (restaurable 30 jours).`); onTrashed(); }
     else notify(r.data.error || 'Échec de la mise en corbeille.');
+  };
+  const doDebit = async () => {
+    const n = Math.floor(Number(debitAmount));
+    if (!(n >= 1)) { setDebitMsg('Indique un nombre de jetons.'); return; }
+    if (debitReason.trim().length < 8) { setDebitMsg('Motif obligatoire (8 caractères minimum).'); return; }
+    if (!window.confirm(`Retirer ${n} jeton${n > 1 ? 's' : ''} à ${user.name} ?`)) return;
+    setDebitBusy(true); setDebitMsg('');
+    const r = await api('POST', `/api/admin/users/${encodeURIComponent(user.id)}/tokens/debit`, { amount: n, reason: debitReason.trim() });
+    setDebitBusy(false);
+    if (r.ok) { setDebitAmount(''); setDebitReason(''); notify(`${n} jeton(s) retiré(s). Nouveau solde : ${r.data.newBalance}.`); load(); }
+    else setDebitMsg(r.data?.error || 'Retrait impossible.');
   };
   const copy = (txt: string) => { try { navigator.clipboard?.writeText(txt); notify('Copié.'); } catch { /* sans gravité */ } };
 
@@ -145,30 +186,38 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
           </div>
         </div>
 
+        {/* Compartiments (défilement horizontal) */}
+        <div role="tablist" data-testid="dossier-tabs" className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1" style={{ scrollbarWidth: 'none' }}>
+          {([['profil', '👤 Profil'], ['boutique', '🛍️ Boutique & jetons'], ['activite', '📝 Activité'], ['assistance', '💬 Assistance'], ['raphael', '🤖 Raphaël'], ['actions', '⚙️ Actions']] as const).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} data-testid={`dossier-tab-${id}`} onClick={() => setTab(id)}
+              className={`shrink-0 min-h-[44px] px-4 rounded-full text-xs font-bold cursor-pointer border ${tab === id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-[#FAF7F0] dark:bg-gray-900 text-[#171513] dark:text-gray-200 border-[#E5E0D5] dark:border-gray-700'}`}>{label}</button>
+          ))}
+        </div>
+
         {loading && <div className="text-xs text-center text-gray-500 py-6 flex items-center justify-center gap-2"><RefreshCw className="w-4 h-4 animate-spin" /> Chargement de la fiche…</div>}
         {err && <div className="text-xs text-rose-500 font-bold flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> {err} <button onClick={load} className="underline cursor-pointer">Réessayer</button></div>}
 
         {data && (
           <>
             {/* Chiffres clés */}
-            <div className="grid grid-cols-4 gap-2">
+            {tab === 'profil' && <div className="grid grid-cols-4 gap-2">
               <Stat n={data.activity.publicationsCount} l="Publis" />
               <Stat n={data.activity.incidentsCount} l="Signal." />
               <Stat n={data.activity.sosCount} l="SOS" />
               <Stat n={data.money.tokens} l="Jetons" />
-            </div>
+            </div>}
 
-            <Section title="Compte">
+            {tab === 'profil' && <Section title="Compte">
               <div className="text-xs font-mono bg-[#FAF7F0] dark:bg-black/50 px-3 py-1 rounded-2xl border border-[#E5E0D5] dark:border-gray-800">
                 <Row k={<span className="flex items-center gap-1"><Clock className="w-3 h-3" />Inscrit le</span> } v={<>{fmtDate(acc.createdAt)} <span className="text-[10px] text-emerald-600 dark:text-emerald-400">{ago(acc.createdAt)}</span></>} />
                 <Row k="Dernière connexion" v={<>{fmtDate(acc.lastSeenAt)} <span className="text-[10px] text-gray-500">{ago(acc.lastSeenAt)}</span></>} />
                 <Row k={<span className="flex items-center gap-1"><Mail className="w-3 h-3" />E-mail</span> } v={<>{acc.email || '—'} {data.auth && <span className={`text-[10px] ${data.auth.emailVerified ? 'text-emerald-600' : 'text-amber-600'}`}>{data.auth.emailVerified ? '✓ vérifié' : 'non vérifié'}</span>}</>} />
                 <Row k={<span className="flex items-center gap-1"><Phone className="w-3 h-3" />Téléphone</span> } v={acc.phone ? <>{acc.phone} <span className={`text-[10px] ${acc.phoneVerified ? 'text-emerald-600' : 'text-gray-500'}`}>{acc.phoneVerified ? '✓ vérifié' : 'non vérifié'}</span></> : '—'} />
                 <Row k={<span className="flex items-center gap-1"><MapPin className="w-3 h-3" />Ville</span> } v={acc.city || '—'} />
+                <Row k="Quartier choisi" v={acc.homeZone || 'Pas encore choisi'} />
+                <Row k="Notifications" v={(data.notifications?.devices || 0) > 0 ? `Activées (${data.notifications.devices} appareil${data.notifications.devices > 1 ? 's' : ''})` : 'Non activées'} />
                 <Row k="Connexion via" v={data.auth?.providers?.length ? data.auth.providers.map((p: string) => p.replace('.com', '')).join(', ') : '—'} />
                 <Row k="Confiance" v={<>{acc.trustScore ?? user.trustScore}% {trustIndex !== null && <span className="text-[10px] text-gray-500">· fiabilité {trustIndex}/100</span>}</>} />
-                <Row k="Abonnement" v={data.money.subscription ? `${data.money.subscription.plan || '—'} (${data.money.subscription.status || '—'})` : 'Aucun'} />
-                <Row k="Crédit (F)" v={Number(data.money.credits || 0).toLocaleString('fr-FR')} />
                 {acc.suspendedReason && <Row k="Motif de suspension" v={acc.suspendedReason} />}
                 {data.trash && <Row k="Suppression prévue" v={fmtDate(data.trash.scheduledFor)} />}
                 <div className="py-1.5 flex items-center justify-between gap-2">
@@ -176,9 +225,53 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
                   <button onClick={() => copy(user.id)} className="flex items-center gap-1 text-[10px] text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer break-all text-right">{user.id} <Copy className="w-3 h-3 shrink-0" /></button>
                 </div>
               </div>
-            </Section>
+            </Section>}
 
-            <Section title={`Publications (${data.activity.publicationsCount})`}>
+            {tab === 'boutique' && (
+              <>
+                <Section title="Jetons">
+                  <div className={protectedAcc && (data.tokenRegister?.testBalance ?? 0) > 0 ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 gap-2'}>
+                    <Stat n={data.money.tokens} l="Solde de jetons" />
+                    {protectedAcc && (data.tokenRegister?.testBalance ?? 0) > 0 && <Stat n={data.tokenRegister.testBalance} l="Solde de test (Fondateur)" />}
+                  </div>
+                  {protectedAcc && (data.tokenRegister?.testBalance ?? 0) > 0 && <p className="text-[11px] text-[#57524D] dark:text-gray-300">Le solde de test existe uniquement pour le compte Fondateur. Il ne se mélange pas au solde réel.</p>}
+                </Section>
+                <Section title="Abonnement et achats">
+                  <div className="text-xs font-mono bg-[#FAF7F0] dark:bg-black/50 px-3 py-1 rounded-2xl border border-[#E5E0D5] dark:border-gray-800">
+                    <Row k="Abonnement" v={data.money.subscription ? `${data.money.subscription.plan || '—'} (${data.money.subscription.status || '—'})` : 'Aucun'} />
+                    {data.money.subscription?.expiresAt && <Row k="Expire le" v={fmtDate(data.money.subscription.expiresAt)} />}
+                    <Row k="Crédit (F), ancien système" v={Number(data.money.credits || 0).toLocaleString('fr-FR')} />
+                    <Row k="Articles de la boutique" v={data.tokenRegister?.inventoryCount ?? 0} />
+                    <Row k="Code de parrainage" v={data.tokenRegister?.referralCode || '—'} />
+                  </div>
+                </Section>
+                <Section title="Historique des jetons (40 derniers)">
+                  {(data.tokenRegister?.ledger || []).length === 0 ? <p className="text-xs text-gray-500">Aucun mouvement.</p> : (
+                    <div className="space-y-1.5">
+                      {data.tokenRegister.ledger.map((l: any, i: number) => (
+                        <div key={i} className="p-2.5 rounded-xl bg-[#FAF7F0] dark:bg-black/50 border border-[#E5E0D5] dark:border-gray-800 text-xs flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-[#171513] dark:text-white break-words">{l.note || l.type}{l.testOnly && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-mono">TEST</span>}</div>
+                            <div className="text-[11px] text-[#6B6661] dark:text-gray-400">{fmtDate(l.createdAt)} · solde {l.balanceAfter}</div>
+                          </div>
+                          <b className={l.amount >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>{l.amount > 0 ? '+' : ''}{l.amount}</b>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Section>
+                <Section title="Retirer des jetons (tracé)">
+                  <div className="space-y-2" data-testid="dossier-debit">
+                    <input value={debitAmount} onChange={(e) => setDebitAmount(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Nombre de jetons à retirer" className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-black/40 border border-[#E5E0D5] dark:border-white/15 text-sm" />
+                    <input value={debitReason} onChange={(e) => setDebitReason(e.target.value)} maxLength={200} placeholder="Motif obligatoire (visible dans l'historique)" className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-black/40 border border-[#E5E0D5] dark:border-white/15 text-sm" />
+                    {debitMsg && <p className="text-xs font-bold text-red-600 dark:text-red-400">{debitMsg}</p>}
+                    <button onClick={doDebit} disabled={debitBusy} className={btn + ' min-h-[44px] bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/40'}>{debitBusy ? '…' : 'Retirer ces jetons'}</button>
+                  </div>
+                </Section>
+              </>
+            )}
+
+            {tab === 'activite' && <><Section title={`Publications (${data.activity.publicationsCount})`}>
               {data.activity.recentPublications.length === 0 ? <p className="text-xs text-gray-500">Aucune publication.</p> : (
                 <div className="space-y-1.5">
                   {data.activity.recentPublications.map((p: any) => (
@@ -205,12 +298,53 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
                 </div>
               )}
             </Section>
-            {data.activity.feedbackCount > 0 && <p className="text-[11px] text-gray-500">Retours / bugs envoyés : {data.activity.feedbackCount}</p>}
+            {data.activity.feedbackCount > 0 && <p className="text-[11px] text-gray-500">Retours / bugs envoyés : {data.activity.feedbackCount}</p>}</>}
           </>
         )}
 
+        {tab === 'assistance' && <Section title={`Assistance · conversations${supConvs ? ` (${supConvs.length})` : ''}`}>
+          <p className="text-[11px] text-[#57524D] dark:text-gray-300">Chaque conversation clôturée reste ici comme archive. Touche une ligne pour lire les messages.</p>
+          {supErr && <p className="text-[11px] font-bold text-rose-500">{supErr}</p>}
+          {supConvs === null && !supErr && <p className="text-[11px] text-gray-500 flex items-center gap-2"><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Chargement…</p>}
+          {supConvs && supConvs.length === 0 && <p className="text-[11px] text-gray-500">Aucune conversation avec l’assistance pour ce citoyen.</p>}
+          <div className="space-y-2" data-testid="dossier-support-list">
+            {(supConvs || []).map(c => {
+              const closed = c.status === 'CLOSED';
+              const label = closed ? 'Archive · clôturée' : c.status === 'ANSWERED' ? 'Répondue' : 'En attente';
+              const cls = closed ? 'bg-gray-500/15 text-gray-600 dark:text-gray-300 border-gray-500/30' : c.status === 'ANSWERED' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
+              const open = supOpenId === c.id;
+              const msgs = supMsgs[c.id];
+              return (
+                <div key={c.id} className="rounded-xl border border-[#E5E0D5] dark:border-gray-800 bg-[#FAF7F0] dark:bg-black/40 overflow-hidden">
+                  <button type="button" onClick={() => toggleSupConv(c.id)} aria-expanded={open} data-testid={`dossier-support-${c.id}`}
+                    className="w-full min-h-[44px] p-3 text-left cursor-pointer space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}`}>{label}</span>
+                      <span className="text-[10px] text-[#6B6661] dark:text-gray-400">{fmtDate(c.createdAt)}{closed && c.closedAt ? ` → ${fmtDate(c.closedAt)}` : ''}</span>
+                    </div>
+                    {c.preview && <div className="text-[11px] text-[#171513] dark:text-gray-200 truncate">{c.preview}</div>}
+                  </button>
+                  {open && (
+                    <div className="px-3 pb-3 space-y-1.5 max-h-80 overflow-y-auto">
+                      {msgs === 'loading' && <p className="text-[11px] text-gray-500">Chargement des messages…</p>}
+                      {msgs === 'error' && <p className="text-[11px] font-bold text-rose-500">Lecture impossible. Réessaie.</p>}
+                      {Array.isArray(msgs) && msgs.length === 0 && <p className="text-[11px] text-gray-500">Aucun message.</p>}
+                      {Array.isArray(msgs) && msgs.map(m => (
+                        <div key={m.id} className={`text-[11px] p-2 rounded-lg ${m.from === 'user' ? 'bg-white dark:bg-white/10' : 'bg-[#D4AF37]/10'}`}>
+                          <div className="text-[9px] uppercase font-bold text-[#6B6661] dark:text-gray-400">{m.from === 'user' ? 'Citoyen' : m.from === 'bot' ? 'Assistant auto' : 'Équipe'} · {fmtDate(m.at)}</div>
+                          <div className="whitespace-pre-wrap break-words text-[#171513] dark:text-white">{m.text}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Section>}
+
         {/* Actions */}
-        <Section title="Conversations avec Raphaël (accès tracé)">
+        {tab === 'raphael' && <Section title="Conversations avec Raphaël (accès tracé)">
           <p className="text-[11px] text-[#57524D] dark:text-gray-300 mb-2">Lecture privée : tu dois donner un motif, et chaque lecture est enregistrée dans le journal d'audit (10 lectures par heure au maximum).</p>
           <button onClick={readRaphaelChat} disabled={chatBusy} className={btn + ' bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40'}><MessageCircle className="w-4 h-4" /> {chatBusy ? '…' : 'Lire le chat (avec motif)'}</button>
           {chatInfo && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-2">{chatInfo}</p>}
@@ -224,9 +358,9 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
               ))}
             </div>
           )}
-        </Section>
+        </Section>}
 
-        <Section title="Actions">
+        {tab === 'actions' && <Section title="Actions">
           {protectedAcc ? (
             <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2"><ShieldAlert className="w-4 h-4 shrink-0" /> Compte protégé : aucune sanction possible.</div>
           ) : confirmMode === 'suspend' ? (
@@ -262,7 +396,7 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
               {!data?.trash && <button onClick={() => setConfirmMode('trash')} className={btn + ' bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/40'}><Trash2 className="w-4 h-4" /> Mettre en corbeille (suppression)</button>}
             </div>
           )}
-        </Section>
+        </Section>}
       </div>
     </div>
   );

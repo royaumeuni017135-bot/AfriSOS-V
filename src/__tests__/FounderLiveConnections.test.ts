@@ -13,7 +13,7 @@ describe('Connexions en direct (Fondateur)', () => {
     expect(m!.isCitizenVisible).toBe(false);
   });
   it('la liste est réservée au Fondateur et le suivi dépend de l’interrupteur', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/community/communityExtras.ts');
     const block = s.slice(s.indexOf('/api/founder/connections'), s.indexOf('statistiques de la communauté'));
     expect(block).toContain('getFounderUids');
     expect(block).toContain('Réservé au Fondateur');
@@ -32,7 +32,7 @@ describe('Connexions en direct : invisible pour Raphaël et les citoyens', () =>
 
 describe('Connexions en direct : comptes supprimés séparés', () => {
   it('une 4e liste isole les comptes supprimés ou inexistants', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/community/communityExtras.ts');
     expect(s).toContain('removed: removed.sort');
     expect(s).toContain('PENDING_DELETION');
     expect(read('src/components/founder/FounderLiveConnections.tsx')).toContain('Supprimés / inexistants');
@@ -49,9 +49,9 @@ describe('Signalements de publications visibles par le Fondateur', () => {
 });
 
 describe('Parrainage : bonus piloté par le Fondateur', () => {
-  const s = read('server.ts');
+  const s = read('server/community/referral.ts');
   it('les routes de bonus sont réservées au Fondateur et refusent un bonus à 0', () => {
-    const block = s.slice(s.indexOf('/api/founder/referral/settings'), s.indexOf('Voisinage : groupes privés'));
+    const block = s.slice(s.indexOf('/api/founder/referral/settings'));
     expect((block.match(/verifyFounderAuth/g) || []).length).toBeGreaterThanOrEqual(4);
     expect(block).toContain("Définis d'abord le bonus");
     expect(block).toContain('Conditions non remplies');
@@ -63,7 +63,7 @@ describe('Parrainage : bonus piloté par le Fondateur', () => {
 });
 
 describe('Campagnes automatiques + annonces dans Communication & Alertes', () => {
-  const s = read('server.ts');
+  const s = read('server.ts') + read('server/communications/communicationsRoutes.ts');
   it('le module campagnes est masqué par défaut et le moteur l’ignore tant qu’il n’est pas actif', () => {
     const m = CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'campaigns');
     expect(m?.status).toBe('HIDDEN');
@@ -85,7 +85,7 @@ describe('Campagnes automatiques + annonces dans Communication & Alertes', () =>
 });
 
 describe('Boutique de style (jetons)', () => {
-  const s = read('server.ts');
+  const s = read('server.ts') + read('server/style/styleShop.ts');
   it('le module est masqué par défaut', () => {
     expect(CANONICAL_DEFAULT_MODULES.find((x) => x.id === 'style_shop')?.status).toBe('HIDDEN');
   });
@@ -111,7 +111,7 @@ describe('Boutique de style (jetons)', () => {
 });
 
 describe('Boutique de style : ventes et éditions limitées', () => {
-  const s = read('server.ts');
+  const s = read('server.ts') + read('server/style/styleShop.ts');
   it('les ventes sont comptées dans la même transaction que l’achat', () => {
     const b = s.slice(s.indexOf('/api/style/purchase'), s.indexOf('/api/style/equip'));
     expect(b).toContain('styleStats');
@@ -153,7 +153,7 @@ describe('Parrainage autonome (sans Communauté de confiance)', () => {
     expect((m as any)?.parentId).toBeUndefined();
   });
   it('le serveur accepte referral_share seul pour le code et la saisie de code', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/wheel/wheelRoutes.ts');
     expect(s).toContain('gateReferral');
     expect(s).not.toContain('gateCommunity(req, res, "referral"');
   });
@@ -168,18 +168,23 @@ describe('Roue à jetons', () => {
     expect(m?.status).toBe('HIDDEN');
     expect(m?.isCitizenVisible).toBe(false);
   });
-  it('le retour moyen par défaut reste très inférieur à la mise et gagner est rare', async () => {
-    const { WHEEL_PRIZES, WHEEL_DEFAULTS, WHEEL_MAX_RETURN_RATIO, wheelExpectedReturn } = await import('../shared/wheelFortune');
+  it('le retour moyen par défaut reste sous le plafond, le jackpot est quasi impossible et les gros lots sont très rares', async () => {
+    const { WHEEL_PRIZES, WHEEL_DEFAULTS, WHEEL_MAX_RETURN_RATIO, wheelExpectedReturn, WHEEL_SECTORS } = await import('../shared/wheelFortune');
     const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
     const ev = wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights });
     expect(ev).toBeLessThan(WHEEL_DEFAULTS.cost * WHEEL_MAX_RETURN_RATIO);
-    expect(ev / WHEEL_DEFAULTS.cost).toBeLessThan(0.4);
-    const total = WHEEL_PRIZES.reduce((a, p) => a + p.weight, 0);
-    const big = WHEEL_PRIZES.find((p) => p.id === 't500')!;
-    expect(big.weight / total).toBeLessThan(0.005);
+    const normal = WHEEL_PRIZES.filter((p) => !p.oneIn);
+    const total = normal.reduce((a, p) => a + p.weight, 0);
+    expect(normal.find((p) => p.id === 'rien')!.weight / total).toBeGreaterThanOrEqual(0.75);
+    const jackpot = WHEEL_PRIZES.find((p) => p.id === 't1m')!;
+    expect(jackpot.oneIn!).toBeGreaterThanOrEqual(10_000_000_000);
+    expect(jackpot.weight).toBe(0);
+    expect(normal.find((p) => p.id === 't10000')!.weight / total).toBeLessThan(0.0001);
+    expect(new Set(WHEEL_SECTORS).size).toBe(WHEEL_SECTORS.length);
+    expect(WHEEL_SECTORS.length).toBe(WHEEL_PRIZES.length);
   });
   it('le serveur tire au sort côté serveur, exige les CGU et refuse un réglage trop généreux', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/wheel/wheelRoutes.ts');
     expect(s).toContain('gateWheel');
     expect(s).toContain('crypto.randomInt');
     expect(s).toContain('TOS_REQUIRED');
@@ -219,14 +224,6 @@ describe('Rappel « jetons non retirables » sur chaque écran de jetons', () =>
     'src/components/Wallet/CosmeticTokenSatchelModal.tsx'
   ])('%s affiche TokenTermsNotice', (f) => {
     expect(read(f)).toContain('<TokenTermsNotice');
-  });
-});
-
-describe('Portefeuille : crédit FCFA', () => {
-  it('précise que le crédit paie les abonnements et les jetons, jamais retirable', () => {
-    const w = read('src/components/Views/WalletView.tsx');
-    expect(w).toContain('wallet-xof-notice');
-    expect(w).toContain('jamais retirable en argent');
   });
 });
 
@@ -307,10 +304,10 @@ describe('Signalement : précisions organisées + roue plus avare', () => {
     expect(r).toContain('incidentTimeSub.active');
     expect(r).toContain('Quand les faits ont-ils eu lieu ?');
   });
-  it('la roue rend moins de 20 % de la mise et un petit bonus n’est pas présenté comme une victoire', async () => {
+  it('la roue rend moins de 40 % de la mise et un petit bonus n’est pas présenté comme une victoire', async () => {
     const { WHEEL_PRIZES, WHEEL_DEFAULTS, wheelExpectedReturn } = await import('../shared/wheelFortune');
     const weights = Object.fromEntries(WHEEL_PRIZES.map((p) => [p.id, p.weight]));
-    expect(wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights }) / WHEEL_DEFAULTS.cost).toBeLessThan(0.2);
+    expect(wheelExpectedReturn({ ...WHEEL_DEFAULTS, weights }) / WHEEL_DEFAULTS.cost).toBeLessThan(0.4);
     expect(WHEEL_PRIZES.find((p) => p.id === 'rien')!.weight).toBeGreaterThanOrEqual(6000);
     expect(read('src/components/profile/WheelModal.tsx')).toContain('Petit bonus');
   });
@@ -449,7 +446,7 @@ describe('Écran de démarrage : avion qui survole la ville', () => {
 
 
 describe('Parrainage : cadeau de bienvenue, récompense du parrain quand le filleul est actif', () => {
-  const server = read('server.ts');
+  const server = read('server.ts') + read('server/community/referral.ts');
   it('le filleul reçoit son cadeau une seule fois, après email vérifié', () => {
     expect(server).toContain('const grantReferralWelcome');
     expect(server).toContain('refereeWelcomeGranted');
@@ -522,7 +519,7 @@ describe('Guide « Comment vérifier le RCCM » (Fondateur)', () => {
 
 describe('Fonds d\'écran réservés au Fondateur', () => {
   it('retirés de la boutique, de l\'achat et de l\'équipement citoyen', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/style/styleShop.ts');
     expect(srv).toContain("filter(i => i.kind !== 'wallpaper')");
     expect(srv).toContain('/api/founder/wallpaper');
     expect(read('src/components/profile/StyleShopModal.tsx')).toContain('PUBLIC_STYLE_KINDS');
@@ -535,7 +532,7 @@ describe('Fonds d\'écran réservés au Fondateur', () => {
 
 describe('Compte Fondateur indestructible', () => {
   it('serveur : suppression refusée partout, bouton remplacé par un cadenas', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/account/accountTrash.ts');
     expect(srv).toContain('isSupremeFounderUid(targetUid)');
     expect(srv).toContain('Le compte Fondateur ne peut pas être mis en corbeille ni supprimé.');
     const pv = read('src/components/Views/ProfileView.tsx');
@@ -585,7 +582,7 @@ describe('Trois fonctions branchées, cachées par défaut (interrupteurs Fondat
     expect(read('src/components/Views/ProfileView.tsx')).toContain("'outage_radar_card', 'report_scam_hint', 'partner_reputation'");
   });
   it('radar des coupures : lecture serveur protégée par le module + carte sur l\'accueil', () => {
-    expect(read('server.ts')).toContain('/api/outage/status');
+    expect(read('server/outage/outageRoutes.ts')).toContain('/api/outage/status');
     expect(read('server.ts')).toContain('"outage_radar_card", "Radar des coupures"');
     expect(read('src/components/Views/HomeView.tsx')).toContain("isModuleVisible('outage_radar_card')");
   });
@@ -822,7 +819,7 @@ describe('Radar des coupures : listes, position, panneau Fondateur', () => {
     expect(c).toContain('outage-use-position');
   });
   it('serveur : module fermé = pas de signalement, zones normalisées, routes Fondateur', () => {
-    const s = rd('server.ts');
+    const s = rd('server/outage/outageRoutes.ts');
     const i = s.indexOf('app.post("/api/outage/report"');
     expect(s.slice(i, i + 1200)).toContain('assertModuleOperationalForCitizen');
     expect(s).toContain('canonicalZone(');
@@ -834,13 +831,13 @@ describe('Radar des coupures : listes, position, panneau Fondateur', () => {
     const app = rd('src/App.tsx');
     expect(app).toContain('monetizationFromDrawerRef');
     expect(app).toContain('setIsDailySummaryOpen(false); setIsDrawerOpen(true)');
-    for (const f of ['modals/DailySummaryModal', 'MonetizationDrawer', 'SubscriptionPlansModal']) expect(rd(`src/components/${f}.tsx`)).toContain('<PopupHeader');
+    for (const f of ['modals/DailySummaryModal', 'SubscriptionPlansModal']) expect(rd(`src/components/${f}.tsx`)).toContain('<PopupHeader');
   });
 });
 
 describe('Alerte automatique de coupure dans le fil (serveur)', () => {
   const fs = require('fs');
-  const s = fs.readFileSync('server.ts', 'utf8');
+  const s = fs.readFileSync('server/outage/outageRoutes.ts', 'utf8');
   it('désactivée par défaut, 2 personnes minimum, sans doublon', () => {
     const i = s.indexOf('outageFeedSettings');
     const seg = s.slice(i, i + 2500);

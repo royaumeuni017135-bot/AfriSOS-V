@@ -15,6 +15,8 @@ async function api(path: string, init?: RequestInit) {
 
 interface CodeRow { id: string; amountTokens: number; status: string; last3: string; createdAt: string; expiresAt: string }
 const PRESETS = [10, 20, 50, 100, 200];
+export const RECHARGE_CUSTOM_MIN = 5;
+export const RECHARGE_CUSTOM_MAX = 1000;
 const STATUS_LABEL: Record<string, string> = { ACTIVE: 'Actif', REDEEMED: 'Utilisé', CANCELLED: 'Annulé' };
 
 /** Codes de recharge : offrir des jetons à quelqu'un qui n'a pas l'application (il les tape en USSD). */
@@ -22,6 +24,7 @@ export const RechargeCodesCard: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'give' | 'use' | 'mine'>('give');
   const [amount, setAmount] = useState(20);
+  const [customAmount, setCustomAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [created, setCreated] = useState<{ display: string; amountTokens: number } | null>(null);
@@ -33,7 +36,15 @@ export const RechargeCodesCard: React.FC = () => {
     if (r.ok) setCodes(r.body.codes || []);
   }, []);
 
+  const amountOk = Number.isInteger(amount) && amount >= RECHARGE_CUSTOM_MIN && amount <= RECHARGE_CUSTOM_MAX;
+  const pickCustom = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 4);
+    setCustomAmount(digits);
+    if (digits) setAmount(Number(digits));
+  };
+
   const create = async () => {
+    if (!amountOk) { setMsg(`Choisis entre ${RECHARGE_CUSTOM_MIN} et ${RECHARGE_CUSTOM_MAX} jetons.`); return; }
     setBusy(true); setMsg(''); setCreated(null);
     const r = await api('/api/wallet/recharge-codes', {
       method: 'POST', body: JSON.stringify({ amountTokens: amount, idempotencyKey: `rc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
@@ -102,12 +113,19 @@ export const RechargeCodesCard: React.FC = () => {
                 <div className="text-[11px] text-gray-600 dark:text-gray-400">Choisis un montant. Les jetons sont retirés de ton solde et mis dans un code à donner. Aucun frais.</div>
                 <div className="flex flex-wrap gap-2">
                   {PRESETS.map(p => (
-                    <button type="button" key={p} onClick={() => setAmount(p)}
+                    <button type="button" key={p} onClick={() => { setAmount(p); setCustomAmount(''); }}
                       className={`px-3 min-h-[40px] rounded-full text-xs font-bold border ${amount === p ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-gray-300 dark:border-gray-700'}`}>{p}</button>
                   ))}
                 </div>
-                <button type="button" disabled={busy} onClick={create}
-                  className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black disabled:opacity-50">Créer un code de {amount} jetons</button>
+                <input
+                  type="text" inputMode="numeric" data-testid="recharge-custom-amount"
+                  value={customAmount} onChange={e => pickCustom(e.target.value)}
+                  placeholder={`Ou écris le nombre de jetons (${RECHARGE_CUSTOM_MIN} à ${RECHARGE_CUSTOM_MAX})`}
+                  aria-label="Nombre de jetons à offrir"
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-transparent text-sm"
+                />
+                <button type="button" disabled={busy || !amountOk} onClick={create}
+                  className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black disabled:opacity-50">{amountOk ? `Créer un code de ${amount} jetons` : 'Montant invalide'}</button>
               </div>
             )}
             {tab === 'give' && created && (

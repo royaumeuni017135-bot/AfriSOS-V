@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { FounderLockdownButton } from './FounderLockdownButton';
 import { 
   Bell, 
   AlertOctagon, 
   ArrowLeft, 
   Sun, 
   Moon, 
-  KeyRound, 
   CheckCircle2, 
   ChevronRight, 
   Wallet, 
@@ -15,10 +15,18 @@ import {
   Wrench, 
   MessageSquare, 
   Briefcase,
-  Crown
-} from 'lucide-react';
+  Crown,
+  ListChecks,
+  ToggleRight,
+  Settings,
+  X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { EnvCheckCard } from './EnvCheckCard';
+import { FounderSwitchesModal } from './FounderSwitchesModal';
+import { FounderSettingsPanel } from './FounderSettingsPanel';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
+import { SmsCounterButton } from './SmsCounter';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
 
 interface FounderHeaderProps {
@@ -43,11 +51,15 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   toggleGlobalCrisis,
   founderTheme,
   toggleFounderTheme,
+  onSignOut,
   onBack,
   onOpenSecurity,
   hideBackButton = false
 }) => {
   const [isPanelOpen, setIsPanelOpen] = useState(false);
+  const [isEnvOpen, setIsEnvOpen] = useState(false);
+  const [isSwitchesOpen, setIsSwitchesOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const { counts } = useFounderPendingCounts();
 
@@ -152,15 +164,15 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         isDark
           ? 'bg-gradient-to-r from-[#06080E] via-[#0B101B] to-[#06080E] text-white shadow-[0_4px_20px_rgba(0,0,0,0.5)]'
           : 'bg-white dark:bg-gradient-to-r dark:from-[#06080E] dark:via-[#0B101B] dark:to-[#06080E] text-[#171513] dark:text-white shadow-xs'
-      } border-b border-[#D4AF37]/45 px-3 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 shrink-0 relative z-30 transition-colors`}
+      } border-b border-[#D4AF37]/45 px-3 sm:px-5 py-2 sm:py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 shrink-0 relative ${isPanelOpen ? 'z-[9000]' : 'z-30'} transition-colors`}
     >
       {/* Fine gold Wakanda accent line along the bottom edge */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#D4AF37]/80 to-transparent" />
 
       {/* Brand & Identity — Net logo, full non-truncated title, discreet aligned Vérifié badge */}
-      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 basis-full sm:basis-0 sm:flex-1">
         <div
-          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D4AF37]/45 flex items-center justify-center shrink-0 ${
+          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border border-[#D4AF37]/45 flex items-center justify-center shrink-0 relative ${
             isDark
               ? 'bg-[#0F1523] shadow-[0_0_12px_rgba(212,175,55,0.15)]'
               : 'bg-[#FAF7F0] dark:bg-[#0F1523] shadow-2xs'
@@ -202,7 +214,11 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
       </div>
 
       {/* Action Controls — Visual 36px (w-9 h-9), Touch Target 44px (min-w-[44px] min-h-[44px]), right-aligned */}
-      <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0 ml-auto">
+      <div data-testid="founder-header-actions" className="flex items-center justify-between sm:justify-end gap-0.5 sm:gap-1.5 w-full sm:w-auto shrink-0 sm:ml-auto rounded-xl bg-[#D4AF37]/[0.07] sm:bg-transparent px-1 sm:px-0">
+
+        <FounderLockdownButton />
+        {/* Le bouton "Quitter" autonome a été retiré : la déconnexion se fait désormais
+            uniquement depuis le panneau Paramètres (bouton engrenage, tout à droite). */}
 
         {/* Global Crisis (Code Rouge) - Large screens */}
         <button
@@ -218,18 +234,69 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           <span>{globalCrisisMode ? 'CODE ROUGE ACTIF' : 'CODE ROUGE'}</span>
         </button>
 
+        {/* Compteur de SMS : dans l'espace libre de la barre de boutons, un peu plus petit */}
+        <div className="min-w-[34px] min-h-[40px] flex items-center justify-center">
+          <SmsCounterButton inline />
+        </div>
+
+        {/* État des variables Render (présente / manquante) : accès rapide, protégé par le code du coffre */}
+        <button
+          type="button"
+          onClick={() => setIsEnvOpen(true)}
+          data-testid="founder-env-btn"
+          className="min-w-[34px] min-h-[40px] flex items-center justify-center cursor-pointer text-[#8A6A12] dark:text-[#D4AF37] active:scale-95 transition-all"
+          title="État des variables (présente / manquante)"
+          aria-label="État des variables"
+        >
+          <ListChecks className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsSwitchesOpen(true)}
+          data-testid="founder-switches-btn"
+          className="min-w-[34px] min-h-[40px] flex items-center justify-center cursor-pointer text-[#8A6A12] dark:text-[#D4AF37] active:scale-95 transition-all"
+          title="Mes interrupteurs"
+          aria-label="Mes interrupteurs"
+        >
+          <ToggleRight className="w-4 h-4" />
+        </button>
+        {isSwitchesOpen && <FounderSwitchesModal onClose={() => setIsSwitchesOpen(false)} />}
+        {isEnvOpen && typeof document !== 'undefined' && createPortal(
+          <div
+            data-testid="founder-env-modal"
+            className="fixed inset-0 z-[10000] bg-black/70 flex items-center justify-center p-3"
+            onClick={() => setIsEnvOpen(false)}
+          >
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-end mb-1">
+                <button
+                  type="button"
+                  onClick={() => setIsEnvOpen(false)}
+                  aria-label="Fermer"
+                  data-testid="founder-env-close"
+                  className="p-2 rounded-full bg-white/90 text-black cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <EnvCheckCard />
+            </div>
+          </div>,
+          document.body
+        )}
+
         {/* Theme Toggle Button (36px visual box inside 44px touch target) */}
         <button
           type="button"
           onClick={toggleFounderTheme}
           data-testid="founder-theme-btn"
-          className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group focus:outline-none"
+          className="min-w-[36px] min-h-[40px] w-9 h-10 flex items-center justify-center cursor-pointer group focus:outline-none"
           title={founderTheme === 'light' ? 'Passer au thème sombre' : 'Passer au thème clair (officiel)'}
           aria-label="Basculer le thème"
         >
           <span
             data-testid="founder-theme-btn-box"
-            className={`w-9 h-9 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
+            className={`w-8 h-8 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
               isDark
                 ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
                 : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
@@ -243,28 +310,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
           </span>
         </button>
 
-        {/* Security & 2FA Passcode Button (36px visual box inside 44px touch target) */}
-        {onOpenSecurity && (
-          <button
-            type="button"
-            onClick={onOpenSecurity}
-            data-testid="founder-security-btn"
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group focus:outline-none"
-            title="Sécurité & Code d'Accès Fondateur (2FA / Face ID)"
-            aria-label="Sécurité et Code d'Accès"
-          >
-            <span
-              data-testid="founder-security-btn-box"
-              className={`w-9 h-9 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
-                isDark
-                  ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
-                  : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
-              }`}
-            >
-              <KeyRound className={`w-4 h-4 ${isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`} />
-            </span>
-          </button>
-        )}
+        {/* Le bouton Sécurité & Code d'Accès (clé) a été déplacé dans Paramètres, pour alléger l'en-tête. */}
 
         {/* Notifications / Alerts Button (36px visual box inside 44px touch target, with same badge) */}
         <div className="relative" ref={panelRef}>
@@ -272,7 +318,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
             type="button"
             onClick={() => setIsPanelOpen(prev => !prev)}
             data-testid="founder-notifications-btn"
-            className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center cursor-pointer group relative focus:outline-none"
+            className="min-w-[36px] min-h-[40px] w-9 h-10 flex items-center justify-center cursor-pointer group relative focus:outline-none"
             title="Alertes & Notifications Fondateur"
             aria-label="Alertes et notifications en attente"
             aria-expanded={isPanelOpen}
@@ -303,7 +349,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
 
           {/* Panneau contextuel des notifications */}
           {isPanelOpen && (
-            <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 max-w-[calc(100vw-24px)] bg-white dark:bg-[#0F141F] border border-[#E5E0D5] dark:border-[#D4AF37]/40 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 max-w-[calc(100vw-24px)] bg-white dark:bg-[#0F141F] border border-[#E5E0D5] dark:border-[#D4AF37]/40 rounded-2xl shadow-2xl z-[9001] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
               {/* Entête du panneau */}
               <div className="px-3.5 py-2.5 bg-[#FAF7F0] dark:bg-white/5 border-b border-[#E5E0D5] dark:border-gray-800 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -381,6 +427,39 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
             </div>
           )}
         </div>
+
+        {/* Paramètres Fondateur : tout à droite de l'en-tête (thème, déconnexion, infos système) */}
+        <button
+          type="button"
+          onClick={() => setIsSettingsOpen(true)}
+          data-testid="founder-settings-btn"
+          className="min-w-[36px] min-h-[40px] w-9 h-10 flex items-center justify-center cursor-pointer group focus:outline-none"
+          title="Paramètres Fondateur"
+          aria-label="Paramètres"
+        >
+          <span
+            data-testid="founder-settings-btn-box"
+            className={`w-8 h-8 rounded-lg border border-[#D4AF37]/40 group-hover:border-[#D4AF37] group-active:scale-95 transition-all flex items-center justify-center ${
+              isDark
+                ? 'bg-[#101624] text-[#D4AF37] shadow-inner'
+                : 'bg-[#FAF7F0] dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] shadow-2xs'
+            }`}
+          >
+            <Settings className={`w-4 h-4 ${isDark ? 'text-[#D4AF37]' : 'text-[#8A6A12]'}`} />
+          </span>
+        </button>
+        {isSettingsOpen && (
+          <FounderSettingsPanel
+            onClose={() => setIsSettingsOpen(false)}
+            founderTheme={founderTheme}
+            toggleFounderTheme={toggleFounderTheme}
+            onSignOut={() => {
+              setIsSettingsOpen(false);
+              onSignOut?.();
+            }}
+            onOpenSecurity={onOpenSecurity ? () => { setIsSettingsOpen(false); onOpenSecurity(); } : undefined}
+          />
+        )}
       </div>
     </header>
   );

@@ -1,3 +1,4 @@
+import type React from 'react';
 import {
   Home,
   Map,
@@ -9,7 +10,15 @@ import {
   ChevronDown,
   ChevronUp,
   ShieldCheck,
-  X
+  X,
+  UserSearch,
+  Wrench,
+  Compass,
+  Newspaper,
+  Users,
+  Route,
+  Briefcase,
+  Crown
 } from 'lucide-react';
 
 /**
@@ -49,3 +58,17 @@ export const getNavTabIconClass = (isActive: boolean): string =>
 
 export const NAV_UNREAD_BADGE_CLASS =
   'absolute top-1 right-2 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[#050505] light:ring-[#FBF9F4]';
+
+/** Icônes de la « page favorite » (emplacement libre de la barre du bas) */
+export const NAV_SLOT_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  sentinel: SatelliteDish,
+  profile: User,
+  missing_persons: UserSearch,
+  services: Wrench,
+  explore: Compass,
+  publications: Newspaper,
+  family: Users,
+  trip_protection: Route,
+  pro_dashboard: Briefcase,
+  monetization: Crown,
+};

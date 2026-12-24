@@ -1,3 +1,4 @@
+import { readMaintenanceCache, writeMaintenanceCache } from '../utils/maintenance';
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { setCachedPublicId } from '../services/PublicIdService';
 import { 
@@ -19,7 +20,7 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, getDocFromServer, deleteDoc, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { PasswordChallengeModal } from '../components/modals/PasswordChallengeModal';
-import { getAccountPasswordInfo, PW_STEP_OK_KEY } from '../services/AccountPasswordService';
+import { fetchPasswordPrefs, getAccountPasswordInfo, PW_STEP_OK_KEY } from '../services/AccountPasswordService';
 import { auth, db, googleProvider, appleProvider, isFirebaseConfigured, isFirestore, getFirebaseConfigStatus } from '../config/firebase';
 import { SentinelleUser } from '../types';
 import { UserRepository } from '../repositories/UserRepository';
@@ -47,9 +48,13 @@ export interface SystemConfig {
   appleLoginEnabled: boolean;
   emailLoginEnabled?: boolean;
   phoneLoginEnabled?: boolean;
+  phoneLinkEnabled?: boolean;
   signupEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
+  /** Maintenance programmée (dates ISO) : réellement active entre les deux. */
+  maintenanceStartAt?: string | null;
+  maintenanceEndAt?: string | null;
   topupEnabled: boolean;
   sovereignSignalEnabled: boolean;
   globalBanner: {
@@ -74,6 +79,7 @@ export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   appleLoginEnabled: true,
   emailLoginEnabled: true,
   phoneLoginEnabled: false,
+  phoneLinkEnabled: false,
   signupEnabled: true,
   maintenanceMode: false,
   maintenanceMessage: "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment.",
@@ -225,6 +231,8 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   isGuest: boolean;
   systemConfig: SystemConfig;
+  /** Vrai dès que l'état réel de l'application (maintenance…) est connu du serveur. */
+  systemConfigLoaded: boolean;
   raphaelConfig: RaphaelConfig;
   accountNotice: { kind: 'SUSPENDED' | 'TRASHED'; message: string } | null;
   dismissAccountNotice: () => void;
@@ -259,6 +267,22 @@ export interface AuthContextType {
   refreshUserProfile: () => Promise<void>;
 }
 
+/** Identifiant aléatoire de cet appareil (sert seulement à limiter les envois de SMS ; aucune donnée personnelle). */
+function getOrCreateDeviceId(): string {
+  try {
+    let id = localStorage.getItem('afrisos_device_id') || '';
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
+      const bytes = new Uint8Array(18);
+      crypto.getRandomValues(bytes);
+      id = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('afrisos_device_id', id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -266,7 +290,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<SentinelleUser>(GUEST_USER);
   const [isGuest, setIsGuest] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
-  const [systemConfig, setSystemConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
+  // Démarre avec le dernier état connu de la maintenance : l'écran s'affiche tout de suite, sans attendre le réseau.
+  const [systemConfig, setSystemConfig] = useState<SystemConfig>(() => ({ ...DEFAULT_SYSTEM_CONFIG, ...(readMaintenanceCache() || {}) } as SystemConfig));
+  const [systemConfigLoaded, setSystemConfigLoaded] = useState(false);
   const [raphaelConfig, setRaphaelConfig] = useState<RaphaelConfig>(DEFAULT_RAPHAEL_CONFIG);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
@@ -283,7 +309,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let cancelled = false;
     (async () => {
       try {
-        if (!firebaseUser || systemConfig.googleLoginEnabled === false) {
+        if (!firebaseUser) {
+          if (!cancelled) setPendingPasswordChallenge(false);
+          return;
+        }
+        const r = await firebaseUser.getIdTokenResult();
+        if (r.signInProvider === 'custom') {
+          // Connexion par numéro : le SERVEUR dit si le mot de passe est demandé (choix de la personne, désactivé par défaut).
+          let pending = false;
+          try { pending = (await fetchPasswordPrefs()).pending; } catch { pending = false; }
+          if (!cancelled) setPendingPasswordChallenge(pending);
+          return;
+        }
+        if (systemConfig.googleLoginEnabled === false) {
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
@@ -292,12 +330,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
-        const r = await firebaseUser.getIdTokenResult();
         if (r.signInProvider !== 'google.com') {
           if (!cancelled) setPendingPasswordChallenge(false);
           return;
         }
-        const ok = localStorage.getItem(PW_STEP_OK_KEY) === `${firebaseUser.uid}:${r.claims?.auth_time}`;
+        const ok0 = localStorage.getItem(PW_STEP_OK_KEY) === `${firebaseUser.uid}:${r.claims?.auth_time}`;
+        // Choix de la personne : mot de passe après Google désactivé dans les Réglages ?
+        let googleAsked = true;
+        if (!ok0) { try { googleAsked = (await fetchPasswordPrefs()).google; } catch { googleAsked = true; } }
+        const ok = ok0 || !googleAsked;
         if (!cancelled) setPendingPasswordChallenge(!ok);
       } catch {
         if (!cancelled) setPendingPasswordChallenge(false);
@@ -651,13 +692,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (isFirestore(db)) {
       const systemRef = doc(db, 'publicConfig', 'system');
       const unsubSystem = onSnapshot(systemRef, (snap) => {
-        if (snap.exists()) {
-          setSystemConfig({ ...DEFAULT_SYSTEM_CONFIG, ...snap.data() });
-        } else {
-          setSystemConfig(DEFAULT_SYSTEM_CONFIG);
-        }
+        const next = snap.exists() ? { ...DEFAULT_SYSTEM_CONFIG, ...snap.data() } : DEFAULT_SYSTEM_CONFIG;
+        setSystemConfig(next as SystemConfig);
+        writeMaintenanceCache(next as any);
+        // « Chargé » = réponse réelle du serveur (une copie ancienne gardée dans le téléphone ne compte pas).
+        if (!snap.metadata.fromCache) setSystemConfigLoaded(true);
       }, (err) => {
         console.warn('[AuthContext] System config subscription error:', err);
+        setSystemConfigLoaded(true);
       });
 
       const raphaelRef = doc(db, 'publicConfig', 'raphael');
@@ -676,6 +718,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         unsubRaphael();
       };
     }
+    setSystemConfigLoaded(true);
   }, []);
 
   // Reactive Security Guard for disabled providers or blocked signups (real-time eviction)
@@ -1118,7 +1161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!isFirebaseConfigured || !auth) {
       console.error('[Firebase Auth] Erreur critique : Configuration Firebase non disponible.', configStatus);
-      setAuthError('Configuration Firebase non disponible.');
+      setAuthError('Configuration de connexion non disponible.');
       return;
     }
 
@@ -1310,7 +1353,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return "Connexion réseau indisponible. Vérifiez votre connexion internet.";
     }
     if (code === 'auth/operation-not-allowed') {
-      return "La connexion par e-mail/mot de passe n'est pas encore activée sur le projet Firebase.";
+      return "La connexion par e-mail/mot de passe n'est pas encore activée sur le projet.";
     }
     return err?.message || "Une erreur est survenue lors de l'authentification.";
   };
@@ -1329,7 +1372,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     try {
@@ -1368,7 +1411,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     try {
@@ -1405,7 +1448,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     validatePasswordFormat(rawPassword);
 
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     // Essayer de vérifier les méthodes d'abord si supporté
@@ -1445,7 +1488,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const sendPasswordReset = async (rawEmail: string): Promise<{ success: boolean; message: string }> => {
     const email = validateEmailFormat(rawEmail);
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     // Chemin 1 : e-mail envoyé par AfriSOS (expéditeur « AfriSOS »). Secours : e-mail Firebase.
@@ -1617,7 +1660,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       throw new Error("La connexion par téléphone est actuellement désactivée par le fondateur.");
     }
     if (!isFirebaseConfigured || !auth) {
-      throw new Error("Configuration Firebase non disponible.");
+      throw new Error("Configuration de connexion non disponible.");
     }
 
     const normalized = normalizeIvorianPhoneNumber(phoneNumber);
@@ -1644,7 +1687,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const resp = await fetch('/api/auth/phone/request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: normalized })
+        body: JSON.stringify({ phone: normalized, deviceId: getOrCreateDeviceId() })
       });
       const data: any = await resp.json().catch(() => ({}));
       if (resp.ok && data?.success) {
@@ -1949,7 +1992,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const isPermDenied = code.includes('permission-denied') || String(founderSyncErr?.message || '').toLowerCase().includes('permission');
             throw new Error(
               isPermDenied
-                ? "Échec de l'enregistrement de la bio publique du Fondateur (publicConfig/founderProfile) : permission Firestore refusée."
+                ? "Échec de l'enregistrement de la bio publique du Fondateur (publicConfig/founderProfile) : permission refusée."
                 : `Échec de l'enregistrement du profil public Fondateur (publicConfig/founderProfile) : ${founderSyncErr?.message || 'erreur inconnue'}`
             );
           }
@@ -2008,6 +2051,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !isGuest && user.id !== GUEST_USER_ID,
         isGuest,
         systemConfig,
+        systemConfigLoaded,
         raphaelConfig,
         signInWithGoogle,
         signInWithApple,

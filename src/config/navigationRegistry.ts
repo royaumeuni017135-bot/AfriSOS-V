@@ -153,7 +153,7 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
     items: [
       {
         id: 'wallet',
-        label: 'Wallet',
+        label: 'Boutique',
         icon: Wallet,
         moduleId: 'wallet'
       },

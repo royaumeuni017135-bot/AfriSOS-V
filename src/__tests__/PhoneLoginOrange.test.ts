@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
-const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8');
+const server =
+  readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8') +
+  readFileSync(resolve(__dirname, '../../server/phone/phoneRoutes.ts'), 'utf-8') +
+  readFileSync(resolve(__dirname, '../../server/auth/authEmailRoutes.ts'), 'utf-8');
 const auth = readFileSync(resolve(__dirname, '../context/AuthContext.tsx'), 'utf-8');
 
 describe('Connexion par code SMS (Orange) liée à l\'interrupteur Connexion Téléphone', () => {
@@ -29,7 +32,7 @@ describe('Connexion par code SMS (Orange) liée à l\'interrupteur Connexion Té
 describe('SOS envoyés aux contacts par le serveur avec Orange', () => {
   it('la route notify-contacts accepte le fournisseur ORANGE sans exiger URL/clé HTTP', () => {
     expect(server).toContain('const smsProviderReady = providerEnv === "ORANGE"');
-    expect(server).toContain("providerEnv === 'ORANGE' && process.env.ORANGE_SMS_AUTH");
+    expect(server).toContain("providerEnv === 'ORANGE' && getOrangeAuth()");
   });
   it('reste commandée par l\'interrupteur serveur SMS (éteint par défaut) et ne fait jamais de faux succès', () => {
     expect(server).toContain('!smsEnabled || !providerEnv || !smsProviderReady');

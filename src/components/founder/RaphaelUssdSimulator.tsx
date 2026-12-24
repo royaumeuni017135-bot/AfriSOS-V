@@ -23,7 +23,7 @@ export const RaphaelUssdSimulator: React.FC = () => {
   const [sessionId, setSessionId] = useState(`sim_${Date.now()}`);
 
   // Écran USSD
-  const [screenText, setScreenText] = useState('AfriSOS Raphael:\n1 Urgences\n2 Alertes de ma zone\n3 Signaler incident\n4 Mon compte\n5 Lier mon numero');
+  const [screenText, setScreenText] = useState('AfriSOS Raphael:\n1 Envoyer mon SOS\n2 Alertes de ma zone\n3 Signaler incident\n4 Raphael (aide)\n5 Mon compte');
   const [userInput, setUserInput] = useState('');
   const [isSessionActive, setIsSessionActive] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -133,7 +133,7 @@ export const RaphaelUssdSimulator: React.FC = () => {
         setScreenText(data.response || '');
       }
     } catch {
-      setScreenText('AfriSOS Raphael:\n1 Urgences\n2 Alertes de ma zone\n3 Signaler incident\n4 Mon compte\n5 Lier mon numero');
+      setScreenText('AfriSOS Raphael:\n1 Envoyer mon SOS\n2 Alertes de ma zone\n3 Signaler incident\n4 Raphael (aide)\n5 Mon compte');
     } finally {
       setLoading(false);
     }
@@ -496,7 +496,7 @@ export const RaphaelUssdSimulator: React.FC = () => {
               </button>
             </div>
             <p className="text-[11px] text-gray-500 mt-2">
-              Astuce : Vous pouvez aussi taper ce code à 6 chiffres directement dans le menu 5 de l'écran USSD !
+              Astuce : Vous pouvez aussi taper ce code à 6 chiffres directement dans 5 Mon compte puis 2 Recharger (écran USSD) !
             </p>
           </div>
 

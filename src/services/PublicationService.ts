@@ -793,6 +793,7 @@ export class PublicationService {
     author: { 
       id: string; 
       name: string; 
+      publicPseudo?: string;
       avatar?: string; 
       level?: string; 
       avatarFrameId?: string; 
@@ -800,7 +801,8 @@ export class PublicationService {
       avatarAuraId?: string;
       avatarAccessoryId?: string;
     },
-    content: string
+    content: string,
+    parentId?: string | null
   ): Promise<{ success: boolean; comment?: CitizenPublicationComment; error?: string }> {
     if (!assertEmailVerifiedForAction()) {
       return { success: false, error: UNVERIFIED_EMAIL_ACTION_MESSAGE };
@@ -838,7 +840,8 @@ export class PublicationService {
       authorAvatarAccessoryId: author.avatarAccessoryId || null,
       authorLevel: author.level,
       content: trimmed,
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      ...(parentId ? { parentId } : {})
     };
 
     try {

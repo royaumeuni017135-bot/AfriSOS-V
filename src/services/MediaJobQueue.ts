@@ -567,10 +567,22 @@ export class MediaJobQueueService {
       const result = addIncident(reportPayload as any);
 
       // Timeout maximal de 45s sur la synchronisation Firestore
+      // Le message « publié avec succès » n'est affiché QUE si l'enregistrement est confirmé.
+      let confirmedPublished = !result.newIncident;
       if (result.newIncident) {
         try {
           const syncRes = await IncidentRepository.syncToFirestoreWithTimeout(result.newIncident, 45000);
-          if (syncRes.timedOut) {
+          if (syncRes.synced) {
+            confirmedPublished = true;
+          } else if (syncRes.denied) {
+            // Refusé par le serveur : pas de faux succès, on explique et on garde le texte pour réessayer
+            IncidentRepository.discardRefused(result.newIncident.id);
+            job.state = 'échec';
+            job.errorMessage = syncRes.deniedMessage || "Ton signalement n'a pas pu être publié. Réessaie dans quelques secondes.";
+            job.updatedAt = Date.now();
+            this.saveToStorage();
+            return;
+          } else if (syncRes.timedOut) {
             console.warn('[MediaJobQueue] Envoi lent : synchronisation Firestore différée pour', result.newIncident.id);
             job.errorMessage = 'Envoi lent : ton signalement sera envoyé dès que la connexion le permet';
           }
@@ -579,13 +591,15 @@ export class MediaJobQueueService {
         }
       }
 
-      NotificationService.dispatchNotification({
-        title: `📢 Signalement publié : ${job.payload.title || 'Signalement citoyen'}`,
-        message: 'Votre signalement a été enregistré avec succès et apparaît sur le fil.',
-        type: 'community',
-        severity: 'faible',
-        incidentId: result.newIncident?.id
-      });
+      if (confirmedPublished) {
+        NotificationService.dispatchNotification({
+          title: `📢 Signalement publié : ${job.payload.title || 'Signalement citoyen'}`,
+          message: 'Votre signalement a été enregistré avec succès et apparaît sur le fil.',
+          type: 'community',
+          severity: 'faible',
+          incidentId: result.newIncident?.id
+        });
+      }
 
     } else if (job.payload.sourceForm === 'HOME_QUICK') {
       const primaryMedia = allFinalMedia[0];

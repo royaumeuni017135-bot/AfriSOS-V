@@ -1,5 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
 import type express from "express";
+import { capBalance } from "../wallet/balanceCap";
 import {
   MISSION_CATALOG,
   MISSION_METRIC_LABELS,
@@ -437,7 +438,8 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
       if (t.credited && t.credited[c.uid]) return res.json({ success: true, onSite: t.onSite ? t.onSite[c.uid] === true : null });
       const distance = distanceMeters(lat, lng, iLat, iLng);
       // Position trop imprécise (> 300 m d'erreur) : pas de preuve fiable.
-      const precise = !Number.isFinite(accuracy) || accuracy <= 300;
+      // Un vrai GPS indique toujours sa précision : sans elle (envoi forgé par un script), aucune preuve « sur place ».
+      const precise = Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 300;
       const onSite = precise && distance <= cfg.voteXp.onSiteRadiusM;
       await trackRef.set({ onSite: { [c.uid]: onSite }, updatedAt: new Date().toISOString() }, { merge: true });
       // Le taux de confiance du signalement ne compte que les votes faits sur place (listes écrites par le serveur uniquement).
@@ -502,7 +504,7 @@ export function registerGamificationRoutes(app: express.Express, deps: Gamificat
             tokens = 0; // budget épuisé : l'XP est versée, pas les jetons
           } else {
             const bal = Math.floor(Number(mSnap.exists ? mSnap.data()?.balance : cuSnap.exists ? cuSnap.data()?.balance : 0)) || 0;
-            const nb = bal + tokens;
+            const nb = capBalance(bal + tokens);
             tx.set(mainRef, { balance: nb, updatedAt: nowIso }, { merge: true });
             tx.set(curRef, { balance: nb, updatedAt: nowIso }, { merge: true });
             const lref = c.db.collection("tokenLedger").doc();

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { FounderFamilyGiftPanel } from './FounderFamilyGiftPanel';
 import { 
   Users, 
   Search, 
@@ -548,6 +549,7 @@ export const FamilyCenter: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
+      <FounderFamilyGiftPanel />
       {/* Header Banner */}
       <div className="bg-white dark:bg-[#0C0F17] border border-[#E5E0D5] dark:border-[#D4AF37]/30 rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-gradient-to-br from-pink-500/10 to-transparent rounded-full pointer-events-none" />

@@ -549,7 +549,7 @@ export interface CopilotMessage {
   };
 }
 
-export type SubscriptionPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'PRO' | 'ENTERPRISE';
+export type SubscriptionPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'COMMUNAUTE' | 'PRO' | 'ENTERPRISE';
 
 
 export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'cancelled' | 'expired';
@@ -656,14 +656,18 @@ export interface Transaction {
 }
 
 export type BusinessType = 'INDIVIDUAL_PRO' | 'COMPANY' | 'FLEET';
-export type SectorType = 'Transport' | 'Livraison' | 'VTC' | 'Taxi' | 'Logistique' | 'Autre';
-export type VehicleType = 'Taxi' | 'VTC' | 'Moto' | 'Voiture' | 'Camion' | 'Livraison' | 'Autre';
-export type MemberRole = 'OWNER' | 'ADMIN' | 'FIELD_ORGANIZER' | 'MEMBER';
+export type SectorType = 'Transport' | 'Livraison' | 'VTC' | 'Taxi' | 'Logistique' | 'Autre' | 'Ecole' | 'Sante' | 'Gardiennage' | 'Commerce' | 'Association' | 'BTP' | 'Agriculture';
+export type VehicleType = 'Taxi' | 'VTC' | 'Moto' | 'Voiture' | 'Camion' | 'Livraison' | 'Autre' | 'Bus' | 'Ambulance' | 'Poste' | 'Boutique' | 'Groupe' | 'Engin' | 'Parcelle';
+export type MemberRole = 'OWNER' | 'ADMIN' | 'FIELD_ORGANIZER' | 'MEMBER' | 'LECTEUR';
 
 export interface BusinessAccount {
   id: string;
   companyName: string;
+  /** CHAUFFEUR = indépendant seul ; absent ou ENTREPRISE = équipe */
+  accountType?: 'CHAUFFEUR' | 'ENTREPRISE';
   sector: SectorType;
+  /** Nom du secteur écrit par l'utilisateur quand le secteur est « Autre » */
+  sectorLabel?: string;
   rccm?: string;
   taxId?: string;
   fleetSize: number;
@@ -707,6 +711,7 @@ export interface BusinessMember {
   role: MemberRole;
   status: 'active' | 'invited' | 'suspended';
   onDuty?: boolean;
+  gpsConsent?: { given: boolean; at?: string; version?: number };
   dutyUpdatedAt?: string;
   assignedVehicleId?: string | null;
   assignedVehicleName?: string | null;
@@ -1342,6 +1347,9 @@ export interface ProtectedTrip {
     description: string;
   } | null;
   mode: 'NORMAL' | 'DRIVE_MODE';
+  /** Alternative choisie par la personne : c'est elle qui est évaluée et suivie. */
+  followedAlternativeId?: string | null;
+  followedAlternativeName?: string | null;
   offlineSyncedAt?: string;
   corridorRadiusKm?: number;
   routeIndex?: number;
@@ -1475,6 +1483,14 @@ export interface CitizenPublicationComment {
   authorLevel?: string;
   content: string;
   createdAt: string;
+  /** Réponse à un autre commentaire (id du commentaire parent) */
+  parentId?: string | null;
+  /** J'aime sur le commentaire */
+  likedBy?: string[];
+  likesCount?: number;
+  /** Épinglé par le fondateur */
+  pinned?: boolean;
+  pinnedAt?: string | null;
 }
 
 export type PublicationDeliveryStatus = 'sending' | 'sent' | 'failed';

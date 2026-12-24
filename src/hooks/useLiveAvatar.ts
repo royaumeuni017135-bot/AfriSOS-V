@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl } from '../utils/publicIdentity';
+import { getSafePublicAvatar, isFounderOrCofounder, isSimplePublicAvatarUrl, DEFAULT_NEUTRAL_PUBLIC_AVATAR } from '../utils/publicIdentity';
 import { UserRepository } from '../repositories/UserRepository';
 import { PublicationRepository } from '../repositories/PublicationRepository';
 
@@ -21,6 +21,45 @@ const avatarCache: Record<string, CacheEntry> = {};
 const pendingRequests: Record<string, Promise<LiveAvatarData | null>> = {};
 const TTL_MS = 15 * 60 * 1000; // 15 minutes TTL
 
+// Mémoire persistante : au démarrage, le Fondateur/Cofondateur s'affiche tout de suite avec sa DERNIÈRE photo connue,
+// au lieu de passer par l'ancienne photo Google le temps que le profil public arrive du serveur.
+const PERSIST_KEY = 'afrisos_live_avatar_v1';
+const PERSIST_MAX_AVATAR_CHARS = 30000; // jamais de grosse image base64 dans le stockage local
+const PERSIST_MAX_ENTRIES = 30;
+
+function readPersistedAvatar(authorId: string): LiveAvatarData | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(PERSIST_KEY);
+    if (!raw) return null;
+    const entry = JSON.parse(raw)?.[authorId];
+    return entry?.data && typeof entry.data.avatar === 'string' ? (entry.data as LiveAvatarData) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedAvatar(authorId: string, data: LiveAvatarData): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!data.avatar || data.avatar.includes('dicebear') || data.avatar.length > PERSIST_MAX_AVATAR_CHARS) return;
+    const raw = localStorage.getItem(PERSIST_KEY);
+    const map: Record<string, { data: LiveAvatarData; at: number }> = raw ? JSON.parse(raw) || {} : {};
+    map[authorId] = { data, at: Date.now() };
+    const keys = Object.keys(map);
+    if (keys.length > PERSIST_MAX_ENTRIES) {
+      keys.sort((a, b) => (map[a].at || 0) - (map[b].at || 0)).slice(0, keys.length - PERSIST_MAX_ENTRIES).forEach((k) => delete map[k]);
+    }
+    localStorage.setItem(PERSIST_KEY, JSON.stringify(map));
+  } catch {
+    /* stockage plein ou indisponible : on continue sans mémoire persistante */
+  }
+}
+
+function isGooglePhoto(url?: string): boolean {
+  return !!url && /googleusercontent\.com|ggpht\.com|lh3\.google/i.test(url);
+}
+
 export function invalidateLiveAvatarCache(authorId?: string): void {
   if (authorId) {
     delete avatarCache[authorId];
@@ -39,6 +78,20 @@ export function useLiveAvatar(
   fallbackAccessoryId?: string
 ): LiveAvatarData {
   const resolveBestImmediateAvatar = (): string => {
+    if (authorId && isFounderOrCofounder(authorId)) {
+      // 1) valeur déjà obtenue pendant cette session, 2) dernière photo connue (mémoire persistante)
+      const memAvatar = avatarCache[authorId]?.data?.avatar;
+      if (memAvatar && !memAvatar.includes('dicebear')) return memAvatar;
+      const persisted = readPersistedAvatar(authorId)?.avatar;
+      if (persisted && !persisted.includes('dicebear')) return persisted;
+    }
+    const best = resolveBestImmediateAvatarRaw();
+    // Fondateur/Cofondateur sans photo mémorisée : jamais l'ancienne photo Google en attendant la vraie
+    if (authorId && isFounderOrCofounder(authorId) && isGooglePhoto(best)) return DEFAULT_NEUTRAL_PUBLIC_AVATAR;
+    return best;
+  };
+
+  const resolveBestImmediateAvatarRaw = (): string => {
     if (authorId) {
       const localUser = UserRepository.get();
       if (localUser && localUser.id === authorId) {
@@ -109,6 +162,7 @@ export function useLiveAvatar(
           accessoryId: localUser.avatarAccessoryId || fallbackAccessoryId,
         };
         avatarCache[authorId] = { data: selfLiveData, fetchedAt: Date.now() };
+        if (isFounderOrCofounder(localUser)) writePersistedAvatar(authorId, selfLiveData);
         if (isMounted) {
           setStableData(selfLiveData);
         }
@@ -157,6 +211,7 @@ export function useLiveAvatar(
                   data: liveData,
                   fetchedAt: Date.now()
                 };
+                writePersistedAvatar(authorId, liveData);
                 return liveData;
               }
             } catch {

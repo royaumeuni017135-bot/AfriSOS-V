@@ -1,6 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo } from 'react';
+import { ProtectedTripRepository } from './repositories/ProtectedTripRepository';
 import { isCityNotDeployed, notDeployedMessage } from './utils/cityAccess';
-import { X } from 'lucide-react';
+import { getPcModeOverride } from './utils/pcModeOverride';
+import { loadSavedCity, saveCityLocally, syncHomeZone } from './utils/homeZone';
+import { X, ShieldCheck, Radar } from 'lucide-react';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { SentinelPassVerificationView } from './components/Views/SentinelPassVerificationView';
 import { Header } from './components/Navigation/Header';
@@ -8,37 +11,22 @@ import { BottomNav, MainTab } from './components/Navigation/BottomNav';
 import { TopTabBar } from './components/Navigation/TopTabBar';
 import { FounderReportChoiceMenu } from './components/Navigation/FounderReportChoiceMenu';
 import { AndroidPageLayout } from './components/Navigation/AndroidPageLayout';
+import { EmbeddedPageContext } from './components/Navigation/EmbeddedPageContext';
 import { NavigationConfigService, NavBarPosition } from './services/NavigationConfigService';
 import { DesktopSidebar } from './components/Navigation/DesktopSidebar';
 import { DesktopRightPanel } from './components/Navigation/DesktopRightPanel';
 import { ViewScrollContainer, resetViewScrollPosition, requestScrollRestore } from './components/Navigation/ViewScrollContainer';
 import { resetPageScrollPosition } from './components/Navigation/PageContainer';
 import { HomeView } from './components/Views/HomeView';
-import { MapView } from './components/Views/MapView';
-import { ReportView } from './components/Views/ReportView';
 import { ReportBottomSheet } from './components/Views/ReportBottomSheet';
-import { AlertsView } from './components/Views/AlertsView';
-import { ProfileView } from './components/Views/ProfileView';
-import { NotificationsView } from './components/Views/NotificationsView';
-import { CommunicationsView } from './components/Views/CommunicationsView';
 
-import { CopilotView } from './components/Views/CopilotView';
-import { SentinelView } from './components/Views/SentinelView';
 import { FounderTab } from './components/founder/founderTypes';
 import { SharedPositionView } from './components/Views/SharedPositionView';
-import { SettingsView } from './components/Views/SettingsView';
 import { LegalConsentBanner } from './components/LegalConsentBanner';
 import { AgeGate } from './components/AgeGate';
-import { HelpSupportView } from './components/Views/HelpSupportView';
-import { SupportChatView } from './components/Views/SupportChatView';
-import { PublicationsView } from './components/Views/PublicationsView';
-import { MyPublicationsView } from './components/Views/MyPublicationsView';
-import { ExpiredView } from './components/Views/ExpiredView';
-import { AnnouncementDetailView } from './components/Views/AnnouncementDetailView';
+import { WelcomeSetupCard } from './components/WelcomeSetupCard';
+import { SentinelInviteService } from './services/communityService';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { BugReportView } from './components/Views/BugReportView';
-import { SuggestionView } from './components/Views/SuggestionView';
-import { ScamReportView } from './components/Views/ScamReportView';
 import { PrefillReportDraftParams } from './services/copilotActions';
 import { SettingsModal } from './components/SettingsModal';
 import { SOSModal, TrustedContactConfirmPublicView } from './components/SOSModal';
@@ -53,7 +41,10 @@ import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { OfflineBanner } from './components/OfflineBanner';
+import { FounderAudioProvider } from './context/FounderAudioContext';
+import { FounderFloatingAudioPlayer } from './components/founder/FounderFloatingAudioPlayer';
 import { SplashScreen } from './components/auth/SplashScreen';
+import { FounderSplashScreen } from './components/founder/FounderSplashScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
 import { AccountNoticeOverlay } from './components/AccountNoticeOverlay';
 import { SignOutConfirmationModal } from './components/auth/SignOutConfirmationModal';
@@ -114,6 +105,10 @@ import {
 } from './utils/pwa';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { useBarSlot } from './hooks/useBarSlot';
+import { useSentinelAccess } from './hooks/useSentinelAccess';
+import { PageHeader } from './components/Navigation/PageHeader';
+import { setNotificationSoundsEnabled } from './services/notificationSoundService';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { AppWallpaper } from './components/shared/AppWallpaper';
 import { ReferralWelcomePrompt } from './components/profile/ReferralWelcomePrompt';
@@ -122,11 +117,40 @@ import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 import { useKeyboardInset } from './hooks/useKeyboardInset';
+import { useFounderModeActive, useIsRealFounder } from './hooks/useFounderMode';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
+import { startIdlePrefetch } from './utils/idlePrefetch';
+import { DiscreetSosScreen } from './components/DiscreetSosScreen';
+import { ShakeSosWatcher } from './components/ShakeSosWatcher';
+import { MaintenanceScreen } from './components/MaintenanceScreen';
+import { isFounderHostKnown, isFounderSeparatedOffHost } from './utils/founderHostRedirect';
+import { FounderHostLock } from './components/founder/FounderHostLock';
+import { FounderSupportAlert } from './components/founder/FounderSupportAlert';
+import { FounderHostPasscodeGate } from './components/founder/FounderHostPasscodeGate';
+import { isMaintenanceActive, nextBoundary, getSchedule } from './utils/maintenance';
 
 // Écrans secondaires chargés à la demande (démarrage plus rapide)
+// Grands écrans (non affichés au premier démarrage) : chargés à la demande
+const CommunicationsView = lazyView(() => import('./components/Views/CommunicationsView').then((m) => ({ default: m.CommunicationsView })));
+const SettingsView = lazyView(() => import('./components/Views/SettingsView').then((m) => ({ default: m.SettingsView })));
+const ExpiredView = lazyView(() => import('./components/Views/ExpiredView').then((m) => ({ default: m.ExpiredView })));
+const AnnouncementDetailView = lazyView(() => import('./components/Views/AnnouncementDetailView').then((m) => ({ default: m.AnnouncementDetailView })));
+const ProfileView = lazyView(() => import('./components/Views/ProfileView').then((m) => ({ default: m.ProfileView })));
+const SentinelView = lazyView(() => import('./components/Views/SentinelView').then((m) => ({ default: m.SentinelView })));
+const CopilotView = lazyView(() => import('./components/Views/CopilotView').then((m) => ({ default: m.CopilotView })));
+const MapView = lazyView(() => import('./components/Views/MapView').then((m) => ({ default: m.MapView })));
+const ReportView = lazyView(() => import('./components/Views/ReportView').then((m) => ({ default: m.ReportView })));
+const ScamReportView = lazyView(() => import('./components/Views/ScamReportView').then((m) => ({ default: m.ScamReportView })));
+const HelpSupportView = lazyView(() => import('./components/Views/HelpSupportView').then((m) => ({ default: m.HelpSupportView })));
+const SupportChatView = lazyView(() => import('./components/Views/SupportChatView').then((m) => ({ default: m.SupportChatView })));
+const PublicationsView = lazyView(() => import('./components/Views/PublicationsView').then((m) => ({ default: m.PublicationsView })));
+const MyPublicationsView = lazyView(() => import('./components/Views/MyPublicationsView').then((m) => ({ default: m.MyPublicationsView })));
+const BugReportView = lazyView(() => import('./components/Views/BugReportView').then((m) => ({ default: m.BugReportView })));
+const SuggestionView = lazyView(() => import('./components/Views/SuggestionView').then((m) => ({ default: m.SuggestionView })));
+const NotificationsView = lazyView(() => import('./components/Views/NotificationsView').then((m) => ({ default: m.NotificationsView })));
+const AlertsView = lazyView(() => import('./components/Views/AlertsView').then((m) => ({ default: m.AlertsView })));
 const FounderTrapView = lazyView(() => import('./components/founder/FounderTrapView').then((m) => ({ default: m.FounderTrapView })));
 const SuperFounderDashboardView = lazyView(() => import('./components/Views/SuperFounderDashboardView').then((m) => ({ default: m.SuperFounderDashboardView })));
 const SovereignReportView = lazyView(() => import('./components/founder/SovereignReportView').then((m) => ({ default: m.SovereignReportView })));
@@ -140,7 +164,7 @@ const LegalTextView = lazyView(() => import('./components/Views/LegalTextView').
 const PwaDiagnosticView = lazyView(() => import('./components/Views/PwaDiagnosticView').then((m) => ({ default: m.PwaDiagnosticView })));
 const IntelligenceView = lazyView(() => import('./components/Views/IntelligenceView').then((m) => ({ default: m.IntelligenceView })));
 const ProDashboardView = lazyView(() => import('./components/Views/ProDashboardView').then((m) => ({ default: m.ProDashboardView })));
-const WalletView = lazyView(() => import('./components/Views/WalletView').then((m) => ({ default: m.WalletView })));
+const BoutiqueView = lazyView(() => import('./components/Views/BoutiqueView').then((m) => ({ default: m.BoutiqueView })));
 const FamilyDashboardView = lazyView(() => import('./components/Views/FamilyDashboardView').then((m) => ({ default: m.FamilyDashboardView })));
 const TripProtectionView = lazyView(() => import('./components/Views/TripProtectionView').then((m) => ({ default: m.TripProtectionView })));
 const ServicesView = lazyView(() => import('./components/Views/ServicesView').then((m) => ({ default: m.ServicesView })));
@@ -151,8 +175,12 @@ const MissingPersonsView = lazyView(() => import('./components/Views/MissingPers
 
 function MainAppContent() {
   useKeyboardInset();
-  const { user, firebaseUser, isGuest, loading, triggerAuthRequiredModal, systemConfig, updateSystemConfig, refreshUserProfile } = useAuth();
-  const { isModuleCitizenVisible, loading: modulesLoading } = useModuleRegistry();
+  const { user, firebaseUser, isGuest, loading, signInWithGoogle, signOutUser, triggerAuthRequiredModal, systemConfig, systemConfigLoaded, updateSystemConfig, refreshUserProfile } = useAuth();
+  const { isModuleCitizenVisible, isModuleOperationalForCitizen, loading: modulesLoading } = useModuleRegistry();
+  const notifSoundsOn = isModuleOperationalForCitizen('settings_notification_sounds');
+  useEffect(() => { setNotificationSoundsEnabled(notifSoundsOn); }, [notifSoundsOn]);
+  const barSlot = useBarSlot();
+  const sentinelAccessApp = useSentinelAccess();
 
   // Initialiser la synchronisation Firestore globale des publications citoyennes dès le démarrage et nettoyer le cache résiduel
   useEffect(() => {
@@ -164,13 +192,13 @@ function MainAppContent() {
       }
       const appleTouchIcon = document.querySelector('link[rel="apple-touch-icon"]');
       if (appleTouchIcon) {
-        appleTouchIcon.setAttribute('href', '/icons/founder-admin-192.png');
+        appleTouchIcon.setAttribute('href', '/icons/founder-portal-192.png');
       }
       const themeColorMeta = document.querySelector('meta[name="theme-color"]');
       if (themeColorMeta) {
         themeColorMeta.setAttribute('content', '#070A0F');
       }
-      document.title = "AfriSOS — Sentinel Admin";
+      document.title = "AfriSOS FoundPort";
     } else {
       const manifestLink = document.querySelector('link[rel="manifest"]');
       if (manifestLink) {
@@ -227,7 +255,26 @@ function MainAppContent() {
     return () => window.clearTimeout(timer);
   }, [modulesLoading]);
 
-  const isAppBootReady = !loading && (!modulesLoading || modulesOfflineTimeout);
+  // L'application ne s'affiche qu'une fois l'état réel connu (maintenance comprise) : plus de 1 seconde « d'avant ».
+  const [configOfflineTimeout, setConfigOfflineTimeout] = useState(false);
+  useEffect(() => {
+    if (systemConfigLoaded !== false) return;
+    const timer = window.setTimeout(() => setConfigOfflineTimeout(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [systemConfigLoaded]);
+  const isAppBootReady = !loading && (!modulesLoading || modulesOfflineTimeout) && (systemConfigLoaded !== false || configOfflineTimeout);
+
+  // Maintenance programmée : l'horloge réarme l'écran pile au début et à la fin.
+  const [maintNow, setMaintNow] = useState(() => Date.now());
+  useEffect(() => {
+    const next = nextBoundary(systemConfig, Date.now());
+    const hasWindow = getSchedule(systemConfig) !== null;
+    if (!hasWindow && !systemConfig?.maintenanceMode) return;
+    setMaintNow(Date.now());
+    const delay = next ? Math.max(250, Math.min(next - Date.now() + 100, 1000)) : 1000;
+    const timer = window.setInterval(() => setMaintNow(Date.now()), delay);
+    return () => window.clearInterval(timer);
+  }, [systemConfig?.maintenanceMode, systemConfig?.maintenanceStartAt, systemConfig?.maintenanceEndAt]);
 
   const hasSupremeFounderClaim = useSupremeFounderClaim();
 
@@ -242,12 +289,18 @@ function MainAppContent() {
 
   // Check if current authenticated user is the Super Founder or accredited Co-Founder
   const currentUserEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const founderModeActive = useFounderModeActive() || isFounderHostKnown();
   const isSuperFounder = Boolean(
+    founderModeActive &&
     !isGuest &&
     (firebaseUser || (user && user.email)) &&
     (isSovereignFounder ||
      PublicationService.isFounder(currentUserEmail, firebaseUser || user))
   );
+  // Entrée du Trône : retirée de l'application des utilisateurs quand la séparation est active (Production). Le Mode Fondateur et ses privilèges restent.
+  const canEnterThrone = isSuperFounder && !isFounderSeparatedOffHost();
+  const isRealFounder = useIsRealFounder();
+  const isAudioFounder = Boolean(isRealFounder || isSuperFounder);
 
   // Clic sur une notification de retour Fondateur : les écouteurs de démarrage (sans dépendances)
   // lisent ces références pour avoir TOUJOURS la valeur à jour, et non celle du premier rendu
@@ -287,7 +340,7 @@ function MainAppContent() {
   const [fontFamily, setFontFamily] = useState<FontFamily>(getStoredFontFamily());
 
   // City & Navigation state
-  const [selectedCity, setSelectedCity] = useState<CityPreset>(CITY_PRESETS[0]); // Default Abidjan
+  const [selectedCity, setSelectedCity] = useState<CityPreset>(() => loadSavedCity(CITY_PRESETS) || CITY_PRESETS[0]); // Zone gardée, sinon Abidjan
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [navBarPosition, setNavBarPosition] = useState<NavBarPosition>(() =>
     NavigationConfigService.getInitialPosition()
@@ -306,7 +359,12 @@ function MainAppContent() {
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
   const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
+  // Sentinelles n'existe pas pour qui n'y a pas droit : aucun lien, notification ni adresse ne peut l'ouvrir
+  useEffect(() => {
+    if (!loading && activeTab === 'sentinel' && !sentinelAccessApp) { setActiveTab('home'); setSecondaryView('none'); }
+  }, [loading, activeTab, sentinelAccessApp]);
   const [selectedAnnouncementId, setSelectedAnnouncementId] = useState<string | null>(null);
+  const [, setHostCodeTick] = useState(0);
   const [isFounderRoute, setIsFounderRoute] = useState(
     window.location.pathname === '/The_Throne_Of_Sylvester_Founder'
   );
@@ -371,17 +429,29 @@ function MainAppContent() {
     activeTab: MainTab;
     secondaryView: 'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about';
     fromDrawer?: boolean;
+    /** Page ouverte depuis la « page favorite » de la barre du bas : au retour, elle garde l'en-tête de l'accueil */
+    slotView?: string;
   }
   const [navStack, setNavStack] = useState<NavState[]>([
     { activeTab: 'home', secondaryView: 'none' }
   ]);
   const [isReturningFromDetailToHome, setIsReturningFromDetailToHome] = useState(false);
+  // Page ouverte depuis la « page favorite » de la barre du bas : on garde l'en-tête et la barre de l'accueil
+  const [slotViewOpen, setSlotViewOpen] = useState<string | null>(null);
 
   // Modals state
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [isFounderReportChoiceOpen, setIsFounderReportChoiceOpen] = useState(false);
   const [isSovereignReportOpen, setIsSovereignReportOpen] = useState(false);
   const [isSOSOpen, setIsSOSOpen] = useState(false);
+
+  // Le SOS n'envoie rien sans compte : un invité est invité à se connecter au lieu de lancer un SOS dans le vide
+  useEffect(() => {
+    if (isSOSOpen && !loading && (isGuest || !user || user.id === 'guest_user_id')) {
+      setIsSOSOpen(false);
+      triggerAuthRequiredModal("Pour utiliser le SOS, connecte-toi et ajoute tes contacts de confiance. Sans compte, personne ne peut être prévenu.");
+    }
+  }, [isSOSOpen, isGuest, user, loading]);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
@@ -408,6 +478,8 @@ function MainAppContent() {
       return;
     }
     setSelectedCity(city);
+    saveCityLocally(city.id);
+    if (!isGuest && firebaseUser) void syncHomeZone(city.id);
   };
 
   useEffect(() => {
@@ -461,7 +533,8 @@ function MainAppContent() {
   }, [isFounderRoute, secondaryView]);
 
   useEffect(() => {
-    if (!isSuperFounder && (isFounderRoute || secondaryView === 'founder')) {
+    if (isFounderHostKnown()) return; // adresse Fondateur : jamais renvoyé vers l'application des utilisateurs
+    if (!canEnterThrone && (isFounderRoute || secondaryView === 'founder')) {
       window.history.pushState({}, '', '/');
       setIsFounderRoute(false);
       setSecondaryView('none');
@@ -470,9 +543,16 @@ function MainAppContent() {
     }
   }, [isSuperFounder, isFounderRoute, secondaryView]);
 
-  const isPcMode = () => typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+  // Détection Mode PC : taille d'écran par défaut, sauf préférence Fondateur forcée (Paramètres → Console Souveraine).
+  const computePcMode = () => {
+    const override = getPcModeOverride();
+    if (override === 'on') return true;
+    if (override === 'off') return false;
+    return typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+  };
+  const isPcMode = computePcMode;
 
-  const [isDesktop, setIsDesktop] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600);
+  const [isDesktop, setIsDesktop] = useState(() => computePcMode());
 
   const openDrawer = () => {
     if (isDesktop) {
@@ -487,7 +567,7 @@ function MainAppContent() {
   // Fermeture automatique du tiroir et actualisation si l'écran passe en mode PC (largeur >= 900 px ET hauteur >= 600 px)
   useEffect(() => {
     const handleResize = () => {
-      const pc = typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerHeight >= 600;
+      const pc = computePcMode();
       setIsDesktop(pc);
       if (pc) {
         setIsDrawerOpen((prev) => {
@@ -558,7 +638,8 @@ function MainAppContent() {
     if (initialDescription !== undefined) {
       setReportInitialDescription(initialDescription);
     }
-    if (isSovereignFounder && isSovereignSignalEnabled) {
+    // Le menu de choix fondateur n'existe que si le Mode Fondateur est actif ; sinon (mode utilisateur normal) : signalement normal
+    if (isSovereignFounder && founderModeActive && isSovereignSignalEnabled) {
       window.history.pushState({ modal: 'founder_report_choice' }, '');
       setIsFounderReportChoiceOpen(true);
       return;
@@ -681,16 +762,22 @@ function MainAppContent() {
       const pub = await getDoc(doc(db, 'publications', id));
       if (pub.exists()) return true;
       const inc = await getDoc(doc(db, 'incidents', id));
-      return inc.exists();
+      if (inc.exists()) return true;
+      // Une publication peut être liée à l'incident par son champ incidentId
+      const { collection, query, where, limit, getDocs } = await import('firebase/firestore');
+      const linked = await getDocs(query(collection(db, 'publications'), where('incidentId', '==', id), limit(1)));
+      return !linked.empty;
     } catch {
       return true;
     }
   };
 
   // Ouverture depuis une notification : on vérifie d'abord que le contenu existe encore
-  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean) => {
+  const openPublicationFromNotification = async (publicationId: string, openComments?: boolean, notifId?: string) => {
     if (!(await publicationStillExists(publicationId))) {
       showToast("Ce contenu n'existe plus ou a été supprimé");
+      // La notification ne mène plus à rien : on la range dans la corbeille pour qu'elle ne revienne pas
+      if (notifId) { try { NotificationRepository.moveToTrash([notifId]); } catch {} }
       return;
     }
     handleOpenPublicationFromMap(publicationId, openComments);
@@ -776,6 +863,7 @@ function MainAppContent() {
       setNavStack(newStack);
       setActiveTab(prevState.activeTab);
       setSecondaryView(prevState.secondaryView);
+      setSlotViewOpen(prevState.slotView ?? null);
       if (prevState.secondaryView !== 'copilot') {
         setCopilotInitialQuery(undefined);
       }
@@ -835,17 +923,35 @@ function MainAppContent() {
     setSupportChatPrefix(undefined);
   };
 
+  // « Mon trajet » : si un trajet est déjà en cours, on va directement sur la carte (itinéraire + bouton Arrêter)
+  const openMyTrip = () => {
+    let active = false;
+    try { active = Boolean(ProtectedTripRepository.getActiveTrip()); } catch { /* pas de trajet */ }
+    if (active) changeTab('map'); else changeView('trip-protection');
+  };
+
   const changeView = (view: typeof secondaryView) => {
     if (view === 'sentinel') {
       changeTab('sentinel');
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
     window.history.pushState({ view }, '');
     pushNavigation(activeTab, view, false);
   };
+
+  // Invitation Sentinelle : le serveur vérifie au plus une fois par jour (et n'invite qu'une seule fois)
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || isGuest) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const k = `afrisos_sentinel_invite_check_${uid}`;
+    try { if (localStorage.getItem(k) === day) return; localStorage.setItem(k, day); } catch { /* on vérifie quand même */ }
+    SentinelInviteService.check().catch(() => {});
+  }, [firebaseUser?.uid, isGuest]);
 
   // Liens « Conditions / Confidentialité » du pop-up de connexion
   useEffect(() => {
@@ -861,6 +967,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     // L'accueil garde sa position : au retour depuis la page ouverte par le menu, on le retrouve tel quel
     resetViewScrollPosition(`sec_${view}`);
     resetPageScrollPosition(view);
@@ -874,6 +981,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition('home');
     resetViewScrollPosition(tab);
     window.history.pushState({ tab }, '');
@@ -896,6 +1004,7 @@ function MainAppContent() {
       return;
     }
     setIsReturningFromDetailToHome(false);
+    setSlotViewOpen(null);
     resetViewScrollPosition('home');
     resetViewScrollPosition(tab);
     window.history.pushState({ tab, fromDrawer: true }, '');
@@ -917,6 +1026,10 @@ function MainAppContent() {
 
   useEffect(() => {
     const handlePopState = () => {
+      if ((window as any).__afrisosSuppressPhotoViewerPop) {
+        (window as any).__afrisosSuppressPhotoViewerPop = false;
+        return;
+      }
       const p = window.location.pathname.toLowerCase();
       setIsFounderRoute(window.location.pathname === '/The_Throne_Of_Sylvester_Founder');
       setIsVerifyPassRoute(window.location.pathname.startsWith('/verify-pass'));
@@ -948,8 +1061,26 @@ function MainAppContent() {
         setSecondaryView('none');
       }
 
+      // Partage depuis WhatsApp/SMS vers AfriSOS (PWA installée) : le texte arrive pré-rempli dans le Chasseur d'arnaque
+      if (/^\/scam-share\/?$/i.test(path)) {
+        const sp = new URLSearchParams(window.location.search);
+        const shared = [sp.get('title'), sp.get('text'), sp.get('url')].filter(Boolean).join('\n').trim().slice(0, 2000);
+        try { if (shared) sessionStorage.setItem('afrisos_scam_share', shared); } catch { /* ignoré */ }
+        window.history.replaceState({}, '', '/');
+        setSecondaryView('scam-report');
+      }
+
+      if (/^\/notifications\/?$/i.test(path)) {
+        window.history.replaceState({}, '', '/?route=notifications');
+      }
       const urlParams = new URLSearchParams(window.location.search);
       const targetRoute = (urlParams.get('route') || urlParams.get('notification') || urlParams.get('tab') || urlParams.get('view') || '').toLowerCase();
+      if (targetRoute === 'notifications' && (urlParams.get('filter') || '').toLowerCase() === 'family') {
+        try { sessionStorage.setItem('afrisos_inbox_filter', 'family'); } catch { /* ignoré */ }
+      }
+      if (targetRoute === 'notifications' && (urlParams.get('filter') || '').toLowerCase() === 'family') {
+        try { sessionStorage.setItem('afrisos_inbox_filter', 'family'); } catch { /* ignoré */ }
+      }
       if (targetRoute) {
         if (targetRoute === 'sentinel' || targetRoute === 'sentinelle' || targetRoute === 'sentinelles' || targetRoute.startsWith('sentinel')) {
           setActiveTab('sentinel');
@@ -983,8 +1114,23 @@ function MainAppContent() {
         } else if (targetRoute === 'founder_support') {
           setFounderInitialTab('support');
           setSecondaryView('founder');
+        } else if (targetRoute === 'founder_overview') {
+          setFounderInitialTab('overview');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'founder_security') {
+          setFounderInitialTab('alerts');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'sos_monitoring') {
+          setFounderInitialTab('emergency');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'wallet' || targetRoute === 'tokens' || targetRoute === 'jetons') {
+          setSecondaryView('wallet');
         } else if (targetRoute === 'founder_partners') {
           setFounderInitialTab('services');
+          setSecondaryView('founder');
+        } else if (targetRoute === 'founder_missing') {
+          try { const mid = urlParams.get('missingId'); if (mid) sessionStorage.setItem('afrisos_founder_missing_focus', mid); } catch { /* ignore */ }
+          setFounderInitialTab('missing-persons');
           setSecondaryView('founder');
         } else if (targetRoute === 'founder_feedback' || targetRoute === 'founder-feedback') {
           const fbId = urlParams.get('feedbackId') || urlParams.get('id') || urlParams.get('suggestionId');
@@ -1042,6 +1188,9 @@ function MainAppContent() {
             setPublicationsInitialFilter('ALL');
             setSecondaryView('publications');
           } else if (route === 'notifications') {
+            if (typeof event.data.url === 'string' && event.data.url.includes('filter=family')) {
+              try { sessionStorage.setItem('afrisos_inbox_filter', 'family'); } catch { /* ignoré */ }
+            }
             setActiveTab('alerts');
             setSecondaryView('none');
           } else if (route === 'alerts') {
@@ -1063,8 +1212,23 @@ function MainAppContent() {
           } else if (route === 'founder_support') {
             setFounderInitialTab('support');
             setSecondaryView('founder');
+          } else if (route === 'founder_overview') {
+            setFounderInitialTab('overview');
+            setSecondaryView('founder');
+          } else if (route === 'founder_security') {
+            setFounderInitialTab('alerts');
+            setSecondaryView('founder');
+          } else if (route === 'sos_monitoring') {
+            setFounderInitialTab('emergency');
+            setSecondaryView('founder');
+          } else if (route === 'wallet' || route === 'tokens' || route === 'jetons') {
+            setSecondaryView('wallet');
           } else if (route === 'founder_partners') {
             setFounderInitialTab('services');
+            setSecondaryView('founder');
+          } else if (route === 'founder_missing') {
+            try { const mid = event.data?.missingId || event.data?.data?.missingId || new URL(String(event.data?.url || ''), window.location.origin).searchParams.get('missingId'); if (mid) sessionStorage.setItem('afrisos_founder_missing_focus', String(mid)); } catch { /* ignore */ }
+            setFounderInitialTab('missing-persons');
             setSecondaryView('founder');
           } else if (route === 'founder_feedback' || route === 'founder-feedback') {
             const fbId = event.data?.feedbackId || (event.data?.data && (event.data.data.feedbackId || event.data.data.suggestionId));
@@ -1087,7 +1251,7 @@ function MainAppContent() {
   // Porte d'entrée du tableau Fondateur (énigmes + mot secret, vérifiés par le serveur)
   const [founderGateState, setFounderGateState] = useState<'idle' | 'checking' | 'locked' | 'trap' | 'pin' | 'open'>('idle');
   const [founderGateStatus, setFounderGateStatus] = useState<GateStatus | null>(null);
-  const founderViewActive = Boolean(isSuperFounder && (isFounderRoute || secondaryView === 'founder'));
+  const founderViewActive = Boolean(canEnterThrone && (isFounderRoute || secondaryView === 'founder'));
   const founderLockPromiseRef = React.useRef<Promise<void> | null>(null);
   const founderGateWasOpenRef = React.useRef<boolean>(false);
   const founderPinOnReturnRef = React.useRef<boolean>(false);
@@ -1142,7 +1306,7 @@ function MainAppContent() {
   }, [founderViewActive, founderGateState]);
 
   const openFounderDashboard = (initialTab: FounderTab = 'overview') => {
-    if (!isSuperFounder) return;
+    if (!canEnterThrone) return;
     setFounderAppOnlyMode(false);
     setFounderInitialTab(initialTab);
     setFounderInitialDeploymentTab('preview');
@@ -1152,7 +1316,7 @@ function MainAppContent() {
   };
 
   const openFounderApp = () => {
-    if (!isSuperFounder) return;
+    if (!canEnterThrone) return;
     setFounderAppOnlyMode(true);
     setFounderInitialTab('deployment');
     setFounderInitialDeploymentTab('preview');
@@ -1171,6 +1335,15 @@ function MainAppContent() {
     setIsFounderRoute(true);
     pushNavigation(activeTab, 'founder', true);
   };
+
+  // Adresse Fondateur : on ne quitte JAMAIS vers l'application des utilisateurs (retour, bouton arrière, lien…)
+  // useLayoutEffect (et non useEffect) : la correction se fait AVANT que le navigateur peigne la frame,
+  // pour éviter un flash d'une fraction de seconde de l'application des utilisateurs au clic sur « retour ».
+  useLayoutEffect(() => {
+    if (!isFounderHostKnown() || isFounderRoute) return;
+    window.history.replaceState({}, '', '/The_Throne_Of_Sylvester_Founder');
+    setIsFounderRoute(true);
+  }, [isFounderRoute]);
 
   const closeFounderDashboard = () => {
     setIsFounderRoute(false);
@@ -1224,6 +1397,19 @@ function MainAppContent() {
     }
   }, [theme]);
 
+  // Garde l'état de l'application aligné quand la taille du texte ou la police est changée ailleurs
+  // (ex. Paramètres du Fondateur) : évite qu'une ancienne valeur soit ré-enregistrée par-dessus.
+  useEffect(() => {
+    const onSize = (e: any) => { const v = e?.detail; if (v === 'compact' || v === 'standard' || v === 'grand') setTextSize(v); };
+    const onFont = (e: any) => { const v = e?.detail; if (typeof v === 'string' && v) setFontFamily(v as any); };
+    window.addEventListener('afrisos_text_size_updated', onSize);
+    window.addEventListener('afrisos_font_family_updated', onFont);
+    return () => {
+      window.removeEventListener('afrisos_text_size_updated', onSize);
+      window.removeEventListener('afrisos_font_family_updated', onFont);
+    };
+  }, []);
+
   // Sync typography & sizing class on HTML element
   useEffect(() => {
     const root = document.documentElement;
@@ -1266,6 +1452,18 @@ function MainAppContent() {
 
     // Register SW
     registerServiceWorker();
+
+    // Écrans lourds préparés un par un en arrière-plan (jamais si économie de données / réseau très lent)
+    startIdlePrefetch([
+      () => import('./components/Views/PublicationsView'),
+      () => import('./components/Views/MapView'),
+      () => import('./components/Views/NotificationsView'),
+      () => import('./components/Views/ReportView'),
+      () => import('./components/Views/ProfileView'),
+      () => import('./components/Views/ServicesView'),
+      () => import('./components/Views/SettingsView'),
+      () => import('./components/Views/TripProtectionView'),
+    ]);
 
     const runDeployCheck = async () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
@@ -1328,6 +1526,16 @@ function MainAppContent() {
     };
   }, [firebaseUser?.uid]);
 
+  // Adresse Fondateur : après Google, code personnel masqué, AVANT les énigmes
+  if (isFounderHostKnown() && founderViewActive && !FounderSecurityService.isSession2FAAuthenticated()) {
+    return (
+      <>
+        <FounderHostPasscodeGate onOk={() => setHostCodeTick((t) => t + 1)} onSignOut={() => signOutUser()} />
+        <SignOutConfirmationModal />
+      </>
+    );
+  }
+
   // PORTE FONDATEUR : tant que l'énigme n'est pas passée, aucun écran du tableau n'est affiché
   if (founderViewActive && founderGateState !== 'open') {
     if (founderGateState === 'locked' && founderGateStatus) {
@@ -1355,8 +1563,9 @@ function MainAppContent() {
   }
 
   // EXCLUSIVE RENDERING FOR FOUNDER STANDALONE PAGE (MOBILE ONLY)
-  if (isFounderRoute && !isDesktop) {
+  if (isFounderRoute && (!isDesktop || isFounderHostKnown()) && !(isFounderHostKnown() && !isSuperFounder)) {
     return (
+      <>
       <FounderStandalonePage 
         onBack={closeFounderDashboard}
         initialTab={founderInitialTab}
@@ -1364,7 +1573,11 @@ function MainAppContent() {
         targetFeedbackId={founderTargetFeedbackId}
         skipAnimation={false}
         appOnly={founderAppOnlyMode}
+        skipLocalPasscode={isFounderHostKnown() && isSuperFounder}
       />
+      {/* La confirmation de déconnexion doit exister aussi sur la page Fondateur (sinon le bouton ne fait rien) */}
+      <SignOutConfirmationModal />
+      </>
     );
   }
 
@@ -1607,65 +1820,83 @@ function MainAppContent() {
   }
 
   // Écran d'accueil de marque synchronisé : attend l'authentification ET le registre des modules
+  // Adresse Fondateur : écran d'ouverture totalement différent de celui des utilisateurs (jamais le bouclier/skyline citoyen).
   if (!splashDone) {
+    const onFounderAddress =
+      isFounderHostKnown() || window.location.pathname === '/The_Throne_Of_Sylvester_Founder';
+    if (onFounderAddress) {
+      return <FounderSplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
+    }
     return <SplashScreen ready={isAppBootReady} onDone={() => setSplashDone(true)} />;
   }
 
+  // Adresse Fondateur : si ce n'est pas le Fondateur, un seul écran de connexion, jamais l'application des utilisateurs
+  if (isFounderHostKnown() && !isSuperFounder) {
+    return (
+      <>
+        <FounderHostLock
+          signedIn={Boolean(firebaseUser) && !isGuest}
+          onSignIn={signInWithGoogle}
+          onSignOut={() => signOutUser()}
+        />
+        <SignOutConfirmationModal />
+      </>
+    );
+  }
+  if (isFounderHostKnown() && isSuperFounder && !isFounderRoute) {
+    return <div className="fixed inset-0 z-[500] bg-[#0B0B10]" />;
+  }
+
+  // Page favorite = onglet (ex. Profil) : on garde l'en-tête de l'application ; sinon vue secondaire
+  // Sentinelles n'est plus dans la barre du bas : ouverte depuis le menu, elle est une page comme les autres (en-tête + retour)
+  const sentinelAsPage = activeTab === 'sentinel' && secondaryView === 'none' && barSlot !== 'sentinel';
+  // Ouvre la page favorite (barre du haut ET barre du bas)
+  const openNavSlot = (target: string) => {
+          if (target.startsWith('tab:')) {
+            const t = target.slice(4) as MainTab;
+            changeTab(t);
+            if (t !== 'sentinel') {
+              setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
+              setSlotViewOpen(target);
+            }
+            return;
+          }
+          if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
+          changeView(target as typeof secondaryView);
+          // On retient sur l'entrée de navigation que cette page vient de la barre du bas (utile au bouton Retour)
+          setNavStack((prev) => prev.map((e, i) => (i === prev.length - 1 ? { ...e, slotView: target } : e)));
+          setSlotViewOpen(target);
+  };
+
+  const slotEmbedded = slotViewOpen !== null && (
+    slotViewOpen.startsWith('tab:')
+      ? secondaryView === 'none' && activeTab === slotViewOpen.slice(4)
+      : secondaryView === slotViewOpen
+  );
+  // Ouvre une page choisie par la personne (Actions rapides) : onglet, fenêtre des offres ou vue secondaire
+  const openChosenPage = (target: string) => {
+    if (target.startsWith('tab:')) { changeTab(target.slice(4) as MainTab); return; }
+    if (target === 'offers') { window.history.pushState({ modal: 'monetization' }, ''); setIsMonetizationOpen(true); return; }
+    changeView(target as typeof secondaryView);
+  };
   const isHomeDisplayedAndReady = splashDone && isAppBootReady && activeTab === 'home' && secondaryView === 'none';
 
-  // Real-time Maintenance Mode Lock (applies to all users except the Founder)
-  if (systemConfig?.maintenanceMode && !isSuperFounder) {
+  // Maintenance (immédiate ou programmée) : verrouille tous les utilisateurs sauf le Fondateur
+  if (isMaintenanceActive(systemConfig, Math.max(maintNow, Date.now())) && !isSuperFounder) {
     return (
-      <div className="fixed inset-0 z-50 bg-[#0A0A0A] text-white flex flex-col justify-between p-6 select-none font-sans overflow-hidden">
-        {/* Top brand */}
-        <div className="flex flex-col items-center pt-10 space-y-3">
-          <div className="p-4 rounded-2xl bg-[#1A1A1A] border border-gray-800 shadow-md">
-            <AfriSOSLogo variant="full" size="lg" showTagline={false} />
-          </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[10px] font-mono font-black tracking-widest uppercase">
-            MAINTENANCE CONSTITUTIONNELLE
-          </span>
-        </div>
-
-        {/* Center message */}
-        <div className="max-w-md mx-auto text-center space-y-6 px-4">
-          <h2 className="text-xl sm:text-2xl font-black font-serif uppercase tracking-tight text-white">
-            TRAVAUX DE SOUVERAINETÉ
-          </h2>
-          <p className="text-xs sm:text-sm text-gray-400 leading-relaxed font-medium">
-            {systemConfig.maintenanceMessage || "Le système AfriSOS est actuellement en maintenance souveraine programmée. Le bouton SOS reste accessible à tout moment."}
-          </p>
-          <div className="flex justify-center pt-2">
-            <button
-              onClick={() => setIsSOSOpen(true)}
-              className="py-4 px-8 rounded-3xl bg-red-600 hover:bg-red-500 text-white font-black text-sm uppercase tracking-widest shadow-lg shadow-red-600/30 active:scale-95 transition-all animate-pulse flex items-center gap-2"
-            >
-              <span className="w-2.5 h-2.5 rounded-full bg-white inline-block shrink-0" />
-              <span>DÉCLENCHER UN SOS D'URGENCE</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Footer info */}
-        <div className="text-center pb-8 space-y-2">
-          <p className="text-[10px] font-mono text-gray-500">
-            AfriSOS, le réseau de vigilance civique suprême.
-          </p>
-          {!firebaseUser && (
-            <button
-              onClick={() => triggerAuthRequiredModal("Connexion Fondateur")}
-              className="text-[9px] font-mono text-gray-600 hover:text-gray-400 underline transition-colors"
-            >
-              Connexion Souveraine
-            </button>
-          )}
-        </div>
-
-        {/* SOS Modal inside maintenance screen */}
+      <>
+        <MaintenanceScreen
+          message={/maintenance souveraine/i.test(systemConfig.maintenanceMessage || '') ? '' : systemConfig.maintenanceMessage}
+          startAt={systemConfig.maintenanceStartAt}
+          endAt={systemConfig.maintenanceEndAt}
+          now={maintNow}
+          onSOS={() => setIsSOSOpen(true)}
+          onSovereignLogin={!firebaseUser ? () => triggerAuthRequiredModal("Connexion Fondateur") : undefined}
+        />
         {isSOSOpen && (
           <SOSModal isOpen={isSOSOpen} onClose={() => setIsSOSOpen(false)} selectedCity={selectedCity} />
         )}
-      </div>
+      </>
     );
   }
 
@@ -1686,6 +1917,18 @@ function MainAppContent() {
     ? getStyleItem((user as any)?.styleWallpaper)?.value
     : undefined;
   const wallpaperBackdrop = equippedWallpaperScene ? <AppWallpaper sceneKey={equippedWallpaperScene} /> : undefined;
+
+  const showMainHeader = Boolean(
+    !isFounderActiveInPc &&
+    !sentinelAsPage &&
+    (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
+      activeTab === 'home' ||
+      activeTab === 'map' ||
+      activeTab === 'sentinel' ||
+      activeTab === 'alerts' ||
+      secondaryView === 'sentinel'
+    ))
+  );
 
   return (
     <div
@@ -1720,7 +1963,7 @@ function MainAppContent() {
       )}
       
       {/* PWA DIAGNOSTIC VIEW ROUTE */}
-      {window.location.pathname === '/pwa-diagnostic' && (
+      {window.location.pathname === '/pwa-diagnostic' && isSuperFounder && (
         <PwaDiagnosticView onBack={() => {
           window.location.href = '/';
         }} />
@@ -1835,7 +2078,7 @@ function MainAppContent() {
       {/* MÉCANISME COMMUN UNIQUE DE CHOIX DE SIGNALEMENT (FONDATEUR UNIQUEMENT) */}
       <FounderReportChoiceMenu
         isOpen={isFounderReportChoiceOpen}
-        isSuperFounder={isSovereignFounder}
+        isSuperFounder={isSovereignFounder && founderModeActive}
         sovereignSignalEnabled={isSovereignSignalEnabled}
         onClose={() => setIsFounderReportChoiceOpen(false)}
         onSelectIncidentReport={() => openReportNormalModal(reportInitialDescription)}
@@ -1876,6 +2119,12 @@ function MainAppContent() {
           Masqué sur Signaler ('report'), Profil ('profile'), et toutes les vues secondaires. */}
       <AndroidPageLayout
         wideContent={isFounderActiveInPc}
+        // PC : un clic dans le menu latéral ferme l'Abonnement / les Paramètres ouverts par-dessus, pour aller directement à la page cliquée.
+        onSidebarInteract={() => {
+          setIsMonetizationOpen(false);
+          setIsSettingsOpen(false);
+          monetizationFromDrawerRef.current = false;
+        }}
         backdrop={wallpaperBackdrop}
         sidebar={
           isFounderActiveInPc || isFounderRoute || secondaryView === 'founder' ? undefined : (
@@ -1912,7 +2161,7 @@ function MainAppContent() {
               onOpenCommunications={() => changeView('communications')}
               onOpenExplore={() => changeView('explore')}
               onOpenPublications={() => changeView('publications')}
-              onOpenTripProtection={() => changeView('trip-protection')}
+              onOpenTripProtection={openMyTrip}
               onOpenFamily={() => changeView('family')}
               onOpenServices={() => changeView('services')}
               onOpenMissingPersons={() => changeView('missing-persons')}
@@ -1923,7 +2172,7 @@ function MainAppContent() {
               onOpenPwaDiagnostic={() => {
                 window.location.href = '/pwa-diagnostic';
               }}
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
               isSuperFounder={isSuperFounder}
               onOpenScamReport={() => changeView('scam-report')}
               isScamHunterActive={isScamHunterActive}
@@ -1937,6 +2186,32 @@ function MainAppContent() {
               alerts={alerts}
               incidents={incidents}
               selectedCity={selectedCity}
+              mapInCenter={activeTab === 'map' && secondaryView === 'none'}
+              mapSlot={(isModuleCitizenVisible('map') || isSuperFounder) ? (
+                <ErrorBoundary fallbackTitle="Carte">
+                  <MapView
+                    incidents={incidents}
+                    selectedCity={selectedCity}
+                    user={user}
+                    focusedLocation={focusedMapLocation}
+                    focusedPublicationId={focusedPublicationId}
+                    onVoteIncident={handleVoteIncident}
+                    onShareIncident={(incident) => {
+                      window.history.pushState({ modal: 'share' }, '');
+                      setSharedIncident(incident);
+                    }}
+                    onOpenReport={openReportModal}
+                    onOpenPublication={handleOpenPublicationFromMap}
+                    onClearFocusedLocation={() => {
+                      setFocusedMapLocation(null);
+                      setFocusedPublicationId(null);
+                    }}
+                    isActive={true}
+                    onOpenMyTrip={() => changeView('trip-protection')}
+                    isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
+                  />
+                </ErrorBoundary>
+              ) : undefined}
               onOpenMap={() => {
                 if (secondaryView !== 'none') setSecondaryView('none');
                 changeTab('map');
@@ -1955,14 +2230,7 @@ function MainAppContent() {
           )
         }
         header={
-          !isFounderActiveInPc &&
-          (secondaryView === 'none' || secondaryView === 'sentinel') && (
-            activeTab === 'home' ||
-            activeTab === 'map' ||
-            activeTab === 'sentinel' ||
-            activeTab === 'alerts' ||
-            secondaryView === 'sentinel'
-          ) ? (
+          showMainHeader ? (
           <>
             <Header
               selectedCity={selectedCity}
@@ -1977,8 +2245,9 @@ function MainAppContent() {
               }}
               onOpenSentinelHub={() => changeView('sentinel')}
               onOpenIntelligence={() => changeView('intelligence')}
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
-              onOpenFounderApp={isSuperFounder ? openFounderApp : undefined}
+              onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
+              onOpenFounderApp={canEnterThrone ? openFounderApp : undefined}
+              onOpenAudioStudio={canEnterThrone ? () => openFounderDashboard('audio-studio') : undefined}
               isSuperFounder={isSuperFounder}
               onOpenSettings={() => {
                 changeView('settings');
@@ -2004,7 +2273,9 @@ function MainAppContent() {
             />
             {navBarPosition === 'top' && (
               <TopTabBar
-                activeTab={secondaryView === 'sentinel' ? 'sentinel' : activeTab}
+                slotActive={slotEmbedded}
+                onOpenNavSlot={openNavSlot}
+                activeTab={slotEmbedded || secondaryView === 'sentinel' ? 'sentinel' : activeTab}
                 onTabChange={(tab) => {
                   if (secondaryView === 'sentinel') setSecondaryView('none');
                   changeTab(tab);
@@ -2015,22 +2286,24 @@ function MainAppContent() {
           </>
         ) : undefined}
         bottomNav={
-          navBarPosition === 'bottom' &&
-          (secondaryView === 'none' || secondaryView === 'sentinel') && (
+          navBarPosition === 'bottom' && !sentinelAsPage &&
+          (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
             activeTab === 'home' ||
             activeTab === 'map' ||
             activeTab === 'sentinel' ||
             activeTab === 'alerts' ||
             secondaryView === 'sentinel'
-          ) ? (
+          )) ? (
             <BottomNav
-              activeTab={secondaryView === 'sentinel' ? 'sentinel' : activeTab}
+              slotActive={slotEmbedded}
+              activeTab={slotEmbedded || secondaryView === 'sentinel' ? 'sentinel' : activeTab}
               onTabChange={(tab) => {
                 if (secondaryView === 'sentinel') setSecondaryView('none');
                 changeTab(tab);
               }}
               unreadAlertsCount={unreadNotifsCount}
-              isSuperFounder={isSovereignFounder}
+              onOpenNavSlot={openNavSlot}
+              isSuperFounder={isSovereignFounder && founderModeActive}
               onOpenFounderTerritory={() => {
                 setSecondaryView('founder');
               }}
@@ -2038,6 +2311,7 @@ function MainAppContent() {
           ) : undefined
         }
       >
+        <EmbeddedPageContext.Provider value={slotEmbedded}>
         {/* Mode PC : Espace Fondateur Intégré Pleine Largeur (sans colonne droite, avec navigation interne et tables élargies) */}
         {isFounderActiveInPc && (
           <div className="w-full h-full min-h-0 flex-1 flex flex-col bg-[#050505] text-white light:bg-[#FFFFFF] light:text-[#000000] overflow-hidden">
@@ -2057,6 +2331,12 @@ function MainAppContent() {
         {secondaryView === 'radar' && (
           <ViewScrollContainer viewKey="sec_radar" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="alerts" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <PageHeader
+                title="Radar d'alertes"
+                subtitle="Alertes signalées dans ta ville"
+                icon={Radar}
+                onBack={navigateBack}
+              />
               <AlertsView 
                 selectedCity={selectedCity} 
                 focusedAlertId={focusedAlertId}
@@ -2159,7 +2439,7 @@ function MainAppContent() {
           <ViewScrollContainer viewKey="sec_sentinel" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="sentinel" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <SentinelView 
-                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
                 onBack={navigateBack}
               />
             </ModuleStatusGuard>
@@ -2174,7 +2454,7 @@ function MainAppContent() {
                 <IntelligenceView
                   incidents={incidents}
                   selectedCity={selectedCity}
-                  onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                  onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
                   onBack={navigateBack}
                 />
               </ModuleStatusGuard>
@@ -2187,6 +2467,8 @@ function MainAppContent() {
           <ViewScrollContainer viewKey="sec_pro" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="pro_dashboard" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
               <ProDashboardView
+                incidents={incidents}
+                onOpenTripProtection={openMyTrip}
                 onOpenPlans={() => {
                   window.history.pushState({ modal: 'monetization' }, '');
                   setIsMonetizationOpen(true);
@@ -2201,7 +2483,7 @@ function MainAppContent() {
         {secondaryView === 'wallet' && (
           <ViewScrollContainer viewKey="sec_wallet" isActive={true} scrollable={true} padding={true} className="">
             <ModuleStatusGuard moduleId="wallet" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
-              <WalletView
+              <BoutiqueView
                 userId={user.id}
                 userName={user.name}
                 onOpenPlans={() => {
@@ -2260,6 +2542,7 @@ function MainAppContent() {
                   setActiveTab('map');
                 }}
                 onOpenIntelligence={() => changeView('intelligence')}
+                onOpenFamily={() => changeView('family' as typeof secondaryView)}
                 onBack={navigateBack}
               />
             </ModuleStatusGuard>
@@ -2340,6 +2623,7 @@ function MainAppContent() {
                 onBack={navigateBack}
                 onOpenSupportChat={() => changeView('support-chat')}
                 onOpenLegalTexts={() => changeView('legal')}
+                onOpenAbout={() => changeView('about')}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -2480,8 +2764,9 @@ function MainAppContent() {
               changeView('publications');
             }}
             onOpenExpiredView={() => changeView('expired')}
-            onOpenTripProtection={() => changeView('trip-protection')}
+            onOpenTripProtection={openMyTrip}
             onOpenServices={() => changeView('services')}
+              onOpenPage={openChosenPage}
             onOpenProDashboard={() => changeView('pro')}
             onOpenSentinelHub={() => changeView('sentinel')}
             onOpenIntelligence={() => changeView('intelligence')}
@@ -2528,8 +2813,9 @@ function MainAppContent() {
                 changeView('publications');
               }}
               onOpenExpiredView={() => changeView('expired')}
-              onOpenTripProtection={() => changeView('trip-protection')}
+              onOpenTripProtection={openMyTrip}
               onOpenServices={() => changeView('services')}
+              onOpenPage={openChosenPage}
               onOpenProDashboard={() => changeView('pro')}
               onOpenSentinelHub={() => changeView('sentinel')}
               onOpenIntelligence={() => changeView('intelligence')}
@@ -2564,6 +2850,7 @@ function MainAppContent() {
                 }}
                 isActive={!isFounderActiveInPc && activeTab === 'map' && secondaryView === 'none'}
                 isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
+                onOpenMyTrip={() => changeView('trip-protection')}
               />
             </ModuleStatusGuard>
           )}
@@ -2602,8 +2889,16 @@ function MainAppContent() {
           padding={true}
         >
           <ModuleStatusGuard moduleId="sentinel" onBack={() => changeTab('home')} onGoHome={() => changeTab('home')}>
+            {sentinelAsPage && (
+              <PageHeader
+                title="Sentinelles"
+                subtitle="Veille citoyenne & missions"
+                icon={ShieldCheck}
+                onBack={navigateBack}
+              />
+            )}
             <SentinelView 
-              onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+              onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
               onBack={() => changeTab('home')}
             />
           </ModuleStatusGuard>
@@ -2627,7 +2922,7 @@ function MainAppContent() {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
                   const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
                   if (targetId) {
-                    void openPublicationFromNotification(targetId, shouldOpenComments);
+                    void openPublicationFromNotification(targetId, shouldOpenComments, params?.notifId);
                   } else {
                     if (shouldOpenComments) setAutoOpenComments(true);
                     setPublicationsInitialFilter('ALL');
@@ -2649,6 +2944,8 @@ function MainAppContent() {
                   changeView('trip-protection');
                 } else if (target === 'family') {
                   changeView('family');
+                } else if (target === 'communications') {
+                  changeView('communications');
                 }
               }}
             />
@@ -2666,7 +2963,7 @@ function MainAppContent() {
               <ProfileView 
                 user={user} 
                 onUserDataChanged={refreshAppData} 
-                onOpenFounderDashboard={isSuperFounder ? openFounderDashboard : undefined}
+                onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
                 onOpenSentinelHub={() => changeView('sentinel')}
                 onOpenProDashboard={() => changeView('pro')}
                 onOpenWallet={() => changeView('wallet')}
@@ -2682,7 +2979,19 @@ function MainAppContent() {
             </ErrorBoundary>
           </ModuleStatusGuard>
         </ViewScrollContainer>
+        </EmbeddedPageContext.Provider>
       </AndroidPageLayout>
+
+      {/* Contrôle audio rapide du Fondateur sur les pages sans en-tête principal (Profil, Paramètres, vues secondaires) */}
+      {!showMainHeader && isAudioFounder && !isFounderRoute && secondaryView !== 'founder' && splashDone && !isFounderActiveInPc && (
+        <div className="fixed top-[max(2.85rem,calc(env(safe-area-inset-top,0px)+2.5rem))] right-3 z-[65]">
+          <FounderFloatingAudioPlayer
+            isSuperFounder={true}
+            onOpenStudio={canEnterThrone ? () => openFounderDashboard('audio-studio') : undefined}
+            variant="page-corner"
+          />
+        </div>
+      )}
 
       {/* Global Modals */}
       <SettingsModal
@@ -2747,6 +3056,7 @@ function MainAppContent() {
 
       <MonetizationDrawer
         isOpen={isMonetizationOpen}
+        onOpenFamily={() => changeView('family')}
         onClose={() => {
           setIsMonetizationOpen(false);
           if (monetizationFromDrawerRef.current) {
@@ -2761,6 +3071,10 @@ function MainAppContent() {
           }
         }}
       />
+
+      {isSovereignFounder && (
+        <FounderSupportAlert onOpen={() => { setFounderInitialTab('support'); setSecondaryView('founder'); }} />
+      )}
 
       <LeftDrawer
         isOpen={isDrawerOpen && !isFounderActiveInPc && !isFounderRoute && secondaryView !== 'founder'}
@@ -2789,10 +3103,11 @@ function MainAppContent() {
         onOpenSettings={() => openViewFromDrawer('settings')}
         onOpenHelp={() => openViewFromDrawer('help')}
         onOpenSupportChat={() => openViewFromDrawer('support-chat')}
+        onOpenAbout={() => openViewFromDrawer('about')}
         onOpenPwaDiagnostic={() => {
           window.location.href = '/pwa-diagnostic';
         }}
-        onOpenFounderDashboard={isSuperFounder ? openFounderDashboardFromDrawer : undefined}
+        onOpenFounderDashboard={canEnterThrone ? openFounderDashboardFromDrawer : undefined}
         isSuperFounder={isSuperFounder}
         onOpenScamReport={() => openViewFromDrawer('scam-report')}
         isScamHunterActive={isScamHunterActive}
@@ -2820,6 +3135,17 @@ function MainAppContent() {
       {/* Écran de sécurité unique : 16 ans minimum */}
       <AgeGate isGuest={isGuest} user={user} firebaseUser={firebaseUser} isFounder={isSuperFounder} />
 
+      {/* Carte de bienvenue (module caché par défaut) : s'affiche seulement après la confirmation de l'âge */}
+      <WelcomeSetupCard
+        isGuest={isGuest}
+        firebaseUser={firebaseUser}
+        isFounder={isSuperFounder}
+        userId={user?.id}
+        cityName={selectedCity.name}
+        onOpenZoneSelector={() => setIsZoneModalOpen(true)}
+        onOpenMap={() => changeTab('map')}
+      />
+
       {/* Existing User Legal Consent Notice (Non-blocking) */}
       <LegalConsentBanner
         isGuest={isGuest}
@@ -2839,16 +3165,39 @@ function MainAppContent() {
   );
 }
 
+const AppFounderAudioWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const isRealFounder = useIsRealFounder();
+  return <FounderAudioProvider isSuperFounder={isRealFounder}>{children}</FounderAudioProvider>;
+};
+
 export default function App() {
+  // Mode discret : écran noir ouvert par le raccourci « Notes » (/?discreet=1), sans le reste de l'application
+  const isDiscreet = typeof window !== 'undefined' && (
+    new URLSearchParams(window.location.search).get('discreet') === '1' ||
+    window.location.pathname.toLowerCase().replace(/\/+$/, '') === '/notes'
+  );
+  if (isDiscreet) {
+    return (
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <ShakeSosWatcher />
+          <DiscreetSosScreen />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    );
+  }
   return (
     <AuthProvider>
       <ModuleRegistryProvider>
-        <CountryRegistryProvider>
-          <HeaderSyncProvider>
-            <KeyboardDebugOverlay />
-            <MainAppContent />
-          </HeaderSyncProvider>
-        </CountryRegistryProvider>
+        <AppFounderAudioWrapper>
+          <CountryRegistryProvider>
+            <HeaderSyncProvider>
+              <KeyboardDebugOverlay />
+              <ShakeSosWatcher />
+              <MainAppContent />
+            </HeaderSyncProvider>
+          </CountryRegistryProvider>
+        </AppFounderAudioWrapper>
       </ModuleRegistryProvider>
     </AuthProvider>
   );

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { Express, Request, Response } from "express";
+import { capBalance } from "./balanceCap";
 
 /**
  * Codes de recharge de jetons.
@@ -18,7 +19,13 @@ export class RechargeError extends Error {
 }
 
 function pepper(): string {
-  return process.env.RECHARGE_CODE_PEPPER || "afrisos-recharge-default-pepper";
+  if (process.env.RECHARGE_CODE_PEPPER) return process.env.RECHARGE_CODE_PEPPER;
+  // Sans secret dédié, on dérive une clé du compte de service (jamais publique) :
+  // jamais de valeur par défaut connue en production, sinon les codes à 12 chiffres
+  // pourraient être retrouvés hors-ligne si la base fuyait.
+  const secret = process.env.FIREBASE_SERVICE_ACCOUNT || process.env.ENGINE_ENCRYPTION_SECRET;
+  if (secret) return crypto.createHmac("sha256", "afrisos-recharge-v1").update(secret).digest("hex");
+  return "afrisos-recharge-default-pepper"; // développement et tests uniquement
 }
 
 export function normalizeRechargeCode(raw: unknown): string | null {
@@ -124,7 +131,7 @@ export async function redeemRechargeCode(db: any, uid: string, rawCode: unknown,
       if (c.status !== "ACTIVE") throw new RechargeError("INVALID", "Code annulé.");
       if (c.expiresAt && String(c.expiresAt) < nowIso) throw new RechargeError("EXPIRED", "Ce code a expiré.");
       const amount = Number(c.amountTokens || 0);
-      const after = readBal(mainS, curS) + amount;
+      const after = capBalance(readBal(mainS, curS) + amount);
       tx.set(mainRef, { balance: after, updatedAt: nowIso }, { merge: true });
       tx.set(curRef, { balance: after, updatedAt: nowIso }, { merge: true });
       tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "recharge_code_redeem", amount, balanceAfter: after, codeRef: hash.slice(0, 12), createdAt: nowIso });
@@ -152,7 +159,7 @@ export async function cancelRechargeCode(db: any, uid: string, id: string) {
     const c = codeS.data() || {};
     if (c.status !== "ACTIVE") throw new RechargeError("NOT_ACTIVE", "Ce code n'est plus actif.");
     const amount = Number(c.amountTokens || 0);
-    const after = readBal(mainS, curS) + amount;
+    const after = capBalance(readBal(mainS, curS) + amount);
     tx.set(mainRef, { balance: after, updatedAt: nowIso }, { merge: true });
     tx.set(curRef, { balance: after, updatedAt: nowIso }, { merge: true });
     tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "recharge_code_cancel", amount, balanceAfter: after, codeRef: id.slice(0, 12), createdAt: nowIso });

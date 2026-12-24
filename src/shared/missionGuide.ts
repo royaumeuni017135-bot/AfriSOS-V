@@ -1,5 +1,5 @@
 /** « Comment réaliser cette mission » : texte simple affiché quand on touche une mission. */
-export interface MissionGuide { steps: string[]; tip?: string }
+export interface MissionGuide { steps: readonly string[]; tip?: string }
 
 const G = {
   vote: { steps: [

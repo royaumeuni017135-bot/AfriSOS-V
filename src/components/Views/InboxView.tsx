@@ -34,12 +34,12 @@ import { useSubFeature } from '../../context/ModuleRegistryContext';
 import { motion, AnimatePresence } from 'motion/react';
 import { useAuth } from '../../context/AuthContext';
 import { isSupremeFounder } from '../../config/founder';
-import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification } from '../../utils/notificationCategories';
+import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification, isFamilyNotification } from '../../utils/notificationCategories';
 
 interface InboxViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication', params?: any) => void;
+  onNavigate?: (target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications', params?: any) => void;
 }
 
 export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
@@ -49,7 +49,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   // Notification states
   const [notifications, setNotifications] = useState<NotificationItem[]>(NotificationRepository.getAll());
-  const [activeFilter, setActiveFilter] = useState<string>('all');
+  const [activeFilter, setActiveFilter] = useState<string>(() => {
+    try {
+      const f = sessionStorage.getItem('afrisos_inbox_filter');
+      if (f) sessionStorage.removeItem('afrisos_inbox_filter');
+      return f === 'family' ? 'family' : 'all';
+    } catch { return 'all'; }
+  });
   const [trashed, setTrashed] = useState<NotificationItem[]>(() => NotificationRepository.getTrashed());
   const { user: authUser } = useAuth();
   const isFounderViewer = Boolean(authUser && (isSupremeFounder(authUser) || (authUser as any).role === 'FOUNDER' || (authUser as any).role === 'SUPER_FOUNDER'));
@@ -99,11 +105,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   // Selected Notification for Detail Modal
   const [selectedNotif, setSelectedNotif] = useState<NotificationItem | null>(null);
+  const [trashDays, setTrashDays] = useState<number>(() => NotificationRepository.getTrashRetentionDays());
+  const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Sync notifications and monitored places on mount, subscribe to updates, and refresh relative timestamps periodically
   useEffect(() => {
-    NotificationRepository.purgeOldTrash(30);
+    NotificationRepository.purgeOldTrash(NotificationRepository.getTrashRetentionDays());
     setNotifications(NotificationRepository.getAll());
     setTrashed(NotificationRepository.getTrashed());
     setNowMs(Date.now());
@@ -145,6 +153,10 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     if (isBroadcast && !broadcastsSub.visible) return false;
     if (isActivity && !activitySub.visible) return false;
 
+    // Famille : espace dédié. Jamais mélangé au reste ; visible via le bouton « Famille » de l'en-tête.
+    if (activeFilter === 'family') return isFamilyNotification(n);
+    if (isFamilyNotification(n)) return false;
+
     if (activeFilter === 'all') return true;
     if (activeFilter === 'security') {
       return (
@@ -172,7 +184,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     return true;
   });
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const familyNotifs = notifications.filter(n => isFamilyNotification(n));
+  const familyUnread = familyNotifs.filter(n => !n.read).length;
+  const unreadCount = notifications.filter(n => !n.read && (activeFilter === 'family' ? isFamilyNotification(n) : !isFamilyNotification(n))).length;
 
   // Actions
   const handleMarkAsRead = (id: string) => {
@@ -222,6 +236,14 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
   const handleEmptyTrash = () => {
     NotificationRepository.emptyTrash();
     refreshAfterTrashChange(NotificationRepository.getAll());
+    setConfirmEmptyTrash(false);
+  };
+
+  const handleChooseRetention = (days: 7 | 15 | 30) => {
+    NotificationRepository.setTrashRetentionDays(days);
+    setTrashDays(days);
+    NotificationRepository.purgeOldTrash(days);
+    refreshAfterTrashChange(NotificationRepository.getAll());
   };
 
   const handleOpenDetail = (notif: NotificationItem) => {
@@ -229,13 +251,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     setSelectedNotif(notif);
   };
 
-  const handleOpenContext = (notif: NotificationItem) => {
-    setSelectedNotif(null);
-    if (!onNavigate) {
-      onBack();
-      return;
-    }
-    
+  /** Où mène « Ouvrir Contexte » pour cette notification ? null = nulle part de logique (le bouton est alors caché). */
+  const resolveContext = (notif: NotificationItem): { target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications'; params?: any } | null => {
     const titleUpper = (notif.title || '').toUpperCase();
     const msgUpper = (notif.message || '').toUpperCase();
     const targetPubOrIncidentId =
@@ -245,7 +262,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       notif.incidentId ||
       (notif as any).targetId ||
       (notif as any).publicationId;
-    
+
     const contentNotifTypes = [
       'community',
       'confirmation',
@@ -257,9 +274,21 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       'author_reaction'
     ];
 
+    if (notif.metadata?.view === 'communications') {
+      return { target: 'communications' };
+    }
+    // Paiements, reçus, achats, jetons : la page Portefeuille
+    if (
+      notif.type === 'wallet' ||
+      /REÇU|RECU|ACHAT|BOUTIQUE|PAIEMENT|JETON|TICKET/.test(titleUpper) ||
+      /REÇU|RECU|ACHAT|BOUTIQUE|PAIEMENT|JETON|TICKET/.test(msgUpper)
+    ) {
+      return { target: 'wallet' };
+    }
     if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
-      onNavigate('sos');
-    } else if (
+      return { target: 'sos' };
+    }
+    if (
       targetPubOrIncidentId ||
       notif.metadata?.isAuthorReactionNotification ||
       notif.metadata?.isAuthorCommentNotification ||
@@ -268,22 +297,39 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       const shouldOpenComments =
         notif.type === 'comment' ||
         Boolean(notif.metadata?.isAuthorCommentNotification || notif.metadata?.openComments);
-      onNavigate('publication', {
-        targetId: targetPubOrIncidentId,
-        publicationId: targetPubOrIncidentId,
-        incidentId: targetPubOrIncidentId,
-        openComments: shouldOpenComments,
-        openCommentsSheet: shouldOpenComments
-      });
-    } else if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
-      onNavigate('alerts', { alertId: notif.alertId, incidentId: notif.incidentId });
-    } else if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
-      onNavigate('trip-protection');
-    } else if (titleUpper.includes('CERCLE') || msgUpper.includes('CERCLE') || titleUpper.includes('FAMILIAL') || msgUpper.includes('FAMILIAL') || titleUpper.includes('FAMILLE')) {
-      onNavigate('family');
-    } else {
-      onNavigate('map');
+      return {
+        target: 'publication',
+        params: {
+          notifId: notif.id,
+          targetId: targetPubOrIncidentId,
+          publicationId: targetPubOrIncidentId,
+          incidentId: targetPubOrIncidentId,
+          openComments: shouldOpenComments,
+          openCommentsSheet: shouldOpenComments
+        }
+      };
     }
+    if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
+      return { target: 'alerts', params: { alertId: notif.alertId || targetPubOrIncidentId, incidentId: notif.incidentId } };
+    }
+    if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
+      return { target: 'trip-protection' };
+    }
+    if (titleUpper.includes('CERCLE') || msgUpper.includes('CERCLE') || titleUpper.includes('FAMILIAL') || msgUpper.includes('FAMILIAL') || titleUpper.includes('FAMILLE')) {
+      return { target: 'family' };
+    }
+    return null;
+  };
+
+  const handleOpenContext = (notif: NotificationItem) => {
+    setSelectedNotif(null);
+    if (!onNavigate) {
+      onBack();
+      return;
+    }
+    const ctx = resolveContext(notif);
+    if (!ctx) return;
+    onNavigate(ctx.target, ctx.params);
   };
 
   const handleUseCurrentGps = () => {
@@ -490,7 +536,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     if (notif.type === 'wallet') {
       return {
         emoji: '🪙',
-        label: 'Portefeuille',
+        label: 'Paiements',
         icon: <Coins className="w-4 h-4 text-[#D4AF37]" />,
         iconBoxClass: 'bg-[#D4AF37]/15 border-[#D4AF37]/30 text-[#D4AF37]',
         badgeClass: 'bg-[#D4AF37]/15 text-[#D4AF37] light:text-[#8C6D14] border border-[#D4AF37]/30'
@@ -580,7 +626,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                   Lieux Surveillés
                 </h3>
                 <p className="text-[11px] text-gray-400 light:text-[#6B6661]">
-                  Alerte automatique en cas d'incident à moins de 2 km
+                  Alerte automatique en cas d'incident dans le rayon choisi (1 à 5 km)
                 </p>
               </div>
             </div>
@@ -599,7 +645,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
           <div className="flex flex-wrap gap-2 pt-0.5">
             {monitoredPlaces.length === 0 ? (
               <p className="text-[11px] text-gray-400 light:text-[#6B6661] italic">
-                Aucun lieu surveillé configuré. Ajoutez votre domicile ou bureau pour recevoir une alerte dès qu'un incident survient dans un rayon de 2 km.
+                Aucun lieu surveillé configuré. Ajoutez votre domicile ou bureau pour recevoir une alerte dès qu'un incident survient dans le rayon que vous choisissez (1 à 5 km).
               </p>
             ) : (
               monitoredPlaces.map((place) => {
@@ -637,6 +683,18 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         <div className="space-y-3 text-left">
           <div className="flex items-center justify-between px-1 text-xs">
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="inbox-family-button"
+                onClick={() => setActiveFilter(activeFilter === 'family' ? 'all' : 'family')}
+                aria-pressed={activeFilter === 'family'}
+                title="Notifications du Cercle familial"
+                className={`min-h-[44px] px-3 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${activeFilter === 'family' ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C6D14]'}`}
+              >
+                <span aria-hidden="true">👨‍👩‍👧</span>
+                <span>Famille</span>
+                {familyUnread > 0 && <span className="px-1.5 rounded-full bg-rose-500 text-white text-xs">{familyUnread}</span>}
+              </button>
               <span className="text-gray-300 light:text-[#171513] font-bold text-xs">
                 {filteredNotifs.length} notification{filteredNotifs.length > 1 ? 's' : ''}
               </span>
@@ -650,7 +708,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               {activeFilter === 'trash' ? (
                 <button
                   type="button"
-                  onClick={handleEmptyTrash}
+                  onClick={() => setConfirmEmptyTrash(true)}
                   disabled={trashed.length === 0}
                   className="text-red-400 hover:underline font-bold text-xs disabled:opacity-35 cursor-pointer"
                 >
@@ -681,13 +739,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
           {/* Filter Buttons aligned with AfriSOS Gold/Obsidian Identity */}
           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {[
-              { id: 'all', label: 'Toutes', icon: '🌐', count: notifications.filter(n => isFounderViewer || !isCodeNotification(n)).length },
+              { id: 'all', label: 'Toutes', icon: '🌐', count: notifications.filter(n => (isFounderViewer || !isCodeNotification(n)) && !isFamilyNotification(n)).length },
               { id: 'places', label: 'Mes Lieux', icon: '📍', count: placesFilterCount },
               { id: 'security', label: 'Sécurité & Urgences', icon: '🚨', count: securityFilterCount },
               // Catégories légères : affichées seulement quand elles contiennent quelque chose
               ...EXTRA_NOTIF_CATEGORIES
                 .filter(c => !c.founderOnly || isFounderViewer)
-                .map(c => ({ id: c.id as string, label: c.label, icon: c.icon, count: notifications.filter(n => matchesNotifCategory(n, c.id)).length }))
+                .map(c => ({ id: c.id as string, label: c.label, icon: c.icon, count: notifications.filter(n => !isFamilyNotification(n) && matchesNotifCategory(n, c.id)).length }))
                 .filter(c => c.count > 0 || activeFilter === c.id),
               { id: 'trash', label: 'Corbeille', icon: '🗑️', count: trashed.length }
             ].map((pill) => {
@@ -722,6 +780,50 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
         {/* 3. FIL DE NOTIFICATIONS DE SÉCURITÉ */}
         <div className="space-y-3 pb-6 text-left">
+          {activeFilter === 'trash' && (
+            <div data-testid="trash-settings" className="p-2.5 rounded-2xl bg-[#10141D] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] space-y-1.5">
+              <p className="text-[11px] font-bold text-gray-300 light:text-[#57524D]">Suppression automatique après</p>
+              {!confirmEmptyTrash ? (
+                <div className="flex items-center gap-1.5">
+                  {[7, 15, 30].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      data-testid={`trash-days-${d}`}
+                      aria-pressed={trashDays === d}
+                      onClick={() => handleChooseRetention(d as 7 | 15 | 30)}
+                      className={`min-h-[44px] min-w-[44px] px-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        trashDays === d
+                          ? 'bg-[#D4AF37] text-[#171513] border-[#D4AF37]'
+                          : 'bg-transparent text-gray-300 light:text-[#57524D] border-gray-700 light:border-[#E5E0D5]'
+                      }`}
+                    >
+                      {d} j
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    data-testid="trash-empty-now"
+                    disabled={trashed.length === 0}
+                    onClick={() => setConfirmEmptyTrash(true)}
+                    className="flex-1 min-h-[44px] px-2 rounded-xl bg-red-500/10 text-red-400 light:text-red-700 border border-red-500/40 text-xs font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" /> <span className="truncate">Tout supprimer</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5" data-testid="trash-confirm">
+                  <p className="text-xs text-red-400 light:text-red-700 font-bold">
+                    Supprimer définitivement {trashed.length} notification{trashed.length > 1 ? 's' : ''} ? Irréversible.
+                  </p>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => setConfirmEmptyTrash(false)} className="flex-1 min-h-[44px] rounded-xl border border-gray-700 light:border-[#E5E0D5] text-xs font-bold text-gray-200 light:text-[#171513] cursor-pointer">Annuler</button>
+                    <button type="button" data-testid="trash-confirm-yes" onClick={handleEmptyTrash} className="flex-1 min-h-[44px] rounded-xl bg-red-600 text-white text-xs font-extrabold cursor-pointer">Oui, tout supprimer</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {!broadcastsSub.active && (
             <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-500 light:text-amber-700 text-xs flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0 text-amber-500" />
@@ -1100,13 +1202,16 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     Fermer
                   </button>
 
+                  {(!onNavigate || resolveContext(selectedNotif)) && (
                   <button
                     type="button"
+                    data-testid="notif-open-context"
                     onClick={() => handleOpenContext(selectedNotif)}
                     className="py-2.5 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black font-extrabold text-xs text-center shadow transition-all hover:brightness-105 cursor-pointer"
                   >
                     Ouvrir Contexte
                   </button>
+                  )}
                 </div>
 
               </div>

@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { QUICK_PAGE_OPTIONS } from '../../config/quickPages';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { OutageRadarCard } from '../shared/OutageRadarCard';
 import { reuseUnchangedPublications } from '../../utils/stablePublications';
 import { useUnifiedFeed, VigilanceFeedItem } from '../../hooks/useUnifiedFeed';
@@ -99,6 +102,7 @@ import { formatAlertTerritory, hasValidCoordinates } from '../../utils/territory
 import { CopilotService } from '../../services/CopilotService';
 import { RaphaelProgressService } from '../../services/RaphaelProgressService';
 import { getStoredPreferences } from '../../utils/storage';
+import { PREVIEW_POSTERLESS_VIDEOS } from '../../config/mediaPreview';
 
 interface HomeViewProps {
   user: SentinelleUser;
@@ -111,6 +115,8 @@ interface HomeViewProps {
   onOpenExplore: () => void;
   onOpenTripProtection: () => void;
   onOpenServices?: () => void;
+  /** Ouvre une page choisie par la personne dans les Actions rapides (cible : 'tab:xxx', 'offers' ou vue secondaire) */
+  onOpenPage?: (target: string) => void;
   onOpenSentinelHub?: () => void;
   onOpenIntelligence?: () => void;
   onOpenInbox?: () => void;
@@ -157,6 +163,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenExplore,
   onOpenTripProtection,
   onOpenServices,
+  onOpenPage,
   onOpenProDashboard,
   onOpenSentinelHub,
   onOpenIntelligence,
@@ -173,6 +180,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenMap
 }) => {
   const { isModuleOperationalForCitizen, isModuleVisible, getModuleStatus, isModuleCitizenVisible, getModule, getParentModule, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
+  const sentinelAccessHome = useSentinelAccess();
   const { isGuest, firebaseUser, triggerAuthRequiredModal, systemConfig } = useAuth();
   const showRiskBanner = isModuleOperationalForCitizen('home_risk_banner');
   const showVigilanceFeed = isModuleOperationalForCitizen('home_vigilance_feed');
@@ -229,6 +237,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // États du fil et des données réelles
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [isLoadingMoreFeed, setIsLoadingMoreFeed] = useState(false);
+  // Nombre de cartes dessinées d'abord sur l'accueil (les autres arrivent avec « Voir plus ») : démarrage plus rapide
+  const HOME_FEED_FIRST_COUNT = 12;
+  const [homeFeedVisibleCount, setHomeFeedVisibleCount] = useState(HOME_FEED_FIRST_COUNT);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [activeFilter, setActiveFilter] = useState<FeedFilter>(initialFilter);
 
@@ -305,7 +316,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     };
   }, []);
 
-  const isFounderUser = PublicationService.isFounder(user?.email || firebaseUser?.email);
+  const founderModeActive = useFounderModeActive();
+  const isFounderUser = founderModeActive && PublicationService.isFounder(user?.email || firebaseUser?.email);
   // Index actif du carrousel de tendances
   const [activeTrendIndex, setActiveTrendIndex] = useState(0);
   const [isUserInteractingTrends, setIsUserInteractingTrends] = useState(false);
@@ -317,7 +329,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const pubRepresentation: CitizenPublication = {
       id: inc.id,
       authorId: inc.authorId || user.id,
-      authorName: inc.authorName || 'Citoyen Sentinelle',
+      authorName: inc.authorName || 'Citoyen AfriSOS',
       authorAvatar: getSafePublicAvatar(inc as any, inc.authorAvatar),
       authorLevel: inc.authorLevel,
       caption: `${inc.title}${inc.description ? ' - ' + inc.description : ''}`,
@@ -362,8 +374,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const pendingVotesRef = useRef<Set<string>>(new Set());
 
   const isSuperFounder = useMemo(() => {
-    return PublicationService.isFounder(user.email);
-  }, [user.email]);
+    return founderModeActive && PublicationService.isFounder(user.email);
+  }, [user.email, founderModeActive]);
 
   const handleDeletePublication = async (pubId: string) => {
     if (!assertEmailVerifiedForAction({ user: user || firebaseUser })) {
@@ -1165,7 +1177,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       const uploadRes = await MediaUploadService.uploadFile(quickMediaFile, folder);
       
       if (!uploadRes.success || !uploadRes.mediaUrl) {
-        throw new Error(uploadRes.error || "Échec du transfert média vers R2.");
+        throw new Error(uploadRes.error || "Échec du transfert média vers le stockage.");
       }
 
       const finalMediaUrl = uploadRes.mediaUrl;
@@ -1212,7 +1224,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         setIsPublishModalOpen(false);
         showToast('✅ Publication citoyenne partagée.');
       } else {
-        throw new Error(result.error || 'Erreur lors de la création Firestore.');
+        throw new Error(result.error || 'Erreur lors de la création.');
       }
     } catch (err: any) {
       console.error("[HomeView] handlePublishSubmit failed:", err);
@@ -1505,7 +1517,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     const isCopilotComingSoon = copilotStatus === 'COMING_SOON';
 
     const quickActionPills: {
-      id: 'trip_protection' | 'family' | 'services' | 'raphael_ia';
+      id: string;
+      target?: string;
       label: string;
       subtitle: string;
       visible: boolean;
@@ -1541,16 +1554,34 @@ export const HomeView: React.FC<HomeViewProps> = ({
       }
     ];
 
+    // Pages ajoutées par la personne : chacune remplace l'un des 4 raccourcis de départ
+    const replaceMap = appPrefs.quickActionsReplace || {};
+    const pillsWithReplacements = quickActionPills.map((pill) => {
+      const pageId = replaceMap[pill.id];
+      const page = pageId ? QUICK_PAGE_OPTIONS.find((p) => p.id === pageId) : undefined;
+      if (!page || !onOpenPage) return pill;
+      return {
+        id: `page_${page.id}`,
+        target: page.target,
+        label: page.label,
+        subtitle: page.subtitle,
+        visible: isModuleVisible(page.moduleId) && (page.id !== 'sentinel' || sentinelAccessHome),
+        isComingSoon: getModuleStatus(page.moduleId) === 'COMING_SOON',
+        orderKey: pill.id
+      } as (typeof quickActionPills)[number] & { orderKey?: string };
+    });
+
     const orderMap = new Map(
       (appPrefs.quickActionsOrder || []).map((id, idx) => [id, idx])
     );
 
-    const enabledItems = quickActionPills
+    const enabledItems = pillsWithReplacements
       .filter((item) => item.visible)
-      .sort((a, b) => (orderMap.get(a.id) ?? 99) - (orderMap.get(b.id) ?? 99));
+      .sort((a, b) => (orderMap.get(((a as any).orderKey ?? a.id) as any) ?? 99) - (orderMap.get(((b as any).orderKey ?? b.id) as any) ?? 99));
     if (enabledItems.length === 0) return null;
 
     const triggerAction = (item: (typeof quickActionPills)[number]) => {
+      if (item.target && onOpenPage) { onOpenPage(item.target); return; }
       switch (item.id) {
         case 'trip_protection':
           onOpenTripProtection();
@@ -1587,7 +1618,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         case 'raphael_ia':
         default:
           return {
-            icon: <Sparkles className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />,
+            icon: <Bot className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />,
             accent: 'border-[var(--afrisos-gold)]/30 hover:border-[var(--afrisos-gold)]'
           };
       }
@@ -1697,6 +1728,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
                           className="w-full h-full object-cover select-none" 
                         />
+                      ) : !PREVIEW_POSTERLESS_VIDEOS ? (
+                        <div className="w-full h-full bg-black" style={{ backgroundColor: '#09090b' }} />
                       ) : (
                         <video 
                           src={card.mediaUrl?.includes('#') ? card.mediaUrl : `${card.mediaUrl}#t=0.1`} 
@@ -1958,7 +1991,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Colonne verticale unique (style Instagram) */}
         <div className="flex flex-col space-y-4">
           {/* Publications et signalements du quartier en colonne verticale (l'annonce officielle épinglée est toujours en tête si active) */}
-          {unifiedFeedItems.map((item) => {
+          {unifiedFeedItems.slice(0, homeFeedVisibleCount).map((item) => {
             const inc = item.incidentData;
             const pubToRender: CitizenPublication = item.publicationData
               ? (Boolean(item.publicationData.isPinned) === Boolean(item.isPinned)
@@ -1970,7 +2003,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               : {
               id: inc?.id || item.id,
               authorId: inc?.authorId || user.id,
-              authorName: inc?.authorName || 'Citoyen Sentinelle',
+              authorName: inc?.authorName || 'Citoyen AfriSOS',
               authorPseudo: inc?.authorPseudo || 'Citoyen',
               authorAvatar: inc ? getSafePublicAvatar(inc as any, inc.authorAvatar) : undefined,
               authorLevel: inc?.authorLevel,
@@ -2054,12 +2087,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
           })}
 
           {/* « Voir plus » : charge 50 publications et signalements plus anciens */}
-          {(PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
+          {(unifiedFeedItems.length > homeFeedVisibleCount || PublicationRepository.canLoadMoreFeed?.() || IncidentRepository.canLoadMoreFeed?.()) && (
             <button
               type="button"
               data-testid="feed-load-more"
               disabled={isLoadingMoreFeed}
               onClick={() => {
+                if (unifiedFeedItems.length > homeFeedVisibleCount) {
+                  // D'abord, afficher les cartes déjà chargées ; on ne va chercher plus loin qu'ensuite
+                  setHomeFeedVisibleCount((n) => n + HOME_FEED_FIRST_COUNT);
+                  return;
+                }
                 setIsLoadingMoreFeed(true);
                 PublicationRepository.loadMoreFeed?.();
                 IncidentRepository.loadMoreFeed?.();
@@ -2314,7 +2352,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="w-full max-w-full md:max-w-2xl desktop:max-w-[820px] mx-auto relative h-0">
             <div 
               data-testid="floating-sos-container"
-              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-4 desktop:bottom-6 desktop:right-6"
+              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px-var(--afrisos-sos-shift,0px))] right-4 desktop:bottom-6 desktop:right-6"
             >
               <button
                 data-testid="floating-sos-button"

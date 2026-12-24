@@ -1,6 +1,7 @@
 import { isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
 import { SentinelleUser } from '../types';
 import { auth } from '../config/firebase';
+import { isFounderModeActive } from './founderMode';
 
 export interface SandboxSimulationState {
   enabled: boolean;
@@ -19,7 +20,7 @@ export interface FamilyCitizenTestModeState {
   sosTriggered: boolean;
 }
 
-export type SimulatedPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'PRO' | 'ENTERPRISE';
+export type SimulatedPlanId = 'FREE' | 'PREMIUM_CHAUFFEUR' | 'COMMUNAUTE' | 'PRO' | 'ENTERPRISE';
 
 export interface PlanSimulationState {
   planId: SimulatedPlanId;
@@ -66,6 +67,9 @@ export class FounderSandboxService {
     if (isBlacklistedFounderEmail(user) || isBlacklistedFounderEmail(firebaseUser)) {
       return false;
     }
+
+    // Mode Fondateur désactivé (par défaut) : le Fondateur est traité comme un citoyen.
+    if (!isFounderModeActive()) return false;
 
     if (isSupremeFounder(firebaseUser) || isSupremeFounder(user)) {
       return true;

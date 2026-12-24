@@ -1,0 +1,35 @@
+# Rapport claude-a-decoupage n°5
+
+- Bloc déplacé : « catalogue d'avatars + prix de lancement + packs de jetons », lignes 15564-16023 de server.ts (avant, sur le commit `39a0191`)
+  - Fin réelle légèrement différente de l'estimation (~16044) : la route `POST /api/admin/tokens/packs/seed` se termine en réalité ligne 16023. Les lignes 16024-16044 (juste après) sont deux appels DÉJÀ modularisés (`registerSecurityPackRoutes`, `registerWatcherNumberRoutes`), intercalés avant `registerAuthorNotificationRoutes` — non touchés, laissés à leur place, même situation que le bloc PRO BUSINESS au lot n°1.
+- Module créé : `server/avatars/avatarCatalog.ts`
+- Fonction : `registerAvatarCatalogRoutes(app, deps)` — renvoie : rien (aucun nom défini dans ce bloc n'est utilisé ailleurs dans server.ts)
+- Routes trouvées : **7** (la consigne disait « (8) » mais ne listait que 7 chemins ; j'ai compté exactement les 7 chemins listés, aucun de plus) :
+  - `POST /api/admin/avatars/seed`
+  - `POST /api/admin/avatars/update`
+  - `GET /api/pricing/launch`
+  - `GET /api/tokens/packs`
+  - `POST /api/admin/tokens/packs/update`
+  - `POST /api/admin/tokens/packs/delete`
+  - `POST /api/admin/tokens/packs/seed`
+- Dépendances passées (`AvatarCatalogRoutesDeps`) :
+  - `getAdminDb: () => adminDb`
+  - `verifySupremeFounder` (fonction définie dans server.ts même → deps)
+  - `assertModuleOperationalForCitizen` (idem)
+  - `publicErrorMessage` (idem — en réalité importée dans server.ts mais passée via deps ici pour cohérence avec le style wrapper du module ; aurait pu être réimportée directement depuis `../security/publicError`, les deux fonctionnent)
+  - `getEffectivePrice` (fonction `export`ée mais définie dans server.ts même, utilisée ailleurs → deps, même schéma que `getR2Client`)
+  - `readLaunchSold` (idem, fonction définie dans server.ts, utilisée ailleurs → deps)
+  - Import statique refait directement dans le module : `LAUNCH_OFFERS` depuis `../../src/config/launchPricing` (toujours utilisé ailleurs dans server.ts, donc laissé aussi dans l'import de server.ts)
+  - Imports dynamiques internes aux routes, chemins corrigés : `"./src/config/avatarShop"` → `"../../src/config/avatarShop"` (×3), `"./server/premiumAvatarAssets"` → `"../premiumAvatarAssets"` (×1). `await import("sharp")` laissé tel quel (paquet externe).
+- Ligne d'import ajoutée dans server.ts : `import { registerAvatarCatalogRoutes } from "./server/avatars/avatarCatalog";` juste après `import { registerReportAnalyzeRoutes } from "./server/community/reportAnalyze";` (emplacement imposé)
+- Imports retirés dans server.ts : `launchRemaining` retiré de l'import `./src/config/launchPricing` (devenu inutile — seule occurrence restante était la ligne d'import elle-même). `LAUNCH_OFFERS` conservé (toujours utilisé à 2 autres endroits de server.ts).
+- Tests modifiés : aucun. `python3 tools/split/scan.py` signale 3 littéraux dans **AuditFixesDec3.test.ts** (`/api/pricing/launch`, `req.body?.applyPriceGrid === true`, `'${id}'`) — fichier interdit (le chef de chantier s'en occupe), donc non touché.
+- Résultat verify.sh : syntaxe OK / noms OK (aucun avertissement hors les 2 `setImmediate` attendus) / routes identiques (435) / imports OK
+- Résultat identite.py : `DIFFERENCES : 3` = 2 lignes dues à la correction de chemin `"./server/premiumAvatarAssets"` → `"../premiumAvatarAssets"` (transformation permise par la procédure mais non auto-tolérée par l'outil, contrairement au préfixe `"./src/"`) + l'accolade finale attendue.
+- Tests exécutés (`npx vitest run`), comparaison avant/après via `git stash` :
+  - `AuditFixesDec3.test.ts` + `ServerSplitSmoke.test.ts` : **24 → 26 échecs** (+2, attendus et confirmés) : les tests "Prix de lancement Pro : compteur réel tenu par le serveur" (ligne 667, littéral `/api/pricing/launch`) et "Packs de la Boutique" (ligne 1323, littéral `applyPriceGrid`) échouent désormais car ce texte n'est plus dans `server.ts` mais dans le nouveau module. Le reste des échecs flaggés par scan.py (les 4 occurrences de `'${id}'`, lignes 1039/1317/1390/1404) sont des faux positifs — tests sur des catalogues d'auras/cadres non liés à ce bloc, déjà présents dans les 24 échecs préexistants, inchangés.
+- Points d'attention :
+  - Écart mineur sur la fin de bloc (16023 au lieu de ~16044) à cause des 2 appels déjà modularisés intercalés — même pattern déjà rencontré au lot n°1, documenté ici pour transparence.
+  - Les 2 nouveaux échecs dans `AuditFixesDec3.test.ts` sont la conséquence directe et attendue du déplacement ; fichier non modifié conformément à la consigne.
+  - Fichiers et lignes interdits (`founderMode.ts`, `useFounderMode.ts`, `FounderModeSwitch.tsx`, lignes « Mode Fondateur » de `SettingsView.tsx`) non touchés.
+  - Aucun push vers `main`, aucune PR, aucune fusion — uniquement `git push origin claude-a-decoupage`.

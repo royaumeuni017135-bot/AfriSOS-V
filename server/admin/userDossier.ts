@@ -1,3 +1,4 @@
+import { publicErrorMessage } from "../security/publicError";
 import type { Express, Request, Response } from "express";
 
 /**
@@ -207,7 +208,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       await audit(db, actor, "*", "USERS_ORPHANS_PURGED", { purged });
       return res.json({ success: true, purged });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 
@@ -231,7 +232,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       await audit(db, actor, "*", "USERS_DUPLICATES_CLEANED", { trashed, skipped: skipped.length });
       return res.json({ success: true, trashed, skipped });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 
@@ -276,7 +277,14 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       const credits = await safe(async () => { const s = await db.collection("creditAccounts").doc(uid).get(); return s.exists ? Number(s.data()?.availableCredits || 0) : 0; }, 0);
       const sub = await safe(async () => { const s = await db.collection("subscriptions").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
       const trust = await safe(async () => { const s = await db.collection("userTrust").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
+      const pushDevices = await safe(async () => (await db.collection("users").doc(uid).collection("push_tokens").get()).size, 0);
       const trash = await safe(async () => { const s = await db.collection("accountTrash").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
+      const ledger = await safe(async () => (await db.collection("tokenLedger").where("uid", "==", uid).limit(300).get()).docs.map((d: any) => d.data()), [] as any[]);
+      ledger.sort((a: any, b: any) => iso(b.createdAt).localeCompare(iso(a.createdAt)));
+      const testReceived = ledger.filter((l: any) => l.type === "founder_test_credit").reduce((n: number, l: any) => n + Number(l.amount || 0), 0);
+      const testBalance = !protectedAcc ? 0 : await safe(async () => { const t = await db.collection("users").doc(uid).collection("tokenWallet").doc("test").get(); return t.exists ? Number(t.data()?.balance || 0) : 0; }, 0);
+      const inventoryCount = await safe(async () => (await db.collection("users").doc(uid).collection("avatarInventory").get()).size, 0);
+      const referralCode = await safe(async () => { const s = await db.collection("referralOwners").doc(uid).get(); return s.exists ? clip(s.data()?.code, 30) : ""; }, "");
 
       return res.json({
         success: true,
@@ -289,6 +297,8 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
           phone: maskPhone(u.phone || u.phoneNumber),
           phoneVerified: !!(u.phoneVerified || u.isPhoneVerified),
           city: clip(u.city || u.location?.city, 60),
+          homeZone: clip([u.homeZoneName, u.homeZoneDistrict].filter(Boolean).join(" · "), 100),
+          homeZoneAt: iso(u.homeZoneAt),
           role: clip(u.role, 30), status: u.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
           accountStatus: clip(u.accountStatus, 30),
           createdAt: iso(u.createdAt) || authInfo?.createdAt || "",
@@ -299,6 +309,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
           deletionScheduledFor: iso(u.deletionScheduledFor),
         },
         auth: authInfo,
+        notifications: { devices: Number(pushDevices) || 0 },
         activity: {
           publicationsCount: pubCount, incidentsCount: incCount, sosCount, feedbackCount,
           recentPublications: pubs.sort(byDate).slice(0, 8).map((p: any) => ({
@@ -313,6 +324,11 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
           tokens: wallet, credits,
           subscription: sub ? { plan: sub.plan || sub.planId || "", status: sub.status || "", expiresAt: iso(sub.expiresAt || sub.expiryDate || sub.endDate) } : null,
         },
+        tokenRegister: {
+          testReceived, testBalance,
+          ledger: ledger.slice(0, 40).map((l: any) => ({ type: clip(l.type, 40), amount: Number(l.amount || 0), balanceAfter: Number(l.balanceAfter ?? 0), note: clip(l.note || l.reason, 120), testOnly: !!l.testOnly || l.type === "founder_test_credit", createdAt: iso(l.createdAt) })),
+          inventoryCount, referralCode,
+        },
         trust: trust ? { score: trust.score ?? null } : null,
         trash: trash ? { requestedAt: iso(trash.requestedAt), scheduledFor: iso(trash.scheduledFor) } : null,
       });
@@ -322,10 +338,101 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
     }
   });
 
+  // ---------- Retirer des jetons (révocation) : motif obligatoire, ledger + journal ----------
+  app.post("/api/admin/users/:uid/tokens/debit", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const uid = String(req.params.uid || "");
+    if (!UID_RE.test(uid)) return res.status(400).json({ success: false, error: "Identifiant invalide." });
+    const amount = Math.floor(Number(req.body?.amount));
+    const reason = clip(req.body?.reason, 200);
+    if (!(amount >= 1 && amount <= 1_000_000)) return res.status(400).json({ success: false, error: "Montant invalide." });
+    if (reason.length < 8) return res.status(400).json({ success: false, error: "Indique un motif (8 caractères minimum)." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base indisponible." });
+    try {
+      const userSnap = await db.collection("users").doc(uid).get();
+      if (!userSnap.exists) return res.status(404).json({ success: false, error: "Compte introuvable." });
+      const nowIso = new Date().toISOString();
+      const mainRef = db.collection("users").doc(uid).collection("tokenWallet").doc("main");
+      const curRef = db.collection("users").doc(uid).collection("tokenWallet").doc("current");
+      const ledgerRef = db.collection("tokenLedger").doc();
+      let newBalance = 0;
+      await db.runTransaction(async (tx: any) => {
+        const m = await tx.get(mainRef);
+        const c = m.exists ? null : await tx.get(curRef);
+        const before = Math.floor(Number(m.exists ? m.data()?.balance : (c?.exists ? c.data()?.balance : 0)) || 0);
+        if (amount > before) throw new Error("INSUFFICIENT");
+        newBalance = before - amount;
+        tx.set(mainRef, { balance: newBalance, updatedAt: nowIso, updatedBy: actor.uid || "" }, { merge: true });
+        tx.set(curRef, { balance: newBalance, updatedAt: nowIso, updatedBy: actor.uid || "" }, { merge: true });
+        tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "founder_debit", amount: -amount, balanceAfter: newBalance, note: reason, performedBy: actor.uid || "", createdAt: nowIso });
+      });
+      await audit(db, actor, uid, "FOUNDER_TOKENS_DEBIT", { amount, reason, newBalance });
+      return res.json({ success: true, amount, newBalance });
+    } catch (e: any) {
+      if (e?.message === "INSUFFICIENT") return res.status(400).json({ success: false, error: "Le solde de cet utilisateur est inférieur à ce montant." });
+      console.error("[user-tokens-debit]", e?.message || e);
+      return res.status(500).json({ success: false, error: "Retrait impossible pour le moment." });
+    }
+  });
+
   // ---------- Suspendre / réactiver ----------
   // Lecture TRACÉE du chat d'un citoyen avec Raphaël : motif obligatoire, journal écrit AVANT la lecture, 10 lectures par heure max.
   // Le Fondateur n'a pas de lecture permanente (règles Firestore) : l'accès passe uniquement par ici.
   const chatReads = new Map<string, number[]>();
+  // ---------- Assistance : toutes les conversations d'un citoyen (ouvertes et archivées), lecture seule ----------
+  // Chaque conversation clôturée reste une archive ; un nouveau message après clôture ouvre une nouvelle conversation.
+  app.get("/api/admin/users/:uid/support", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const uid = String(req.params.uid || "");
+    if (!UID_RE.test(uid)) return res.status(400).json({ success: false, error: "Identifiant invalide." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base indisponible." });
+    try {
+      const snap = await db.collection("supportConversations").where("userId", "==", uid).get();
+      const conversations = snap.docs.map((d: any) => {
+        const c: any = d.data() || {};
+        return {
+          id: d.id,
+          status: String(c.status || ""),
+          createdAt: String(c.createdAt || ""),
+          updatedAt: String(c.updatedAt || ""),
+          closedAt: String(c.closedAt || (c.status === "CLOSED" ? c.updatedAt || "" : "")),
+          preview: String(c.lastMessagePreview || "").slice(0, 120),
+        };
+      }).sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 100);
+      return res.json({ success: true, conversations });
+    } catch (e: any) {
+      console.error("[user support list]", e?.message || e);
+      return res.status(500).json({ success: false, error: "Lecture impossible pour le moment." });
+    }
+  });
+
+  app.get("/api/admin/users/:uid/support/:convId", async (req: Request, res: Response) => {
+    const actor = await guard(req, res); if (!actor) return;
+    const uid = String(req.params.uid || "");
+    const convId = String(req.params.convId || "");
+    if (!UID_RE.test(uid) || !/^[A-Za-z0-9_-]{8,64}$/.test(convId)) return res.status(400).json({ success: false, error: "Identifiant invalide." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base indisponible." });
+    try {
+      const convRef = db.collection("supportConversations").doc(convId);
+      const conv = await convRef.get();
+      // La conversation doit appartenir à ce citoyen : on ne lit jamais celle d'un autre
+      if (!conv.exists || (conv.data() || {}).userId !== uid) return res.status(404).json({ success: false, error: "Conversation introuvable." });
+      const ms = await convRef.collection("messages").orderBy("createdAt").limit(400).get();
+      const messages = ms.docs.map((m: any) => {
+        const x: any = m.data() || {};
+        const ts = x.createdAt && typeof x.createdAt.toDate === "function" ? x.createdAt.toDate().toISOString() : "";
+        return { id: m.id, from: x.senderRole === "FOUNDER" ? "team" : x.senderRole === "BOT" ? "bot" : "user", text: String(x.text || "").slice(0, 2000), at: ts };
+      });
+      return res.json({ success: true, messages });
+    } catch (e: any) {
+      console.error("[user support read]", e?.message || e);
+      return res.status(500).json({ success: false, error: "Lecture impossible pour le moment." });
+    }
+  });
+
   app.post("/api/admin/users/:uid/raphael-chat", async (req: Request, res: Response) => {
     const actor = await guard(req, res); if (!actor) return;
     const uid = String(req.params.uid || "");
@@ -393,7 +500,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       await audit(db, actor, uid, suspend ? "USER_SUSPENDED" : "USER_REACTIVATED", { reason });
       return res.json({ success: true, status: suspend ? "SUSPENDED" : "ACTIVE" });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 
@@ -418,7 +525,7 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       await audit(db, actor, uid, "USER_TRASHED", { scheduledFor });
       return res.json({ success: true, scheduledFor });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 }

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import SosSendModeSettings from './SosSendModeSettings';
+import { getSosSendMode, sendAutoSmsToContact, type SosSendMode } from '../services/SosSendModeService';
 import { 
   X, 
   PhoneCall, 
@@ -101,6 +103,9 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const [isSharingLocation, setIsSharingLocation] = useState(false);
   const [activeShareId, setActiveShareId] = useState<string | null>(null);
   const [contactNotifications, setContactNotifications] = useState<Record<string, 'livré' | 'échec'>>({});
+  // Message honnête quand aucun SMS n'a pu partir (mode test, solde, plafond…) : jamais « envoyé » à tort
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const [sosSendMode, setSosSendModeState] = useState<SosSendMode>(() => getSosSendMode());
 
   // Drill mode (Mode Exercice à blanc : 0 écriture, 0 envoi)
   const isDrillCountdownRef = useRef(false);
@@ -321,15 +326,10 @@ export const SOSModal: React.FC<SOSModalProps> = ({
   const fallbackPositionText = hasRealGps
     ? (positionResult?.addressName || 'Position GPS en direct')
     : lastKnownPosition
-      ? `Dernier lieu connu : ${lastKnownPosition.addressName || lastKnownPosition.city || `${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)}`} (https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)})`
+      ? `Dernier lieu connu : ${lastKnownPosition.addressName || lastKnownPosition.city || `${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)}`} `
       : 'Position GPS indisponible';
 
   const accuracyStr = hasRealGps && positionResult?.accuracy ? `±${positionResult.accuracy}m` : 'Indisponible';
-  const mapsUrl = hasRealGps && positionResult 
-    ? `https://maps.google.com/?q=${positionResult.lat.toFixed(5)},${positionResult.lng.toFixed(5)}` 
-    : lastKnownPosition
-      ? `https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
-      : 'Position GPS indisponible (Activer la géolocalisation)';
   
   const user = UserRepository.get() || {
     id: auth?.currentUser?.uid || 'guest_user',
@@ -513,18 +513,12 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       const dev = deviceStatus || await DeviceStatusService.getDeviceStatus();
 
       let ensuredShareId = activeShareId;
-      if (!ensuredShareId && pos && pos.locationAvailable) {
-        try {
-          const shared = await ShareLocationService.createShare(
-            pos,
-            auth?.currentUser?.uid || user.id,
-            firstNameOnly,
-            60
-          );
-          ensuredShareId = shared.shareId;
-          setActiveShareId(shared.shareId);
-        } catch {}
-      }
+      // Le lien de suivi se crée en même temps que l'enregistrement du SOS (plus de temps perdu à attendre).
+      const sharePromise: Promise<string | null> = (!ensuredShareId && pos && pos.locationAvailable)
+        ? ShareLocationService.createShare(pos, auth?.currentUser?.uid || user.id, firstNameOnly, 60)
+            .then((shared) => shared.shareId as string)
+            .catch(() => null)
+        : Promise.resolve(null);
 
       const created = await SOSRepository.triggerSOS({
         emergencyType: selectedEmergencyType,
@@ -534,6 +528,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
         emergencyContactsNotified: contacts.map(c => c.id)
       });
 
+      const newShareId = await sharePromise;
+      if (newShareId) {
+        ensuredShareId = newShareId;
+        setActiveShareId(newShareId);
+      }
       if (ensuredShareId) {
         created.shareId = ensuredShareId;
         SOSRepository.setActiveSOS(created);
@@ -541,10 +540,15 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
       setActiveSOS(created);
       setContactNotifications({});
+      setNoticeMessage("✅ SOS enregistré. Alerte de tes proches en cours…");
+      setIsLoadingStatus(false);
+      setIsTriggering(false);
 
       let sentCount = 0;
       const isOnlineNow = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 
+      // L'envoi aux proches (SMS, notification) se fait en arrière-plan : l'écran n'attend plus.
+      void (async () => {
       if (isOnlineNow) {
         let token = '';
         if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') {
@@ -574,6 +578,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             body: JSON.stringify({
               sosId: created.id,
               shareId: ensuredShareId || undefined,
+              skipSms: getSosSendMode() === 'manual' ? true : undefined,
               contacts: contacts.slice(0, 5).map(c => ({
                 id: c.id,
                 name: c.name,
@@ -628,6 +633,9 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
             if (Object.keys(initialStatuses).length > 0) {
               setContactNotifications((prev) => ({ ...prev, ...initialStatuses }));
             }
+            if (data && typeof data.message === 'string' && sentCount === 0 && (data.disabled === true || data.smsReason || data.success === false)) {
+              setSmsNotice(String(data.message).slice(0, 400));
+            }
           }
         } catch (err) {
           console.warn('[SOSModal] Server SMS notify-contacts warning:', err);
@@ -646,6 +654,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
       } else {
         setNoticeMessage(SOS_NO_AUTO_SMS_MESSAGE);
       }
+      })().catch((bgErr) => console.warn('[SOSModal] Background notify error:', bgErr));
     } catch (e) {
       console.error('[SOSModal] Trigger error:', e);
       setNoticeMessage("Échec du déclenchement SOS. Veuillez réessayer.");
@@ -873,6 +882,30 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
     }
   };
 
+  /** Bouton SMS : en mode automatique, le serveur envoie le SMS ; sinon (ou en cas d'échec) on ouvre le SMS du téléphone. */
+  const handleSmsButtonClick = (e: React.MouseEvent, contactId: string, fallbackHref: string) => {
+    if (sosSendMode !== 'auto') return; // manuel : le lien sms: s'ouvre normalement
+    e.preventDefault();
+    setNoticeMessage('Envoi du SMS…');
+    (async () => {
+      let token = '';
+      try {
+        if (auth?.currentUser && typeof auth.currentUser.getIdToken === 'function') token = await auth.currentUser.getIdToken();
+      } catch {
+        token = '';
+      }
+      const r = await sendAutoSmsToContact({ contactId, sosId: (activeSOS as any)?.id, token });
+      if (r.ok) {
+        setNoticeMessage('✓ SMS remis à l\'opérateur. S\'il n\'arrive pas, vérifie le numéro et le réseau de ton proche.');
+        setTimeout(() => setNoticeMessage(null), 6000);
+      } else {
+        setNoticeMessage(r.message);
+        setTimeout(() => setNoticeMessage(null), 3500);
+        window.location.href = fallbackHref;
+      }
+    })();
+  };
+
   const handleRecordProposedContact = async (contactId: string) => {
     if (!activeSOS) return;
     try {
@@ -963,7 +996,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
         {/* Notice Toast */}
         {noticeMessage && (
-          <div className="mb-3 p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C6D14] text-xs font-semibold flex items-center justify-between gap-2 animate-in fade-in">
+          <div className="mb-3 p-3 rounded-2xl bg-[#141414] light:bg-[#F7F4EC] border border-[#D4AF37]/50 light:border-[#D4AF37]/50 text-[#D4AF37] light:text-[#5C4508] text-xs font-bold flex items-center justify-between gap-2 animate-in fade-in">
             <div className="flex items-center gap-2">
               <AlertOctagon className="w-4 h-4 shrink-0 text-[#D4AF37] light:text-[#8C6D14]" />
               <span>{noticeMessage}</span>
@@ -1025,7 +1058,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
 
               {/* Bouton de synchronisation offline si réseau revenu */}
               {activeSOS.status === 'QUEUED_OFFLINE' && (
-                <div className="flex items-center justify-between p-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs">
+                <div className="flex items-center justify-between p-2 rounded-xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 light:border-amber-400 text-amber-400 light:text-amber-900 text-xs">
                   <span className="text-[11px]">En attente de connexion pour transmission centrale.</span>
                   <button
                     onClick={handleRetrySync}
@@ -1070,7 +1103,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   const positionText = positionLink
                     ? `Position en direct : ${positionLink}`
                     : lastKnownPosition
-                      ? `Dernier lieu connu : https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
+                      ? `Dernier lieu connu : ${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)} (ouvre https://afrisos.online)`
                       : "Position indisponible";
                   const shortMsg = `${firstNameOnly} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
 
@@ -1101,7 +1134,8 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                       <div className="flex gap-2">
                         <a
                           href={`sms:${normPhone}?body=${encodeURIComponent(shortMsg)}`}
-                          onClick={() => {
+                          onClick={(e) => {
+                            handleSmsButtonClick(e, currentContact.id, `sms:${normPhone}?body=${encodeURIComponent(shortMsg)}`);
                             handleRecordProposedContact(currentContact.id);
                             if (autoContactIndex + 1 < contacts.length) {
                               setAutoContactIndex(autoContactIndex + 1);
@@ -1147,7 +1181,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                         )}
                       </div>
                       {!isOnline && currentContact.whatsappEnabled && (
-                        <p className="text-[9px] font-mono text-amber-500 text-center">
+                        <p className="text-[9px] font-mono text-amber-500 light:text-amber-900 text-center">
                           ℹ️ WhatsApp est désactivé hors ligne (SMS disponible).
                         </p>
                       )}
@@ -1193,7 +1227,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                       const positionText = positionLink
                         ? `Position en direct : ${positionLink}`
                         : lastKnownPosition
-                          ? `Dernier lieu connu : https://maps.google.com/?q=${lastKnownPosition.lat.toFixed(5)},${lastKnownPosition.lng.toFixed(5)}`
+                          ? `Dernier lieu connu : ${lastKnownPosition.lat.toFixed(5)}, ${lastKnownPosition.lng.toFixed(5)} (ouvre https://afrisos.online)`
                           : "Position indisponible";
                       const shortMsg = `${firstNameOnly} a déclenché une alerte SOS AfriSOS à ${zoneName}. ${positionText}. Appelle-le ou prévenez les secours (170/180/185).`;
 
@@ -1240,6 +1274,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                                   setTimeout(() => setNoticeMessage(null), 3000);
                                   return;
                                 }
+                                handleSmsButtonClick(e, c.id, `sms:${normPhone}?body=${encodeURIComponent(shortMsg)}`);
                                 handleRecordProposedContact(c.id);
                               }}
                               className={`px-2.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 min-h-[38px] ${
@@ -1290,6 +1325,11 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                     })}
                   </div>
                 )}
+                {smsNotice && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 light:border-amber-400 text-xs font-semibold text-amber-200 light:text-amber-950">
+                    {smsNotice}
+                  </div>
+                )}
                 {Object.entries(contactNotifications).filter(([cid]) => !contacts.some((c) => c.id === cid)).length > 0 && (
                   <div className="p-2.5 rounded-xl bg-black/40 border border-white/10 space-y-1 text-xs font-mono">
                     {Object.entries(contactNotifications)
@@ -1305,12 +1345,12 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                   </div>
                 )}
                 {!auth?.currentUser && (
-                  <p data-testid="sos-guest-warning" className="text-[9px] font-mono text-amber-500 bg-amber-500/10 p-1.5 rounded-xl border border-amber-500/30 text-center font-bold">
+                  <p data-testid="sos-guest-warning" className="text-[9px] font-mono text-amber-500 light:text-amber-900 bg-amber-500/10 light:bg-amber-50 p-1.5 rounded-xl border border-amber-500/30 light:border-amber-400 text-center font-bold">
                     ⚠️ Vous n'êtes pas connecté : l'alerte reste sur ce téléphone et n'est pas transmise au réseau. Utilisez les boutons SMS/WhatsApp et appelez les secours.
                   </p>
                 )}
                 {!hasRealGps && (
-                  <p className="text-[9px] font-mono text-amber-500 bg-amber-500/10 p-1.5 rounded-xl border border-amber-500/30 text-center font-bold">
+                  <p className="text-[9px] font-mono text-amber-500 light:text-amber-900 bg-amber-500/10 light:bg-amber-50 p-1.5 rounded-xl border border-amber-500/30 light:border-amber-400 text-center font-bold">
                     ⚠️ Position GPS indisponible : les messages d'alerte SOS seront envoyés sans lien de cartographie.
                   </p>
                 )}
@@ -1759,24 +1799,25 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                             <span className="text-[10px] text-gray-400 light:text-[#2C2C2C] font-mono font-bold block truncate">{c.phone}</span>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                          <div className="flex items-center gap-1 shrink-0 justify-end">
                             {status !== 'VERIFIED' && (
                               <button
                                 type="button"
                                 data-testid={`contact-invite-btn-${c.id}`}
                                 onClick={() => handleInviteContact(c)}
                                 disabled={invitingContactId === c.id}
-                                className="px-2 py-1.5 rounded-lg bg-[#D4AF37]/20 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#8C6D14] hover:bg-[#D4AF37] hover:text-black transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px] cursor-pointer disabled:opacity-50"
-                                title="Générer un lien d'invitation 48h (0 SMS serveur)"
+                                aria-label="Inviter"
+                                className="w-8 h-8 rounded-lg bg-[#D4AF37]/20 light:bg-[#F5EAC4] text-[#D4AF37] light:text-[#8C6D14] hover:bg-[#D4AF37] hover:text-black transition-all font-bold text-[11px] flex items-center justify-center cursor-pointer disabled:opacity-50"
+                                title="Inviter : générer un lien d'invitation 48h (0 SMS serveur)"
                               >
-                                <Share2 className="w-3 h-3" />
-                                <span>{invitingContactId === c.id ? '...' : 'Inviter'}</span>
+                                {invitingContactId === c.id ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />}
                               </button>
                             )}
                             <a
                               href={`tel:${c.phone}`}
                               data-testid={`contact-tel-link-${c.id}`}
-                              className="px-2 py-1.5 rounded-lg bg-white/10 light:bg-[#EFECE3] text-gray-200 light:text-[#1A1A1A] hover:bg-white/20 transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
+                              aria-label="Appeler"
+                              className="w-8 h-8 rounded-lg bg-white/10 light:bg-[#EFECE3] text-gray-200 light:text-[#1A1A1A] hover:bg-white/20 transition-all font-bold text-[11px] flex items-center justify-center"
                               title="Appeler (fonctionne hors ligne)"
                             >
                               <PhoneCall className="w-3.5 h-3.5" />
@@ -1784,25 +1825,27 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                             <a
                               href={`sms:${c.phone}?body=${encodeURIComponent(structuredMessage)}`}
                               data-testid={`contact-sms-link-${c.id}`}
-                              className="px-2.5 py-1.5 rounded-lg bg-blue-600/20 light:bg-[#EBF3FE] text-blue-400 light:text-[#004085] hover:bg-blue-600 hover:text-white transition-all font-black text-[11px] flex items-center gap-1 min-h-[36px]"
+                              onClick={(e) => handleSmsButtonClick(e, c.id, `sms:${c.phone}?body=${encodeURIComponent(structuredMessage)}`)}
+                              className="h-8 px-2 rounded-lg bg-blue-600/20 light:bg-[#EBF3FE] text-blue-400 light:text-[#004085] hover:bg-blue-600 hover:text-white transition-all font-black text-[10px] flex items-center gap-1"
                               title="Envoyer SMS"
                             >
-                              <MessageSquare className="w-3.5 h-3.5 text-blue-400 light:text-[#004085]" />
+                              <MessageSquare className="w-3 h-3 text-blue-400 light:text-[#004085]" />
                               <span>SMS</span>
                             </a>
                             <a
                               href={`https://wa.me/${c.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(structuredMessage)}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="btn-whatsapp-action btn-whatsapp px-2.5 py-1.5 rounded-lg bg-emerald-600/20 light:bg-[#E8F8F5] text-emerald-400 light:text-[#075E54] hover:bg-emerald-600 hover:text-white transition-all font-bold text-[11px] flex items-center gap-1 min-h-[36px]"
+                              aria-label="WhatsApp"
+                              className="btn-whatsapp-action btn-whatsapp h-8 px-2 rounded-lg bg-emerald-600/20 light:bg-[#E8F8F5] text-emerald-400 light:text-[#075E54] hover:bg-emerald-600 hover:text-white transition-all font-bold text-[10px] flex items-center gap-1"
                               title="WhatsApp"
                             >
-                              <Send className="w-3.5 h-3.5 text-emerald-400 light:text-[#075E54]" />
-                              <span>WhatsApp</span>
+                              <Send className="w-3 h-3 text-emerald-400 light:text-[#075E54]" />
+                              <span>WA</span>
                             </a>
                             <button
                               onClick={() => handleRemoveContact(c.id)}
-                              className="p-1.5 rounded-lg bg-white/5 light:bg-[#EFECE3] text-gray-400 light:text-[#1A1A1A] hover:text-red-500 transition-all min-h-[36px] flex items-center justify-center cursor-pointer"
+                              className="w-8 h-8 rounded-lg bg-white/5 light:bg-[#EFECE3] text-gray-400 light:text-[#1A1A1A] hover:text-red-500 transition-all flex items-center justify-center cursor-pointer"
                               title="Supprimer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1827,7 +1870,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                                 className="px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-400 light:bg-emerald-100 light:text-emerald-800 font-bold text-[10px] flex items-center gap-1 hover:bg-emerald-600 hover:text-white transition-all"
                               >
                                 <Send className="w-3 h-3" />
-                                <span>WhatsApp (48h)</span>
+                                <span>WA 48h</span>
                               </a>
                               <button
                                 type="button"
@@ -1836,7 +1879,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                                 className="px-2 py-1 rounded-lg bg-[#D4AF37]/20 text-[#D4AF37] light:bg-[#F5EAC4] light:text-[#8C6D14] font-bold text-[10px] flex items-center gap-1 hover:bg-[#D4AF37] hover:text-black transition-all cursor-pointer"
                               >
                                 {copiedInviteId === c.id ? <Check className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}
-                                <span>{copiedInviteId === c.id ? 'Copié' : 'Copier le lien'}</span>
+                                <span className="sr-only">{copiedInviteId === c.id ? 'Copié' : 'Copier le lien'}</span>
                               </button>
                             </div>
                           </div>
@@ -1884,6 +1927,10 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
                 </button>
               )
             )}
+          </div>
+
+          <div className="flex justify-end">
+            <SosSendModeSettings onChange={setSosSendModeState} />
           </div>
 
           {activeSOS && activeShareId && (
@@ -2011,49 +2058,49 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
   return (
     <div
       data-testid="trusted-contact-confirm-page"
-      className="h-[100vh] h-[100dvh] min-h-[100vh] min-h-[100dvh] afrisos-dvh afrisos-ios-dvh afrisos-min-dvh afrisos-ios-min-dvh overflow-y-auto bg-[#0A0A0A] text-white flex items-center justify-center p-4"
+      className="h-[100vh] h-[100dvh] min-h-[100vh] min-h-[100dvh] afrisos-dvh afrisos-ios-dvh afrisos-min-dvh afrisos-ios-min-dvh overflow-y-auto bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-md rounded-3xl bg-[#141414] border border-white/10 p-6 shadow-2xl space-y-5">
+      <div className="w-full max-w-md rounded-3xl bg-[#141414] light:bg-white border border-white/10 light:border-[#E5E0D5] p-6 shadow-2xl space-y-5">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-6 h-6 text-[#D4AF37]" />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#D4AF37] light:text-[#8A6A12]">
               AfriSOS • Cercle de confiance
             </p>
-            <h1 className="text-base font-black text-white">
+            <h1 className="text-base font-black text-white light:text-[#171513]">
               Confirmation de contact d'urgence
             </h1>
           </div>
         </div>
 
         {loading ? (
-          <div className="py-6 text-center text-xs text-gray-400">
+          <div className="py-6 text-center text-xs text-gray-400 light:text-[#4A4540]">
             Vérification du lien d'invitation...
           </div>
         ) : error ? (
           <div
             data-testid="confirm-contact-error"
-            className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold"
+            className="p-4 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-400 text-red-300 light:text-red-900 text-xs font-semibold"
           >
             {error}
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-black/40 border border-white/10 space-y-2">
+            <div className="p-4 rounded-2xl bg-black/40 light:bg-[#F6F1E6] border border-white/10 light:border-[#E5E0D5] space-y-2">
               <p
                 data-testid="confirm-contact-headline"
-                className="text-sm font-bold text-white leading-snug"
+                className="text-sm font-bold text-white light:text-[#171513] leading-snug"
               >
                 {inviterName} souhaite t'ajouter comme contact de confiance AfriSOS
               </p>
               {contactName && (
-                <p className="text-xs text-gray-400">
-                  Contact concerné : <strong className="text-gray-200">{contactName}</strong>
+                <p className="text-xs text-gray-400 light:text-[#4A4540]">
+                  Contact concerné : <strong className="text-gray-200 light:text-[#171513]">{contactName}</strong>
                 </p>
               )}
-              <p className="text-xs text-gray-400 leading-relaxed">
+              <p className="text-xs text-gray-400 light:text-[#4A4540] leading-relaxed">
                 En acceptant, tu pourras être prévenu(e) uniquement si {inviterName} déclenche une alerte SOS d'urgence. Tu peux refuser ou te retirer à tout moment.
               </p>
             </div>
@@ -2063,8 +2110,8 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
                 data-testid="confirm-contact-feedback"
                 className={`p-3 rounded-xl text-xs font-bold border ${
                   status === 'VERIFIED'
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                    : 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                    ? 'bg-emerald-500/15 light:bg-emerald-50 border-emerald-500/40 light:border-emerald-600 text-emerald-300 light:text-emerald-900'
+                    : 'bg-amber-500/15 light:bg-amber-50 border-amber-500/40 light:border-amber-400 text-amber-300 light:text-amber-900'
                 }`}
               >
                 {feedback}
@@ -2074,7 +2121,7 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
             {expired && status === 'PENDING' ? (
               <div
                 data-testid="confirm-contact-expired"
-                className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold"
+                className="p-3.5 rounded-2xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/30 light:border-amber-400 text-amber-300 light:text-amber-900 text-xs font-semibold"
               >
                 Ce lien de confirmation a expiré (validité 48h). Demande à {inviterName} de te renvoyer une invitation.
               </div>
@@ -2094,14 +2141,14 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
                   data-testid="confirm-contact-refuse-btn"
                   disabled={submitting}
                   onClick={() => handleDecision('refuse')}
-                  className="py-3 px-4 rounded-2xl bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-red-300 font-black text-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="py-3 px-4 rounded-2xl bg-red-600/20 light:bg-red-50 hover:bg-red-600/30 border border-red-500/40 light:border-red-500 text-red-300 light:text-red-800 font-black text-xs transition-all cursor-pointer disabled:opacity-50"
                 >
                   Je refuse
                 </button>
               </div>
             ) : status === 'VERIFIED' ? (
               <div className="space-y-3">
-                <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                <div className="p-3.5 rounded-2xl bg-emerald-500/10 light:bg-emerald-50 border border-emerald-500/30 light:border-emerald-600 text-emerald-300 light:text-emerald-900 text-xs font-semibold flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>Statut actuel : Vérifié. Tu fais partie du Cercle de confiance de {inviterName}.</span>
                 </div>
@@ -2110,7 +2157,7 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
                   data-testid="confirm-contact-withdraw-btn"
                   disabled={submitting}
                   onClick={() => handleDecision('withdraw')}
-                  className="w-full py-2.5 px-4 rounded-2xl bg-red-600/15 hover:bg-red-600/25 border border-red-500/30 text-red-300 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                  className="w-full py-2.5 px-4 rounded-2xl bg-red-600/15 light:bg-red-50 hover:bg-red-600/25 border border-red-500/30 light:border-red-500 text-red-300 light:text-red-800 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
                 >
                   Me retirer du cercle de confiance
                 </button>
@@ -2118,13 +2165,22 @@ export const TrustedContactConfirmPublicView: React.FC<{ token: string }> = ({ t
             ) : (
               <div
                 data-testid="confirm-contact-opted-out"
-                className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold"
+                className="p-3.5 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-400 text-red-300 light:text-red-900 text-xs font-semibold"
               >
                 Statut actuel : Refusé / Retiré. Tu ne recevras aucun SMS d'alerte SOS pour ce contact.
               </div>
             )}
           </div>
         )}
+
+        <button
+          type="button"
+          data-testid="confirm-contact-back-btn"
+          onClick={() => { window.location.assign('/'); }}
+          className="w-full py-3 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#c29f2f] text-black font-black text-xs transition-all cursor-pointer"
+        >
+          ← Retour à AfriSOS
+        </button>
       </div>
     </div>
   );

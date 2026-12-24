@@ -8,6 +8,7 @@ import {
   linkWithCredential,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
+  linkWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   User as FirebaseUser,
@@ -151,4 +152,42 @@ export async function confirmPasswordStepOnServer(password: string): Promise<voi
   if (res.status === 403) throw Object.assign(new Error('Mot de passe incorrect.'), { code: 'auth/wrong-password' });
   if (res.status === 429) throw Object.assign(new Error(data?.error || 'Trop de tentatives.'), { code: 'auth/too-many-requests' });
   throw new Error(data?.error || 'Vérification impossible, réessaie.');
+}
+
+/** Lie un compte Google (Gmail) au compte connecté, pour pouvoir se connecter aussi avec Google. */
+export async function linkGoogleToCurrentAccount(): Promise<void> {
+  const u = auth?.currentUser;
+  if (!u) throw new Error('Tu dois être connecté.');
+  if (getAccountPasswordInfo(u).hasGoogle) throw new Error('Un compte Google est déjà lié.');
+  await linkWithPopup(u, googleProvider);
+  try { await u.reload(); } catch { /* sans gravité */ }
+}
+
+export interface PasswordPrefs { hasPassword: boolean; google: boolean; phone: boolean; pending: boolean }
+
+/** Lit (côté serveur) où le mot de passe est demandé pour ce compte, et si la session en cours doit encore le confirmer. */
+export async function fetchPasswordPrefs(): Promise<PasswordPrefs> {
+  const u = auth?.currentUser;
+  if (!u) throw new Error('Tu dois être connecté.');
+  const token = await u.getIdToken();
+  const res = await fetch('/api/auth/password-prefs', { headers: { Authorization: `Bearer ${token}` } });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) throw new Error(data?.error || 'Lecture impossible.');
+  return { hasPassword: Boolean(data.hasPassword), google: data.google !== false, phone: data.phone === true, pending: Boolean(data.pending) };
+}
+
+/** Change le choix (le serveur exige le mot de passe pour désactiver une sécurité). */
+export async function savePasswordPrefs(patch: { google?: boolean; phone?: boolean }, password?: string): Promise<{ google: boolean; phone: boolean }> {
+  const u = auth?.currentUser;
+  if (!u) throw new Error('Tu dois être connecté.');
+  const token = await u.getIdToken();
+  const res = await fetch('/api/auth/password-prefs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ ...patch, ...(password ? { password } : {}) }),
+  });
+  const data = await res.json().catch(() => null);
+  if (res.ok && data?.success) return { google: data.google !== false, phone: data.phone === true };
+  if (res.status === 403) throw Object.assign(new Error('Mot de passe incorrect.'), { code: 'auth/wrong-password' });
+  throw new Error(data?.error || 'Changement impossible, réessaie.');
 }

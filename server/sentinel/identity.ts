@@ -145,9 +145,17 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
       const g = await gate(req, res); if (!g) return;
       const prices = await categoryPrices(g.db);
       const taken = new Set<string>((await g.db.collection("sentinelNumbers").get()).docs.map((d: any) => d.id));
+      // Numéros réservés (demande acceptée par le Fondateur, 48 h) : visibles mais non achetables par les autres
+      const nowIsoShop = new Date().toISOString();
+      const reservedFor = new Map<string, string>();
+      try {
+        const acc = await g.db.collection("sentinelNumberRequests").where("status", "==", "ACCEPTED").get();
+        acc.docs.forEach((d: any) => { const x = d.data() || {}; if (String(x.expirationDate || "") > nowIsoShop) reservedFor.set(String(x.requestedNumber), String(x.applicantUid)); });
+      } catch { /* sans réservation connue, la boutique reste utilisable */ }
       const items = allFavoriteSentinelNumbers().filter(i => !taken.has(i.number)).map(i => {
         const priceXof = sentinelPriceXof(i.category, prices);
-        return { number: i.number, category: i.category, priceXof, priceTokens: sentinelPriceTokens(priceXof) };
+        const holder = reservedFor.get(i.number);
+        return { number: i.number, category: i.category, priceXof, priceTokens: sentinelPriceTokens(priceXof), reserved: !!holder && holder !== g.uid };
       });
       res.json({ success: true, items, balance: await readBalance(g.db, g.uid) });
     } catch (e: any) { console.error("[sentinel shop]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
@@ -171,6 +179,11 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
         return res.status(409).json({ success: false, error: "Le prix a changé.", priceTokens });
       }
       const db = g.db, uid = g.uid, nowIso = new Date().toISOString();
+      // Un numéro réservé pour quelqu'un d'autre (demande acceptée, 48 h) ne peut pas être acheté en passant par la boutique
+      const resSnap = await db.collection("sentinelNumberRequests").where("requestedNumber", "==", number).get();
+      if (resSnap.docs.some((d: any) => { const x = d.data() || {}; return x.status === "ACCEPTED" && x.applicantUid !== uid && String(x.expirationDate || "") > nowIso; })) {
+        return res.status(409).json({ success: false, error: "Ce numéro est réservé pour quelqu'un d'autre pour le moment." });
+      }
       const idemRef = db.collection("idempotencyKeys").doc(`sentinel_num_buy_${uid}_${key}`);
       const numRef = db.collection("sentinelNumbers").doc(number);
       const userRef = db.collection("users").doc(uid);
@@ -215,6 +228,192 @@ export function registerSentinelIdentityRoutes(app: Express, deps: Deps) {
       }
       res.json(payload);
     } catch (e: any) { console.error("[sentinel purchase]", e); res.status(500).json({ success: false, error: "Erreur lors de l'achat." }); }
+  });
+
+  // ─── Demandes de numéro de Sentinelle (même processus que les Veilleurs) ───
+  // Le citoyen demande le numéro qu'il veut ; le Fondateur accepte (prix en JETONS, réservation 48 h) ou refuse ;
+  // le citoyen paie ensuite en jetons. Collection « sentinelNumberRequests » : accès serveur uniquement.
+  const RESERVATION_MS = 48 * 3600 * 1000;
+  const cleanText = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+
+  async function notifyUser(db: any, uid: string, title: string, message: string, requestId: string) {
+    try {
+      const id = `notif_snr_${requestId}_${Date.now()}`;
+      await db.collection("notifications").doc(id).set({ id, userId: uid, title, message, type: "SENTINEL_NUMBER", requestId, read: false, createdAt: new Date().toISOString() });
+    } catch { /* la notification n'est jamais bloquante */ }
+  }
+
+  app.post("/api/sentinel/numbers/request", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      if (g.isFounder) return res.status(403).json({ success: false, error: "Ton numéro de Fondateur est le 001. Il ne change pas." });
+      if (limited(g.uid + ":snreq", 10)) return res.status(429).json({ success: false, error: "Trop de demandes. Réessaie plus tard." });
+      const number = normalizeSentinelNumber(req.body?.number);
+      if (!number || isForbiddenSentinelNumber(number)) return res.status(400).json({ success: false, error: "Ce numéro n'est pas disponible. Choisis-en un autre (3 chiffres)." });
+      const db = g.db;
+      const taken = await db.collection("sentinelNumbers").doc(number).get();
+      if (taken.exists) return res.status(409).json({ success: false, error: taken.data()?.uid === g.uid ? "Ce numéro est déjà le tien." : "Ce numéro est déjà pris." });
+      const mine = await db.collection("sentinelNumberRequests").where("applicantUid", "==", g.uid).get();
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      if (mine.docs.some((d: any) => d.data()?.status === "PENDING")) return res.status(400).json({ success: false, error: "Tu as déjà une demande en attente de réponse du Fondateur." });
+      const oneDayAgo = new Date(nowMs - 24 * 3600 * 1000).toISOString();
+      if (mine.docs.filter((d: any) => String(d.data()?.createdAt || "") >= oneDayAgo).length >= 3) return res.status(429).json({ success: false, error: "Limite de 3 demandes par 24 heures atteinte." });
+      const others = await db.collection("sentinelNumberRequests").where("requestedNumber", "==", number).get();
+      if (others.docs.some((d: any) => { const x = d.data() || {}; return x.status === "ACCEPTED" && x.applicantUid !== g.uid && String(x.expirationDate || "") > nowIso; })) {
+        return res.status(409).json({ success: false, error: "Ce numéro est réservé pour quelqu'un d'autre pour le moment." });
+      }
+      const category = classifySentinelNumber(number);
+      const prices = await categoryPrices(db);
+      const proposedPriceTokens = sentinelPriceTokens(sentinelPriceXof(category || "doublons", prices));
+      const ref = db.collection("sentinelNumberRequests").doc();
+      await ref.set({
+        id: ref.id, applicantUid: g.uid, requestedNumber: number, category: category || null,
+        message: cleanText(req.body?.message, 200), status: "PENDING", proposedPriceTokens, createdAt: nowIso, updatedAt: nowIso,
+      });
+      try {
+        const nid = `notif_snr_new_${ref.id}`;
+        await db.collection("notifications").doc(nid).set({ id: nid, userId: "FOUNDER_BROADCAST", title: "Demande de numéro de Sentinelle", message: `Une Sentinelle demande le numéro ${number}.`, type: "SENTINEL_NUMBER_REQUEST", requestId: ref.id, read: false, createdAt: nowIso });
+      } catch { /* non bloquant */ }
+      res.json({ success: true, id: ref.id, number, proposedPriceTokens });
+    } catch (e: any) { console.error("[sentinel number request]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  });
+
+  app.get("/api/sentinel/numbers/my-requests", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      const snap = await g.db.collection("sentinelNumberRequests").where("applicantUid", "==", g.uid).get();
+      const nowIso = new Date().toISOString();
+      const items = snap.docs.map((d: any) => d.data() || {}).map((x: any) => ({
+        id: x.id, number: x.requestedNumber, status: x.status === "ACCEPTED" && String(x.expirationDate || "") <= nowIso ? "EXPIRED" : x.status,
+        priceTokens: x.priceTokens ?? null, expirationDate: x.expirationDate ?? null, reason: x.reason ?? null, createdAt: x.createdAt,
+      })).sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 10);
+      res.json({ success: true, items });
+    } catch (e: any) { console.error("[sentinel my requests]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  });
+
+  /** Paiement (en jetons) d'une demande acceptée par le Fondateur. */
+  app.post("/api/sentinel/numbers/claim", async (req, res) => {
+    try {
+      const g = await gate(req, res); if (!g) return;
+      if (g.isFounder) return res.status(403).json({ success: false, error: "Ton numéro de Fondateur est le 001. Il ne change pas." });
+      if (limited(g.uid + ":snclaim", 10)) return res.status(429).json({ success: false, error: "Trop de tentatives. Réessaie plus tard." });
+      const requestId = String(req.body?.requestId || "").trim().slice(0, 100);
+      const key = String(req.body?.idempotencyKey || "").trim().slice(0, 100);
+      if (!requestId || !key) return res.status(400).json({ success: false, error: "Requête incomplète." });
+      const db = g.db, uid = g.uid, nowIso = new Date().toISOString();
+      const reqRef = db.collection("sentinelNumberRequests").doc(requestId);
+      const idemRef = db.collection("idempotencyKeys").doc(`sentinel_num_claim_${uid}_${key}`);
+      const userRef = db.collection("users").doc(uid);
+      const mainRef = userRef.collection("tokenWallet").doc("main");
+      const curRef = userRef.collection("tokenWallet").doc("current");
+      const ledgerRef = db.collection("tokenLedger").doc();
+      let payload: any = {};
+      try {
+        await db.runTransaction(async (tx: any) => {
+          const [idem, rq, mainS, curS, userS] = await Promise.all([tx.get(idemRef), tx.get(reqRef), tx.get(mainRef), tx.get(curRef), tx.get(userRef)]);
+          if (idem.exists) { const e: any = new Error("REPLAY"); e.saved = idem.data()?.response; throw e; }
+          if (!rq.exists || rq.data()?.applicantUid !== uid) throw new Error("NOREQ");
+          const r = rq.data() || {};
+          if (r.status !== "ACCEPTED") throw new Error("NOTACCEPTED");
+          if (String(r.expirationDate || "") <= nowIso) throw new Error("EXPIRED");
+          const number = String(r.requestedNumber);
+          const priceTokens = Math.max(0, Math.round(Number(r.priceTokens ?? 0)));
+          const numRef = db.collection("sentinelNumbers").doc(number);
+          const numSnap = await tx.get(numRef);
+          if (numSnap.exists) throw new Error(numSnap.data()?.uid === uid ? "OWN" : "TAKEN");
+          const u = userS.exists ? userS.data() || {} : {};
+          const oldNumber = String(u.sentinelNumber || "");
+          const oldRef = /^\d{3}$/.test(oldNumber) ? db.collection("sentinelNumbers").doc(oldNumber) : null;
+          const oldSnap = oldRef ? await tx.get(oldRef) : null;
+          const bal = mainS.exists ? Number(mainS.data()?.balance ?? 0) : curS.exists ? Number(curS.data()?.balance ?? 0) : 0;
+          if (bal < priceTokens) { const e: any = new Error("FUNDS"); e.missing = priceTokens - bal; e.price = priceTokens; throw e; }
+          const after = bal - priceTokens;
+          const name = String(u.sentinelName || "");
+          const publicName = name ? formatSentinelPublicName(name, number) : "";
+          tx.set(mainRef, { balance: after, updatedAt: nowIso }, { merge: true });
+          tx.set(curRef, { balance: after, updatedAt: nowIso }, { merge: true });
+          tx.set(ledgerRef, { id: ledgerRef.id, uid, type: "sentinel_number_request_purchase", amount: -priceTokens, number, requestId, balanceAfter: after, idempotencyKey: key, createdAt: nowIso });
+          tx.set(numRef, { uid, number, source: "request", assignedAt: nowIso });
+          tx.set(userRef, { sentinelNumber: number, ...(publicName ? { sentinelPublicName: publicName, publicPseudo: publicName } : {}), updatedAt: nowIso }, { merge: true });
+          if (oldRef && oldSnap?.exists && oldSnap.data()?.uid === uid) tx.delete(oldRef);
+          tx.update(reqRef, { status: "COMPLETED", completedAt: nowIso, updatedAt: nowIso });
+          payload = { success: true, number, publicName, priceTokens, balance: after };
+          tx.set(idemRef, { response: payload, createdAt: nowIso });
+        });
+      } catch (e: any) {
+        const m = e?.message;
+        if (m === "REPLAY") return res.json(e.saved || { success: true });
+        if (m === "NOREQ") return res.status(404).json({ success: false, error: "Demande introuvable." });
+        if (m === "NOTACCEPTED") return res.status(409).json({ success: false, error: "Cette demande n'est pas acceptée." });
+        if (m === "EXPIRED") return res.status(409).json({ success: false, error: "La réservation de 48 h est terminée. Fais une nouvelle demande." });
+        if (m === "TAKEN") return res.status(409).json({ success: false, error: "Ce numéro vient d'être pris." });
+        if (m === "OWN") return res.status(409).json({ success: false, error: "Ce numéro est déjà le tien." });
+        if (m === "FUNDS") return res.status(402).json({ success: false, error: "Jetons insuffisants.", missingTokens: e.missing, priceTokens: e.price });
+        throw e;
+      }
+      if (payload.publicName) {
+        const pr = db.collection("sentinelProfiles").doc(uid);
+        if ((await pr.get()).exists) await pr.set({ userName: payload.publicName, sentinelNumber: payload.number, updatedAt: nowIso }, { merge: true });
+      }
+      res.json(payload);
+    } catch (e: any) { console.error("[sentinel claim]", e); res.status(500).json({ success: false, error: "Erreur lors du paiement." }); }
+  });
+
+  // ── Espace Fondateur : numéros de Sentinelle attribués + demandes ──
+  async function founderGate(req: Request, res: Response): Promise<{ db: any; uid: string } | null> {
+    const db = deps.getAdminDb();
+    const f = await deps.verifyFounderAuth(req).catch(() => ({ authorized: false } as any));
+    if (!f?.authorized) { res.status(403).json({ success: false, error: "Réservé au Fondateur." }); return null; }
+    if (!db) { res.status(503).json({ success: false, error: "Base de données non disponible." }); return null; }
+    return { db, uid: String((f as any).uid || "") };
+  }
+
+  app.get("/api/admin/sentinel-numbers/overview", async (req, res) => {
+    try {
+      const g = await founderGate(req, res); if (!g) return;
+      const [nums, reqs] = await Promise.all([
+        g.db.collection("sentinelNumbers").limit(1200).get(),
+        g.db.collection("sentinelNumberRequests").limit(500).get(),
+      ]);
+      const owners = nums.docs.map((d: any) => { const x = d.data() || {}; return { number: d.id, uid: x.uid || null, source: x.source || "", category: x.category || null, assignedAt: x.assignedAt || null }; })
+        .sort((a: any, b: any) => a.number.localeCompare(b.number));
+      const requests = reqs.docs.map((d: any) => d.data() || {}).sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      res.json({ success: true, owners, requests, tokenRate: 5, favoriteCount: allFavoriteSentinelNumbers().length });
+    } catch (e: any) { console.error("[admin sentinel numbers]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
+  });
+
+  app.post("/api/admin/sentinel-numbers/process-request", async (req, res) => {
+    try {
+      const g = await founderGate(req, res); if (!g) return;
+      const requestId = String(req.body?.requestId || "").trim().slice(0, 100);
+      const action = String(req.body?.action || "");
+      if (!requestId || (action !== "ACCEPT" && action !== "REJECT")) return res.status(400).json({ success: false, error: "Requête invalide." });
+      const ref = g.db.collection("sentinelNumberRequests").doc(requestId);
+      const snap = await ref.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "Demande introuvable." });
+      const r: any = snap.data() || {};
+      if (r.status !== "PENDING") return res.status(409).json({ success: false, error: "Cette demande a déjà été traitée." });
+      const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
+      if (action === "REJECT") {
+        const reason = cleanText(req.body?.reason, 200);
+        await ref.set({ status: "REJECTED", reason, processedAt: nowIso, updatedAt: nowIso }, { merge: true });
+        await notifyUser(g.db, r.applicantUid, "Numéro de Sentinelle refusé", reason ? `Ta demande du ${r.requestedNumber} a été refusée : ${reason}` : `Ta demande du ${r.requestedNumber} a été refusée.`, requestId);
+        return res.json({ success: true, status: "REJECTED" });
+      }
+      const priceTokens = Math.round(Number(req.body?.priceTokens));
+      if (!Number.isFinite(priceTokens) || priceTokens < 0 || priceTokens > 100000) return res.status(400).json({ success: false, error: "Prix en jetons invalide (0 à 100 000)." });
+      const taken = await g.db.collection("sentinelNumbers").doc(String(r.requestedNumber)).get();
+      if (taken.exists) return res.status(409).json({ success: false, error: "Ce numéro est déjà attribué." });
+      const same = await g.db.collection("sentinelNumberRequests").where("requestedNumber", "==", r.requestedNumber).get();
+      if (same.docs.some((d: any) => { const x = d.data() || {}; return d.id !== requestId && x.status === "ACCEPTED" && String(x.expirationDate || "") > nowIso; })) {
+        return res.status(409).json({ success: false, error: "Une réservation active existe déjà pour ce numéro." });
+      }
+      const expirationDate = new Date(nowMs + RESERVATION_MS).toISOString();
+      await ref.set({ status: "ACCEPTED", priceTokens, expirationDate, processedAt: nowIso, updatedAt: nowIso }, { merge: true });
+      await notifyUser(g.db, r.applicantUid, "Numéro de Sentinelle accepté", `Le ${r.requestedNumber} est réservé pour toi 48 h au prix de ${priceTokens} jetons. Paie-le dans ton espace Sentinelle.`, requestId);
+      res.json({ success: true, status: "ACCEPTED", priceTokens, expirationDate });
+    } catch (e: any) { console.error("[admin sentinel process]", e); res.status(500).json({ success: false, error: "Erreur serveur." }); }
   });
 
   // Avatar public : jamais de vraie photo. Robots gratuits, ou avatars premium déjà achetés (boutique commune).

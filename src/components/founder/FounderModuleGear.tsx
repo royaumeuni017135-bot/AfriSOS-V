@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
@@ -13,7 +13,7 @@ import { FounderTab } from './founderTypes';
 export const FOUNDER_TAB_MODULES: Partial<Record<FounderTab, { ids: string[]; note: string }>> = {
   'about-page': {
     ids: ['about'],
-    note: "Page « Qui est derrière AfriSOS ? », ouverte depuis Paramètres. En Maintenance ou Bientôt, le citoyen voit un écran d'attente ; en Masqué ou Désactivé, le bouton disparaît des Paramètres."
+    note: "Page « Qui est derrière AfriSOS ? », ouverte depuis le menu latéral (dernier bouton). En Maintenance ou Bientôt, le citoyen voit un écran d'attente ; en Masqué ou Désactivé, le bouton disparaît du menu latéral."
   },
   'community-trust': {
     ids: ['referral_share', 'community_trust', 'referral', 'arrival_confirm', 'neighborhood_groups', 'transparency_report', 'campaigns', 'style_shop', 'wheel_fortune'],
@@ -37,8 +37,8 @@ export const FOUNDER_TAB_MODULES: Partial<Record<FounderTab, { ids: string[]; no
     note: "Espace Pro / Flotte et ses sous-modules (vérification, suivi de flotte, alertes de zone)."
   },
   finance: {
-    ids: ['wallet', 'monetization', 'security_pack'],
-    note: "Portefeuille, abonnements et Pack Sécurité."
+    ids: ['wallet', 'monetization', 'security_pack', 'offers_rayon_me', 'offers_rayon_family', 'offers_rayon_biz', 'offer_gift_pack', 'offer_sentinel_pass', 'offer_pass_trajet', 'offer_pack_etudiant', 'offer_family', 'offer_pack_famille_securite', 'offer_pack_aines', 'offer_chauffeur', 'offer_pro', 'offer_ultra', 'offer_pack_communaute'],
+    note: "Boutique (la vitrine se modifie depuis la Boutique elle-même), offres, abonnements et Pack Sécurité."
   },
   sentinels: { ids: ['sentinel'], note: "Espace Sentinelle." },
   intelligence: { ids: ['intelligence'], note: "Centre de renseignement citoyen." },
@@ -75,6 +75,21 @@ export const FounderModuleGear: React.FC<Props> = ({ tab, ids, note, positionCla
   const [busy, setBusy] = useState<string | null>(null);
   const [pending, setPending] = useState<{ id: string; status: ModuleStatus } | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Bouton déplaçable (il cachait parfois l'écran) : la position est retenue sur cet appareil.
+  const GEAR_KEY = 'afrisos_founder_gear_pos';
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(GEAR_KEY) || 'null');
+      if (v && typeof v.x === 'number' && typeof v.y === 'number') return v;
+    } catch { /* stockage indisponible : position par défaut */ }
+    return null;
+  });
+  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const clamp = (x: number, y: number) => ({
+    x: Math.min(Math.max(4, x), Math.max(4, window.innerWidth - 52)),
+    y: Math.min(Math.max(4, y), Math.max(4, window.innerHeight - 52))
+  });
 
   if (!cfg || !isSuperFounder) return null;
 
@@ -118,10 +133,33 @@ export const FounderModuleGear: React.FC<Props> = ({ tab, ids, note, positionCla
     <>
       <button
         type="button"
-        onClick={() => { setOpen(true); setMessage(null); setPending(null); }}
-        className={`fixed left-4 ${positionClass || 'bottom-24 desktop:bottom-8'} z-40 w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform`}
-        aria-label="Réglages rapides de cette page"
-        title="Réglages rapides de cette page"
+        data-testid="founder-module-gear"
+        onPointerDown={(e) => {
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
+          try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* ignoré */ }
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          if (!d.moved && Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) < 8) return;
+          d.moved = true;
+          setPos(clamp(e.clientX - d.dx, e.clientY - d.dy));
+        }}
+        onPointerUp={() => {
+          const d = drag.current;
+          drag.current = null;
+          if (d?.moved) {
+            try { if (pos) localStorage.setItem(GEAR_KEY, JSON.stringify(pos)); } catch { /* ignoré */ }
+            return;
+          }
+          setOpen(true); setMessage(null); setPending(null);
+        }}
+        onPointerCancel={() => { drag.current = null; }}
+        style={pos ? { left: pos.x, top: pos.y, touchAction: 'none' } : { touchAction: 'none' }}
+        className={`fixed ${pos ? '' : `left-4 ${positionClass || 'bottom-24 desktop:bottom-8'}`} z-40 w-12 h-12 rounded-full bg-[#D4AF37] text-black shadow-xl shadow-black/40 flex items-center justify-center active:scale-95 transition-transform cursor-grab`}
+        aria-label="Réglages rapides de cette page (déplaçable)"
+        title="Réglages rapides — glisse pour déplacer"
       >
         <Settings className="w-6 h-6" />
       </button>

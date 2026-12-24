@@ -47,7 +47,7 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
   const animClass = animated ? 'animate-pulse' : '';
 
   // Master High-Resolution Transparent Assets
-  const symbolSrc = '/branding/afrisos-symbol-dark.png';
+  const symbolSrc = '/branding/afrisos-symbol-dark-384.png'; // version légère (139 Ko au lieu de 1,1 Mo), même logo
   const fallbackSvg = '/branding/afrisos-symbol.svg';
 
   const handleImageError = (e: React.SyntheticEvent<HTMLImageElement, Event>) => {
@@ -68,15 +68,18 @@ export const AfriSOSLogo: React.FC<AfriSOSLogoProps> = ({
 
   // Rendu du symbole officiel d'origine
   const renderOfficialSymbol = (customClasses: string) => (
-    <img
-      src={symbolSrc}
-      alt="Symbole Officiel AfriSOS"
-      className={`${customClasses} object-contain shrink-0 select-none ${animClass}`}
-      style={imageFilterStyle}
-      loading="eager"
-      decoding="async"
-      onError={handleImageError}
-    />
+    <picture>
+      <source srcSet="/branding/afrisos-symbol-dark-384.webp" type="image/webp" />
+      <img
+        src={symbolSrc}
+        alt="Symbole Officiel AfriSOS"
+        className={`${customClasses} object-contain shrink-0 select-none ${animClass}`}
+        style={imageFilterStyle}
+        loading="eager"
+        decoding="async"
+        onError={handleImageError}
+      />
+    </picture>
   );
 
   // Variante 1 : Symbole seul (Header, Marqueurs, Badges, Notifications)

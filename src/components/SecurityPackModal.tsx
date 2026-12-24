@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useCallback } from 'react';
 import { InfoBubble } from './ui/InfoBubble';
 import {
@@ -8,7 +9,6 @@ import {
   CheckCircle,
   AlertTriangle,
   Wallet,
-  Plus,
   Tag,
   MessageSquare,
   Users,
@@ -16,21 +16,28 @@ import {
   Info
 } from 'lucide-react';
 import { auth } from '../config/firebase';
-import { useWalletBalance } from '../hooks/useWalletBalance';
 import { ModuleStatusGuard } from './ModuleStatusGuard';
 import {
   SecurityPackConfig,
   SecuritySettingsConfig,
   DEFAULT_SECURITY_PACKS,
-  DEFAULT_SECURITY_SETTINGS
+  DEFAULT_SECURITY_SETTINGS,
+  CUSTOM_SMS_PACK_ID,
+  CUSTOM_SMS_MIN,
+  CUSTOM_SMS_MAX,
+  CUSTOM_SMS_MIN_DAYS,
+  CUSTOM_SMS_MAX_DAYS,
+  quoteCustomSmsPack,
+  customSmsDailyLimit,
+  priceWithFees
 } from '../config/securityPacks';
 import {
   getPacks,
   getMyPlan,
-  purchasePack,
+  startPackCheckout,
+  confirmPackPayment,
   startFreeTrial,
   getSecurityPackEffectivePriceXof,
-  resetSecurityPackPurchaseAttempt,
   MySecurityPlanResponse
 } from '../services/securityPackService';
 
@@ -40,21 +47,17 @@ export interface SecurityPackModalProps {
   currentUserId?: string;
   availableXofBalance?: number;
   onOpenRecharge?: () => void;
+  /** Ouvre directement en mode « Offrir à un proche ». */
+  startAsGift?: boolean;
 }
 
 export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   isOpen,
   onClose,
   currentUserId,
-  availableXofBalance,
-  onOpenRecharge
+  startAsGift
 }) => {
   const resolvedUserId = currentUserId || auth?.currentUser?.uid || '';
-  const { creditAccount } = useWalletBalance(resolvedUserId || undefined);
-  const walletBalanceXof =
-    typeof availableXofBalance === 'number'
-      ? availableXofBalance
-      : creditAccount?.availableCredits ?? 0;
 
   const [packs, setPacks] = useState<SecurityPackConfig[]>(DEFAULT_SECURITY_PACKS.filter((p) => p.active !== false));
   const [settings, setSettings] = useState<SecuritySettingsConfig>(DEFAULT_SECURITY_SETTINGS);
@@ -73,6 +76,8 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [insufficientBalanceState, setInsufficientBalanceState] = useState<boolean>(false);
   const [startingTrial, setStartingTrial] = useState<boolean>(false);
+  const [customCount, setCustomCount] = useState<number>(100);
+  const [customDays, setCustomDays] = useState<number>(30);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error' | 'warning';
     message: string;
@@ -161,6 +166,38 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
     loadPacksAndPlan();
   }, [isOpen, loadPacksAndPlan]);
 
+  const [giftMode, setGiftMode] = useState<boolean>(Boolean(startAsGift));
+  const [giftEmail, setGiftEmail] = useState('');
+  const [waitingOrderId, setWaitingOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!waitingOrderId) return;
+    let stopped = false;
+    let tries = 0;
+    const tick = async () => {
+      tries += 1;
+      const state = await confirmPackPayment(waitingOrderId);
+      if (stopped) return;
+      if (state === 'PAID') {
+        setWaitingOrderId(null);
+        setFeedback({ type: 'success', message: 'Paiement reçu : ton Pack Sécurité est activé !' });
+        try {
+          setMyPlan(await getMyPlan());
+        } catch {
+          /* la bannière sera rafraîchie à la prochaine ouverture */
+        }
+        return;
+      }
+      if (tries >= 150) setWaitingOrderId(null);
+    };
+    void tick();
+    const id = window.setInterval(tick, 4000);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+    };
+  }, [waitingOrderId]);
+
   if (!isOpen) return null;
 
   const activePacks = packs
@@ -177,111 +214,73 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
       ? myPlan.effective.maxAutoContacts
       : settings.freeMaxAutoContacts ?? myPlan.effective.maxAutoContacts;
 
+  // Pack SMS sur mesure : le prix s'affiche en direct ; le serveur le recalcule toujours.
+  const customCountSafe = Math.min(CUSTOM_SMS_MAX, Math.max(CUSTOM_SMS_MIN, Math.floor(Number(customCount)) || CUSTOM_SMS_MIN));
+  const customDaysSafe = Math.min(CUSTOM_SMS_MAX_DAYS, Math.max(CUSTOM_SMS_MIN_DAYS, Math.floor(Number(customDays)) || CUSTOM_SMS_MIN_DAYS));
+  const customQuote = quoteCustomSmsPack(customCountSafe, settings.smsUnitPriceXof, customDaysSafe);
+  const customPack: SecurityPackConfig = {
+    id: CUSTOM_SMS_PACK_ID,
+    label: `Pack SMS sur mesure (${customCountSafe} SMS)`,
+    description: null,
+    priceXof: customQuote.priceXof,
+    originalPriceXof: null,
+    durationDays: customDaysSafe,
+    dailySosSmsLimit: customSmsDailyLimit(customCountSafe, customDaysSafe),
+    maxAutoContacts: 5,
+    totalSmsCap: customCountSafe,
+    active: true,
+    sortOrder: 99
+  };
+
   const handleClickActivate = (pack: SecurityPackConfig) => {
     setFeedback(null);
-    const effectivePrice = getSecurityPackEffectivePriceXof(pack);
-    if (walletBalanceXof < effectivePrice) {
-      setInsufficientBalanceState(true);
-      setConfirmingPack(pack);
-      setFeedback({
-        type: 'error',
-        message: `Solde insuffisant (${walletBalanceXof.toLocaleString('fr-FR')} FCFA disponibles pour ${effectivePrice.toLocaleString('fr-FR')} FCFA requis).`
-      });
-      return;
-    }
     setInsufficientBalanceState(false);
     setConfirmingPack(pack);
   };
 
+  // Paiement direct Mobile Money (SasPay) : on attend la confirmation du serveur, puis le pack s'active tout seul.
   const handleConfirmPurchase = async () => {
     if (!confirmingPack || submitting) return;
-    const expectedPrice = getSecurityPackEffectivePriceXof(confirmingPack);
-
-    if (walletBalanceXof < expectedPrice) {
-      setInsufficientBalanceState(true);
-      setFeedback({
-        type: 'error',
-        message: `Solde insuffisant (${walletBalanceXof.toLocaleString('fr-FR')} FCFA disponibles).`
-      });
+    const expectedPrice = priceWithFees(getSecurityPackEffectivePriceXof(confirmingPack));
+    const giftValue = giftEmail.trim();
+    const giftOk = giftValue.includes('@')
+      ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(giftValue)
+      : giftValue.replace(/[^0-9]/g, '').length >= 8;
+    if (giftMode && !giftOk) {
+      setFeedback({ type: 'error', message: "Écris l'e-mail ou le numéro de téléphone de ton proche." });
       return;
     }
 
     setSubmitting(true);
     setFeedback(null);
     try {
-      const result = await purchasePack(confirmingPack.id, expectedPrice);
-
-      if (result.status === 'SUCCESS') {
+      const result = await startPackCheckout(
+        confirmingPack.id,
+        expectedPrice,
+        confirmingPack.id === CUSTOM_SMS_PACK_ID ? { smsCount: customCountSafe, days: customDaysSafe } : undefined,
+        giftMode ? giftEmail.trim() : undefined
+      );
+      if (result.ok && result.checkoutUrl && result.orderId) {
+        window.open(result.checkoutUrl, '_blank', 'noopener');
         setConfirmingPack(null);
-        setInsufficientBalanceState(false);
-        setFeedback({
-          type: 'success',
-          message:
-            result.message ||
-            `Pack Sécurité « ${confirmingPack.label} » activé avec succès !`
-        });
-        try {
-          const updatedPlan = await getMyPlan();
-          setMyPlan(updatedPlan);
-        } catch {
-          if (result.entitlement) {
-            setMyPlan((prev) => ({
-              ...prev,
-              entitlement: result.entitlement!,
-              effective: {
-                plan: 'pack',
-                dailySosSmsLimit: result.entitlement!.dailySosSmsLimit,
-                maxAutoContacts: result.entitlement!.maxAutoContacts
-              }
-            }));
-          }
-        }
+        setWaitingOrderId(result.orderId);
         return;
       }
-
-      if (result.status === 'PRICE_CHANGED') {
+      if (result.priceChanged) {
         setConfirmingPack(null);
         await loadPacksAndPlan();
-        setFeedback({
-          type: 'warning',
-          message:
-            result.error ||
-            'Le tarif de ce pack a été mis à jour. La liste des packs a été actualisée, veuillez vérifier le nouveau prix.'
-        });
+        setFeedback({ type: 'warning', message: result.error || 'Le tarif a changé. La liste a été actualisée.' });
         return;
       }
-
-      if (result.status === 'INSUFFICIENT_BALANCE') {
-        setInsufficientBalanceState(true);
-        setFeedback({
-          type: 'error',
-          message:
-            result.error ||
-            'Solde insuffisant dans votre portefeuille AfriSOS.'
-        });
-        return;
-      }
-
-      setFeedback({
-        type: 'error',
-        message: result.error || 'Une erreur est survenue lors de l\'activation.'
-      });
+      setFeedback({ type: 'error', message: result.error || "Le paiement n'a pas pu démarrer." });
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleOpenRechargeWallet = () => {
-    resetSecurityPackPurchaseAttempt();
-    onClose();
-    if (onOpenRecharge) {
-      onOpenRecharge();
-    }
-  };
-
   return (
     <div
-      data-desktop-overlay="true"
+      data-desktop-page="true"
       className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-md p-0 sm:p-4 animate-in fade-in select-none"
       onClick={onClose}
     >
@@ -291,7 +290,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
       >
         <ModuleStatusGuard moduleId="security_pack" onBack={onClose} onGoHome={onClose}>
           {/* EN-TÊTE */}
-          <div className="p-4 sm:p-5 bg-[#FAF7F2] dark:bg-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
+          <div className="p-3 bg-[#FAF7F2] dark:bg-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-700 dark:text-[#D4AF37] shadow-xs shrink-0">
                 <ShieldCheck className="w-5 h-5" />
@@ -317,125 +316,6 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
             </button>
           </div>
 
-          {/* MON OFFRE ACTUELLE, MON SOLDE & UTILISATION DU JOUR */}
-          <div className="p-4 bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border-b border-amber-200/60 dark:border-[#2A2A2A] space-y-3 shrink-0">
-            {/* Mon offre actuelle */}
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-black/60 border border-amber-300 dark:border-[#D4AF37]/35 shadow-xs space-y-1">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[10px] font-mono font-extrabold uppercase text-amber-800 dark:text-[#D4AF37] flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
-                  Mon offre actuelle
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase border ${
-                    myPlan.effective.plan === 'pack'
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700'
-                  }`}
-                >
-                  {myPlan.effective.plan === 'pack' && myPlan.entitlement
-                    ? myPlan.entitlement.label
-                    : 'Offre Gratuite'}
-                </span>
-              </div>
-
-              {myPlan.effective.plan === 'pack' && myPlan.entitlement ? (() => {
-                const matchingPack = activePacks.find((p) => p.id === myPlan.entitlement?.packId);
-                const activePackDurationDays =
-                  matchingPack?.durationDays ||
-                  Math.max(
-                    1,
-                    Math.round(
-                      (new Date(myPlan.entitlement.expiresAt).getTime() -
-                        new Date(myPlan.entitlement.startsAt).getTime()) /
-                        (1000 * 60 * 60 * 24)
-                    )
-                  );
-                return (
-                  <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-1 text-xs mt-1">
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                      <span>• Durée :</span>
-                      <span className="font-mono font-bold text-gray-900 dark:text-white">{activePackDurationDays} jours</span>
-                    </div>
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                      <span>• Alertes SOS par jour :</span>
-                      <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                      <span>• Contacts prévenus par alerte :</span>
-                      <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                      <span>• SMS par jour :</span>
-                      <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
-                      <span>• SMS sur toute la durée :</span>
-                      <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
-                        jusqu'à {effectiveDailyLimit * effectiveMaxContacts * activePackDurationDays} (plafond, pas une obligation)
-                      </span>
-                    </div>
-                    <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1 pt-1 border-t border-emerald-500/20">
-                      <Calendar className="w-3 h-3" />
-                      <span>
-                        Actif jusqu'au{' '}
-                        {new Date(myPlan.entitlement.expiresAt).toLocaleDateString('fr-FR')}
-                      </span>
-                    </p>
-                  </div>
-                );
-              })() : (
-                <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-1 text-xs mt-1">
-                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                    <span>• Alertes SOS par jour :</span>
-                    <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                    <span>• Contacts prévenus par alerte :</span>
-                    <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
-                    <span>• SMS par jour :</span>
-                    <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
-                    <span>• SMS sur toute la durée :</span>
-                    <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
-                      jusqu'à {effectiveDailyLimit * effectiveMaxContacts} / jour (plafond, pas une obligation)
-                    </span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Solde & Utilisation du jour */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
-                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
-                  <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Mon solde Wallet
-                </span>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-xl font-serif font-black text-gray-900 dark:text-white">
-                    {walletBalanceXof.toLocaleString('fr-FR')}
-                  </span>
-                  <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">
-                    FCFA
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3 rounded-2xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
-                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
-                  <MessageSquare className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Suivi quotidien
-                </span>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-xs sm:text-sm font-serif font-black text-amber-600 dark:text-[#D4AF37]">
-                    Alertes aujourd'hui : {myPlan.usedToday} sur {effectiveDailyLimit}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
 
           {/* ESSAI GRATUIT (affiché seulement si le Fondateur l'a activé et que l'essai n'a pas été utilisé) */}
           {myPlan.trial?.available && (
@@ -481,22 +361,26 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                 </div>
               </div>
 
-              {insufficientBalanceState && (
-                <button
-                  type="button"
-                  onClick={handleOpenRechargeWallet}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Recharger mon portefeuille</span>
-                </button>
-              )}
+            </div>
+          )}
+
+          {waitingOrderId && (
+            <div className="mx-4 mt-3 p-3 rounded-2xl bg-amber-50 dark:bg-[#18150E] border border-amber-300 dark:border-[#D4AF37]/50 flex items-center gap-2 text-[11px] font-semibold text-amber-900 dark:text-[#D4AF37]">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>En attente de ton paiement… ton pack s'activera tout seul.</span>
             </div>
           )}
 
           {/* FENÊTRE DE CONFIRMATION D'ACTIVATION */}
-          {confirmingPack && (
-            <div className="mx-4 mt-3 p-4 rounded-2xl bg-amber-50/90 dark:bg-[#18150E] border-2 border-amber-400 dark:border-[#D4AF37] space-y-3 text-xs shadow-md">
+          {confirmingPack && createPortal(
+            <div
+              data-testid="pack-confirm-overlay"
+              className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+              onClick={() => { if (!submitting) setConfirmingPack(null); }}
+            >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md max-h-[88vh] overflow-y-auto p-4 rounded-2xl bg-amber-50 dark:bg-[#18150E] border-2 border-amber-400 dark:border-[#D4AF37] space-y-3 text-xs shadow-2xl">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="font-serif font-black uppercase text-amber-900 dark:text-[#D4AF37] flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4" /> Confirmation d'activation
@@ -512,41 +396,40 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                   <span className="font-bold text-gray-900 dark:text-white">{confirmingPack.label}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-gray-600 dark:text-gray-400">Montant à débiter :</span>
+                  <span className="text-gray-600 dark:text-gray-400">Montant à payer (frais inclus) :</span>
                   <span className="font-mono font-black text-amber-700 dark:text-[#D4AF37]">
-                    {getSecurityPackEffectivePriceXof(confirmingPack).toLocaleString('fr-FR')} FCFA
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-gray-600 dark:text-gray-400">Votre solde actuel :</span>
-                  <span className="font-mono font-bold text-gray-900 dark:text-white">
-                    {walletBalanceXof.toLocaleString('fr-FR')} FCFA
+                    {priceWithFees(getSecurityPackEffectivePriceXof(confirmingPack)).toLocaleString('fr-FR')} FCFA
                   </span>
                 </div>
               </div>
 
-              {walletBalanceXof < getSecurityPackEffectivePriceXof(confirmingPack) ? (
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <button
-                    type="button"
-                    onClick={handleOpenRechargeWallet}
-                    className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Recharger mon portefeuille</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmingPack(null);
-                      setInsufficientBalanceState(false);
-                    }}
-                    className="min-h-[44px] py-2.5 px-4 rounded-xl bg-gray-200 dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-bold text-xs cursor-pointer"
-                  >
-                    Annuler
-                  </button>
-                </div>
-              ) : (
+              <div className="p-3 rounded-xl bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800">
+                <p className="text-sm font-black text-gray-900 dark:text-white mb-1.5">Ce que tu obtiens :</p>
+                <ul className="space-y-1.5 text-sm text-gray-800 dark:text-gray-200">
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>Valable {confirmingPack.durationDays} jours</span></li>
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>Jusqu'à {confirmingPack.dailySosSmsLimit} alertes SOS par jour avec SMS automatiques</span></li>
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>Jusqu'à {confirmingPack.maxAutoContacts} contacts de confiance prévenus à chaque alerte</span></li>
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>{confirmingPack.totalSmsCap ? `${confirmingPack.totalSmsCap} SMS inclus au total` : `Jusqu'à ${confirmingPack.dailySosSmsLimit * confirmingPack.maxAutoContacts * confirmingPack.durationDays} SMS au maximum (plafond, pas une obligation)`}</span></li>
+                  <li className="flex gap-2"><CheckCircle className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /><span>Si tu as déjà un pack actif, la durée s'ajoute à la suite</span></li>
+                </ul>
+                <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">Paiement direct par Mobile Money. L'alerte au fondateur, les numéros d'urgence et l'envoi manuel restent toujours gratuits.</p>
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-bold text-gray-800 dark:text-gray-200 cursor-pointer">
+                <input type="checkbox" checked={giftMode} onChange={(e) => setGiftMode(e.target.checked)} className="w-4 h-4" />
+                🎁 Offrir ce pack à un proche
+              </label>
+              {giftMode && (
+                <input
+                  type="text"
+                  value={giftEmail}
+                  onChange={(e) => setGiftEmail(e.target.value)}
+                  placeholder="E-mail ou téléphone du proche (il doit avoir un compte)"
+                  className="w-full p-2.5 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white text-sm"
+                />
+              )}
+
+              {(
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -560,7 +443,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                       <ShieldCheck className="w-4 h-4" />
                     )}
                     <span>
-                      {submitting ? 'Activation en cours...' : 'Confirmer l\'activation'}
+                      {submitting ? 'Ouverture du paiement...' : giftMode ? 'Offrir' : 'Acheter'}
                     </span>
                   </button>
                   <button
@@ -574,18 +457,150 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                 </div>
               )}
             </div>
+            </div>,
+            document.body
           )}
 
           {/* LISTE DES PACKS ACTIFS */}
           <div className="p-4 overflow-y-auto flex-1 space-y-3 bg-[#FAF8F5] dark:bg-[#0A0A0A]">
+          {/* MON OFFRE ACTUELLE (dans la zone qui défile : l'écran laisse la place aux offres) */}
+          <div className="p-2.5 rounded-2xl bg-gradient-to-r from-amber-50/60 via-amber-100/20 to-amber-50/60 dark:from-[#141414] dark:via-[#1A1813] dark:to-[#141414] border border-amber-200/60 dark:border-[#2A2A2A] space-y-2">
+            {/* Mon offre actuelle */}
+            <div className="p-2.5 rounded-xl bg-white dark:bg-black/60 border border-amber-300 dark:border-[#D4AF37]/35 shadow-xs space-y-1">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[10px] font-mono font-extrabold uppercase text-amber-800 dark:text-[#D4AF37] flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-600 dark:text-[#D4AF37]" />
+                  Mon offre actuelle
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-black uppercase border ${
+                    myPlan.effective.plan === 'pack'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700'
+                  }`}
+                >
+                  {myPlan.effective.plan === 'pack' && myPlan.entitlement
+                    ? myPlan.entitlement.label
+                    : 'Offre Gratuite'}
+                </span>
+              </div>
+
+              {myPlan.effective.plan === 'pack' && myPlan.entitlement ? (() => {
+                const matchingPack = activePacks.find((p) => p.id === myPlan.entitlement?.packId);
+                const activePackDurationDays =
+                  matchingPack?.durationDays ||
+                  Math.max(
+                    1,
+                    Math.round(
+                      (new Date(myPlan.entitlement.expiresAt).getTime() -
+                        new Date(myPlan.entitlement.startsAt).getTime()) /
+                        (1000 * 60 * 60 * 24)
+                    )
+                  );
+                return (
+                  <div className="p-2 rounded-lg bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-0.5 text-[11px] mt-1">
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Durée :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">{activePackDurationDays} jours</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Alertes SOS par jour :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• Contacts prévenus par alerte :</span>
+                      <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                      <span>• SMS par jour :</span>
+                      <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
+                      <span>{Number(myPlan.entitlement.smsCapTotal) > 0 ? '• SMS restants dans ton pack :' : '• SMS sur toute la durée :'}</span>
+                      <span data-testid="active-pack-sms-left" className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
+                        {Number(myPlan.entitlement.smsCapTotal) > 0
+                          ? `${Math.max(0, Number(myPlan.entitlement.smsCapTotal) - Math.max(0, Number(myPlan.entitlement.smsUsed) || 0))} sur ${myPlan.entitlement.smsCapTotal}`
+                          : `jusqu'à ${effectiveDailyLimit * effectiveMaxContacts * activePackDurationDays} (plafond, pas une obligation)`}
+                      </span>
+                    </div>
+                    <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 flex items-center gap-1 pt-1 border-t border-emerald-500/20">
+                      <Calendar className="w-3 h-3" />
+                      <span>
+                        Actif jusqu'au{' '}
+                        {new Date(myPlan.entitlement.expiresAt).toLocaleDateString('fr-FR')}
+                      </span>
+                    </p>
+                  </div>
+                );
+              })() : (
+                <div className="p-2 rounded-lg bg-white dark:bg-black/60 border border-amber-200 dark:border-gray-800 space-y-0.5 text-[11px] mt-1">
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• Alertes SOS par jour :</span>
+                    <span className="font-mono font-bold text-gray-900 dark:text-white">jusqu'à {effectiveDailyLimit}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• Contacts prévenus par alerte :</span>
+                    <span className="font-mono font-bold text-gray-900 dark:text-white">{effectiveMaxContacts}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300">
+                    <span>• SMS par jour :</span>
+                    <span className="font-mono font-bold text-amber-700 dark:text-[#D4AF37]">jusqu'à {effectiveDailyLimit * effectiveMaxContacts}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-gray-700 dark:text-gray-300 pt-0.5 border-t border-amber-200/50 dark:border-gray-800">
+                    <span>• Durée :</span>
+                    <span className="font-mono font-bold text-amber-800 dark:text-[#D4AF37]">
+                      sans limite (gratuit)
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Solde & Utilisation du jour */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="p-2 rounded-xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
+                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
+                  <Wallet className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Paiement
+                </span>
+                <div className="flex items-baseline gap-1 mt-1">
+                  <span className="text-xs sm:text-sm font-serif font-black text-gray-900 dark:text-white">
+                    Mobile Money
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-gray-500 dark:text-gray-400">
+                    direct
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-2 rounded-xl bg-white dark:bg-black/60 border border-gray-200 dark:border-gray-800 shadow-xs flex flex-col justify-between">
+                <span className="text-[9px] font-mono font-extrabold uppercase text-gray-600 dark:text-gray-400 flex items-center gap-1">
+                  <MessageSquare className="w-3 h-3 text-amber-600 dark:text-[#D4AF37]" /> Suivi quotidien
+                </span>
+                <div className="flex items-baseline gap-1 mt-1">
+                  <span className="text-xs sm:text-sm font-serif font-black text-amber-600 dark:text-[#D4AF37]">
+                    Alertes aujourd'hui : {myPlan.usedToday} sur {effectiveDailyLimit}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
             {/* Aide : Comment ça marche ? (bulle) */}
             <div className="flex">
               <InfoBubble label="Comment ça marche ?" title="Pack Sécurité" testId="pack-help">
                 <p>
-                  Chaque alerte SOS envoie un SMS à chacun de vos contacts de confiance, jusqu'au nombre indiqué. Exemple : 1 alerte avec 5 contacts = 5 SMS. La limite par jour protège votre compte, le Pack l'augmente.
+                  <b>1 alerte SOS = 1 alerte comptée, quel que soit le nombre de contacts.</b> Chaque alerte envoie un SMS à chacun de tes contacts de confiance <b>vérifiés</b>, jusqu'au nombre de « contacts prévenus par alerte ». Un contact « en attente » ne reçoit rien.
+                </p>
+                <p>
+                  Exemple : 1 alerte avec 3 contacts vérifiés = <b>3 SMS</b> et <b>1 alerte</b> de moins pour aujourd'hui.
+                </p>
+                <p>
+                  <b>Alertes par jour :</b> chaque tentative compte, même si le SMS n'est finalement pas parti. Elles reviennent le lendemain.
+                </p>
+                <p>
+                  <b>SMS inclus :</b> c'est le total de SMS de ton pack sur toute sa durée. Quand il est épuisé ou que le pack expire, tu reviens à l'offre gratuite ({settings.freeDailySosSmsLimit} alertes par jour, {settings.freeMaxAutoContacts} contacts).
                 </p>
                 <p className="font-semibold text-[var(--gold)] p-2 rounded-lg bg-[var(--gold)]/10">
-                  Pack Mensuel : 6 alertes × 5 contacts = 30 SMS par jour ; sur 30 jours, 900 SMS au maximum.
+                  Dans tous les cas, l'alerte arrive aussi dans l'application des contacts qui l'ont, et tu peux toujours envoyer toi-même un SMS ou un message WhatsApp, gratuitement.
                 </p>
               </InfoBubble>
             </div>
@@ -599,19 +614,19 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-1 px-1" data-testid="pack-carousel">
               {activePacks.map((pack) => {
-                const effectivePrice = getSecurityPackEffectivePriceXof(pack);
+                const effectivePrice = priceWithFees(getSecurityPackEffectivePriceXof(pack));
                 const isOfferNotExpired =
                   !pack.offerEndsAt || new Date(pack.offerEndsAt).getTime() > Date.now();
                 const hasCrossedPrice = Boolean(
                   isOfferNotExpired &&
                     pack.originalPriceXof &&
-                    pack.originalPriceXof > effectivePrice
+                    priceWithFees(pack.originalPriceXof) > effectivePrice
                 );
                 const discountPct =
                   hasCrossedPrice && pack.originalPriceXof
-                    ? Math.round((1 - effectivePrice / pack.originalPriceXof) * 100)
+                    ? Math.round((1 - effectivePrice / priceWithFees(pack.originalPriceXof)) * 100)
                     : null;
 
                 const maxDailySms = pack.dailySosSmsLimit * pack.maxAutoContacts;
@@ -620,7 +635,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                 return (
                   <div
                     key={pack.id}
-                    className={`p-4 rounded-2xl border-2 transition-all relative space-y-3 ${
+                    className={`shrink-0 snap-start w-[68%] max-w-[270px] p-3 rounded-2xl border-2 transition-all relative space-y-2.5 ${
                       pack.popular
                         ? 'bg-amber-50/70 dark:bg-gradient-to-br dark:from-[#1E1B13] dark:to-[#11100C] border-amber-400 dark:border-[#D4AF37] shadow-sm'
                         : 'bg-white dark:bg-[#141414] border-gray-200 dark:border-gray-800'
@@ -698,7 +713,7 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                       <div>
                         {hasCrossedPrice && pack.originalPriceXof && (
                           <span className="text-xs font-mono font-bold line-through text-rose-500 dark:text-rose-400 block">
-                            {pack.originalPriceXof.toLocaleString('fr-FR')} FCFA
+                            {priceWithFees(pack.originalPriceXof).toLocaleString('fr-FR')} FCFA
                           </span>
                         )}
                         <span className="text-base font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
@@ -713,12 +728,64 @@ export const SecurityPackModal: React.FC<SecurityPackModalProps> = ({
                         className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                       >
                         <Sparkles className="w-4 h-4" />
-                        <span>Activer</span>
+                        <span>Acheter</span>
                       </button>
                     </div>
                   </div>
                 );
               })}
+            </div>
+
+            {/* PACK SMS SUR MESURE */}
+            <div className="p-4 rounded-2xl border-2 border-dashed border-amber-400/70 dark:border-[#D4AF37]/50 bg-amber-50/40 dark:bg-black/30 space-y-3" data-testid="custom-sms-pack">
+              <div>
+                <h4 className="font-serif font-black text-sm text-gray-900 dark:text-white">Crée ton pack SMS</h4>
+                <p className="text-[11px] text-gray-600 dark:text-gray-300 leading-snug mt-0.5">
+                  Pour toi, ta famille ou ton entreprise : choisis le nombre de SMS et la durée.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300">
+                  Nombre de SMS ({CUSTOM_SMS_MIN} à {CUSTOM_SMS_MAX})
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={CUSTOM_SMS_MIN}
+                    max={CUSTOM_SMS_MAX}
+                    value={customCount}
+                    onChange={(e) => setCustomCount(Number(e.target.value))}
+                    className="mt-1 w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-mono font-black text-sm"
+                  />
+                </label>
+                <label className="text-[10px] font-mono font-bold text-gray-700 dark:text-gray-300">
+                  Durée en jours ({CUSTOM_SMS_MIN_DAYS} à {CUSTOM_SMS_MAX_DAYS})
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={CUSTOM_SMS_MIN_DAYS}
+                    max={CUSTOM_SMS_MAX_DAYS}
+                    value={customDays}
+                    onChange={(e) => setCustomDays(Number(e.target.value))}
+                    className="mt-1 w-full p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white font-mono font-black text-sm"
+                  />
+                </label>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-base font-mono font-black text-amber-600 dark:text-[#D4AF37] block">
+                    {priceWithFees(customQuote.priceXof).toLocaleString('fr-FR')} FCFA
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleClickActivate(customPack)}
+                  disabled={submitting}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#D4AF37] hover:brightness-110 text-black font-black text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Acheter</span>
+                </button>
+              </div>
             </div>
           </div>
 

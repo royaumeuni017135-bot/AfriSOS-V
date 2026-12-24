@@ -169,10 +169,10 @@ export interface SentinelEligibilityConfig {
 }
 
 export const DEFAULT_SENTINEL_CONFIG: SentinelEligibilityConfig = {
-  minReports: 20,
-  minConfirmed: 15,
-  minTrustScore: 70,
-  minAccountAgeDays: 15,
+  minReports: 30,
+  minConfirmed: 25,
+  minTrustScore: 85,
+  minAccountAgeDays: 90,
   betaSentinelsThreshold: 5,
   forceStrictRule: false,
   disableStrictRule: false,

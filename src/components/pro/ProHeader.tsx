@@ -1,7 +1,9 @@
 import React from 'react';
-import { Building2, ShieldCheck, Clock, ShieldAlert, Edit3 } from 'lucide-react';
+import { displaySector } from '../../shared/businessSectors';
+import { Building2, ShieldCheck, Clock, ShieldAlert, Edit3, Crown } from 'lucide-react';
 import { BusinessAccount } from '../../types';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
+import { PLAN_DISPLAY_NAMES } from '../../shared/proLimits';
 import { ProButton } from './ProButton';
 
 interface ProHeaderProps {
@@ -24,7 +26,7 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
   const renderBadge = () => {
     if (!isProOrUltra) {
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black bg-[#D9D5CC] dark:bg-[#2A2F3A] text-[#57524D] dark:text-[#CBD5E1] border border-gray-300 dark:border-gray-700 uppercase tracking-widest">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-[#D9D5CC] dark:bg-[#2A2F3A] text-[#57524D] dark:text-[#CBD5E1] border border-gray-300 dark:border-gray-700 uppercase tracking-widest">
           <ShieldAlert className="w-3.5 h-3.5" />
           <span>Équipe non vérifiée</span>
         </span>
@@ -34,21 +36,21 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
     switch (status) {
       case 'verified':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 uppercase tracking-widest">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 uppercase tracking-widest">
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Pro Vérifié</span>
           </span>
         );
       case 'pending':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-500/40 uppercase tracking-widest">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-500/40 uppercase tracking-widest">
             <Clock className="w-3.5 h-3.5" />
             <span>Vérification en cours</span>
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-500/40 uppercase tracking-widest">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-500/40 uppercase tracking-widest">
             <ShieldAlert className="w-3.5 h-3.5" />
             <span>Non Vérifiée</span>
           </span>
@@ -69,10 +71,10 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
               {business.companyName}
             </h2>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
-              <span className="px-2 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] text-[10px] font-black uppercase tracking-wider border border-[#D4AF37]/30">
-                {business.sector}
+              <span className="px-2 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] text-xs font-black uppercase tracking-wider border border-[#D4AF37]/30">
+                {displaySector(business.sector, business.sectorLabel)}
               </span>
-              <span className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono">
+              <span className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono">
                 {business.rccm || 'Sans RCCM'}
               </span>
             </div>
@@ -90,14 +92,27 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
       </div>
 
       <div className="pt-2 border-t border-gray-100 dark:border-gray-800/80 flex items-center justify-between gap-2 flex-wrap">
-        <div>{renderBadge()}</div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span
+            data-testid="pro-header-plan-badge"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-wider border ${
+              planId === 'FREE'
+                ? 'bg-gray-100 dark:bg-white/5 text-[#57524D] dark:text-[#CBD5E1] border-gray-300 dark:border-gray-700'
+                : 'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40'
+            }`}
+          >
+            <Crown className="w-3.5 h-3.5" />
+            <span>{planId === 'FREE' ? 'Découverte (Gratuit)' : `Vous êtes ${PLAN_DISPLAY_NAMES[planId]}`}</span>
+          </span>
+          {renderBadge()}
+        </div>
 
         {isProOrUltra && status !== 'verified' && status !== 'pending' && (
           <ProButton
             variant="secondary"
             onClick={onRequestVerification}
             disabled={isSubmitting}
-            className="h-9 min-h-[44px] text-[11px] px-3.5"
+            className="h-9 min-h-[44px] text-xs px-3.5"
           >
             Demander la vérification
           </ProButton>

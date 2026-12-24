@@ -121,13 +121,19 @@ export class ProtectedTripRepository {
    */
   static saveActiveTrip(trip: ProtectedTrip): void {
     try {
+      // Compté une seule fois par trajet (la sauvegarde se répète toutes les 15 s pendant le suivi)
+      let isNewTrip = true;
+      try {
+        const raw = getStoredItem(ACTIVE_TRIP_KEY);
+        if (raw) isNewTrip = JSON.parse(raw)?.id !== trip.id;
+      } catch { /* trajet précédent illisible : on compte */ }
       const updated = {
         ...trip,
         updatedAt: new Date().toISOString(),
         offlineSyncedAt: new Date().toISOString()
       };
       setStoredItem(ACTIVE_TRIP_KEY, JSON.stringify(updated));
-      this.incrementMobilityAnalytics(trip);
+      if (isNewTrip) this.incrementMobilityAnalytics(trip);
     } catch (e) {
       console.error('[ProtectedTripRepository] Error saving active trip:', e);
     }

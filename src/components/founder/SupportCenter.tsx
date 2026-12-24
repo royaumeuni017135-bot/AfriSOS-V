@@ -34,12 +34,13 @@ import {
   SuggestionStatus 
 } from '../../repositories/UserFeedbackRepository';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
+import { SupportBotSettingsPanel } from './SupportBotSettingsPanel';
 
 export type SupportStatus = 'AWAITING_FOUNDER' | 'ANSWERED' | 'CLOSED';
 
 export interface FirestoreSupportMessage {
   id: string;
-  senderRole: 'USER' | 'FOUNDER';
+  senderRole: 'USER' | 'FOUNDER' | 'BOT';
   text: string;
   createdAt: string;
 }
@@ -448,6 +449,8 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-[#F5F1E6] select-none">
       
+      <SupportBotSettingsPanel />
+
       {/* 1. EN-TÊTE SOUVERAIN DU CENTRE DE SUPPORT & TRAITEMENT CITOYEN */}
       <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0A0D14] border-2 border-[#D4AF37]/30 shadow-xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -678,7 +681,8 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                     </div>
                   ) : (
                     activeMessages.map(m => {
-                      const isSupport = m.senderRole === 'FOUNDER' || (m.senderRole as any) === 'support';
+                      const isBot = m.senderRole === 'BOT';
+                      const isSupport = isBot || m.senderRole === 'FOUNDER' || (m.senderRole as any) === 'support';
                       return (
                         <div key={m.id} className={`flex ${isSupport ? 'justify-end' : 'justify-start'}`}>
                           <div className={`max-w-[75%] p-3 rounded-2xl text-xs space-y-1 ${
@@ -686,6 +690,7 @@ export const SupportCenter: React.FC<SupportCenterProps> = ({
                               ? 'bg-[#D4AF37] text-black rounded-tr-none font-medium' 
                               : 'bg-[#FAF7F0] dark:bg-white/10 text-[#171513] dark:text-white rounded-tl-none'
                           }`}>
+                            {isBot && <span className="text-[9px] font-mono font-bold uppercase block opacity-70">Assistant automatique</span>}
                             <p className="leading-relaxed">{m.text}</p>
                             <span className="text-[9px] font-mono opacity-70 block text-right">
                               {new Date(m.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}

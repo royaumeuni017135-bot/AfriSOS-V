@@ -92,9 +92,11 @@ export class TripProtectionService {
     origin: GeographicPoint,
     destination: GeographicPoint,
     incidents: Incident[],
-    corridorRadiusKm: number = 1.5
+    corridorRadiusKm: number = 1.5,
+    followedAlternativeId: string | null = null
   ): Promise<ProtectedTrip> {
     const analysis = await TripDecisionService.analyzeTrip(origin, destination, incidents, corridorRadiusKm);
+    const followed = followedAlternativeId ? analysis.alternatives.find(a => a.id === followedAlternativeId) || null : null;
     
     const impacts = this.evaluateRouteImpacts(origin, destination, incidents);
 
@@ -109,13 +111,15 @@ export class TripProtectionService {
       status: initialStatus,
       startedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      distanceKm: analysis.distanceKm,
-      estimatedMinutes: analysis.estimatedMinutes,
+      distanceKm: followed ? followed.distanceKm : analysis.distanceKm,
+      estimatedMinutes: followed ? followed.estimatedMinutes : analysis.estimatedMinutes,
       activeImpacts: impacts,
       corridorRadiusKm,
-      routeIndex: analysis.routeIndex,
+      routeIndex: followed ? followed.routeIndex : analysis.routeIndex,
       confidenceScore: analysis.confidenceScore,
-      decisionState: analysis.state,
+      decisionState: followed ? followed.state : analysis.state,
+      followedAlternativeId: followed ? followed.id : null,
+      followedAlternativeName: followed ? followed.name : null,
       analysis,
       alternativeRoute: analysis.alternatives.length > 0 ? {
         id: analysis.alternatives[0].id,
@@ -169,9 +173,12 @@ export class TripProtectionService {
 
     const impacts = this.evaluateRouteImpacts(active.origin, active.destination, incidents);
 
+    // Si la personne suit une alternative, c'est elle qui est évaluée (pas l'itinéraire initial).
+    const followed = active.followedAlternativeId ? analysis.alternatives.find(a => a.id === active.followedAlternativeId) || null : null;
+    const effState = followed ? followed.state : analysis.state;
     const newStatus: ProtectedTripStatus = 
-      analysis.state === 'CRITIQUE' ? 'ALERT' :
-      analysis.state === 'FORTEMENT_PERTURBE' || analysis.state === 'PERTURBE' ? 'WARNING' : 'PROTECTED';
+      effState === 'CRITIQUE' ? 'ALERT' :
+      effState === 'FORTEMENT_PERTURBE' || effState === 'PERTURBE' ? 'WARNING' : 'PROTECTED';
 
     // Detect new critical impact on the active route
     const previousIds = active.activeImpacts.map(i => i.incidentId);
@@ -192,9 +199,9 @@ export class TripProtectionService {
     const updated: ProtectedTrip = {
       ...active,
       activeImpacts: impacts,
-      routeIndex: analysis.routeIndex,
+      routeIndex: followed ? followed.routeIndex : analysis.routeIndex,
       confidenceScore: analysis.confidenceScore,
-      decisionState: analysis.state,
+      decisionState: followed ? followed.state : analysis.state,
       analysis,
       status: newStatus,
       updatedAt: new Date().toISOString()

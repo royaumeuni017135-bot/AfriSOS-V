@@ -14,9 +14,11 @@ interface LegalTextViewProps {
 }
 
 export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab = 'privacy', onTabChange }) => {
-  const [activeTab, setActiveTab] = useState<'privacy' | 'terms'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'privacy' | 'terms' | 'coins'>(initialTab);
   const [privacyDoc, setPrivacyDoc] = useState<LegalDocument>(DEFAULT_PRIVACY_CONTENT);
   const [termsDoc, setTermsDoc] = useState<LegalDocument>(DEFAULT_TERMS_CONTENT);
+  // Texte des jetons : visible seulement une fois publié par le Fondateur
+  const [coinsDoc, setCoinsDoc] = useState<LegalDocument | null>(null);
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -27,6 +29,7 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
   useEffect(() => {
     let unsubPrivacy = () => {};
     let unsubTerms = () => {};
+    let unsubCoins = () => {};
 
     if (isFirestore(db)) {
       const privRef = doc(db, 'legalDocuments', 'privacy');
@@ -46,6 +49,10 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
           setTermsDoc(DEFAULT_TERMS_CONTENT);
         }
       }, () => setTermsDoc(DEFAULT_TERMS_CONTENT));
+
+      unsubCoins = onSnapshot(doc(db, 'legalDocuments', 'coins'), (snap) => {
+        setCoinsDoc(snap.exists() && snap.data()?.published ? (snap.data() as LegalDocument) : null);
+      }, () => setCoinsDoc(null));
     } else {
       getLegalDocument('privacy').then(setPrivacyDoc).catch(() => setPrivacyDoc(DEFAULT_PRIVACY_CONTENT));
       getLegalDocument('terms').then(setTermsDoc).catch(() => setTermsDoc(DEFAULT_TERMS_CONTENT));
@@ -60,21 +67,22 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
     return () => {
       unsubPrivacy();
       unsubTerms();
+      unsubCoins();
       unsubContact();
     };
   }, []);
 
-  const handleSelectTab = (tab: 'privacy' | 'terms') => {
+  const handleSelectTab = (tab: 'privacy' | 'terms' | 'coins') => {
     setActiveTab(tab);
-    if (onTabChange) {
+    if (onTabChange && tab !== 'coins') {
       onTabChange(tab);
     }
   };
 
-  const currentDoc = activeTab === 'privacy' ? privacyDoc : termsDoc;
+  const currentDoc = activeTab === 'coins' ? (coinsDoc || termsDoc) : activeTab === 'privacy' ? privacyDoc : termsDoc;
 
   return (
-    <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-24">
+    <div className="min-h-[100vh] min-h-[100dvh] afrisos-min-dvh afrisos-ios-min-dvh bg-[#FBF9F4] dark:bg-[#050505] text-[#2B2723] dark:text-slate-200 flex flex-col pb-40">
       <PageHeader
         title="Textes Légaux & Réglementaires"
         subtitle="Conditions, confidentialité & cadre légal"
@@ -106,6 +114,19 @@ export const LegalTextView: React.FC<LegalTextViewProps> = ({ onBack, initialTab
           >
             <span>Conditions d'Utilisation</span>
           </button>
+          {coinsDoc && (
+            <button
+              data-testid="legal-tab-coins"
+              onClick={() => handleSelectTab('coins')}
+              className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                activeTab === 'coins'
+                  ? 'bg-[#D4AF37] text-slate-950 shadow-md'
+                  : 'text-[#57524D] dark:text-slate-400 hover:text-[#171513] dark:hover:text-white'
+              }`}
+            >
+              <span>Jetons</span>
+            </button>
+          )}
         </div>
 
         {/* Content Box */}

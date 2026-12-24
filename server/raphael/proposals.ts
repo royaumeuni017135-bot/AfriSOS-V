@@ -1,3 +1,4 @@
+import { publicErrorMessage } from "../security/publicError";
 import type { Express, Request, Response } from "express";
 
 /**
@@ -69,7 +70,7 @@ export function registerRaphaelProposalRoutes(app: Express, deps: Deps) {
         .slice(0, 200);
       return res.json({ success: true, items });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 
@@ -139,7 +140,7 @@ export function registerRaphaelProposalRoutes(app: Express, deps: Deps) {
       await ref.set({ status: decision, decidedAt: new Date().toISOString(), decidedBy: auth.email || auth.uid || "fondateur", note: clip(req.body?.note, 300) }, { merge: true });
       return res.json({ success: true });
     } catch (e: any) {
-      return res.status(500).json({ success: false, error: e?.message || "Erreur serveur." });
+      return res.status(500).json({ success: false, error: publicErrorMessage(e, "Erreur serveur.") });
     }
   });
 }

@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
-import { CommunicationsService } from '../../services/communityService';
+import { CommunicationsService, SentinelInviteService } from '../../services/communityService';
+import { useAuth } from '../../context/AuthContext';
+import { readSentinelInviteStatus, writeSentinelInviteStatus } from '../../hooks/useSentinelAccess';
 
 interface CommunicationsViewProps {
   onBack: () => void;
@@ -27,9 +29,11 @@ interface CommunicationItem {
   message: string;
   timestamp: string;
   read: boolean;
+  kind?: string;
 }
 
-export const COMMUNICATIONS_SEEN_EVENT = 'afrisos:communications-seen';
+import { COMMUNICATIONS_SEEN_EVENT } from '../../utils/communicationsEvents';
+export { COMMUNICATIONS_SEEN_EVENT };
 
 export const CommunicationsView: React.FC<CommunicationsViewProps> = ({ 
   onBack, 
@@ -40,6 +44,24 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
   // Annonces réelles diffusées par le Fondateur (et par les campagnes). Les non-lues sont mises en évidence, puis marquées comme vues.
   const [communications, setCommunications] = useState<CommunicationItem[]>([]);
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
+  const [inviteAnswer, setInviteAnswer] = useState<string>('');
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const { firebaseUser } = useAuth();
+  React.useEffect(() => {
+    const st = readSentinelInviteStatus(firebaseUser?.uid);
+    if (st === 'accepted' || st === 'declined') setInviteAnswer(st);
+  }, [firebaseUser?.uid]);
+  const answerInvite = async (answer: 'accept' | 'decline') => {
+    if (inviteBusy) return;
+    setInviteBusy(true);
+    try {
+      const r = await SentinelInviteService.respond(answer);
+      const st = r.status === 'accepted' ? 'accepted' : 'declined';
+      if (firebaseUser?.uid) writeSentinelInviteStatus(firebaseUser.uid, st);
+      setInviteAnswer(st);
+    } catch { /* on peut réessayer */ }
+    setInviteBusy(false);
+  };
 
   React.useEffect(() => {
     let cancelled = false;
@@ -51,6 +73,7 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
           category: i.category,
           title: i.title,
           message: i.message,
+          kind: (i as any).kind,
           timestamp: i.publishAt,
           read: String(i.publishAt) <= String(r.lastSeenAt)
         })));
@@ -134,6 +157,20 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
                     <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-relaxed">
                       {item.message}
                     </p>
+                    {item.kind === 'sentinel_invite' && (
+                      <div className="mt-3 space-y-2" data-testid="sentinel-invite-actions">
+                        {inviteAnswer === 'accepted' ? (
+                          <p className="text-xs font-bold text-emerald-500">Merci ! La page Sentinelles est maintenant disponible pour toi.</p>
+                        ) : inviteAnswer === 'declined' ? (
+                          <p className="text-xs text-gray-400 light:text-[#57524D]">C'est noté, aucune obligation. Merci pour ton engagement.</p>
+                        ) : (
+                          <div className="flex gap-2">
+                            <button type="button" disabled={inviteBusy} onClick={() => answerInvite('accept')} className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] text-black text-xs font-black disabled:opacity-60">Je suis intéressé(e)</button>
+                            <button type="button" disabled={inviteBusy} onClick={() => answerInvite('decline')} className="flex-1 min-h-[44px] rounded-xl border border-gray-600 light:border-[#C9C2B5] text-xs font-bold text-gray-300 light:text-[#171513] disabled:opacity-60">Pas maintenant</button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <p className="text-[9px] text-gray-500 mt-1.5">{new Date(item.timestamp).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
                   </div>
                 ))}

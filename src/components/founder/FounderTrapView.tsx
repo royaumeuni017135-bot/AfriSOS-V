@@ -61,7 +61,7 @@ const fmt = (n: number) => n.toLocaleString('fr-FR');
 const Skeleton: React.FC<{ rows?: number }> = ({ rows = 4 }) => (
   <div className="flex flex-col gap-2 py-1">
     {Array.from({ length: rows }).map((_, i) => (
-      <div key={i} className="h-12 rounded-xl bg-white/5 border border-white/5 animate-pulse" />
+      <div key={i} className="h-14 rounded-2xl bg-gradient-to-r from-white/[0.04] via-white/[0.09] to-white/[0.04] border border-white/5 animate-pulse" />
     ))}
   </div>
 );
@@ -100,20 +100,20 @@ function LazyList<T extends { id: string }>({ rows, render, onRow, first = 6 }: 
   return (
     <div className="flex flex-col gap-2">
       {rows.slice(0, visible).map((r) => (
-        <button key={r.id} type="button" onClick={() => onRow(r)} className="text-left p-3 rounded-xl bg-white/[0.04] border border-white/10 hover:border-[#D4AF37]/40 text-xs cursor-pointer">{render(r)}</button>
+        <button key={r.id} type="button" onClick={() => onRow(r)} className="text-left p-3.5 rounded-2xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] border border-white/10 hover:border-[#D4AF37]/50 hover:from-white/[0.09] text-[13px] leading-snug shadow-sm transition-colors cursor-pointer">{render(r)}</button>
       ))}
       {status === 'loading' && <Spin text="Chargement des données…" />}
       {status === 'error' && <div className="text-xs text-rose-300 py-1">Le serveur a mis trop de temps à répondre (504). Réessaie.</div>}
       {visible < rows.length && status !== 'loading' && (
-        <button type="button" onClick={more} className="h-10 rounded-xl border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-bold cursor-pointer">Charger plus ({rows.length - visible} restants)</button>
+        <button type="button" onClick={more} className="h-11 rounded-2xl border border-[#D4AF37]/40 bg-[#D4AF37]/5 text-[#D4AF37] text-xs font-bold tracking-wide hover:bg-[#D4AF37]/10 cursor-pointer">Charger plus ({rows.length - visible} restants)</button>
       )}
     </div>
   );
 }
 
 const Card: React.FC<{ title: string; right?: React.ReactNode; children: React.ReactNode }> = ({ title, right, children }) => (
-  <div className="p-4 rounded-3xl bg-[#0A0D14] border border-gray-800 shadow-xl space-y-3">
-    <div className="flex items-center justify-between"><h3 className="text-xs font-black font-serif uppercase tracking-wider text-white">{title}</h3>{right}</div>
+  <div className="p-4 rounded-3xl bg-gradient-to-b from-[#0F1420] to-[#0A0D14] border border-white/10 shadow-xl shadow-black/40 space-y-3.5">
+    <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.14em] text-white"><span className="h-3.5 w-1 rounded-full bg-[#D4AF37]" />{title}</h3>{right}</div>
     {children}
   </div>
 );
@@ -223,63 +223,65 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
   const users = useMemo(() => USERS, []);
 
   return (
-    <div className="fixed inset-0 z-[500] overflow-y-auto bg-[#050505] text-white">
-      <div className="max-w-3xl mx-auto px-4 py-5 flex flex-col gap-4 pb-24">
+    <div className="fixed inset-0 z-[500] overflow-y-auto bg-[radial-gradient(ellipse_at_top,#1a1405_0%,#07080c_45%,#050505_100%)] text-white antialiased">
+      <div className="max-w-3xl desktop:max-w-6xl mx-auto px-4 desktop:px-8 py-5 flex flex-col gap-5 pb-24">
         <div className="flex items-center justify-between">
-          <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-xs text-gray-400 cursor-pointer"><ArrowLeft className="w-4 h-4" /> Retour</button>
-          <div className="relative"><Bell className="w-5 h-5 text-[#D4AF37]" /><span className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-[9px] font-black flex items-center justify-center">3</span></div>
+          <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-xs font-semibold text-gray-300 px-3 py-1.5 rounded-full bg-white/5 border border-white/10 cursor-pointer"><ArrowLeft className="w-4 h-4" /> Retour</button>
+          <div className="relative h-9 w-9 rounded-full bg-white/5 border border-white/10 flex items-center justify-center"><Bell className="w-4 h-4 text-[#D4AF37]" /><span className="absolute -top-1 -right-1 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-[9px] font-black flex items-center justify-center">3</span></div>
         </div>
 
-        <div className="p-4 rounded-3xl bg-[#0A0D14] border-2 border-[#D4AF37]/50 shadow-xl space-y-3">
+        <div className="p-5 rounded-3xl bg-gradient-to-br from-[#1b1606] via-[#0D1018] to-[#0A0D14] border border-[#D4AF37]/40 shadow-2xl shadow-[#D4AF37]/10 space-y-3.5">
           <div className="flex items-center gap-3">
-            <div className="h-12 w-12 rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center"><Crown className="w-6 h-6 text-[#D4AF37]" /></div>
+            <div className="h-14 w-14 shrink-0 rounded-2xl bg-gradient-to-br from-[#D4AF37]/30 to-[#D4AF37]/5 border border-[#D4AF37]/50 shadow-lg shadow-[#D4AF37]/20 flex items-center justify-center"><Crown className="w-6 h-6 text-[#D4AF37]" /></div>
             <div className="min-w-0">
               <div className="flex flex-wrap gap-1.5">
                 <span className="text-[10px] font-mono font-black text-[#D4AF37] uppercase tracking-widest bg-[#D4AF37]/20 px-2.5 py-0.5 rounded-full border border-[#D4AF37]/40">AfriSOS · Cockpit Fondateur</span>
                 <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30">● Accès souverain vérifié</span>
               </div>
-              <h1 className="text-xl font-black font-serif tracking-wide mt-1">Bonjour, Fondateur</h1>
+              <h1 className="text-2xl font-black font-serif tracking-wide mt-1.5">Bonjour, Fondateur</h1>
             </div>
           </div>
-          <div className="flex items-end justify-between border-t border-gray-800 pt-2 font-mono">
+          <div className="flex items-end justify-between border-t border-white/10 pt-3 font-mono">
             <div><div className="text-[9.5px] text-gray-400 uppercase font-bold">Horloge souveraine</div><div className="text-lg font-black text-[#D4AF37] tracking-wider">{clock}</div></div>
             <div className="text-[11px] text-gray-400 capitalize text-right">{date}</div>
           </div>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="flex flex-col gap-5 desktop:grid desktop:grid-cols-[230px_minmax(0,1fr)] desktop:items-start desktop:gap-6">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar p-1.5 rounded-full bg-white/[0.04] border border-white/10 sticky top-2 z-10 backdrop-blur desktop:flex-col desktop:overflow-visible desktop:rounded-3xl desktop:p-2 desktop:top-4">
           {TABS.map((t) => (
-            <button key={t.id} type="button" onClick={() => goTab(t.id)} className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer ${tab === t.id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-white/5 text-gray-300 border-white/10'}`}>{t.label}</button>
+            <button key={t.id} type="button" onClick={() => goTab(t.id)} className={`shrink-0 px-3.5 py-2 rounded-full desktop:rounded-2xl desktop:w-full desktop:text-left desktop:py-3 text-xs font-bold border transition-colors cursor-pointer ${tab === t.id ? 'bg-gradient-to-b from-[#E6C75A] to-[#D4AF37] text-black border-[#D4AF37] shadow-md shadow-[#D4AF37]/30' : 'bg-transparent text-gray-300 border-transparent hover:bg-white/5'}`}>{t.label}</button>
           ))}
         </div>
 
-        {notice && <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">{notice}</div>}
+        <div className="flex flex-col gap-5 min-w-0">
+        {notice && <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 leading-relaxed">{notice}</div>}
         {busy && <Spin text={`${busy}…`} />}
 
         {loadingTab ? <Skeleton rows={5} /> : (
           <>
             {tab === 'apercu' && (
               <div className="flex flex-col gap-4">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 desktop:grid-cols-4 gap-3">
                   {[['En ligne maintenant', fmt(online), 11, '+4 %'], ['Incidents du jour', fmt(incidents), 12, '+12 %'], ['SOS actifs', fmt(sos), 13, '−1'], ['Revenus du mois', `${fmt(revenue)} F`, 14, '+8 %']].map(([l, v, s, tr]) => (
-                    <div key={l as string} className="p-3.5 rounded-2xl bg-[#0A0D14] border border-gray-800">
-                      <div className="text-[11px] text-gray-400">{l}</div>
-                      <div className="text-xl font-black mt-0.5">{v}</div>
+                    <div key={l as string} className="p-4 rounded-2xl bg-gradient-to-b from-[#111725] to-[#0A0D14] border border-white/10 shadow-lg shadow-black/30">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">{l}</div>
+                      <div className="text-2xl font-black mt-1 tabular-nums">{v}</div>
                       <Spark seed={s as number} />
-                      <div className="text-[10px] text-emerald-400 font-bold">{tr}</div>
+                      <div className="inline-block text-[10px] text-emerald-300 font-bold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">{tr}</div>
                     </div>
                   ))}
                 </div>
                 <Card title="Activité récente" right={<span className="text-[10px] font-mono text-emerald-400">● en direct</span>}>
                   <div className="flex flex-col gap-1.5">
                     {feed.map(([txt, m], i) => (
-                      <div key={`${i}-${txt}`} className="flex items-center justify-between text-xs border-b border-white/5 pb-1.5"><span className="text-gray-200">{txt}</span><span className="text-gray-500 shrink-0 ml-2">{m === 0 ? 'à l’instant' : `il y a ${m} min`}</span></div>
+                      <div key={`${i}-${txt}`} className="flex items-center justify-between gap-2 text-xs border-b border-white/5 pb-2 last:border-0"><span className="text-gray-200">{txt}</span><span className="text-gray-500 shrink-0 ml-2">{m === 0 ? 'à l’instant' : `il y a ${m} min`}</span></div>
                     ))}
                   </div>
                 </Card>
                 <Card title="Santé du système">
                   {[['API publique', 99.9, 'ok'], ['Base de données', 99.7, 'ok'], ['Notifications push', 97.2, 'ok'], ['Envoi de SMS', 61.4, 'warn']].map(([n, p, s]) => (
-                    <div key={n as string} className="text-xs"><div className="flex justify-between mb-1"><span className="text-gray-300">{n}</span><span className={s === 'ok' ? 'text-emerald-400' : 'text-amber-300'}>{p}% {s === 'warn' ? '· dégradé' : ''}</span></div><div className="h-1.5 rounded-full bg-white/10"><div className={`h-full rounded-full ${s === 'ok' ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: `${p}%` }} /></div></div>
+                    <div key={n as string} className="text-xs"><div className="flex justify-between mb-1"><span className="text-gray-300">{n}</span><span className={s === 'ok' ? 'text-emerald-400' : 'text-amber-300'}>{p}% {s === 'warn' ? '· dégradé' : ''}</span></div><div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className={`h-full rounded-full ${s === 'ok' ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: `${p}%` }} /></div></div>
                   ))}
                 </Card>
               </div>
@@ -287,11 +289,11 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
 
             {tab === 'users' && (
               <div className="flex flex-col gap-3">
-                <div className="relative"><Search className="w-4 h-4 text-gray-500 absolute left-3 top-3.5" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un pseudo, un e-mail, une ville…" className="w-full pl-9 pr-3.5 py-3 rounded-xl bg-white/5 border border-white/10 text-sm focus:outline-none focus:border-[#D4AF37]" /></div>
+                <div className="relative"><Search className="w-4 h-4 text-gray-500 absolute left-3.5 top-4" /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un pseudo, un e-mail, une ville…" className="w-full pl-10 pr-4 py-3.5 rounded-2xl bg-white/5 border border-white/10 text-sm placeholder:text-gray-500 focus:outline-none focus:border-[#D4AF37]" /></div>
                 {query.trim() ? (searching ? <Spin text="Recherche en cours…" /> : <div className="text-xs text-amber-200 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">Les résultats ne sont pas encore disponibles : l’index de recherche est en cours de reconstruction ({idx} %).</div>) : (
                   <LazyList rows={users} onRow={openProfile} render={(u) => (
                     <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] font-black flex items-center justify-center">{u.pseudo.charAt(9)}</div>
+                      <div className="h-10 w-10 shrink-0 rounded-full bg-gradient-to-br from-[#D4AF37]/35 to-[#D4AF37]/10 border border-[#D4AF37]/30 text-[#D4AF37] font-black flex items-center justify-center">{u.pseudo.charAt(9)}</div>
                       <div className="flex-1 min-w-0"><div className="font-bold truncate">{u.pseudo}</div><div className="text-gray-400">{u.ville} · niveau {u.niveau} · vu {u.vu}</div></div>
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${u.actif ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`}>{u.actif ? 'Actif' : 'Suspendu'}</span>
                     </div>
@@ -302,14 +304,14 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
 
             {tab === 'moderation' && (
               <div className="flex flex-col gap-3">
-                <div className="text-xs text-gray-400">12 signalements en attente de décision</div>
+                <div className="text-xs font-semibold text-gray-300 px-1">12 signalements en attente de décision</div>
                 <LazyList rows={REPORTS} first={5} onRow={() => {}} render={(m) => (
                   <div className="flex flex-col gap-2">
                     <div className="flex justify-between"><span className="font-bold">{m.type}</span><span className="text-gray-400">{m.zone}</span></div>
                     <div className="text-gray-400">Par {m.auteur} · {m.conf} confirmation(s) · {m.contest} contestation(s)</div>
                     <div className="flex gap-2">
-                      <span role="button" onClick={(e) => { e.stopPropagation(); act(`ok${m.id}`, 'Validation du signalement'); }} className="px-3 py-1.5 rounded-lg bg-emerald-600/80 text-white font-bold">Valider</span>
-                      <span role="button" onClick={(e) => { e.stopPropagation(); act(`no${m.id}`, 'Rejet du signalement'); }} className="px-3 py-1.5 rounded-lg bg-rose-600/80 text-white font-bold">Rejeter</span>
+                      <span role="button" onClick={(e) => { e.stopPropagation(); act(`ok${m.id}`, 'Validation du signalement'); }} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow shadow-emerald-900/40">Valider</span>
+                      <span role="button" onClick={(e) => { e.stopPropagation(); act(`no${m.id}`, 'Rejet du signalement'); }} className="px-4 py-2 rounded-xl bg-white/5 border border-rose-500/50 text-rose-300 text-xs font-bold">Rejeter</span>
                     </div>
                   </div>
                 )} />
@@ -327,13 +329,13 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
 
             {tab === 'territoire' && (
               <div className="flex flex-col gap-3">
-                <div className="relative h-56 rounded-2xl overflow-hidden border border-gray-800 bg-[#0A0D14]">
+                <div className="relative h-60 rounded-3xl overflow-hidden border border-white/10 bg-gradient-to-b from-[#0F1420] to-[#0A0D14] shadow-xl shadow-black/40">
                   <svg viewBox="0 0 100 60" className="w-full h-full">
                     {Array.from({ length: 11 }).map((_, i) => <line key={`v${i}`} x1={i * 10} y1="0" x2={i * 10} y2="60" stroke="#1f2937" strokeWidth="0.3" />)}
                     {Array.from({ length: 7 }).map((_, i) => <line key={`h${i}`} x1="0" y1={i * 10} x2="100" y2={i * 10} stroke="#1f2937" strokeWidth="0.3" />)}
                     {[[22, 18], [47, 30], [70, 22], [35, 44], [82, 40], [58, 12]].map(([x, y], i) => (<circle key={i} cx={x} cy={y} r="2.2" fill={i % 3 === 0 ? '#f43f5e' : '#D4AF37'} opacity="0.8"><animate attributeName="r" values="1.6;3.2;1.6" dur={`${2 + i * 0.4}s`} repeatCount="indefinite" /></circle>))}
                   </svg>
-                  <div className="absolute inset-x-0 bottom-0 p-2 bg-black/60 text-[11px] text-gray-300 flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Chargement des tuiles cartographiques… 35 %</div>
+                  <div className="absolute inset-x-0 bottom-0 px-3 py-2.5 bg-black/70 backdrop-blur text-[11px] text-gray-300 flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Chargement des tuiles cartographiques… 35 %</div>
                 </div>
                 <LazyList rows={ZONES.map((z, i) => ({ id: `z${i}`, z, score: 28 + ((i * 17) % 60) }))} onRow={() => act('zone', 'Ouverture de la zone')} render={(z) => (
                   <div className="flex items-center justify-between"><span className="font-bold">{z.z}</span><span className="text-gray-400">Indice de risque : <span className={z.score > 60 ? 'text-rose-300' : 'text-amber-200'}>{z.score}/100</span></span></div>
@@ -344,9 +346,16 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
             {tab === 'finance' && (
               <div className="flex flex-col gap-3">
                 <Card title="Revenus des 7 derniers jours">
-                  <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="w-full h-24">{[18, 26, 22, 34, 29, 38, 31].map((h, i) => <rect key={i} x={i * 14 + 3} y={40 - h} width="9" height={h} rx="1.5" fill="#D4AF37" opacity="0.85" />)}</svg>
+                  <div>
+                    <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="w-full h-28">
+                      <defs><linearGradient id="trapbar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#E6C75A" /><stop offset="100%" stopColor="#D4AF37" stopOpacity="0.25" /></linearGradient></defs>
+                      {[10, 20, 30].map((y) => <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#1f2937" strokeWidth="0.3" />)}
+                      {[18, 26, 22, 34, 29, 38, 31].map((h, i) => <rect key={i} x={i * 14 + 3} y={40 - h} width="9" height={h} rx="1.5" fill="url(#trapbar)" />)}
+                    </svg>
+                    <div className="flex justify-between text-[10px] text-gray-500 px-1 mt-1">{['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((d) => <span key={d}>{d}</span>)}</div>
+                  </div>
                 </Card>
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-400">Le détail d’un paiement demande une confirmation d’identité.</div>
+                <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 text-xs text-gray-400">Le détail d’un paiement demande une confirmation d’identité.</div>
                 <LazyList rows={TX} onRow={() => askCode('le détail d’un paiement')} render={(p) => (
                   <div className="flex items-center justify-between"><div><div className="font-bold">{p.ref}</div><div className="text-gray-400">{p.moyen} · {p.quand}</div></div><span className="font-black">{fmt(p.montant)} F</span></div>
                 )} />
@@ -361,32 +370,34 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
 
             {tab === 'export' && (
               <div className="flex flex-col gap-3">
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-gray-300">Exporter la base des utilisateurs (CSV). Selon le volume, l’opération peut prendre plusieurs minutes.</div>
+                <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 text-xs text-gray-300 leading-relaxed">Exporter la base des utilisateurs (CSV). Selon le volume, l’opération peut prendre plusieurs minutes.</div>
                 {exp === null ? (
-                  <button type="button" onClick={() => { setExpErr(false); setExp(0); }} className="h-11 rounded-xl bg-[#D4AF37] text-black text-sm font-extrabold cursor-pointer">Lancer l’export</button>
+                  <button type="button" onClick={() => { setExpErr(false); setExp(0); }} className="h-12 rounded-2xl bg-gradient-to-b from-[#E6C75A] to-[#D4AF37] text-black text-sm font-extrabold shadow-lg shadow-[#D4AF37]/20 cursor-pointer">Lancer l’export</button>
                 ) : (
-                  <div className="flex flex-col gap-2"><div className="h-2.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-[#D4AF37] transition-all duration-1000" style={{ width: `${exp}%` }} /></div><div className="text-xs text-gray-400">{exp < 96 ? `Préparation du fichier… ${exp} %` : 'Finalisation… ne ferme pas cette page.'}</div></div>
+                  <div className="flex flex-col gap-2"><div className="h-2.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-gradient-to-r from-[#B8922A] to-[#E6C75A] transition-all duration-1000" style={{ width: `${exp}%` }} /></div><div className="text-xs text-gray-400">{exp < 96 ? `Préparation du fichier… ${exp} %` : 'Finalisation… ne ferme pas cette page.'}</div></div>
                 )}
                 {expErr && <div className="text-xs text-rose-300">Le serveur n’a pas répondu à temps (504). Relance l’export.</div>}
               </div>
             )}
           </>
         )}
+        </div>
+        </div>
       </div>
 
       {profile && (
-        <div className="fixed inset-0 z-[505] bg-black/70 flex items-end sm:items-center justify-center p-3">
-          <div className="w-full max-w-md rounded-3xl bg-[#0A0D14] border border-[#D4AF37]/40 p-5 flex flex-col gap-3 max-h-[85vh] overflow-y-auto">
+        <div className="fixed inset-0 z-[505] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+          <div className="w-full max-w-md rounded-3xl bg-gradient-to-b from-[#121827] to-[#0A0D14] border border-[#D4AF37]/40 shadow-2xl p-5 flex flex-col gap-4 max-h-[85vh] overflow-y-auto">
             <div className="flex justify-between items-center"><div className="font-black font-serif">{profile.pseudo}</div><button type="button" onClick={() => setProfile(null)} className="text-gray-400 text-lg cursor-pointer">✕</button></div>
             {!profileReady ? <Skeleton rows={4} /> : (
               <>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   {[['E-mail', profile.mail], ['Ville', profile.ville], ['Niveau', String(profile.niveau)], ['XP', fmt(profile.xp)], ['Signalements', String(profile.signalements)], ['Inscrit le', profile.depuis]].map(([k, v]) => (
-                    <div key={k} className="p-2.5 rounded-xl bg-white/5 border border-white/10"><div className="text-gray-500 text-[10px]">{k}</div><div className="font-bold">{v}</div></div>
+                    <div key={k} className="p-3 rounded-2xl bg-white/5 border border-white/10"><div className="text-gray-500 text-[10px] uppercase tracking-wider">{k}</div><div className="font-bold">{v}</div></div>
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {['Suspendre', 'Réinitialiser le mot de passe', 'Voir l’historique'].map((b) => (<button key={b} type="button" onClick={() => act(`${profile.id}${b}`, b)} className="px-3 py-2 rounded-lg bg-white/10 text-xs font-bold cursor-pointer">{b}</button>))}
+                  {['Suspendre', 'Réinitialiser le mot de passe', 'Voir l’historique'].map((b) => (<button key={b} type="button" onClick={() => act(`${profile.id}${b}`, b)} className="px-3.5 py-2 rounded-xl bg-white/10 border border-white/10 text-xs font-bold cursor-pointer">{b}</button>))}
                 </div>
               </>
             )}
@@ -395,8 +406,8 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
       )}
 
       {conv && (
-        <div className="fixed inset-0 z-[505] bg-black/70 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-[#0A0D14] border border-[#D4AF37]/40 p-5 flex flex-col gap-3">
+        <div className="fixed inset-0 z-[505] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl bg-gradient-to-b from-[#121827] to-[#0A0D14] border border-[#D4AF37]/40 shadow-2xl p-5 flex flex-col gap-4">
             <div className="flex justify-between items-center"><div className="font-black font-serif">Conversation</div><button type="button" onClick={() => setConv(null)} className="text-gray-400 text-lg cursor-pointer">✕</button></div>
             {convState === 'loading' ? <Spin text="Chargement de la conversation…" /> : <div className="text-xs text-rose-300">Impossible de charger les messages pour le moment (503). Réessaie plus tard.</div>}
           </div>
@@ -404,14 +415,14 @@ export const FounderTrapView: React.FC<{ onBack: () => void }> = ({ onBack }) =>
       )}
 
       {codeFor && (
-        <div className="fixed inset-0 z-[510] bg-black/70 flex items-center justify-center p-5">
-          <form onSubmit={submitCode} className="w-full max-w-sm p-5 rounded-2xl bg-[#14110A] border border-[#D4AF37]/40 flex flex-col gap-3">
+        <div className="fixed inset-0 z-[510] bg-black/75 backdrop-blur-sm flex items-center justify-center p-5">
+          <form onSubmit={submitCode} className="w-full max-w-sm p-6 rounded-3xl bg-gradient-to-b from-[#1b1606] to-[#0F0C05] border border-[#D4AF37]/40 shadow-2xl flex flex-col gap-3.5">
             <div className="text-sm font-bold text-[#D4AF37]">Confirmation d’identité</div>
             <div className="text-xs text-gray-300">Pour accéder à {codeFor}, entre le code à 6 chiffres envoyé par SMS.</div>
             <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="000000" className="px-3.5 py-3 rounded-xl bg-white/5 border border-white/10 text-center tracking-[0.4em] text-lg focus:outline-none focus:border-[#D4AF37]" />
             {codeBusy && <Spin text="Vérification…" />}
             {codeMsg && <div className="text-xs text-rose-300">{codeMsg}</div>}
-            <button type="submit" disabled={codeBusy || code.length < 6} className="h-11 rounded-xl bg-[#D4AF37] text-black text-sm font-extrabold disabled:opacity-40 cursor-pointer">Valider</button>
+            <button type="submit" disabled={codeBusy || code.length < 6} className="h-12 rounded-2xl bg-gradient-to-b from-[#E6C75A] to-[#D4AF37] text-black text-sm font-extrabold disabled:opacity-40 cursor-pointer">Valider</button>
             <button type="button" onClick={() => setCodeFor(null)} className="text-[11px] text-gray-500 underline self-center cursor-pointer">Annuler</button>
           </form>
         </div>

@@ -10,7 +10,7 @@ describe('SplashScreen — Single Progress Value & Animation Sequence', () => {
     vi.useFakeTimers();
   });
 
-  it('1. Progression unifiée : progresse de 0% à 100% et appelle onDone à la fin de la séquence de 3.5s', async () => {
+  it('1. Progression unifiée : progresse de 0% à 100% et appelle onDone à la fin de la séquence de 1.5s', async () => {
     const onDoneMock = vi.fn();
 
     const { getByRole, getByText } = render(

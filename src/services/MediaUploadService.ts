@@ -1,4 +1,5 @@
 import { auth } from '../config/firebase';
+import { preferLightUploads } from '../utils/dataSaver';
 import { waitForAuthenticatedUser } from './AuthService';
 import { assertEmailVerifiedForAction, UNVERIFIED_EMAIL_ACTION_MESSAGE } from '../utils/emailVerificationGuard';
 
@@ -178,8 +179,11 @@ export class MediaUploadService {
       let processedFile = file;
       if (initialContentType.startsWith('image/')) {
         try {
-          const maxDim = isWalletProof ? 1600 : 1920;
-          const qual = isWalletProof ? 0.7 : 0.8;
+          // Photos plus légères (≈ 35 à 45 % de moins qu'avant, détails toujours lisibles).
+          // « Économie de données » activée : encore un peu plus légères. Reçus de paiement : inchangés (lisibilité).
+          const saver = preferLightUploads();
+          const maxDim = isWalletProof ? 1600 : (saver ? 1280 : 1600);
+          const qual = isWalletProof ? 0.7 : (saver ? 0.7 : 0.75);
           console.log(`[MEDIA] Compression photo en cours (JPEG ${qual * 100}%, max ${maxDim}px)...`);
           onProgress?.('Compression photo en cours...', 10);
           processedFile = await this.compressImage(file, maxDim, qual);
@@ -221,7 +225,7 @@ export class MediaUploadService {
         console.log('[MEDIA] AUTH_NOT_READY');
         return { 
           success: false, 
-          error: 'Authentification requise : Aucun utilisateur Firebase valide.',
+          error: 'Authentification requise : Aucun utilisateur valide.',
           technicalDetail: 'No valid authUser or authUser.uid found'
         };
       }
@@ -239,7 +243,7 @@ export class MediaUploadService {
           console.log('[MEDIA] AUTH_NOT_READY');
           return { 
             success: false, 
-            error: 'Échec de l\'authentification: Token Firebase introuvable ou expiré.',
+            error: 'Échec de l\'authentification: Session introuvable ou expirée.',
             technicalDetail: 'Empty or invalid Firebase ID token'
           };
         }
@@ -247,7 +251,7 @@ export class MediaUploadService {
         console.log('[MEDIA] AUTH_NOT_READY');
         return { 
           success: false, 
-          error: `Impossible de récupérer le token Firebase: ${tokErr?.message || 'Erreur inconnue'}`,
+          error: `Impossible de récupérer la session: ${tokErr?.message || 'Erreur inconnue'}`,
           technicalDetail: `getIdToken exception: ${tokErr?.message}`
         };
       }
@@ -322,7 +326,7 @@ export class MediaUploadService {
         console.error('[MEDIA] PRESIGNED_FAIL:', status, errJson);
 
         let userError = `erreur signature (${status})`;
-        if (status === 403) userError = 'refus de signature R2 (403)';
+        if (status === 403) userError = 'refus de signature (403)';
         else if (status === 401) userError = 'non autorisé (401)';
         else if (status === 400) userError = errJson.error || 'paramètres invalides (400)';
 
@@ -357,7 +361,7 @@ export class MediaUploadService {
             const globalPercent = Math.round(30 + (rawPercent * 0.7)); 
             if (isVideo) {
               console.log(`[VIDEO_PROGRESS] ${rawPercent}% (Global: ${globalPercent}%)`);
-              onProgress?.(`Envoi de la vidéo vers R2 (${rawPercent}%)...`, globalPercent);
+              onProgress?.(`Envoi de la vidéo vers le stockage (${rawPercent}%)...`, globalPercent);
             } else {
               console.log(`[MEDIA_PROGRESS] ${rawPercent}% (Global: ${globalPercent}%)`);
               onProgress?.(`Envoi de la photo (${rawPercent}%)...`, globalPercent);
@@ -423,6 +427,18 @@ export class MediaUploadService {
               }
             }
 
+            // Vidéo : demande (sans attendre, sans erreur possible) la finalisation de qualité par le serveur
+            if (isVideo && objectKey && !isMissingPersonPhoto && !isWalletProof) {
+              try {
+                void fetch('/api/media/optimize', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                  body: JSON.stringify({ key: objectKey }),
+                  keepalive: true
+                }).catch(() => { /* bonus : sans gravité */ });
+              } catch { /* sans gravité */ }
+            }
+
             resolve({
               success: true,
               mediaUrl: finalPublicUrl,
@@ -431,9 +447,9 @@ export class MediaUploadService {
             });
           } else {
             console.error(`[MEDIA] R2_PUT_FAIL Status: ${xhr.status}`);
-            let statusText = 'refus de signature R2 (403)';
+            let statusText = 'refus de signature (403)';
             if (xhr.status !== 403) {
-              statusText = xhr.status === 429 ? 'limite atteinte, nouvel essai' : `erreur R2 (${xhr.status})`;
+              statusText = xhr.status === 429 ? 'limite atteinte, nouvel essai' : `erreur de stockage (${xhr.status})`;
             }
             resolve({
               success: false,
@@ -525,7 +541,7 @@ export class MediaUploadService {
     }
   }
 
-  static async compressImage(file: File, maxDimension = 1920, quality = 0.8): Promise<File> {
+  static async compressImage(file: File, maxDimension = 1600, quality = 0.75): Promise<File> {
     return new Promise((resolve) => {
       const img = new Image();
       const objectUrl = URL.createObjectURL(file);
@@ -556,6 +572,8 @@ export class MediaUploadService {
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
+        // Fond blanc : une image PNG transparente ne devient plus noire une fois convertie en JPEG
+        if (ctx) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, width, height); }
         ctx?.drawImage(img, 0, 0, width, height);
 
         canvas.toBlob((blob) => {

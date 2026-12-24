@@ -14,7 +14,13 @@ import {
   ChevronRight,
   List,
   Compass,
-  ArrowUpDown
+  ArrowUpDown,
+  LogOut,
+  Activity,
+  Rocket,
+  Cpu,
+  ShieldAlert,
+  Music
 } from 'lucide-react';
 import {
   FOUNDER_MODULES,
@@ -30,6 +36,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
 import { isFounderOrCofounder } from '../../utils/publicIdentity';
+import { useFounderBottomBarStyle } from '../../utils/founderNavStyle';
 
 interface FounderModulesProps {
   activeTab: FounderTab;
@@ -38,6 +45,7 @@ interface FounderModulesProps {
   pendingModerationCount: number;
   pendingSentinelsCount: number;
   onBack?: () => void;
+  onSignOut?: () => void;
 }
 
 function triggerLightHaptic() {
@@ -53,8 +61,11 @@ function triggerLightHaptic() {
 export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   activeTab,
   setActiveTab,
-  onBack
+  onBack,
+  onSignOut
 }) => {
+  const [bottomBarStyle] = useFounderBottomBarStyle();
+  const isDockedBar = bottomBarStyle === 'docked';
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'governance' | 'security' | 'territory' | 'support' | 'finance'>('all');
@@ -86,12 +97,8 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   }
   const hasSupremeClaim = useSupremeFounderClaim();
 
-  let registryCtx: ReturnType<typeof useModuleRegistry> | null = null;
-  try {
-    registryCtx = useModuleRegistry();
-  } catch {
-    registryCtx = null;
-  }
+  // useModuleRegistry ne plante jamais hors fournisseur (il renvoie un registre par défaut) : pas de try/catch autour d'un hook.
+  const registryCtx: ReturnType<typeof useModuleRegistry> | null = useModuleRegistry();
 
   const isFounderVerified = useMemo(() => {
     if (hasSupremeClaim) return true;
@@ -158,6 +165,23 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
       return getModulePoleId(item) === selectedCategory;
     });
   }, [sortedAllModules, selectedCategory]);
+
+  // Liste classée par familles (pôles) quand « Tous » est choisi ; un seul bloc sans titre pour un filtre précis.
+  const drawerGroups = useMemo(() => {
+    if (selectedCategory !== 'all') {
+      return [{ key: 'filtered', title: '', emoji: '', items: filteredModules }];
+    }
+    const groups = FOUNDER_WHEEL_POLES.map((pole) => ({
+      key: String(pole.id),
+      title: pole.shortLabel,
+      emoji: pole.emoji,
+      items: filteredModules.filter((m) => getModulePoleId(m) === pole.id)
+    })).filter((g) => g.items.length > 0);
+    const placed = new Set(groups.flatMap((g) => g.items.map((m) => m.id)));
+    const rest = filteredModules.filter((m) => !placed.has(m.id));
+    if (rest.length > 0) groups.push({ key: 'autres', title: 'Autres', emoji: '📁', items: rest });
+    return groups;
+  }, [filteredModules, selectedCategory]);
 
   // Pôle sélectionné sur la roue
   const activeWheelPole = FOUNDER_WHEEL_POLES[wheelPoleIndex] || FOUNDER_WHEEL_POLES[0];
@@ -247,108 +271,111 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
     setWheelAngle(-wheelPoleIndex * stepDeg);
   };
 
-  const currentMod = FOUNDER_MODULES.find(m => m.id === activeTab) || FOUNDER_MODULES[0];
-  const CurrentModIcon = currentMod.icon;
-  const currentModBadgeCount = getBadgeCount(currentMod.badgeKey);
-  const isCurrentModStandardActive = activeTab !== 'poles' && activeTab !== 'gods-eye' && !isPlusMenuOpen;
-
   return (
     <>
-      {/* MOBILE HORIZONTALLY SCROLLABLE TAB BAR (< md) — RESPECTS LIGHT & DARK THEMES */}
+      {/* MOBILE HORIZONTALLY SCROLLABLE TAB BAR (< md) — LISTE DIRECTE DE TOUS LES MODULES EN HAUT */}
       <div
         data-testid="founder-mobile-tabbar"
         role="tablist"
         aria-label="Navigation rapide Centre Fondateur"
-        className="md:hidden w-full bg-[#FAF7F0] dark:bg-[#060911] border-b border-[#E5E0D5] dark:border-[#D4AF37]/35 px-3 py-1.5 shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap transition-colors"
+        className="md:hidden w-full bg-[#FAF7F0] dark:bg-[#060911] border-b border-[#E5E0D5] dark:border-[#D4AF37]/30 px-2.5 py-1.5 shrink-0 flex items-center gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar whitespace-nowrap transition-colors shadow-[0_6px_18px_-8px_rgba(0,0,0,0.45)]"
       >
-        {/* 1. Onglet du module actif (libellé complet sans troncature, en or lorsqu'actif) */}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={isCurrentModStandardActive}
-          data-testid="founder-active-module-tab"
-          onClick={() => setIsPlusMenuOpen(false)}
-          className={`min-h-[36px] px-3 py-1 rounded-lg font-mono text-xs font-extrabold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer border ${
-            isCurrentModStandardActive
-              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] shadow-[0_0_12px_rgba(212,175,55,0.35)]'
-              : 'bg-white dark:bg-[#101624] text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/40 hover:border-[#D4AF37]'
-          }`}
-        >
-          <CurrentModIcon
-            className="w-3.5 h-3.5 shrink-0"
-            style={{ color: isCurrentModStandardActive ? '#000000' : currentMod.colorHex }}
-          />
-          <span>{currentMod.label}</span>
-          {Boolean(currentModBadgeCount > 0) && (
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono shrink-0 ${
-                isCurrentModStandardActive ? 'bg-black text-[#D4AF37]' : 'bg-red-500 text-white shadow-sm'
-              }`}
-            >
-              {formatPendingBadge(currentModBadgeCount)}
-            </span>
-          )}
-        </button>
-
-        {/* 2. Onglet Pôles (ou Accueil si Pôles actif) */}
-        {activeTab === 'poles' ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={true}
-            data-testid="founder-poles-tab"
-            onClick={() => setActiveTab('overview')}
-            className="min-h-[36px] px-3 py-1 rounded-lg bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border border-[#F5D061] shadow-[0_0_12px_rgba(212,175,55,0.35)] text-xs font-mono font-extrabold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-black shrink-0" />
-            <span>Pôles · Accueil</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={false}
-            data-testid="founder-poles-tab"
-            onClick={() => setActiveTab('poles')}
-            className="min-h-[36px] px-3 py-1 rounded-lg bg-white dark:bg-[#101624] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37] font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all"
-          >
-            <span>Pôles</span>
-          </button>
-        )}
-
-        {/* 3. Onglet Œil de Dieu */}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'gods-eye'}
-          data-testid="founder-godseye-tab"
-          onClick={() => setActiveTab('gods-eye')}
-          className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all border ${
-            activeTab === 'gods-eye'
-              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold shadow-[0_0_12px_rgba(212,175,55,0.35)]'
-              : 'bg-white dark:bg-[#101624] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-[#8A6A12] dark:text-[#D4AF37]'
-          }`}
-        >
-          <Eye className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'gods-eye' ? 'text-black' : 'text-[#8A6A12] dark:text-[#D4AF37]'}`} />
-          <span>Œil de Dieu</span>
-        </button>
-
-        {/* 4. Onglet Modules (ouvre le tiroir complet des modules + Vue Roue) */}
+        {/* 1. Sélecteur complet (Liste / Roue) */}
         <button
           type="button"
           role="tab"
           aria-selected={isPlusMenuOpen}
           data-testid="founder-modules-drawer-tab"
           onClick={() => setIsPlusMenuOpen(true)}
-          className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all border ${
+          className={`min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-mono font-extrabold flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all border shadow-sm ${
             isPlusMenuOpen
-              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold shadow-[0_0_12px_rgba(212,175,55,0.35)]'
-              : 'bg-white dark:bg-[#101624] border border-[#D4AF37]/40 hover:border-[#D4AF37] text-[#8A6A12] dark:text-[#D4AF37]'
+              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061]'
+              : 'bg-white dark:bg-[#101624] border-[#D4AF37]/45 text-[#8A6A12] dark:text-[#D4AF37]'
           }`}
         >
           <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
           <span>Modules</span>
         </button>
+
+        {/* 2. Pôles */}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'poles'}
+          data-testid="founder-poles-tab"
+          onClick={() => setActiveTab(activeTab === 'poles' ? 'overview' : 'poles')}
+          className={`min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-mono font-bold flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all border shadow-sm ${
+            activeTab === 'poles'
+              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold'
+              : 'bg-white dark:bg-[#101624] border-[#D4AF37]/35 text-[#8A6A12] dark:text-[#D4AF37]'
+          }`}
+        >
+          {activeTab === 'poles' ? (
+            <>
+              <ArrowLeft className="w-3.5 h-3.5 text-black shrink-0" />
+              <span>Accueil</span>
+            </>
+          ) : (
+            <span>Pôles</span>
+          )}
+        </button>
+
+        {/* 3. Œil de Dieu */}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'gods-eye'}
+          data-testid="founder-godseye-tab"
+          onClick={() => setActiveTab('gods-eye')}
+          className={`min-h-[34px] px-2.5 py-1 rounded-xl text-xs font-mono font-bold flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer active:scale-95 transition-all border shadow-sm ${
+            activeTab === 'gods-eye'
+              ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold'
+              : 'bg-white dark:bg-[#101624] border-[#D4AF37]/35 text-[#8A6A12] dark:text-[#D4AF37]'
+          }`}
+        >
+          <Eye className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'gods-eye' ? 'text-black' : 'text-[#8A6A12] dark:text-[#D4AF37]'}`} />
+          <span>Œil de Dieu</span>
+        </button>
+
+        {/* 4. Tous les modules listés en boutons scrollables (accès direct en un geste dès l'accueil) */}
+        {sortedAllModules.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id && !isPlusMenuOpen;
+          const badgeCount = getBadgeCount(tab.badgeKey);
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              data-testid={isActive ? 'founder-active-module-tab' : `founder-top-tab-${tab.id}`}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setIsPlusMenuOpen(false);
+              }}
+              className={`min-h-[34px] px-2.5 py-1 rounded-xl font-mono text-xs font-bold flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-all cursor-pointer border active:scale-95 shadow-sm ${
+                isActive
+                  ? 'bg-gradient-to-r from-[#D4AF37] to-[#F5D061] text-black border-[#F5D061] font-extrabold shadow-[0_6px_16px_-4px_rgba(212,175,55,0.5)]'
+                  : 'bg-white dark:bg-[#101624] text-[#171513] dark:text-gray-200 border-[#E5E0D5] dark:border-[#D4AF37]/20 hover:border-[#D4AF37]'
+              }`}
+            >
+              <Icon
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: isActive ? '#000000' : tab.colorHex }}
+              />
+              <span>{tab.label}</span>
+              {Boolean(badgeCount > 0) && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[9px] font-black font-mono shrink-0 ${
+                    isActive ? 'bg-black text-[#D4AF37]' : 'bg-red-500 text-white shadow-sm'
+                  }`}
+                >
+                  {formatPendingBadge(badgeCount)}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* TABLET / COMPACT DESKTOP HORIZONTALLY SCROLLABLE MODULE BAR (md+) — RESPECTS LIGHT & DARK THEMES */}
@@ -506,134 +533,118 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
         })}
       </div>
 
-      {/* MOBILE ANDROID-FIRST FLOATING BOTTOM NAVIGATION BAR (< md) */}
-      <div className={`md:hidden fixed bottom-2 left-0 right-0 z-40 flex flex-col items-center transition-all duration-300 ${isCollapsed ? 'pb-6' : 'pb-2'}`}>
-        
-        {/* Navigation Bar wrapper */}
-        <nav className={`w-[calc(100%-1.5rem)] max-w-sm bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/30 rounded-full py-1 px-4 shadow-lg dark:shadow-[0_12px_50px_rgba(0,0,0,0.9)] transition-all duration-300 ${isCollapsed ? 'hidden' : 'flex items-center justify-around h-14'}`}>
-          
-          {/* 1. Vue (Overview) */}
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('overview');
-              setIsPlusMenuOpen(false);
-            }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] cursor-pointer ${
-              activeTab === 'overview' && !isPlusMenuOpen
-                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
-                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
-            }`}
-          >
-            <Crown className="w-5 h-5" />
-            <span className="text-[10px] font-mono font-bold">Vue</span>
-          </button>
+      {/* MOBILE BOTTOM NAVIGATION BAR (< md) : COLLÉE FINE PAR DÉFAUT (OPTION FLOTTANTE DANS LES PARAMÈTRES) */}
+      <div
+        data-testid="founder-bottom-nav"
+        data-founder-bar-style={bottomBarStyle}
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 flex flex-col items-center touch-pan-x overscroll-x-contain transition-all duration-200 ${
+          isDockedBar ? 'pb-0' : isCollapsed ? 'pb-3' : 'pb-1.5'
+        }`}
+      >
+        <nav
+          aria-label="Barre inférieure Centre Fondateur"
+          className={
+            isDockedBar
+              ? 'w-full bg-white/95 dark:bg-[#06080E]/95 backdrop-blur-xl border-t border-[#E5E0D5] dark:border-[#D4AF37]/25 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom,0px))] shadow-[0_-6px_22px_rgba(0,0,0,0.45)] flex items-center gap-1 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar whitespace-nowrap'
+              : `w-[calc(100%-1.5rem)] max-w-md bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/35 rounded-full py-1 px-2.5 shadow-[0_14px_45px_rgba(0,0,0,0.85)] transition-all duration-200 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar whitespace-nowrap ${
+                  isCollapsed ? 'hidden' : 'flex items-center gap-1 h-12'
+                }`
+          }
+        >
+          {(
+            [
+              { id: 'overview', label: 'Vue', icon: Crown },
+              { id: 'emergency', label: 'Incidents', icon: AlertOctagon, badgeKey: 'critical' },
+              { id: 'command', label: 'Direct', icon: Activity },
+              { id: 'deployment', label: 'Déploiement', icon: Rocket },
+              { id: 'engine', label: 'IA', icon: Cpu },
+              { id: 'sentinels', label: 'Sentinelles', icon: ShieldCheck, badgeKey: 'sentinels' },
+              { id: 'moderation', label: 'Modération', icon: ShieldAlert, badgeKey: 'moderation' },
+              { id: 'support', label: 'Support', icon: MessageSquare, badgeKey: 'feedback' },
+              { id: 'audio-studio', label: 'Audio', icon: Music }
+            ] as Array<{ id: FounderTab; label: string; icon: React.ComponentType<{ className?: string }>; badgeKey?: string }>
+          ).map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id && !isPlusMenuOpen;
+            const bCount = getBadgeCount(item.badgeKey);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setIsPlusMenuOpen(false);
+                }}
+                className={`relative shrink-0 flex items-center gap-1 rounded-lg font-mono font-bold transition-all cursor-pointer active:scale-95 ${
+                  isDockedBar ? 'h-8 px-2.5 text-[11px]' : 'h-9 px-2.5 text-[11px]'
+                } ${
+                  isActive
+                    ? 'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/50 font-extrabold'
+                    : 'text-[#57524D] dark:text-gray-300 border border-transparent hover:text-[#171513] dark:hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{item.label}</span>
+                {Boolean(bCount > 0) && (
+                  <span className="px-1 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-500 text-white leading-none">
+                    {formatPendingBadge(bCount)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
 
-          {/* 2. Incidents */}
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('emergency');
-              setIsPlusMenuOpen(false);
-            }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative cursor-pointer ${
-              activeTab === 'emergency' && !isPlusMenuOpen
-                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
-                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
-            }`}
-          >
-            <div className="relative">
-              <AlertOctagon className="w-5 h-5" />
-              {Boolean(getBadgeCount('critical') > 0) && (
-                <span className="absolute -top-1 -right-2 px-1 py-0.2 rounded-full text-[8px] font-black font-mono bg-red-500 text-white shadow-sm">
-                  {formatPendingBadge(getBadgeCount('critical'))}
-                </span>
-              )}
-            </div>
-            <span className="text-[10px] font-mono font-bold">Incidents</span>
-          </button>
-
-          {/* 3. Sentinelles */}
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('sentinels');
-              setIsPlusMenuOpen(false);
-            }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative cursor-pointer ${
-              activeTab === 'sentinels' && !isPlusMenuOpen
-                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
-                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
-            }`}
-          >
-            <div className="relative">
-              <ShieldCheck className="w-5 h-5" />
-              {Boolean(getBadgeCount('sentinels') > 0) && (
-                <span className="absolute -top-1 -right-2 px-1 py-0.2 rounded-full text-[8px] font-black font-mono bg-red-500 text-white shadow-sm">
-                  {formatPendingBadge(getBadgeCount('sentinels'))}
-                </span>
-              )}
-            </div>
-            <span className="text-[10px] font-mono font-bold">Sentinelles</span>
-          </button>
-
-          {/* 4. Support */}
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('support');
-              setIsPlusMenuOpen(false);
-            }}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] relative cursor-pointer ${
-              activeTab === 'support' && !isPlusMenuOpen
-                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
-                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
-            }`}
-          >
-            <div className="relative">
-              <MessageSquare className="w-5 h-5" />
-              {Boolean(getBadgeCount('feedback') > 0) && (
-                <span className="absolute -top-1 -right-2 px-1 py-0.2 rounded-full text-[8px] font-black font-mono bg-red-500 text-white shadow-sm">
-                  {formatPendingBadge(getBadgeCount('feedback'))}
-                </span>
-              )}
-            </div>
-            <span className="text-[10px] font-mono font-bold">Support</span>
-          </button>
-
-          {/* 5. Plus (« Trois points » qui donne accès à tous les modules) */}
+          {/* Plus (« Trois points » : accès complet aux modules + Vue roue) */}
           <button
             type="button"
             onClick={() => setIsPlusMenuOpen(!isPlusMenuOpen)}
-            className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-h-[44px] min-w-[44px] cursor-pointer ${
-              isPlusMenuOpen || !['overview', 'emergency', 'sentinels', 'support'].includes(activeTab)
-                ? 'text-[#8A6A12] dark:text-[#D4AF37] font-extrabold scale-105'
-                : 'text-[#57524D] dark:text-gray-400 hover:text-[#171513] dark:hover:text-white'
+            className={`shrink-0 flex items-center gap-1 rounded-lg font-mono font-bold transition-all cursor-pointer active:scale-95 ${
+              isDockedBar ? 'h-8 px-2.5 text-[11px]' : 'h-9 px-2.5 text-[11px]'
+            } ${
+              isPlusMenuOpen
+                ? 'bg-[#D4AF37] text-black border border-[#D4AF37]'
+                : 'text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30'
             }`}
           >
-            <MoreHorizontal className="w-5 h-5" />
-            <span className="text-[10px] font-mono font-bold">Plus</span>
+            <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>Plus</span>
           </button>
 
+          {/* Bouton Se déconnecter à la fin de la barre */}
+          {onSignOut && (
+            <button
+              type="button"
+              data-testid="founder-bottom-signout-btn"
+              onClick={onSignOut}
+              className={`shrink-0 flex items-center gap-1 rounded-lg font-mono font-bold transition-all cursor-pointer active:scale-95 border border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 ml-1 ${
+                isDockedBar ? 'h-8 px-2.5 text-[11px]' : 'h-9 px-2.5 text-[11px]'
+              }`}
+              aria-label="Se déconnecter"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span>Déconnexion</span>
+            </button>
+          )}
         </nav>
 
-        {/* Fold / Unfold Control button */}
-        <button
-          type="button"
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className="p-2 rounded-full bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all mt-1.5 cursor-pointer"
-          title={isCollapsed ? "Déplier la barre de navigation" : "Replier la barre de navigation"}
-        >
-          {isCollapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </button>
-
+        {/* Bouton replier/déplier affiché uniquement si le mode flottant est choisi dans les Paramètres */}
+        {!isDockedBar && (
+          <button
+            type="button"
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="p-1.5 rounded-full bg-white dark:bg-[#0A0A0A] border border-[#E5E0D5] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37] flex items-center justify-center shadow-lg active:scale-95 transition-all mt-1 cursor-pointer"
+            title={isCollapsed ? 'Déplier la barre de navigation' : 'Replier la barre de navigation'}
+          >
+            {isCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        )}
       </div>
 
       {/* SECTION DES MODULES (MENU « TROIS POINTS » : INTERRUPTEUR « LISTE / ROUE ») */}
       {isPlusMenuOpen && (
         <div
           data-testid="founder-modules-drawer-modal"
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex flex-col justify-end md:items-center md:justify-center md:p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex flex-col justify-end md:items-center md:justify-center md:p-4 animate-in fade-in"
         >
           <div
             onClick={() => setIsPlusMenuOpen(false)}
@@ -642,7 +653,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
 
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative z-10 w-full md:max-w-2xl bg-[#FAF7F0] dark:bg-[#0C0F17] border-t-2 md:border-2 border-[#D4AF37] rounded-t-3xl md:rounded-3xl p-4 sm:p-5 space-y-3.5 shadow-2xl animate-in slide-in-from-bottom duration-200 max-h-[90vh] flex flex-col text-[#171513] dark:text-white"
+            className="relative z-10 w-full md:max-w-2xl bg-[#FAF7F0] dark:bg-[#0C0F17] border-t-2 md:border-2 border-[#D4AF37] rounded-t-3xl md:rounded-3xl p-4 sm:p-5 space-y-3.5 shadow-[0_-20px_65px_rgba(0,0,0,0.92)] md:shadow-[0_26px_90px_rgba(0,0,0,0.96)] animate-in slide-in-from-bottom duration-200 max-h-[90vh] flex flex-col text-[#171513] dark:text-white"
           >
             {/* En-tête du menu des modules + Interrupteur « Liste / Roue » réservé au Fondateur */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DCD2] dark:border-gray-800 pb-3 shrink-0">
@@ -753,8 +764,19 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                   ))}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 overflow-y-auto pr-1 flex-1 min-h-0">
-                  {filteredModules.map((item, idx) => {
+                <div className="space-y-4 overflow-y-auto pr-1 flex-1 min-h-0" data-testid="founder-modules-grouped">
+                  {drawerGroups.map((group) => (
+                  <section key={group.key} data-testid={`founder-modules-group-${group.key}`} className="space-y-2">
+                    {group.title && (
+                      <h4 className="sticky top-0 z-10 flex items-center gap-2 px-1 py-1.5 text-[12px] font-black font-mono uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37] bg-[#FAF7F0] dark:bg-[#0C0F17] border-b border-[#D4AF37]/30">
+                        <span>{group.emoji}</span>
+                        <span>{group.title}</span>
+                        <span className="ml-auto text-[11px] font-bold text-[#57524D] dark:text-gray-400">{group.items.length}</span>
+                      </h4>
+                    )}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {group.items.map((item) => {
+                    const idx = filteredModules.indexOf(item);
                     const Icon = item.icon;
                     const isItemActive = activeTab === item.id;
                     const badgeCount = getBadgeCount(item.badgeKey);
@@ -767,10 +789,10 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                           setActiveTab(item.id);
                           setIsPlusMenuOpen(false);
                         }}
-                        className={`p-3 rounded-2xl border text-left space-y-1.5 transition-all min-h-[64px] cursor-pointer ${
+                        className={`p-3 rounded-2xl border text-left space-y-1.5 transition-all min-h-[64px] overflow-hidden min-w-0 cursor-pointer shadow-[0_10px_24px_-10px_rgba(0,0,0,0.7)] light:shadow-[0_10px_22px_-10px_rgba(23,21,19,0.16)] ${
                           isItemActive
-                            ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-sm'
-                            : 'bg-white dark:bg-gray-900/80 border-[#E2DCD2] dark:border-gray-800 text-[#171513] dark:text-gray-200 hover:border-[#D4AF37]/60'
+                            ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#171513] dark:text-white shadow-[0_12px_28px_-8px_rgba(212,175,55,0.45)]'
+                            : 'bg-white dark:bg-gray-900/90 border-[#E2DCD2] dark:border-gray-800 text-[#171513] dark:text-gray-200 hover:border-[#D4AF37]/60'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
@@ -788,15 +810,18 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center justify-between gap-1 pt-0.5">
-                          <span className="text-[10px] text-[#57524D] dark:text-gray-400 block font-mono line-clamp-1">{item.desc}</span>
-                          <span className={`text-[8px] font-mono font-bold px-1.5 py-0.2 rounded uppercase border shrink-0 ${stateBadge.className}`}>
+                        <div className="flex flex-col gap-1 pt-0.5 min-w-0">
+                          <span className="text-[11px] leading-snug text-[#57524D] dark:text-gray-400 block font-mono line-clamp-2 break-words min-w-0">{item.desc}</span>
+                          <span className={`self-start text-[9px] font-mono font-bold px-1.5 py-0.5 rounded uppercase border shrink-0 ${stateBadge.className}`}>
                             {stateBadge.label}
                           </span>
                         </div>
                       </button>
                     );
                   })}
+                    </div>
+                  </section>
+                  ))}
                 </div>
               </>
             )}

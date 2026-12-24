@@ -24,3 +24,14 @@ describe('Notifications : catégories et corbeille', () => {
     expect(inbox).toContain('Restaurer');
   });
 });
+
+describe('Mes reçus et Famille séparés', () => {
+  it('un reçu d\'achat va dans « Mes reçus »', () => {
+    expect(matchesNotifCategory({ id: '1', title: 'Achat confirmé', message: '', type: 'info', metadata: { kind: 'purchase_receipt' } } as any, 'receipts')).toBe(true);
+  });
+  it('une notification famille est reconnue', async () => {
+    const { isFamilyNotification } = await import('../utils/notificationCategories');
+    expect(isFamilyNotification({ id: '2', title: 'x', message: '', type: 'alert', metadata: { kind: 'family_trip' } } as any)).toBe(true);
+    expect(isFamilyNotification({ id: '3', title: 'x', message: '', type: 'alert', metadata: {} } as any)).toBe(false);
+  });
+});

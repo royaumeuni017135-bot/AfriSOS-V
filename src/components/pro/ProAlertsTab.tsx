@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, ShieldAlert, CheckCircle2, Clock, Plus, Send } from 'lucide-react';
 import { FleetAlert, MemberRole } from '../../types';
 import { ProButton } from './ProButton';
+import { buildAlertsCsv } from '../../utils/csvExport';
 
 interface ProAlertsTabProps {
   alerts: FleetAlert[];
@@ -62,27 +63,47 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
   const renderStatusBadge = (alertItem: FleetAlert) => {
     if (alertItem.status === 'OPEN') {
       return (
-        <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-red-100 dark:bg-red-950/70 text-red-700 dark:text-red-300 border border-red-500/40 flex items-center gap-1">
+        <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-red-100 dark:bg-red-950/70 text-red-700 dark:text-red-300 border border-red-500/40 flex items-center gap-1">
           <ShieldAlert className="w-3 h-3" /> OUVERTE
         </span>
       );
     }
     if (alertItem.status === 'ACKNOWLEDGED') {
       return (
-        <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1">
+        <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1">
           <Clock className="w-3 h-3" /> PRISE EN CHARGE
         </span>
       );
     }
     return (
-      <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
+      <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
         <CheckCircle2 className="w-3 h-3" /> CLÔTURÉE
       </span>
     );
   };
 
+  const canExport = (myRole === 'OWNER' || myRole === 'ADMIN') && alerts.length > 0;
+  const exportCsv = () => {
+    try {
+      const blob = new Blob([buildAlertsCsv(alerts)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `alertes-equipe-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { /* export impossible : rien ne casse */ }
+  };
+
   return (
     <div className="space-y-4" data-testid="pro-alerts-tab">
+      {canExport && (
+        <button type="button" onClick={exportCsv} data-testid="export-alerts-csv" className="w-full min-h-[44px] rounded-2xl border border-[#D4AF37]/50 text-xs font-bold text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">
+          Exporter le rapport des alertes (CSV, ouvre dans Excel)
+        </button>
+      )}
       {/* Header & Quick Trigger */}
       <div className="p-4 sm:p-5 rounded-3xl bg-[#0F141F] text-white border border-[#D4AF37]/40 space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -91,7 +112,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
               <AlertTriangle className="w-4 h-4 text-[#D4AF37]" />
               Centre d'alertes Flotte ({alerts.filter((a) => a.status !== 'CLOSED').length} active(s))
             </h3>
-            <p className="text-[11px] text-[#CBD5E1] mt-0.5">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] mt-0.5">
               Suivi en 3 étapes : Ouverte → Prise en charge → Clôturée avec rapport.
             </p>
           </div>
@@ -117,10 +138,10 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                   key={t}
                   type="button"
                   onClick={() => setAlertType(t)}
-                  className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                     alertType === t
                       ? 'bg-red-600 text-white border-red-400'
-                      : 'bg-white/5 text-[#CBD5E1] border-white/10 hover:bg-white/10'
+                      : 'bg-black/5 dark:bg-white/5 text-[#383531] dark:text-[#CBD5E1] border-gray-300 dark:border-white/10 hover:bg-black/10 dark:hover:bg-white/10'
                   }`}
                 >
                   {t}
@@ -167,7 +188,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
             <h4 className="text-xs font-bold text-[#171513] dark:text-white">
               Aucune alerte en cours dans votre flotte
             </h4>
-            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
               Toutes les équipes sont opérationnelles. En cas d'urgence terrain, les alertes apparaissent ici.
             </p>
           </div>
@@ -183,14 +204,14 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-black bg-red-600 text-white">
+                      <span className="px-2 py-0.5 rounded text-xs font-mono font-black bg-red-600 text-white">
                         {a.type}
                       </span>
                       <span className="text-xs font-bold text-[#171513] dark:text-white">
                         {a.triggeredByName}
                       </span>
                       {a.vehicleName && (
-                        <span className="text-[11px] font-mono text-[#8A6A12] dark:text-[#D4AF37]">
+                        <span className="text-xs font-mono text-[#8A6A12] dark:text-[#D4AF37]">
                           • {a.vehicleName}
                         </span>
                       )}
@@ -203,7 +224,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                 </div>
 
                 {/* History / Status Details */}
-                <div className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] space-y-1 pt-2 border-t border-gray-100 dark:border-gray-800">
+                <div className="text-xs text-[#57524D] dark:text-[#CBD5E1] space-y-1 pt-2 border-t border-gray-100 dark:border-gray-800">
                   <div>
                     Déclenchée le{' '}
                     <span className="font-mono">

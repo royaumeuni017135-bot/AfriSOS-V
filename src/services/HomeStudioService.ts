@@ -94,7 +94,7 @@ export const DEFAULT_HOME_SECTIONS: HomeSectionItemConfig[] = [
   {
     id: 'quick_actions',
     label: 'Actions rapides',
-    description: 'Accès direct aux actions clés : Mon trajet, Cercle familial (masqué en bêta), Services & Dépannage, Raphaël IA.',
+    description: 'Accès direct aux actions clés : Mon trajet, Cercle familial, Services & Dépannage, Raphaël IA.',
     enabled: true,
     order: 0
   },

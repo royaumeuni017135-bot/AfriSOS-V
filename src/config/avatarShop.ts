@@ -52,10 +52,51 @@ export interface TokenPackConfig {
   popular?: boolean;
   isSpecialOffer?: boolean;
   specialOfferLabel?: string | null;
+  /** Jetons offerts en plus, en %. Absent = 5 % (pack normal) ou 12 % (promotion). */
+  bonusPercent?: number | null;
   active: boolean;
   sortOrder: number;
   updatedAt?: string;
   updatedBy?: string;
+}
+
+/** Frais de paiement Mobile Money (en %), source unique : abonnements, offres et jetons. */
+export const PAYMENT_FEE_PERCENT = 5;
+
+/** Prix net + 5 %, arrondi à la centaine supérieure (3000 → 3200). */
+export function addPaymentFees(netXof: number): number {
+  const net = Number(netXof);
+  if (!Number.isFinite(net) || net <= 0) return 0;
+  return Math.ceil((net * (100 + PAYMENT_FEE_PERCENT)) / 100 / 100) * 100;
+}
+
+/** Valeur réelle d'un jeton : 5 F CFA. */
+export const TOKEN_VALUE_XOF = 5;
+
+/**
+ * Un pack est une « Promotion » si le Fondateur l'a coché « Offre Spéciale », s'il a un prix/jetons barrés
+ * ou si le jeton y coûte moins que sa valeur réelle (5 F). Sinon c'est un pack normal.
+ */
+export function isPromoPack(p: Pick<TokenPackConfig, 'tokens' | 'priceXof' | 'basePrice' | 'offerPrice' | 'originalPriceXof' | 'originalTokens' | 'isSpecialOffer' | 'offerEndsAt'>): boolean {
+  if (p.isSpecialOffer) return true;
+  if (p.originalPriceXof && p.priceXof && p.originalPriceXof > p.priceXof) return true;
+  if (p.originalTokens && p.originalTokens < p.tokens) return true;
+  const price = Number(p.offerPrice ?? p.priceXof ?? p.basePrice ?? 0);
+  return price > 0 && p.tokens > 0 && price / p.tokens < TOKEN_VALUE_XOF - 0.0001;
+}
+
+/** Bonus « surprise » en %, choisi par le Fondateur ; à défaut 5 % (normal) ou 12 % (promotion). */
+export function packBonusPercent(p: Parameters<typeof isPromoPack>[0] & { bonusPercent?: number | null }): number {
+  const b = Number(p.bonusPercent);
+  if (p.bonusPercent !== null && p.bonusPercent !== undefined && Number.isFinite(b) && b >= 0) return Math.min(b, 100);
+  return isPromoPack(p) ? 12 : 5;
+}
+export function packBonusTokens(p: Parameters<typeof packBonusPercent>[0]): number {
+  return Math.floor((Number(p.tokens) || 0) * packBonusPercent(p) / 100);
+}
+/** Jetons réellement crédités : jetons du pack + bonus. */
+export function packTotalTokens(p: Parameters<typeof packBonusPercent>[0]): number {
+  return (Number(p.tokens) || 0) + packBonusTokens(p);
 }
 
 /**
@@ -224,6 +265,75 @@ export const DEFAULT_TOKEN_PACKS: TokenPackConfig[] = [
     active: true,
     sortOrder: 4
   },
+  {
+    id: 'normal_300',
+    tokens: 300,
+    originalTokens: null,
+    basePrice: 1500,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 1500,
+    originalPriceXof: null,
+    label: 'Sacoche Avancée',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 12
+  },
+  {
+    id: 'normal_750',
+    tokens: 750,
+    originalTokens: null,
+    basePrice: 3750,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 3750,
+    originalPriceXof: null,
+    label: 'Sacoche Épique',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 13
+  },
+  {
+    id: 'normal_1000',
+    tokens: 1000,
+    originalTokens: null,
+    basePrice: 5000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 5000,
+    originalPriceXof: null,
+    label: 'Coffre Confort',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 14
+  },
+  {
+    id: 'normal_2000',
+    tokens: 2000,
+    originalTokens: null,
+    basePrice: 10000,
+    offerPrice: null,
+    offerEndsAt: null,
+    priceXof: 10000,
+    originalPriceXof: null,
+    label: 'Coffre Souverain',
+    badge: null,
+    popular: false,
+    isSpecialOffer: false,
+    specialOfferLabel: null,
+    active: true,
+    sortOrder: 20
+  }
+
 ];
 
 export interface AvatarCategory {
@@ -470,7 +580,7 @@ export const DEGRADED_PREMIUM_PREVIEWS: Record<string, string> = Object.fromEntr
   Object.entries(RAW_PREMIUM_PREVIEWS).map(([k, v]) => [k, sanitizeAvatarSvgUri(v)])
 );
 
-export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
+const RAW_INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
   // --- COLLECTION TOTEMS & PRESTIGE D'AFRIQUE (9 AVATARS PREMIUM - DRAFT) ---
   {
     id: 'avatar-emblem-lion',
@@ -748,6 +858,113 @@ export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [
   { id: '3d-persona-mamadou', name: 'Mamadou 3D', category: '3d', type: 'AVATAR', rarity: 'COMMUN', style: '3D', theme: 'Citoyen', tier: 'FREE', previewUrl: 'https://api.dicebear.com/7.x/personas/svg?seed=Mamadou&backgroundColor=ffd5dc', priceTokens: 0, status: 'ACTIVE', license: 'CC_BY_4', credit: 'DiceBear Personas', sortOrder: 1014 },
 ];
 
+
+/**
+ * Grille de prix (en jetons) par type et par rareté : une seule règle pour tout le catalogue payant.
+ * Les articles gratuits restent à 0. Aucun prix en F CFA n'est affiché ici : seuls les jetons comptent.
+ */
+export const AVATAR_PRICE_GRID: Record<AvatarType, Record<AvatarRarity, number>> = {
+  AVATAR:    { COMMUN: 60, RARE: 120, EPIQUE: 200, LEGENDAIRE: 350 },
+  FRAME:     { COMMUN: 30, RARE: 60,  EPIQUE: 120, LEGENDAIRE: 250 },
+  AURA:      { COMMUN: 40, RARE: 80,  EPIQUE: 150, LEGENDAIRE: 300 },
+  ACCESSORY: { COMMUN: 30, RARE: 60,  EPIQUE: 120, LEGENDAIRE: 220 }
+};
+export const gridPriceFor = (type: AvatarType, rarity: AvatarRarity): number => AVATAR_PRICE_GRID[type]?.[rarity] ?? 0;
+
+// --- COLLECTION « MOTIFS & PAGNES D'AFRIQUE » (créations originales, motifs géométriques, sans dasharray) ---
+const PAGNE_DIAMONDS = (color: string, r = 44) => [0, 45, 90, 135, 180, 225, 270, 315]
+  .map((a) => `<g transform="rotate(${a} 50 50)"><path d="M50 ${50 - r - 4} L54 ${50 - r} L50 ${50 - r + 4} L46 ${50 - r} Z" fill="${color}"/></g>`).join('');
+const PAGNE_ITEMS: AvatarShopItem[] = [
+  { id: 'frame-wax-soleil', name: 'Cadre Wax Soleil', category: 'frames', type: 'FRAME', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="45" stroke="%23E67E22" stroke-width="8"/><circle cx="50" cy="50" r="40" stroke="%23F1C40F" stroke-width="2"/>' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((a) => `<path transform="rotate(${a} 50 50)" d="M50 2 L50 9" stroke="%23C0392B" stroke-width="3" stroke-linecap="round"/>`).join('')),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 110, description: 'Un soleil wax orange et rouge autour de ton avatar.' },
+  { id: 'frame-bogolan', name: 'Cadre Bogolan', category: 'frames', type: 'FRAME', rarity: 'RARE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="45" stroke="%236B4A2B" stroke-width="9"/>' + [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340].map((a) => `<path transform="rotate(${a} 50 50)" d="M48 3 L52 7 M52 3 L48 7" stroke="%23F3E5C8" stroke-width="1.6" stroke-linecap="round"/>`).join('')),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 111, description: 'Terre brune et croix crème, inspirés des tissus de boue du Mali.' },
+  { id: 'frame-kente', name: 'Cadre Kenté Royal', category: 'frames', type: 'FRAME', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<path d="M50 5 A45 45 0 0 1 95 50" stroke="%23D4AF37" stroke-width="9"/><path d="M95 50 A45 45 0 0 1 50 95" stroke="%23C0392B" stroke-width="9"/><path d="M50 95 A45 45 0 0 1 5 50" stroke="%23239B56" stroke-width="9"/><path d="M5 50 A45 45 0 0 1 50 5" stroke="%23111111" stroke-width="9"/><circle cx="50" cy="50" r="39.5" stroke="%23D4AF37" stroke-width="1.5"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 112, description: 'Or, rouge, vert et noir : les couleurs des grands tissages.' },
+  { id: 'frame-wax-losanges', name: 'Cadre Wax Losanges', category: 'frames', type: 'FRAME', rarity: 'RARE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="44" stroke="%231F618D" stroke-width="6"/>' + PAGNE_DIAMONDS('%23F4D03F')),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 113, description: 'Anneau bleu indigo orné de losanges dorés.' },
+  { id: 'frame-pagne-royal', name: 'Cadre Pagne Impérial', category: 'frames', type: 'FRAME', rarity: 'LEGENDAIRE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="47" stroke="%23D4AF37" stroke-width="5"/><circle cx="50" cy="50" r="40" stroke="%23C0392B" stroke-width="5"/>' + PAGNE_DIAMONDS('%23FFF3B0', 43.5)),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 114, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Double anneau or et grenat, losanges impériaux. Édition limitée.' },
+  { id: 'aura-pagne-vibrant', name: 'Pagne Vibrant', category: 'auras', type: 'AURA', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<defs><radialGradient id="gpv"><stop offset="55%" stop-color="%23E67E22" stop-opacity="0"/><stop offset="100%" stop-color="%23E67E22"/></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(%23gpv)"><animate attributeName="opacity" values="0.35;0.9;0.35" dur="2.4s" repeatCount="indefinite"/></circle><circle cx="50" cy="50" r="48" stroke="%23C0392B" stroke-width="2" opacity="0.8"><animate attributeName="r" values="44;49;44" dur="2.4s" repeatCount="indefinite"/></circle>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 210, description: 'Une aura chaude orange et rouge qui bat comme un tambour.' },
+  { id: 'aura-savane', name: 'Lueur de Savane', category: 'auras', type: 'AURA', rarity: 'RARE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<defs><radialGradient id="gsv"><stop offset="60%" stop-color="%23F4D03F" stop-opacity="0"/><stop offset="100%" stop-color="%23F5B041"/></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(%23gsv)"><animate attributeName="opacity" values="0.4;0.8;0.4" dur="3.5s" repeatCount="indefinite"/></circle>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 211, description: 'La lumière dorée de la savane au coucher du soleil.' },
+  { id: 'aura-royale-pourpre', name: 'Aura Royale Pourpre', category: 'auras', type: 'AURA', rarity: 'LEGENDAIRE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<defs><radialGradient id="grp"><stop offset="55%" stop-color="%238E44AD" stop-opacity="0"/><stop offset="100%" stop-color="%23D4AF37"/></radialGradient></defs><circle cx="50" cy="50" r="46" fill="url(%23grp)"><animate attributeName="opacity" values="0.3;1;0.3" dur="3s" repeatCount="indefinite"/></circle><circle cx="50" cy="50" r="47" stroke="%23D4AF37" stroke-width="1.5"><animate attributeName="r" values="42;49;42" dur="3s" repeatCount="indefinite"/></circle>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 212, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Pourpre et or, pour les rois et les reines. Édition limitée.' },
+  { id: 'acc-bandeau-pagne', name: 'Bandeau Pagne', category: 'acc', type: 'ACCESSORY', rarity: 'RARE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<path d="M18 34 Q50 14 82 34" stroke="%23E67E22" stroke-width="9" stroke-linecap="round"/><path d="M24 31 L28 27 M36 25 L40 21 M48 22 L52 18 M60 24 L64 20 M72 28 L76 24" stroke="%23F4D03F" stroke-width="2.5" stroke-linecap="round"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 310, description: 'Un bandeau en tissu wax, orange et or.' },
+  { id: 'acc-bandeau-kente', name: 'Bandeau Kenté', category: 'acc', type: 'ACCESSORY', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<path d="M18 34 Q50 14 82 34" stroke="%23C0392B" stroke-width="9" stroke-linecap="round"/><path d="M18 34 Q34 22 50 20" stroke="%23D4AF37" stroke-width="3" stroke-linecap="round"/><path d="M50 20 Q66 22 82 34" stroke="%23239B56" stroke-width="3" stroke-linecap="round"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 311, description: 'Rouge profond rayé d\'or et de vert.' },
+  { id: 'acc-couronne-royale', name: 'Couronne Royale', category: 'acc', type: 'ACCESSORY', rarity: 'LEGENDAIRE', style: 'MINIMAL', theme: 'Pagnes & motifs', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<path d="M26 36 L30 18 L40 28 L50 12 L60 28 L70 18 L74 36 Z" fill="%23D4AF37" stroke="%23FFF3B0" stroke-width="2"/><circle cx="50" cy="12" r="2.5" fill="%23C0392B"/><circle cx="30" cy="18" r="2" fill="%23C0392B"/><circle cx="70" cy="18" r="2" fill="%23C0392B"/><path d="M26 36 L74 36" stroke="%23996515" stroke-width="3"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 312, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Couronne d\'or sertie de rubis. Édition limitée.' }
+];
+
+// --- AURAS « ÉNERGIE » (esprit manga, créations originales : flammes, éclairs, cyclone, rayons, pétales, chakra) ---
+const ANGLES = (n: number) => Array.from({ length: n }, (_, i) => Math.round((360 / n) * i));
+const ENERGY_AURAS: AvatarShopItem[] = [
+  { id: 'aura-flamme-combat', name: 'Flamme de Combat', category: 'auras', type: 'AURA', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<defs><radialGradient id="gfc"><stop offset="60%" stop-color="%23FF6B00" stop-opacity="0"/><stop offset="100%" stop-color="%23FF3D00"/></radialGradient></defs><circle cx="50" cy="50" r="47" fill="url(%23gfc)"><animate attributeName="opacity" values="0.5;1;0.5" dur="1.2s" repeatCount="indefinite"/></circle>' + ANGLES(10).map((a, i) => `<g transform="rotate(${a} 50 50)"><path d="M50 3 Q55 14 50 22 Q45 14 50 3 Z" fill="%23FFC107"><animate attributeName="opacity" values="0.2;1;0.2" dur="${(0.9 + (i % 3) * 0.25).toFixed(2)}s" begin="${(i * 0.13).toFixed(2)}s" repeatCount="indefinite"/></path></g>`).join('')),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 220, description: 'Des flammes de combat qui montent autour de toi.' },
+  { id: 'aura-eclair-spirituel', name: 'Éclair Spirituel', category: 'auras', type: 'AURA', rarity: 'RARE', style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="46" stroke="%2300E5FF" stroke-width="1.5" opacity="0.6"><animate attributeName="opacity" values="0.2;0.8;0.2" dur="1.6s" repeatCount="indefinite"/></circle>' + ANGLES(6).map((a, i) => `<g transform="rotate(${a} 50 50)"><path d="M50 2 L44 14 L52 14 L45 26" stroke="%23E0FFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="opacity" values="0;1;0;0;1;0" dur="1.8s" begin="${(i * 0.3).toFixed(1)}s" repeatCount="indefinite"/></path></g>`).join('')),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 221, description: 'Des éclairs d\'énergie bleue qui crépitent autour de ton avatar.' },
+  { id: 'aura-cyclone', name: 'Cyclone d\'Énergie', category: 'auras', type: 'AURA', rarity: 'EPIQUE', style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<g><path d="M50 4 A46 46 0 0 1 92 36" stroke="%2300C853" stroke-width="3" stroke-linecap="round"/><path d="M96 54 A46 46 0 0 1 60 94" stroke="%2376FF03" stroke-width="3" stroke-linecap="round"/><path d="M38 94 A46 46 0 0 1 6 52" stroke="%2300C853" stroke-width="3" stroke-linecap="round"/><path d="M10 32 A46 46 0 0 1 40 5" stroke="%2376FF03" stroke-width="3" stroke-linecap="round"/><animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="3s" repeatCount="indefinite"/></g><circle cx="50" cy="50" r="42" stroke="%2376FF03" stroke-width="1" opacity="0.4"><animate attributeName="r" values="40;45;40" dur="2s" repeatCount="indefinite"/></circle>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 222, description: 'Un tourbillon d\'énergie verte qui tourne sans fin.' },
+  { id: 'aura-rayons-divins', name: 'Rayons Divins', category: 'auras', type: 'AURA', rarity: 'LEGENDAIRE', style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<defs><radialGradient id="grd"><stop offset="55%" stop-color="%23FFF3B0" stop-opacity="0"/><stop offset="100%" stop-color="%23FFD54F"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(%23grd)"><animate attributeName="opacity" values="0.4;1;0.4" dur="2.4s" repeatCount="indefinite"/></circle><g>' + ANGLES(16).map((a, i) => `<path transform="rotate(${a} 50 50)" d="M50 1 L50 ${i % 2 ? 9 : 15}" stroke="%23FFFDE7" stroke-width="${i % 2 ? 2 : 3}" stroke-linecap="round"/>`).join('') + '<animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="14s" repeatCount="indefinite"/></g>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 223, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Des rayons dorés qui tournent lentement. Édition limitée.' },
+  { id: 'aura-petales-vent', name: 'Pétales au Vent', category: 'auras', type: 'AURA', rarity: 'RARE', style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<g>' + ANGLES(8).map((a, i) => `<ellipse transform="rotate(${a} 50 50)" cx="50" cy="5" rx="3" ry="5" fill="%23FFB7D5" opacity="0.9"><animate attributeName="opacity" values="0.3;1;0.3" dur="2.2s" begin="${(i * 0.27).toFixed(2)}s" repeatCount="indefinite"/></ellipse>`).join('') + '<animateTransform attributeName="transform" type="rotate" from="0 50 50" to="-360 50 50" dur="9s" repeatCount="indefinite"/></g><circle cx="50" cy="50" r="46" stroke="%23FFB7D5" stroke-width="1" opacity="0.35"/>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 224, description: 'Des pétales roses emportés par le vent autour de toi.' },
+  { id: 'aura-chakra', name: 'Éveil du Chakra', category: 'auras', type: 'AURA', rarity: 'LEGENDAIRE', style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+    previewUrl: genFrameSvg('<circle cx="50" cy="50" r="46" stroke="%232979FF" stroke-width="2"><animate attributeName="r" values="40;48;40" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0.2;1" dur="2s" repeatCount="indefinite"/></circle><circle cx="50" cy="50" r="42" stroke="%2380D8FF" stroke-width="1.5"><animate attributeName="r" values="46;38;46" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.2;1;0.2" dur="2s" repeatCount="indefinite"/></circle><g><path d="M50 3 A47 47 0 0 1 97 50" stroke="%23E3F2FD" stroke-width="3" stroke-linecap="round"/><path d="M50 97 A47 47 0 0 1 3 50" stroke="%23E3F2FD" stroke-width="3" stroke-linecap="round"/><animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="4s" repeatCount="indefinite"/></g>'),
+    priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder: 225, edition: { maxQuantity: 100, soldCount: 0 }, description: 'Des anneaux d\'énergie bleue qui pulsent à ton rythme. Édition limitée.' }
+];
+
+// --- Plus d'auras « énergie » : générées à partir de 3 modèles (flammes, éclairs, ki = anneaux et gerbes d'énergie) ---
+const flameAura = (id: string, name: string, rarity: AvatarRarity, c1: string, c2: string, sortOrder: number, description: string, limited = false): AvatarShopItem => ({
+  id, name, category: 'auras', type: 'AURA', rarity, style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+  previewUrl: genFrameSvg(`<defs><radialGradient id="g_${sortOrder}"><stop offset="58%" stop-color="${c1}" stop-opacity="0"/><stop offset="100%" stop-color="${c1}"/></radialGradient></defs><circle cx="50" cy="50" r="47" fill="url(%23g_${sortOrder})"><animate attributeName="opacity" values="0.5;1;0.5" dur="1.3s" repeatCount="indefinite"/></circle>` + ANGLES(12).map((a, i) => `<g transform="rotate(${a} 50 50)"><path d="M50 2 Q56 14 50 24 Q44 14 50 2 Z" fill="${i % 2 ? c1 : c2}"><animate attributeName="opacity" values="0.15;1;0.15" dur="${(0.8 + (i % 3) * 0.3).toFixed(2)}s" begin="${(i * 0.11).toFixed(2)}s" repeatCount="indefinite"/></path></g>`).join('')),
+  priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder, description, ...(limited ? { edition: { maxQuantity: 100, soldCount: 0 } } : {})
+});
+const boltAura = (id: string, name: string, rarity: AvatarRarity, c1: string, c2: string, sortOrder: number, description: string, limited = false): AvatarShopItem => ({
+  id, name, category: 'auras', type: 'AURA', rarity, style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+  previewUrl: genFrameSvg(`<circle cx="50" cy="50" r="46" stroke="${c1}" stroke-width="2" opacity="0.5"><animate attributeName="opacity" values="0.15;0.8;0.15" dur="1.4s" repeatCount="indefinite"/></circle>` + ANGLES(8).map((a, i) => `<g transform="rotate(${a} 50 50)"><path d="M50 1 L43 13 L53 13 L45 27" stroke="${i % 2 ? c1 : c2}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="opacity" values="0;1;0;0;1;0" dur="1.6s" begin="${(i * 0.2).toFixed(1)}s" repeatCount="indefinite"/></path></g>`).join('')),
+  priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder, description, ...(limited ? { edition: { maxQuantity: 100, soldCount: 0 } } : {})
+});
+const kiAura = (id: string, name: string, rarity: AvatarRarity, c1: string, c2: string, sortOrder: number, description: string, limited = false): AvatarShopItem => ({
+  id, name, category: 'auras', type: 'AURA', rarity, style: 'FLAT_2D', theme: 'Énergie (style manga)', tier: 'PREMIUM',
+  previewUrl: genFrameSvg(`<defs><radialGradient id="k_${sortOrder}"><stop offset="50%" stop-color="${c1}" stop-opacity="0"/><stop offset="100%" stop-color="${c1}"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(%23k_${sortOrder})"><animate attributeName="opacity" values="0.35;1;0.35" dur="1.8s" repeatCount="indefinite"/></circle><circle cx="50" cy="50" r="44" stroke="${c2}" stroke-width="2.5"><animate attributeName="r" values="38;47;38" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0.1;1" dur="1.8s" repeatCount="indefinite"/></circle><g>` + ANGLES(6).map((a) => `<path transform="rotate(${a} 50 50)" d="M50 2 L46 16 L54 16 Z" fill="${c2}" opacity="0.9"/>`).join('') + '<animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="6s" repeatCount="indefinite"/></g>'),
+  priceTokens: 0, status: 'ACTIVE', license: 'ORIGINAL', sortOrder, description, ...(limited ? { edition: { maxQuantity: 100, soldCount: 0 } } : {})
+});
+const MORE_ENERGY_AURAS: AvatarShopItem[] = [
+  flameAura('aura-feu-sacre', 'Feu Sacré', 'EPIQUE', '%23FF1744', '%23FFAB00', 230, 'Un feu rouge et or qui ne s\'éteint jamais.'),
+  flameAura('aura-flamme-bleue', 'Flamme Bleue', 'RARE', '%2300B0FF', '%23E1F5FE', 231, 'Une flamme froide, bleue comme la glace.'),
+  flameAura('aura-flamme-noire', 'Flamme Obscure', 'LEGENDAIRE', '%237C4DFF', '%23212121', 232, 'Violet et noir : l\'énergie des ombres. Édition limitée.', true),
+  boltAura('aura-foudre-doree', 'Foudre Dorée', 'EPIQUE', '%23FFD600', '%23FFFFFF', 233, 'Des éclairs dorés qui claquent autour de toi.'),
+  boltAura('aura-foudre-pourpre', 'Foudre Pourpre', 'LEGENDAIRE', '%23D500F9', '%23FFFFFF', 234, 'Une foudre violette, rare et puissante. Édition limitée.', true),
+  kiAura('aura-ki-blanc', 'Ki Blanc', 'RARE', '%23FFFFFF', '%2380D8FF', 235, 'Une énergie pure, blanche et bleutée, qui pulse.'),
+  kiAura('aura-ki-ecarlate', 'Ki Écarlate', 'EPIQUE', '%23FF5252', '%23FFD180', 236, 'Un ki rouge qui monte en puissance.'),
+  kiAura('aura-ki-supreme', 'Ki Suprême', 'LEGENDAIRE', '%23FFD54F', '%23FFFFFF', 237, 'L\'aura d\'un guerrier d\'élite : dorée et éclatante. Édition limitée.', true)
+];
+
+/** Catalogue de départ : les prix payants suivent la grille ci-dessus (les gratuits restent à 0). */
+export const INITIAL_AVATAR_CATALOG: AvatarShopItem[] = [...RAW_INITIAL_AVATAR_CATALOG, ...PAGNE_ITEMS, ...ENERGY_AURAS, ...MORE_ENERGY_AURAS].map((item) =>
+  item.tier === 'PREMIUM' ? { ...item, priceTokens: gridPriceFor(item.type, item.rarity), basePrice: gridPriceFor(item.type, item.rarity) } : item
+);
+
 export const DEFAULT_AVATAR_CATALOG: AvatarShopItem[] = INITIAL_AVATAR_CATALOG.map((item) => ({
   ...item,
   basePrice: item.basePrice ?? item.priceTokens ?? 0,
@@ -755,3 +972,18 @@ export const DEFAULT_AVATAR_CATALOG: AvatarShopItem[] = INITIAL_AVATAR_CATALOG.m
   offerEndsAt: item.offerEndsAt ?? null,
   priceTokens: item.priceTokens ?? item.basePrice ?? 0,
 }));
+
+
+/**
+ * Prix d'un pack de jetons tel que payé par Mobile Money (frais inclus), prix barré compris.
+ * Le pourcentage de réduction est recalculé à partir des prix payés, jamais saisi à la main.
+ */
+export function tokenPackPricing(p: TokenPackConfig, nowMs: number = Date.now()): { netXof: number; payableXof: number; crossedPayableXof: number | null; discountPct: number | null } {
+  const netXof = getEffectivePrice(p, nowMs);
+  const payableXof = addPaymentFees(netXof);
+  const baseNet = Number(p.originalPriceXof ?? p.basePrice ?? netXof);
+  const crossed = isOfferActive(p, nowMs) && baseNet > netXof ? addPaymentFees(baseNet) : null;
+  const crossedPayableXof = crossed && crossed > payableXof ? crossed : null;
+  const discountPct = crossedPayableXof ? Math.round((1 - payableXof / crossedPayableXof) * 100) : null;
+  return { netXof, payableXof, crossedPayableXof, discountPct };
+}

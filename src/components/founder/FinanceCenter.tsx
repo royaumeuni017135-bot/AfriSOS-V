@@ -16,6 +16,7 @@ import { FOUNDER_EMAIL, useSupremeFounderClaim } from '../../config/founder';
 import { TokenPricingManagerPanel } from './TokenPricingManagerPanel';
 import { SecurityPacksManagerPanel } from './SecurityPacksManagerPanel';
 import { WatcherNumbersManagerPanel } from './WatcherNumbersManagerPanel';
+import { SentinelNumbersManagerPanel } from './SentinelNumbersManagerPanel';
 import { PromoCodesPanel, CommissionsPanel } from './PromoAndCommissionsPanels';
 
 const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: string }> = ({ objectKeyOrUrl, alt, className }) => {
@@ -116,7 +117,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   const [walletConfig, setWalletConfig] = useState<WalletAppConfig>(DEFAULT_WALLET_CONFIG);
   const [isLoading, setIsLoading] = useState(true);
   
-  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars' | 'security_packs' | 'watcher_numbers' | 'promo_codes' | 'commissions'>('deposits');
+  const [activeSubTab, setActiveSubTab] = useState<'deposits' | 'ledger' | 'config' | 'metrics' | 'avatars' | 'security_packs' | 'watcher_numbers' | 'sentinel_numbers' | 'promo_codes' | 'commissions'>('deposits');
   const { archiveDoc, unarchiveDoc, notificationState } = useFounderPendingCounts();
   const [depositFilter, setDepositFilter] = useState<'PENDING' | 'VALIDATED' | 'REJECTED' | 'ARCHIVED' | 'ALL'>('PENDING');
 
@@ -334,7 +335,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
   }, [activeSubTab]);
 
   // Handler: Seed Avatar Catalog
-  const handleSeedAvatarCatalog = async () => {
+  const handleSeedAvatarCatalog = async (applyPriceGrid: boolean = false) => {
     try {
       setIsSeedingAvatars(true);
       setAvatarFeedback(null);
@@ -344,7 +345,8 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
-        }
+        },
+        body: JSON.stringify({ applyPriceGrid })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -727,6 +729,12 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               className={`flex-1 min-w-[170px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'watcher_numbers' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
             >
               🔢 Numéros de Veilleur
+            </button>
+            <button
+              onClick={() => setActiveSubTab('sentinel_numbers')}
+              className={`flex-1 min-w-[170px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'sentinel_numbers' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
+            >
+              🛡️ Numéros de Sentinelle
             </button>
             <button
               onClick={() => setActiveSubTab('promo_codes')}
@@ -1357,12 +1365,20 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
                 <span>Octroyer des Jetons (Nom / Gmail)</span>
               </button>
               <button
-                onClick={handleSeedAvatarCatalog}
+                onClick={() => handleSeedAvatarCatalog(false)}
                 disabled={isSeedingAvatars}
                 className="px-4 py-2.5 rounded-2xl bg-[var(--afrisos-gold)] hover:bg-[var(--afrisos-gold-dark)] text-black font-extrabold text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50 shrink-0"
               >
                 <RefreshCw className={`w-4 h-4 ${isSeedingAvatars ? 'animate-spin' : ''}`} />
                 <span>{isSeedingAvatars ? 'Initialisation...' : '⚡ Re-Initialiser le Catalogue'}</span>
+              </button>
+              <button
+                data-testid="avatar-apply-price-grid"
+                onClick={() => { if (window.confirm('Appliquer la grille de prix à tous les articles payants ? Les prix et offres actuels seront remplacés, et les nouveaux motifs africains seront ajoutés.')) handleSeedAvatarCatalog(true); }}
+                disabled={isSeedingAvatars}
+                className="px-4 py-2.5 min-h-[44px] rounded-2xl bg-emerald-600 text-white font-extrabold text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <span style={{ color: '#FFFFFF' }}>💰 Appliquer la grille de prix</span>
               </button>
             </div>
           </div>
@@ -1795,6 +1811,11 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
             />
           </div>
         )
+      )}
+
+      {/* SUB-TAB: NUMÉROS DE SENTINELLE (liste, demandes, prix en jetons) */}
+      {activeSubTab === 'sentinel_numbers' && isStrictFounderEmail && (
+        <SentinelNumbersManagerPanel onNotify={(msg) => onAddAuditLog(msg, 'system')} />
       )}
 
       {activeSubTab === 'promo_codes' && isStrictFounderEmail && <PromoCodesPanel />}

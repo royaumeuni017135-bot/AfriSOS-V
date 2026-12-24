@@ -1,43 +1,60 @@
 import React from 'react';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
 import { isSupremeFounder } from '../../config/founder';
 import { MainTab } from './BottomNav';
+import { useBarSlot } from '../../hooks/useBarSlot';
+import { NAV_SLOT_OPTIONS } from '../../config/navSlot';
 import {
   NAV_TAB_ICONS,
   NAV_TAB_ACTIVE_CLASS,
   NAV_TAB_INACTIVE_CLASS,
   getNavTabIconClass,
-  NAV_UNREAD_BADGE_CLASS
+  NAV_UNREAD_BADGE_CLASS,
+  NAV_SLOT_ICONS
 } from './navSharedIcons';
 
 interface TopTabBarProps {
   activeTab: MainTab;
   onTabChange: (tab: MainTab) => void;
   unreadAlertsCount?: number;
+  /** Page favorite (même emplacement que la barre du bas) */
+  onOpenNavSlot?: (target: string) => void;
+  slotActive?: boolean;
 }
 
 export const TopTabBar: React.FC<TopTabBarProps> = ({
   activeTab,
   onTabChange,
-  unreadAlertsCount = 0
+  unreadAlertsCount = 0,
+  onOpenNavSlot,
+  slotActive = false
 }) => {
   const { isModuleVisible, getModuleStatus, isSuperFounder: registryIsSuperFounder } = useModuleRegistry();
   const authCtx = useAuth() as { user?: any; firebaseUser?: any; isSuperFounder?: boolean };
   const { user, firebaseUser, isSuperFounder: authIsSuperFounder } = authCtx;
 
+  const founderModeActive = useFounderModeActive();
   const isFounder = Boolean(
+    founderModeActive && (
     authIsSuperFounder ||
     registryIsSuperFounder ||
     isSupremeFounder(firebaseUser || user) ||
     user?.role === 'FOUNDER' ||
-    user?.role === 'SUPER_ADMIN'
+    user?.role === 'SUPER_ADMIN')
   );
   const sentinelStatus = typeof getModuleStatus === 'function' ? getModuleStatus('sentinel') : 'ACTIVE';
 
   const showHome = isModuleVisible('home', 'nav') || true;
   const showMap = isModuleVisible('map', 'nav') || true;
-  const showSentinel = isModuleVisible('sentinel', 'nav') || true;
+  // Sentinelles n'existe que pour les personnes qui y ont droit
+  const showSentinel = useSentinelAccess();
+  // Même règle que la barre du bas : la page favorite choisie occupe l'emplacement libre
+  const chosenSlot = useBarSlot();
+  const slotOption = NAV_SLOT_OPTIONS.find(o => o.id === chosenSlot) || NAV_SLOT_OPTIONS[0];
+  const slotUsable = chosenSlot !== 'sentinel' && !!onOpenNavSlot;
   const showAlerts = isModuleVisible('alerts', 'nav') || true;
 
   const HomeIcon = NAV_TAB_ICONS.home;
@@ -93,21 +110,22 @@ export const TopTabBar: React.FC<TopTabBarProps> = ({
           </button>
         )}
 
-        {/* 3. Sentinelles */}
-        {showSentinel && (
+        {/* 3. Page favorite (ou Sentinelles pour qui y a droit sans page favorite utilisable) */}
+        {(slotUsable || showSentinel) && (
           <button
             type="button"
             data-testid="top-tab-sentinel"
-            onClick={() => onTabChange('sentinel')}
+            data-nav-slot={slotUsable ? chosenSlot : 'sentinel'}
+            onClick={() => (slotUsable ? onOpenNavSlot!(slotOption.target) : onTabChange('sentinel'))}
             className={`flex-1 flex flex-col items-center justify-center h-[48px] min-w-[56px] py-1 px-1 relative transition-colors cursor-pointer ${
-              activeTab === 'sentinel' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+              (slotUsable ? slotActive : activeTab === 'sentinel') ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
             }`}
           >
-            <SentinelIcon className={getNavTabIconClass(activeTab === 'sentinel')} />
+            {(() => { const SlotIcon = slotUsable ? (NAV_SLOT_ICONS[chosenSlot] || SentinelIcon) : SentinelIcon; return <SlotIcon className={getNavTabIconClass(slotUsable ? slotActive : activeTab === 'sentinel')} />; })()}
             <span className="text-[10px] mt-0.5 font-semibold tracking-tighter truncate max-w-[76px] text-center">
-              Sentinelles
+              {slotUsable ? slotOption.label : 'Sentinelles'}
             </span>
-            {activeTab === 'sentinel' && (
+            {(slotUsable ? slotActive : activeTab === 'sentinel') && (
               <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-t-full bg-[#D4AF37] light:bg-[#A98720]" />
             )}
           </button>

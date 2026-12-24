@@ -1,4 +1,7 @@
+import { GPS_CONSENT_TITLE, GPS_CONSENT_POINTS, GPS_CONSENT_JOIN_INFO } from '../../shared/proGpsConsent';
 import React, { useState, useEffect, useCallback } from 'react';
+import { useProTextScale } from '../../hooks/useProTextScale';
+import { proTextZoom } from '../../config/proTextScale';
 import { 
   Building2, Car, Users, Sparkles, Plus, Settings,
   AlertCircle, WifiOff, Lock, ArrowRight, Download, Mail, UserPlus, Layers, ChevronDown, ChevronUp, RefreshCw,
@@ -10,10 +13,12 @@ import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { ProTestModeBar } from '../pro/ProTestModeBar';
 import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { ProButton } from '../pro/ProButton';
-import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
-import { PLAN_LIMITS } from '../../shared/proLimits';
+import { BUSINESS_PLANS, formatXof, hasFeature } from '../../config/businessPlans';
+import { PLAN_DISPLAY_NAMES, PLAN_LIMITS } from '../../shared/proLimits';
 import { useAuth } from '../../context/AuthContext';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { ProTeamMessage } from '../pro/ProTeamMessage';
+import { sectorChoices, getSectorVocab } from '../../shared/businessSectors';
 import { ProSimulationService, ProSimulationState } from '../../utils/proSimulation';
 
 import { 
@@ -25,9 +30,12 @@ import {
 import { ProDashboardSkeleton } from '../pro/ProDashboardSkeleton';
 import { ProHeader } from '../pro/ProHeader';
 import { ProSubscriptionCard } from '../pro/ProSubscriptionCard';
+import { ProInvoices } from '../pro/ProInvoices';
 import { ProStats } from '../pro/ProStats';
 import { ProFleet } from '../pro/ProFleet';
 import { ProTeam } from '../pro/ProTeam';
+import { ProMonthlyReport } from '../pro/ProMonthlyReport';
+import { ProRoleSwitcher } from '../pro/ProRoleSwitcher';
 import { ProSettings } from '../pro/ProSettings';
 import { ProMapTab } from '../pro/ProMapTab';
 import { ProAlertsTab } from '../pro/ProAlertsTab';
@@ -57,6 +65,7 @@ import {
   fetchFleetsFirestore, 
   deleteBusinessFirestore, 
   toggleMemberDutyStatusFirestore,
+  setGpsConsentFirestore,
   getLivePositionsFirestore,
   triggerFleetAlertFirestore,
   acknowledgeFleetAlertFirestore,
@@ -73,13 +82,20 @@ export type ProWorkspaceTab = 'accueil' | 'equipe' | 'vehicules' | 'carte' | 'al
 interface ProDashboardViewProps {
   onBack: () => void;
   onOpenPlans: () => void;
+  /** Signalements citoyens pour la couche « zones à risque avancées » de la carte Pro. */
+  incidents?: import('../../types').Incident[];
+  /** Chauffeur indépendant : raccourci vers le Trajet protégé. */
+  onOpenTripProtection?: () => void;
 }
 
 export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   onBack,
-  onOpenPlans
+  onOpenPlans,
+  incidents,
+  onOpenTripProtection
 }) => {
   const { firebaseUser, user } = useAuth();
+  const proTextScale = useProTextScale();
   const { planId: realPlanId, userPlan: realUserPlan, isFounder, clearSimulatedPlan } = useEffectivePlan();
   const { isModuleActive, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
 
@@ -107,17 +123,30 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   );
   const simData = isTestMode ? ProSimulationService.getData() : null;
 
+  // Simulateur de secteur (Fondateur, mode test uniquement) : aucun effet sur les vraies données
+  const [simSector, setSimSector] = useState<SectorType | null>(null);
+
   // 6-Tab Workspace Navigation
   const [activeTab, setActiveTab] = useState<ProWorkspaceTab>('accueil');
 
   // Business state
   const [businessAccount, setBusinessAccount] = useState<BusinessAccount | null>(null);
+  const sectorVocab = getSectorVocab(businessAccount?.sector);
   const [fleets, setFleets] = useState<Fleet[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [members, setMembers] = useState<BusinessMember[]>([]);
   const [livePositions, setLivePositions] = useState<FleetLivePosition[]>([]);
   const [fleetAlerts, setFleetAlerts] = useState<FleetAlert[]>([]);
-  const [myRole, setMyRole] = useState<MemberRole>('OWNER');
+  const [realRole, setMyRole] = useState<MemberRole>('OWNER');
+  // Fondateur en mode test : voir l'espace avec les yeux d'un autre rôle (affichage seulement)
+  const [simRole, setSimRole] = useState<MemberRole | null>(null);
+  const myRole: MemberRole = isTestMode && simRole ? simRole : realRole;
+  useEffect(() => {
+    // Si l'onglet courant n'existe pas pour ce rôle, retour à l'accueil
+    if ((myRole === 'MEMBER' && activeTab === 'equipe') || ((myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') && activeTab === 'reglages')) {
+      setActiveTab('accueil');
+    }
+  }, [myRole, activeTab]);
   const [isFleetsOpen, setIsFleetsOpen] = useState(true);
 
   // Join team state (when user has no business yet)
@@ -127,6 +156,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
   // Duty toggle state
   const [isSubmittingDuty, setIsSubmittingDuty] = useState(false);
+  const [showGpsConsent, setShowGpsConsent] = useState(false);
 
   // Loading & Error states
   const [isLoading, setIsLoading] = useState(true);
@@ -257,10 +287,15 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     loadProData();
   }, [loadProData]);
 
+  useEffect(() => {
+    if (!simData || !simSector) return;
+    setBusinessAccount((b) => (b && b.sector !== simSector ? { ...b, sector: simSector } : b));
+  }, [simSector, simData, businessAccount?.sector]);
+
   // Handlers
-  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string) => {
+  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE') => {
     try {
-      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false);
+      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel, accountType);
       setBusinessAccount(newBiz);
       await loadProData();
     } catch (err: any) {
@@ -351,29 +386,50 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     setMemberToDelete(null);
   };
 
-  const handleToggleDuty = async () => {
+  const isReadOnly = myRole === 'LECTEUR';
+  const isChauffeur = businessAccount?.accountType === 'CHAUFFEUR';
+  const myGpsConsent = Boolean(myMemberRecord?.gpsConsent?.given);
+
+  const handleGpsConsent = async (accept: boolean, thenStartDuty: boolean = false) => {
+    if (!businessAccount) return;
+    setShowGpsConsent(false);
+    if (!simData) {
+      const r = await setGpsConsentFirestore(businessAccount.id, accept);
+      if (!r.success) {
+        setError(r.errorMsg || "Impossible d'enregistrer votre choix.");
+        return;
+      }
+    }
+    await loadProData();
+    if (thenStartDuty && !isOnDuty) await handleToggleDuty(true);
+  };
+
+  const handleToggleDuty = async (skipConsentAsk: boolean = false) => {
     if (!businessAccount || simData) return;
     setIsSubmittingDuty(true);
     setError(null);
     try {
       const nextDuty = !isOnDuty;
-      let lat = 5.3484;
-      let lng = -4.0197;
+      if (nextDuty && !myGpsConsent && !skipConsentAsk && !simData) {
+        // Premier service : on demande d'abord l'accord de l'employé
+        setShowGpsConsent(true);
+        return;
+      }
+      let coords: { lat: number; lng: number } | undefined;
       if (nextDuty && typeof navigator !== 'undefined' && navigator.geolocation) {
         try {
           const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
             navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3000 });
           });
-          lat = pos.coords.latitude;
-          lng = pos.coords.longitude;
+          coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         } catch {
-          // Fallback to default Abidjan coordinates if geolocation permission isn't granted
+          // Pas de GPS : on passe en service sans position (aucune fausse position)
         }
       }
       const res = await toggleMemberDutyStatusFirestore(
         businessAccount.id,
         nextDuty,
-        nextDuty ? { lat, lng } : undefined
+        nextDuty ? coords : undefined
       );
       if (!res.success) {
         setError(res.errorMsg || 'Impossible de changer le statut de service.');
@@ -390,10 +446,22 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     message: string
   ) => {
     if (!businessAccount || simData) return;
+    // Vraie position de l'appareil ; sans GPS, l'alerte part sans coordonnées (jamais de fausse position)
+    let alertLocation: { lat: number; lng: number } | undefined;
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      try {
+        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 });
+        });
+        alertLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      } catch {
+        /* position indisponible */
+      }
+    }
     const res = await triggerFleetAlertFirestore(businessAccount.id, {
       type,
       message,
-      location: { lat: 5.3484, lng: -4.0197 }
+      ...(alertLocation ? { location: alertLocation } : {})
     });
     if (!res.success) {
       setError(res.errorMsg || "Impossible d'envoyer l'alerte.");
@@ -451,7 +519,12 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   }
 
   return (
-    <div className="w-full max-w-xl mx-auto pb-36 space-y-4 px-3 sm:px-4 bg-white dark:bg-[#0A0D14] text-[#171513] dark:text-white animate-in fade-in duration-200">
+    <div
+      data-testid="pro-dashboard-root"
+      data-text-scale={proTextScale}
+      style={proTextScale !== 'normal' ? ({ zoom: proTextZoom(proTextScale) } as React.CSSProperties) : undefined}
+      className="w-full max-w-xl mx-auto pb-36 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200"
+    >
       
       {/* (a) En-tête commun PageHeader : titre en or + petit bouton retour flèche seule */}
       <div className="contents">
@@ -489,6 +562,29 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           state={simState} 
           onSetState={ProSimulationService.setSimulationState.bind(ProSimulationService)} 
         />
+      )}
+
+      {isTestMode && <ProRoleSwitcher value={myRole} onChange={setSimRole} />}
+
+      {isTestMode && simState !== null && (
+        <details className="rounded-2xl bg-amber-50 dark:bg-[#121620] border border-[#D4AF37]/50 p-2">
+          <summary className="cursor-pointer list-none min-h-[40px] flex items-center px-2 text-xs font-black text-[#171513] dark:text-white">
+            🧪 Fondateur : simuler un secteur (replié)
+          </summary>
+          <div className="flex flex-wrap gap-1.5 p-2">
+            {sectorChoices(true, null).map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => setSimSector(o.value as SectorType)}
+                aria-pressed={(simSector || businessAccount?.sector) === o.value}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold border cursor-pointer ${(simSector || businessAccount?.sector) === o.value ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-gray-400 dark:border-gray-600 text-gray-900 dark:text-gray-100'}`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </details>
       )}
 
       {/* Offline Banner */}
@@ -556,20 +652,44 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           </ProButton>
         </div>
       ) : !businessAccount ? (
-        /* Empty State : Créer mon équipe OU Rejoindre une équipe avec un code */
+        /* Empty State : Statut abonnement + Créer mon équipe OU Rejoindre une équipe avec un code */
         <div className="space-y-4 animate-in slide-in-from-bottom-3 duration-300">
+          <div
+            data-testid="pro-plan-status-banner"
+            className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 flex items-center justify-between gap-3 flex-wrap shadow-xs"
+          >
+            <div>
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#57524D] dark:text-[#CBD5E1] block">
+                Mon abonnement Pro
+              </span>
+              <p className="text-sm font-serif font-black text-[#171513] dark:text-white">
+                {realPlanId === 'FREE'
+                  ? 'Aucun abonnement payant actif (Découverte gratuit)'
+                  : `Vous êtes ${PLAN_DISPLAY_NAMES[realPlanId] || realPlanId}`}
+              </p>
+              {realPlanId !== 'FREE' && realUserPlan.expiresAt && (
+                <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37] font-mono">
+                  Actif jusqu'au {new Date(realUserPlan.expiresAt).toLocaleDateString('fr-FR')}
+                </p>
+              )}
+            </div>
+            <ProButton variant="secondary" onClick={onOpenPlans} className="min-h-[40px] text-xs px-3.5">
+              <span>{realPlanId === 'FREE' ? 'Souscrire' : 'Gérer mon forfait'}</span>
+            </ProButton>
+          </div>
+
           <div className="p-6 text-center rounded-3xl bg-[#0F141F] text-white border border-[#D4AF37]/40 shadow-xs space-y-5">
             <div className="w-16 h-16 mx-auto rounded-3xl bg-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37] border border-[#D4AF37]/40">
               <Users className="w-8 h-8" />
             </div>
             <div className="space-y-1.5">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
                 Poste de Commandement Flotte
               </span>
               <h2 className="text-base font-serif font-black text-white">
                 Mon équipe & flotte professionnelle
               </h2>
-              <p className="text-xs text-[#CBD5E1] leading-relaxed">
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] leading-relaxed">
                 Taxis, écoles, sociétés de gardiennage, coursiers et livraison : centralisez la sécurité de vos agents et véhicules dans un espace dédié.
               </p>
             </div>
@@ -605,8 +725,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               <KeyRound className="w-4 h-4" />
               <h3 className="text-xs font-bold uppercase">Rejoindre une flotte existante</h3>
             </div>
-            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1]">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
               Votre patron ou chef de terrain vous a remis un code d'équipe (ex: <span className="font-mono font-bold">AFS-PRO-XXXX</span>) ? Entrez-le ci-dessous.
+            </p>
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] border-l-2 border-[#D4AF37]/50 pl-2" data-testid="pro-join-gps-info">
+              {GPS_CONSENT_JOIN_INFO}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
@@ -642,7 +765,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         <div className="space-y-4">
           {/* Barre de 6 onglets dédiés à l'univers Flotte Pro */}
           <div
-            className="p-1.5 rounded-2xl bg-[#0F141F] border border-[#D4AF37]/40 grid grid-cols-3 sm:grid-cols-6 gap-1"
+            className="p-1.5 rounded-2xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/60 grid grid-cols-3 sm:grid-cols-6 gap-1"
             role="tablist"
             aria-label="Navigation Espace Flotte Pro"
             data-testid="pro-workspace-tabs"
@@ -651,12 +774,17 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               [
                 { id: 'accueil', label: 'Accueil', icon: Home },
                 { id: 'equipe', label: 'Équipe', icon: Users, badge: members.length },
-                { id: 'vehicules', label: 'Véhicules', icon: Car, badge: vehicles.length },
+                { id: 'vehicules', label: getSectorVocab(businessAccount?.sector).limitsLabel || 'Véhicules', icon: Car, badge: vehicles.length },
                 { id: 'carte', label: 'Carte', icon: MapPin, badge: onDutyCount },
                 { id: 'alertes', label: 'Alertes', icon: ShieldAlert, badge: openAlertsCount },
                 { id: 'reglages', label: 'Réglages', icon: Settings }
               ] as const
-            ).map((tab) => {
+            ).filter((tab) => {
+              if (isChauffeur) return tab.id !== 'equipe';
+              if (myRole === 'MEMBER') return tab.id !== 'equipe';
+              if (myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') return tab.id !== 'reglages';
+              return true;
+            }).map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
@@ -667,22 +795,22 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                   aria-selected={isActive}
                   data-testid={`pro-tab-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[42px] px-2 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     isActive
                       ? 'bg-[#D4AF37] text-[#0A0D14] shadow-xs font-black'
-                      : 'text-[#CBD5E1] hover:text-white hover:bg-white/5'
+                      : 'text-[#171513] dark:text-[#CBD5E1] hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">{tab.label}</span>
                   {'badge' in tab && typeof tab.badge === 'number' && tab.badge > 0 && (
                     <span
-                      className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black ${
+                      className={`px-1.5 py-0.2 rounded-full text-xs font-mono font-black ${
                         isActive
                           ? 'bg-[#0A0D14] text-[#D4AF37]'
                           : tab.id === 'alertes'
                           ? 'bg-red-600 text-white'
-                          : 'bg-white/15 text-white'
+                          : 'bg-black/10 dark:bg-white/15 text-[#171513] dark:text-white'
                       }`}
                     >
                       {tab.badge}
@@ -696,6 +824,37 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           {/* ONGLET 1 : ACCUEIL */}
           {activeTab === 'accueil' && (
             <div className="space-y-4">
+              {/* Bandeau thème du secteur */}
+              <div
+                className="rounded-3xl p-3.5 flex items-center gap-3 border text-[#171513] dark:text-white bg-white dark:bg-[#0B1020]"
+                style={{ borderColor: sectorVocab.accent, boxShadow: `inset 4px 0 0 ${sectorVocab.accent}` }}
+              >
+                <span className="text-2xl" aria-hidden="true">{sectorVocab.emoji}</span>
+                <div className="min-w-0">
+                  <p className="text-xs font-black">{businessAccount?.sector === 'Autre' && businessAccount?.sectorLabel ? businessAccount.sectorLabel : sectorVocab.label}</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">{sectorVocab.tagline}</p>
+                </div>
+              </div>
+
+              {showGpsConsent && (
+                <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60" data-testid="gps-consent-modal">
+                  <div className="w-full max-w-sm rounded-3xl bg-[#0F141F] text-white border border-[#D4AF37]/40 p-5 space-y-3">
+                    <p className="text-base font-bold">{GPS_CONSENT_TITLE}</p>
+                    <ul className="text-sm text-gray-200 space-y-1.5 list-disc pl-5 max-h-[50vh] overflow-y-auto" data-testid="gps-consent-points">
+                      {GPS_CONSENT_POINTS.map((t) => <li key={t}>{t}</li>)}
+                    </ul>
+                    <div className="flex flex-col gap-2">
+                      <button type="button" onClick={() => handleGpsConsent(true, true)} data-testid="gps-consent-accept" className="min-h-[44px] rounded-2xl bg-[#D4AF37] text-black text-sm font-bold">
+                        J'accepte
+                      </button>
+                      <button type="button" onClick={() => handleGpsConsent(false, true)} data-testid="gps-consent-refuse" className="min-h-[44px] rounded-2xl border border-white/20 text-sm">
+                        Non merci
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Carte identité de l'entreprise */}
               <ProHeader
                 business={businessAccount}
@@ -719,24 +878,29 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                           {isOnDuty ? 'EN SERVICE' : 'HORS SERVICE'}
                         </span>
                       </p>
-                      <p className="text-[10px] text-[#CBD5E1]">
+                      <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
                         {onDutyCount} agent(s) en service • {openAlertsCount} alerte(s) ouverte(s)
                       </p>
+                      {myGpsConsent && !simData && (
+                        <button type="button" onClick={() => handleGpsConsent(false)} data-testid="gps-consent-withdraw" className="min-h-[44px] text-xs underline text-gray-300">
+                          Retirer mon accord GPS
+                        </button>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <ProButton
+                    {!isReadOnly && (<ProButton
                       variant={isOnDuty ? 'secondary' : 'primary'}
-                      onClick={handleToggleDuty}
+                      onClick={() => handleToggleDuty()}
                       isLoading={isSubmittingDuty}
                       leftIcon={<Power className="w-3.5 h-3.5" />}
                       className="min-h-[40px] text-xs px-3"
                       data-testid="pro-home-duty-toggle-btn"
                     >
                       <span>{isOnDuty ? 'Passer Hors service' : 'Prendre mon service'}</span>
-                    </ProButton>
-                    <ProButton
+                    </ProButton>)}
+                    {!isReadOnly && (<ProButton
                       variant="danger"
                       onClick={() => setActiveTab('alertes')}
                       leftIcon={<ShieldAlert className="w-3.5 h-3.5" />}
@@ -744,13 +908,68 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                       data-testid="pro-home-sos-btn"
                     >
                       <span>SOS Flotte</span>
-                    </ProButton>
+                    </ProButton>)}
                   </div>
                 </div>
               </div>
 
+              {/* Rapport mensuel : propriétaire et administrateur */}
+              {!isChauffeur && (myRole === 'OWNER' || myRole === 'ADMIN') && (
+                <ProMonthlyReport
+                  companyName={businessAccount.companyName}
+                  alerts={fleetAlerts}
+                  members={members}
+                  vehicles={vehicles}
+                />
+              )}
+
+              {/* Chauffeur indépendant : ses outils */}
+              {isChauffeur && (
+                <div className="p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 space-y-3" data-testid="chauffeur-home-card">
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">Mon espace chauffeur</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
+                    {vehicles.length > 0 ? `${vehicles.length} véhicule(s) enregistré(s).` : 'Ajoutez votre véhicule dans l’onglet Véhicules.'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => setActiveTab('alertes')} className="min-h-[44px] rounded-2xl bg-red-600 text-white text-xs font-black" data-testid="chauffeur-sos">SOS en un geste</button>
+                    {onOpenTripProtection && (
+                      <button type="button" onClick={onOpenTripProtection} className="min-h-[44px] rounded-2xl border border-[#D4AF37] text-[#171513] dark:text-white text-xs font-black" data-testid="chauffeur-trip">Trajet protégé</button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Agent : sa fiche du jour */}
+              {myRole === 'MEMBER' && (
+                <div className="p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 space-y-1" data-testid="agent-home-card">
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">Ma journée</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
+                    {myMemberRecord?.assignedVehicleName ? `Mon véhicule : ${myMemberRecord.assignedVehicleName}` : "Aucun véhicule ne vous est attribué."}
+                  </p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
+                    {myGpsConsent ? 'Position partagée seulement quand je suis en service.' : 'Position non partagée (accord GPS non donné).'}
+                  </p>
+                </div>
+              )}
+
+              {/* Lecteur : bandeau lecture seule */}
+              {myRole === 'LECTEUR' && (
+                <div className="p-3 rounded-2xl bg-gray-100 dark:bg-[#121620] text-xs text-[#171513] dark:text-white" data-testid="reader-home-note">
+                  Vous consultez cet espace en lecture seule.
+                </div>
+              )}
+
+              {/* Chef de terrain : priorité aux agents en service et alertes */}
+              {myRole === 'FIELD_ORGANIZER' && (
+                <button type="button" onClick={() => setActiveTab('carte')} data-testid="field-home-card"
+                  className="w-full text-left p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 min-h-[44px]">
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">Terrain maintenant</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">{onDutyCount} agent(s) en service • {openAlertsCount} alerte(s) ouverte(s). Ouvrir la carte.</p>
+                </button>
+              )}
+
               {/* 4 jauges en grille 2x2 (Membres, Véhicules, Flottes, Alertes Flotte) */}
-              <ProStats
+              {myRole !== 'MEMBER' && !isChauffeur && (<ProStats
                 vehiclesCount={vehicles.length}
                 maxVehicles={maxVehicles}
                 membersCount={members.length}
@@ -759,10 +978,10 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 maxFleets={maxFleets}
                 alertsInRadiusCount={openAlertsCount}
                 radiusKm={radiusKm}
-              />
+              />)}
 
-              {/* Actions rapides en grille 2x2 */}
-              <div className="space-y-2">
+              {/* Actions rapides en grille 2x2 (propriétaire et administrateur) */}
+              {!isChauffeur && (myRole === 'OWNER' || myRole === 'ADMIN') && (<div className="space-y-2">
                 <h4 className="text-sm font-bold text-[#171513] dark:text-white px-1">Actions rapides</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <ProButton
@@ -786,7 +1005,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     leftIcon={<Car className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />}
                     className="justify-start text-xs py-3.5 h-auto min-h-[44px]"
                   >
-                    <span>Ajouter un véhicule</span>
+                    <span>{sectorVocab.addUnit}</span>
                   </ProButton>
 
                   <ProButton
@@ -813,41 +1032,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     <span>Exporter (CSV)</span>
                   </ProButton>
                 </div>
-              </div>
-
-              {/* Aperçu rapide Équipe & Véhicules */}
-              <ProTeam
-                members={members}
-                maxMembers={maxMembers}
-                currentPlanId={effectivePlanId}
-                inviteCode={businessAccount.inviteCode}
-                canManage={canManage}
-                onInviteMember={() => {
-                  if (members.length >= maxMembers) setShowPaywall(true);
-                  else setShowInviteMemberModal(true);
-                }}
-                onDeleteMember={(m) => setMemberToDelete(m)}
-                onOpenPlans={onOpenPlans}
-              />
-
-              <ProFleet
-                vehicles={vehicles}
-                members={members}
-                canManage={canManage}
-                onAddVehicle={() => {
-                  if (vehicles.length >= maxVehicles) setShowPaywall(true);
-                  else setShowAddVehicleModal(true);
-                }}
-                onToggleStatus={handleToggleVehicleStatus}
-                onAssignDriver={handleAssignVehicleDriver}
-                onDeleteVehicle={(v) => setVehicleToDelete(v)}
-              />
-
-              {/* Carte Abonnement compacte */}
-              <ProSubscriptionCard 
-                userPlan={simData ? { ...realUserPlan, planId: effectivePlanId } : realUserPlan} 
-                onOpenPlans={onOpenPlans} 
-              />
+              </div>)}
 
               {/* Vue d'un membre invité (État 7 simulation) */}
               {simData?.isInvitedMemberView && (
@@ -868,36 +1053,6 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                   </ProButton>
                 </div>
               )}
-
-              {/* Passer au niveau supérieur */}
-              <div className="pt-2 space-y-3">
-                <h4 className="text-sm font-bold text-[#171513] dark:text-white text-center">
-                  Passer au niveau supérieur
-                </h4>
-                <div className="grid grid-cols-2 gap-3 pb-4">
-                  {['PRO', 'ENTERPRISE'].map((pId) => {
-                    const p = BUSINESS_PLANS[pId as 'PRO' | 'ENTERPRISE'];
-                    return (
-                      <ProButton
-                        key={pId}
-                        variant="secondary"
-                        onClick={onOpenPlans}
-                        className="h-auto p-4 rounded-3xl flex-col items-start gap-1 space-y-0"
-                      >
-                        <div className="flex items-center justify-between w-full">
-                          <span className="text-xs font-serif font-black text-[#8A6A12] dark:text-[#D4AF37] uppercase">
-                            {p.name}
-                          </span>
-                          <ArrowRight className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
-                        </div>
-                        <p className="text-[10px] text-[#57524D] dark:text-[#CBD5E1] leading-tight font-medium">
-                          {PLAN_LIMITS[pId as 'PRO' | 'ENTERPRISE'].maxMembers} membres, {PLAN_LIMITS[pId as 'PRO' | 'ENTERPRISE'].alertRadiusKm} km
-                        </p>
-                      </ProButton>
-                    );
-                  })}
-                </div>
-              </div>
 
               {/* Boutons de simulation contextuels (Fondateur uniquement) */}
               {isTestMode && simState === 3 && (
@@ -948,7 +1103,15 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
           {/* ONGLET 2 : ÉQUIPE */}
           {activeTab === 'equipe' && (
+            <div className="space-y-4">
+            <ProTeamMessage
+              businessId={businessAccount.id}
+              canSend={myRole === 'OWNER' || myRole === 'ADMIN'}
+              simulated={!!simData}
+              memberCount={members.length}
+            />
             <ProTeam
+                sector={businessAccount?.sector}
               members={members}
               maxMembers={maxMembers}
               currentPlanId={effectivePlanId}
@@ -961,12 +1124,14 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               onDeleteMember={(m) => setMemberToDelete(m)}
               onOpenPlans={onOpenPlans}
             />
+            </div>
           )}
 
           {/* ONGLET 3 : VÉHICULES */}
           {activeTab === 'vehicules' && (
             <div className="space-y-4">
               <ProFleet
+                sector={businessAccount?.sector}
                 vehicles={vehicles}
                 members={members}
                 canManage={canManage}
@@ -1002,7 +1167,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                           <ChevronDown className="w-4 h-4 text-[#57524D] dark:text-[#CBD5E1]" />
                         )}
                       </div>
-                      <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] font-mono">
+                      <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono">
                         {fleets.length} / {maxFleets} flotte(s)
                       </p>
                     </div>
@@ -1023,11 +1188,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                         >
                           <div className="min-w-0">
                             <h4 className="text-xs font-bold text-[#171513] dark:text-white truncate">{f.name}</h4>
-                            <p className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] truncate font-mono">
+                            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] truncate font-mono">
                               {vehicles.filter(v => v.fleetId === f.id).length} véhicule(s) assigné(s)
                             </p>
                           </div>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+                          <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
                             Standard
                           </span>
                         </div>
@@ -1044,6 +1209,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             <ProMapTab
               positions={livePositions}
               alerts={fleetAlerts}
+              riskIncidents={hasFeature(effectivePlanId, 'canAccessAdvancedZones') ? incidents : undefined}
+              radiusKm={radiusKm}
               myRole={myRole}
               isOnDuty={isOnDuty}
               isSubmittingDuty={isSubmittingDuty}
@@ -1066,6 +1233,46 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
           {/* ONGLET 6 : RÉGLAGES */}
           {activeTab === 'reglages' && (
+            <div className="space-y-4">
+              {/* Carte Abonnement compacte */}
+              <ProSubscriptionCard 
+                userPlan={simData ? { ...realUserPlan, planId: effectivePlanId } : realUserPlan} 
+                onOpenPlans={onOpenPlans} 
+                canRenew={myRole === 'OWNER' && !simData}
+                onRenewed={() => { void loadProData(); }}
+              />
+
+              {myRole === 'OWNER' && !simData && <ProInvoices />}
+
+              {/* Passer au niveau supérieur */}
+              <div className="pt-2 space-y-3">
+                <h4 className="text-sm font-bold text-[#171513] dark:text-white text-center">
+                  Passer au niveau supérieur
+                </h4>
+                <div className="grid grid-cols-2 gap-3 pb-4">
+                  {['PRO', 'ENTERPRISE'].map((pId) => {
+                    const p = BUSINESS_PLANS[pId as 'PRO' | 'ENTERPRISE'];
+                    return (
+                      <ProButton
+                        key={pId}
+                        variant="secondary"
+                        onClick={onOpenPlans}
+                        className="h-auto p-4 rounded-3xl flex-col items-start gap-1 space-y-0"
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span className="text-xs font-serif font-black text-[#8A6A12] dark:text-[#D4AF37] uppercase">
+                            {p.name}
+                          </span>
+                          <ArrowRight className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
+                        </div>
+                        <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] leading-tight font-medium">
+                          {PLAN_LIMITS[pId as 'PRO' | 'ENTERPRISE'].maxMembers} membres, {PLAN_LIMITS[pId as 'PRO' | 'ENTERPRISE'].alertRadiusKm} km
+                        </p>
+                      </ProButton>
+                    );
+                  })}
+                </div>
+              </div>
             <ProSettings 
               business={businessAccount}
               members={members}
@@ -1079,6 +1286,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               isSimulated={Boolean(simData)}
               isGuestView={simData?.isInvitedMemberView}
             />
+            </div>
           )}
         </div>
       )}
@@ -1113,6 +1321,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         isOpen={showAddVehicleModal}
         onClose={() => setShowAddVehicleModal(false)}
         onSubmit={handleAddVehicle}
+        sector={businessAccount?.sector}
       />
 
       <InviteMemberModal

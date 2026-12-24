@@ -1,0 +1,12 @@
+import { stallDecision, STALL_MS, SILENT_MS } from "../../server/family/tripAlerts.ts";
+import assert from "node:assert";
+const t0 = Date.parse("2026-12-04T10:00:00Z");
+const iso = (ms: number) => new Date(ms).toISOString();
+const base = { status: "ACTIVE", safetyWatch: true, startedAt: iso(t0), lastPingAt: iso(t0), lastMovedAt: iso(t0), alertedAt: null };
+assert.equal(stallDecision(base, t0 + 60_000), null);
+assert.equal(stallDecision({ ...base, lastPingAt: iso(t0 + STALL_MS) }, t0 + STALL_MS + 1000), "STALLED");
+assert.equal(stallDecision(base, t0 + SILENT_MS + 1000), "SILENT");
+assert.equal(stallDecision({ ...base, safetyWatch: false }, t0 + SILENT_MS * 3), null, "sans accord: jamais d'alerte");
+assert.equal(stallDecision({ ...base, alertedAt: iso(t0) }, t0 + SILENT_MS * 3), null, "une seule alerte");
+assert.equal(stallDecision({ ...base, status: "ARRIVED" }, t0 + SILENT_MS * 3), null);
+console.log("ok");

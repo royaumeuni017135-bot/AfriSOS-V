@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { Bot } from 'lucide-react';
 import { InfoBubble } from '../ui/InfoBubble';
 import { AccountPasswordSection } from '../shared/AccountPasswordSection';
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
+import { getPcModeOverride, setPcModeOverride, type PcModeOverride } from '../../utils/pcModeOverride';
 import { 
   ArrowLeft, 
   Settings, 
@@ -31,9 +33,7 @@ import {
   Eye,
   EyeOff,
   Database,
-  Globe,
   Share2,
-  ExternalLink,
   MessageCircle,
   Zap,
   Sparkles,
@@ -41,7 +41,8 @@ import {
   Users,
   PhoneCall,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Monitor
 } from 'lucide-react';
 import { SentinelleUser, CityPreset } from '../../types';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
@@ -49,6 +50,7 @@ import {
   ThemeMode, 
   getStoredPreferences, 
   savePreferences, 
+  flushCloudSettingsSync,
   AppPreferences, 
   TextSize, 
   FontFamily,
@@ -61,7 +63,6 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
-import { LocationService } from '../../services/LocationService';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
@@ -70,8 +71,20 @@ import { STYLE_CATALOG } from '../../shared/styleShop';
 import { StyleService } from '../../services/communityService';
 import { PublicationService } from '../../services/PublicationService';
 import { PageHeader } from '../Navigation/PageHeader';
+import { createPortal } from 'react-dom';
+import { QUICK_PAGE_OPTIONS, QUICK_ORIGINAL_IDS } from '../../config/quickPages';
+import { NAV_SLOT_OPTIONS, normalizeNavSlot, DEFAULT_NAV_SLOT } from '../../config/navSlot';
+import { useSentinelAccess } from '../../hooks/useSentinelAccess';
 import { useModuleRegistry, useFeatureBlocked } from '../../context/ModuleRegistryContext';
+import { NotificationSoundPicker } from '../settings/NotificationSoundPicker';
+import { DataSaverToggle } from '../settings/DataSaverToggle';
+import { SettingsPopupModule } from '../settings/SettingsPopupModule';
+import { DiscreetModeSettings } from '../settings/DiscreetModeSettings';
+import { FounderModeExtend } from '../founder/FounderModeExtend';
+import { UserAvatar } from '../shared/UserAvatar';
 import { getUserStatusLabel } from '../../utils/userStatus';
+import { FounderModeSwitch } from '../founder/FounderModeSwitch';
+import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { NavigationConfigService, NavBarPosition, NavBarStyle } from '../../services/NavigationConfigService';
 
 export interface SettingsViewProps {
@@ -248,7 +261,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const appVersionState = useAppVersion();
   const { user: authUser, firebaseUser, isGuest, signInWithGoogle, signOutUser, updateUserProfile } = useAuth();
-  const { getModule, getModuleStatus, isModuleVisible } = useModuleRegistry();
+  const { getModule, getModuleStatus, isModuleVisible, isModuleOperationalForCitizen } = useModuleRegistry();
+  const sentinelAccess = useSentinelAccess();
   const themeOff = useFeatureBlocked('settings_theme');
   const notifOff = useFeatureBlocked('settings_notifications');
   const offlineOff = useFeatureBlocked('settings_offline');
@@ -266,12 +280,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   // Outils de test (notification, apparence SOS) : réservés au SEUL Fondateur Suprême
   // (reconnu par UID ou claim, jamais par e-mail ; ni cofondateurs, ni utilisateurs normaux).
   const hasSupremeFounderClaim = useSupremeFounderClaim();
+  const founderModeActive = useFounderModeActive();
   const [founderWallpaperId, setFounderWallpaperId] = useState<string>((currentUser as any)?.styleWallpaper || '');
   const canTestPush = Boolean(
     !isGuest &&
+    founderModeActive &&
     (hasSupremeFounderClaim || isSupremeFounder(firebaseUser) || isSupremeFounder(currentUser))
   );
   const [isDemoModeActive, setIsDemoModeActive] = useState<boolean>(() => IncidentRepository.isDemoMode());
+  const [pcModeOverrideState, setPcModeOverrideState] = useState<PcModeOverride>(() => getPcModeOverride());
   const [reduceMotionOn, setReduceMotionOn] = useState<boolean>(() => getReduceMotion());
   const [disabledFonts, setDisabledFontsState] = useState<string[]>(getDisabledFonts());
   const [contactSettings, setContactSettings] = useState<AppContactSettings | null>(null);
@@ -360,6 +377,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   // Préférences d'alertes & notifications synchronisées
   const [prefs, setPrefs] = useState<AppPreferences>(() => getStoredPreferences());
+  // « Ajouter une page » aux Actions rapides : 1) on choisit la page, 2) on choisit quel raccourci elle remplace
+  const [addPageOpen, setAddPageOpen] = useState(false);
+  const [addPagePicked, setAddPagePicked] = useState<string | null>(null);
 
   useEffect(() => {
     const handlePrefsUpdated = (e: any) => {
@@ -432,7 +452,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       id: 'raphael_ia',
       label: 'Raphaël IA',
       subtitle: 'Copilote de sécurité',
-      icon: <Sparkles className="w-4 h-4 text-[#D4AF37]" />,
+      icon: <Bot className="w-4 h-4 text-[#D4AF37]" />,
       iconColorClass: 'bg-[#D4AF37]/10 border-[#D4AF37]/25',
       ...isQuickActionAvailable('copilot', 'drawer_security_vigilance')
     }
@@ -654,19 +674,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     };
   }, []);
 
+  const [gpsMessage, setGpsMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Test réel du capteur : d'abord haute précision (laisse le temps au premier signal), puis précision normale.
   const handleCheckGps = async () => {
+    if (isCheckingGps) return;
     setIsCheckingGps(true);
+    setGpsMessage(null);
     try {
-      const res = await LocationService.getCurrentPosition();
-      if (res.locationAvailable) {
+      if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+        setGpsStatus('Indisponible');
+        setGpsMessage({ ok: false, text: "Cet appareil ou ce navigateur ne propose pas la localisation." });
+        return;
+      }
+      const readOnce = (high: boolean, timeout: number) =>
+        new Promise<{ pos?: GeolocationPosition; err?: GeolocationPositionError }>((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ pos }),
+            (err) => resolve({ err }),
+            { enableHighAccuracy: high, timeout, maximumAge: 0 }
+          );
+        });
+      let r = await readOnce(true, 15000);
+      if (!r.pos && r.err && r.err.code !== r.err.PERMISSION_DENIED) {
+        r = await readOnce(false, 10000);
+      }
+      if (r.pos) {
+        const acc = Math.round(r.pos.coords.accuracy || 0);
         setGpsStatus('Disponible');
-      } else if (res.status === 'DENIED') {
+        setGpsMessage({ ok: true, text: acc ? `Signal GPS reçu (précision ±${acc} m).` : 'Signal GPS reçu.' });
+      } else if (r.err && r.err.code === r.err.PERMISSION_DENIED) {
         setGpsStatus('Refusée');
+        setGpsMessage({ ok: false, text: "Localisation refusée. Autorise-la dans les réglages du navigateur ou du téléphone (Localisation → Autoriser), puis réessaie." });
       } else {
         setGpsStatus('Indisponible');
+        setGpsMessage({ ok: false, text: "Aucun signal reçu. Active la localisation du téléphone, va près d'une fenêtre ou à l'air libre, puis réessaie." });
       }
     } catch {
       setGpsStatus('Indisponible');
+      setGpsMessage({ ok: false, text: "Le test GPS a échoué. Réessaie dans un instant." });
     } finally {
       setIsCheckingGps(false);
     }
@@ -846,11 +892,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="space-y-4 pt-1">
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4AF37]/30 to-amber-900/30 border border-[#D4AF37]/40 flex items-center justify-center text-lg font-black text-[#D4AF37] overflow-hidden shrink-0">
-                {(currentUser?.avatar || firebaseUser?.photoURL) ? (
-                  <img src={currentUser?.avatar || firebaseUser?.photoURL || ''} alt={currentUser?.name || 'Avatar'} className="w-full h-full object-cover" />
-                ) : (
-                  currentUser?.name?.charAt(0).toUpperCase() || 'C'
-                )}
+                {/* Même photo que dans l'en-tête de l'application : même source (compte connecté) et même composant */}
+                <UserAvatar
+                  user={authUser || currentUser}
+                  src={(authUser || currentUser)?.avatar}
+                  name={(authUser || currentUser)?.name}
+                  frameId={(authUser || currentUser)?.avatarFrameId}
+                  auraId={(authUser || currentUser)?.avatarAuraId}
+                  accessoryId={(authUser || currentUser)?.avatarAccessoryId}
+                  size={48}
+                />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -997,6 +1048,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               "Autorisation de géolocalisation en attente. Appuyez sur Vérifier pour tester le capteur GPS de l'appareil."
             )}
           </p>
+
+          {gpsMessage && (
+            <p data-testid="gps-check-message" role="status" className={`text-xs font-semibold ${gpsMessage.ok ? 'text-emerald-500' : 'text-amber-500'}`}>
+              {gpsMessage.text}
+            </p>
+          )}
 
           <div className="pt-1 flex justify-end">
             <button
@@ -1238,12 +1295,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </span>
         </div>
 
+        {/* Son des notifications : verrouillé et masqué pour les citoyens tant que le Fondateur ne l'ouvre pas */}
+        {isModuleOperationalForCitizen('settings_notification_sounds') && <NotificationSoundPicker />}
+        <DataSaverToggle />
+        <DiscreetModeSettings />
+        <FounderModeExtend />
+
         {/* Réponses de l'assistance */}
         <div className="flex items-center justify-between p-3 rounded-xl bg-gray-900/30 light:bg-[#FAF7F0] border border-gray-800/40 light:border-[#E5E0D5]/40">
           <div className="space-y-0.5 pr-3">
             <p className="text-xs font-bold text-gray-200 light:text-[#171513]">Réponses de l'assistance citoyenne</p>
             <p className="text-[11px] text-gray-400 light:text-[#57524D] leading-tight">
-              Recevoir une notification prioritaire lors d'une réponse de la cellule de crise ou des sentinelles.
+              Recevoir une notification prioritaire lors d'une réponse de l'équipe AfriSOS.
             </p>
           </div>
           <button
@@ -1505,19 +1568,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           ACTIONS RAPIDES (ACCUEIL)
           (Placé juste avant la barre de navigation)
           ========================================== */}
-      <div
-        data-testid="settings-quick-actions-section"
-        className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-4"
+      <SettingsPopupModule
+        testId="settings-quick-actions-section"
+        icon={<Zap className="w-4 h-4" />}
+        title="Actions rapides (Accueil)"
+        summary={prefs.quickActionsEnabled ? 'Activées' : 'Désactivées par défaut'}
       >
-        <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2 gap-2">
-          <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-            <Zap className="w-4 h-4" />
-            <span>Actions rapides (Accueil)</span>
-          </span>
-          <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
-            {prefs.quickActionsEnabled ? 'Activées' : 'Désactivées par défaut'}
-          </span>
-        </div>
 
         {/* Toggle d'activation / désactivation */}
         <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-900/50 light:bg-[#F5F2EB] border border-gray-800/70 light:border-[#E5E0D5]">
@@ -1652,34 +1708,117 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               );
             })}
           </div>
+
+          {/* Ajouter une page : elle remplace l'un des 4 raccourcis */}
+          <div className="pt-1 space-y-2">
+            <button
+              type="button"
+              data-testid="quick-action-add-page"
+              onClick={() => { setAddPagePicked(null); setAddPageOpen(true); }}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#D4AF37]/50 text-[#8a6d12] dark:text-[#D4AF37] text-xs font-bold cursor-pointer"
+            >
+              + Ajouter une page
+            </button>
+            {Object.keys(prefs.quickActionsReplace || {}).length > 0 && (
+              <button
+                type="button"
+                data-testid="quick-action-reset-pages"
+                onClick={() => { setPrefs(savePreferences({ quickActionsReplace: {} })); flushCloudSettingsSync().catch(() => {}); }}
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-gray-700 light:border-[#D5CFC2] text-xs font-bold text-gray-300 light:text-[#57524D] cursor-pointer"
+              >
+                Rétablir les 4 raccourcis de départ
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </SettingsPopupModule>
+
+      {addPageOpen && createPortal(
+        <div
+          data-testid="quick-action-add-overlay"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setAddPageOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0D0D0D] border-2 border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+          >
+            {addPagePicked === null ? (
+              <>
+                <p className="text-sm font-black text-[#171513] dark:text-white">Quelle page ajouter ?</p>
+                <div className="space-y-2">
+                  {QUICK_PAGE_OPTIONS
+                    .filter((o) => isModuleVisible(o.moduleId) && (o.id !== 'sentinel' || sentinelAccess) && !Object.values(prefs.quickActionsReplace || {}).includes(o.id))
+                    .map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        data-testid={`quick-action-page-${o.id}`}
+                        onClick={() => setAddPagePicked(o.id)}
+                        className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-[#D4AF37]/40 text-left cursor-pointer"
+                      >
+                        <span className="block text-sm font-bold text-[#171513] dark:text-white">{o.label}</span>
+                        <span className="block text-xs text-[#57524D] dark:text-gray-400">{o.subtitle}</span>
+                      </button>
+                    ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-black text-[#171513] dark:text-white">
+                  Remplacer quel raccourci par « {QUICK_PAGE_OPTIONS.find((o) => o.id === addPagePicked)?.label} » ?
+                </p>
+                <p className="text-xs text-[#57524D] dark:text-gray-400">Il y a 4 raccourcis au maximum : choisis celui à remplacer.</p>
+                <div className="space-y-2">
+                  {QUICK_ORIGINAL_IDS.map((origId) => {
+                    const currentPageId = (prefs.quickActionsReplace || {})[origId];
+                    const label = currentPageId
+                      ? (QUICK_PAGE_OPTIONS.find((o) => o.id === currentPageId)?.label || origId)
+                      : (quickActionCatalog.find((c) => c.id === origId)?.label || origId);
+                    return (
+                      <button
+                        key={origId}
+                        type="button"
+                        data-testid={`quick-action-replace-${origId}`}
+                        onClick={() => {
+                          setPrefs(savePreferences({ quickActionsReplace: { ...(prefs.quickActionsReplace || {}), [origId]: addPagePicked } }));
+                          flushCloudSettingsSync().catch(() => {});
+                          setAddPageOpen(false);
+                          setAddPagePicked(null);
+                        }}
+                        className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 text-left text-sm font-bold text-[#171513] dark:text-white cursor-pointer"
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setAddPageOpen(false)}
+              className="w-full min-h-[44px] rounded-xl text-xs font-bold text-[#57524D] dark:text-gray-400 cursor-pointer"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* ==========================================
           POSITION ET STYLE DE LA BARRE DE NAVIGATION
           (Juste après le module Actions rapides)
           ========================================== */}
-      <div
-        data-testid="settings-nav-position-section"
-        data-pc-disabled={isPcMode ? 'true' : 'false'}
-        aria-disabled={isPcMode}
-        className={`p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-4 transition-opacity ${
-          isPcMode ? 'opacity-50 grayscale select-none' : ''
-        }`}
+      <SettingsPopupModule
+        testId="settings-nav-position-section"
+        disabledProps={{ 'data-pc-disabled': isPcMode ? 'true' : 'false', 'aria-disabled': isPcMode ? 'true' : 'false' }}
+        disabled={isPcMode}
+        icon={<Sliders className="w-4 h-4" />}
+        title="Position de la barre de navigation"
+        summary={isPcMode ? 'Indisponible sur PC' : navBarPosition === 'bottom' ? `En bas • ${navBarStyle === 'floating' ? 'Flottante' : 'Collée au bas'}` : 'En haut'}
       >
-        <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2 gap-2">
-          <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-            <Sliders className="w-4 h-4" />
-            <span>Position de la barre de navigation</span>
-          </span>
-          <span className="text-[11px] font-mono font-bold text-[#D4AF37] light:text-[#A98720]">
-            {isPcMode
-              ? 'Indisponible sur PC'
-              : navBarPosition === 'bottom'
-              ? `En bas • ${navBarStyle === 'floating' ? 'Flottante' : 'Collée au bas'}`
-              : 'En haut'}
-          </span>
-        </div>
 
         {isPcMode && (
           <p
@@ -1717,7 +1856,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
               </div>
               <p className="text-[10px] text-gray-400 light:text-[#57524D] leading-snug">
-                Accueil, Carte, Signaler au centre, Sentinelle, Notifications
+                {sentinelAccess ? 'Accueil, Carte, Signaler au centre, Sentinelle, Notifications' : 'Accueil, Carte, Signaler au centre, Notifications'}
               </p>
             </button>
 
@@ -1745,6 +1884,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Barre d&apos;onglets en haut + bouton Signaler dans l&apos;en-tête
               </p>
             </button>
+          </div>
+        </div>
+
+        {/* Page favorite : le seul emplacement libre de la barre du bas (celui de Sentinelles) */}
+        <div className="space-y-2 pt-2 border-t border-gray-800/60 light:border-[#E5E0D5]/60" data-testid="settings-nav-slot-section">
+          <label className="text-[11px] font-bold text-gray-400 light:text-[#57524D] uppercase tracking-wider block">
+            Ma page favorite dans la barre du bas
+          </label>
+          <p className="text-xs text-gray-300 light:text-[#57524D] leading-snug">
+            Accueil, Carte, Signaler et Notifications ne changent jamais. Un seul emplacement est à toi : la page choisie quitte alors le menu latéral.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {NAV_SLOT_OPTIONS.filter(o => o.id !== 'sentinel' && (o.id === 'profile' || isModuleVisible(o.moduleId))).map(o => (
+              <button
+                key={o.id}
+                type="button"
+                data-testid={`settings-nav-slot-${o.id}`}
+                onClick={() => { setPrefs(savePreferences({ navSlotV2: o.id })); flushCloudSettingsSync().catch(() => {}); }}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold text-left cursor-pointer transition-all ${
+                  normalizeNavSlot(prefs.navSlotV2) === o.id
+                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#171513] dark:text-white'
+                    : 'bg-gray-900/50 light:bg-[#FAF7F0] border-gray-800 light:border-[#E5E0D5] text-gray-300 light:text-[#57524D]'
+                }`}
+              >
+                {o.label}{o.id === DEFAULT_NAV_SLOT ? ' (par défaut)' : ''}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -1822,7 +1988,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
         </div>
-      </div>
+      </SettingsPopupModule>
 
       {/* ==========================================
           ⑥ APPLICATION ET DONNÉES
@@ -1924,96 +2090,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="text-gray-400 light:text-[#57524D] leading-relaxed text-[11px]">
             AfriSOS est une plateforme communautaire panafricaine d'alerte citoyenne, de localisation d'urgence et d'entraide sécurisée. Conçue avec une approche Android-first, elle fonctionne de manière résiliente même en conditions de réseau dégradé.
           </p>
-          {onOpenAbout && showAbout && (
-            <button
-              type="button"
-              onClick={onOpenAbout}
-              className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#D4AF37] light:text-[#A98720] hover:underline cursor-pointer min-h-[32px]"
-            >
-              <span>Qui est derrière AfriSOS ?</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
       </div>
 
-      {/* ==========================================
-          RÉSEAUX OFFICIELS & COMMUNAUTÉ AFRI SOS
-          ========================================== */}
-      {contactSettings && (contactSettings.facebookUrl || contactSettings.tiktokUrl || contactSettings.whatsappGroupUrl) && (
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm space-y-3">
-          <div className="flex items-center justify-between border-b border-gray-800/50 light:border-[#E5E0D5]/50 pb-2">
-            <span className="text-xs font-black uppercase tracking-wider text-[#D4AF37] light:text-[#A98720] flex items-center gap-1.5">
-              <Globe className="w-4 h-4" />
-              <span>Réseaux Officiels & Communauté AfriSOS</span>
-            </span>
-            <span className="text-[11px] text-gray-400 light:text-[#57524D] font-mono">
-              Promotion & Liens
-            </span>
+      {/* Contact : renvoie directement vers la section « Nous contacter » de la page Qui est derrière AfriSOS */}
+      {showAbout && onOpenAbout && (
+        <button
+          type="button"
+          data-testid="settings-contact-link"
+          onClick={() => {
+            try { sessionStorage.setItem('afrisos_about_scroll', 'contact'); } catch { /* ignore */ }
+            onOpenAbout();
+          }}
+          className="w-full p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm flex items-center justify-between text-left min-h-[56px] active:scale-[0.99] transition-all cursor-pointer"
+        >
+          <span className="w-11 h-11 rounded-full bg-[#D4AF37] flex items-center justify-center shrink-0 mr-3 shadow-sm" aria-hidden="true">
+            <PhoneCall className="w-5 h-5 text-black" />
+          </span>
+          <div className="space-y-0.5 flex-1 min-w-0">
+            <p className="text-sm font-bold text-gray-200 light:text-[#171513]">Vous voulez nous contacter ?</p>
+            <p className="text-xs text-gray-400 light:text-[#57524D]">Cliquez ici : WhatsApp, e-mail et nos réseaux</p>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {contactSettings.facebookUrl && (
-              <a
-                href={contactSettings.facebookUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0">
-                    <Share2 className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Page Facebook Officielle</p>
-                    <p className="text-[10px] text-gray-400 light:text-[#57524D] truncate">{contactSettings.facebookUrl}</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
-              </a>
-            )}
-
-            {contactSettings.tiktokUrl && (
-              <a
-                href={contactSettings.tiktokUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px]"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-pink-600/20 text-pink-400 flex items-center justify-center shrink-0">
-                    <Share2 className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Communauté TikTok</p>
-                    <p className="text-[10px] text-gray-400 light:text-[#57524D] truncate">{contactSettings.tiktokUrl}</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
-              </a>
-            )}
-
-            {contactSettings.whatsappGroupUrl && (
-              <a
-                href={contactSettings.whatsappGroupUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 rounded-xl bg-gray-900/40 light:bg-[#FAF7F0] border border-gray-800/60 light:border-[#E5E0D5]/60 hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group cursor-pointer min-h-[44px] sm:col-span-2"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-600/20 text-emerald-400 flex items-center justify-center shrink-0">
-                    <MessageCircle className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-gray-200 light:text-[#171513] truncate">Rejoindre le Groupe WhatsApp Officiel</p>
-                    <p className="text-[10px] text-emerald-400 font-mono truncate">{contactSettings.whatsappGroupUrl}</p>
-                  </div>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-emerald-400 group-hover:text-[#D4AF37] shrink-0 ml-2" />
-              </a>
-            )}
-          </div>
-        </div>
+          <ChevronRight className="w-4 h-4 text-gray-400 light:text-[#57524D] shrink-0" />
+        </button>
       )}
 
       {/* ==========================================
@@ -2143,7 +2242,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <span className="text-xs font-bold text-[#171513] dark:text-white block mt-0.5">
                   {isDemoModeActive 
                     ? 'Activé (14 incidents de test visibles)' 
-                    : 'Désactivé (Données réelles Firestore uniquement)'}
+                    : 'Désactivé (Données réelles uniquement)'}
                 </span>
               </div>
               <button
@@ -2161,6 +2260,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {isDemoModeActive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                 <span>{isDemoModeActive ? 'Désactiver' : 'Activer'}</span>
               </button>
+            </div>
+
+            {/* Mode PC forcé : réservé au Fondateur — normalement auto (taille d'écran) */}
+            <div className="p-3 rounded-xl bg-black/60 light:bg-white border border-gray-800/80 light:border-[#E5E0D5] space-y-2" data-testid="founder-pc-mode-override">
+              <div className="min-w-0">
+                <span className="text-[10px] uppercase font-mono text-gray-400 light:text-[#57524D] flex items-center gap-1.5">
+                  <Monitor className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Mode PC (forcer)</span>
+                </span>
+                <span className="text-xs font-bold text-[#171513] dark:text-white block mt-0.5">
+                  {pcModeOverrideState === 'on' && 'Forcé activé (même sur petit écran)'}
+                  {pcModeOverrideState === 'off' && 'Forcé désactivé (même sur grand écran)'}
+                  {pcModeOverrideState === 'auto' && 'Auto (selon la taille de l\'écran)'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['auto', 'on', 'off'] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    onClick={() => {
+                      setPcModeOverride(opt);
+                      setPcModeOverrideState(opt);
+                      window.location.reload();
+                    }}
+                    className={`py-1.5 px-2 rounded-lg border text-[11px] font-bold transition-colors min-h-[36px] cursor-pointer ${
+                      pcModeOverrideState === opt
+                        ? 'bg-[#D4AF37]/20 border-[#D4AF37]/50 text-[#D4AF37]'
+                        : 'bg-gray-100 dark:bg-black/40 border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-300'
+                    }`}
+                  >
+                    {opt === 'auto' ? 'Auto' : opt === 'on' ? 'Activé' : 'Désactivé'}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[10px] text-gray-500 light:text-[#857F76]">La page se recharge pour appliquer le choix.</p>
             </div>
 
             {/* Outil technique : Hôte vérifié Firebase réservé au Fondateur */}
@@ -2205,6 +2339,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           })()}
         </p>
       </div>
+
+      {/* Interrupteur du Mode Fondateur : tout en bas de la page, dans la zone qui défile (discret) */}
+      <FounderModeSwitch />
       </div>
 
       {/* ==========================================

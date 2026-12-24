@@ -18,13 +18,17 @@ import { FounderHeader } from './FounderHeader';
 import { FounderModulesNav } from './FounderModules';
 import { FounderDesktopSidebarNav } from './FounderDesktopSidebarNav';
 import { FOUNDER_EMAIL } from '../../config/founder';
+import { getFounderDeviceId, getFounderDeviceLabel } from '../../utils/founderDeviceId';
+import { isFounderHostKnown } from '../../utils/founderHostRedirect';
 
 import { FounderOverview } from './FounderOverview';
+import { FOUNDER_MODULES } from './founderModules';
 import { FounderPolesView } from './FounderPolesView';
 import { SentinelCenter } from './SentinelCenter';
 import { UsersCenter } from './UsersCenter';
 import { markIncidentAsFalse } from '../../services/IncidentTrustService';
 import { AccountTrashCenter } from './AccountTrashCenter';
+import { FounderPublicationsCenter } from './FounderPublicationsCenter';
 import { BusinessCenter } from './BusinessCenter';
 import { EmergencyCenter } from './EmergencyCenter';
 import { ModerationCenter } from './ModerationCenter';
@@ -59,6 +63,7 @@ import { AboutPageManager } from './AboutPageManager';
 import { FounderModuleGear } from './FounderModuleGear';
 import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
+import { FounderAudioStudioCenter } from './FounderAudioStudioCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
 import { CommunityTrustCenter } from './CommunityTrustCenter';
 import { CampaignsCenter } from './CampaignsCenter';
@@ -92,8 +97,18 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
 }) => {
   const { user, firebaseUser, loading, signInWithGoogle, signOutUser, isAuthenticated } = useAuth();
 
+  // Page d'ouverture choisie par le fondateur (Paramètres > Raccourcis) : seulement quand on arrive sur la Vue par défaut.
+  const startTab: FounderTab = (() => {
+    if (initialTab !== 'overview') return initialTab;
+    try {
+      const v = localStorage.getItem('afrisos_founder_start_tab');
+      if (v && FOUNDER_MODULES.some((m) => m.id === v)) return v as FounderTab;
+    } catch { /* stockage indisponible */ }
+    return initialTab;
+  })();
+
   // Active Tab
-  const [activeTab, setActiveTab] = useState<FounderTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<FounderTab>(startTab);
   const [raphaelSubTab, setRaphaelSubTab] = useState<'engine' | 'dev' | 'ussd'>('engine');
   const [internalSecurityModalOpen, setInternalSecurityModalOpen] = useState(false);
 
@@ -102,9 +117,34 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     resetViewScrollPosition(`founder-${activeTab}`);
   }, [activeTab]);
 
+  // Appareils connectés : annonce régulière de cet appareil, et déconnexion immédiate
+  // si un autre appareil l'a déconnecté à distance depuis Paramètres.
+  useEffect(() => {
+    let cancelled = false;
+    const ping = async () => {
+      try {
+        const u = auth?.currentUser;
+        if (!u) return;
+        const token = await u.getIdToken();
+        const res = await fetch('/api/founder/devices/ping', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ deviceId: getFounderDeviceId(), label: getFounderDeviceLabel() })
+        });
+        const data = await res.json().catch(() => null);
+        if (!cancelled && data?.revoked) {
+          signOutUser(onBack);
+        }
+      } catch { /* pas grave : on réessaiera au prochain intervalle */ }
+    };
+    void ping();
+    const id = setInterval(ping, 60000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [signOutUser, onBack]);
+
   useEffect(() => {
     if (initialTab) {
-      setActiveTab(initialTab);
+      setActiveTab(startTab);
     }
   }, [initialTab]);
 
@@ -277,12 +317,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
     const nextState = !globalCrisisMode;
     setGlobalCrisisMode(nextState);
     if (nextState) {
-      addNotification({
-        title: `🚨 ALERTE ROUGE - DÉCRET DU FONDATEUR`,
-        message: `Le Fondateur Suprême a activé le mode de Crise Régionale. Toutes les Sentinelles sont priées de rester en haute vigilance.`,
-        type: 'alert',
-        iconName: 'AlertOctagon'
-      });
+      // Code Rouge silencieux : aucune notification envoyée à personne.
       addAuditLog('ACTIVATION DU MODE DE CRISE GLOBALE ("CODE ROUGE")', 'security');
       triggerQuickAction('MODE DE CRISE GLOBALE ACTIVÉ SUR TOUT LE RÉSEAU !');
     } else {
@@ -388,26 +423,29 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
         <div className="flex-1 overflow-y-auto p-4 max-w-5xl mx-auto w-full pb-20 flex flex-col justify-between">
           <AppPreviewControl />
 
-          {/* Bouton retour souverain tout en bas de la page */}
-          <div className="pt-8 pb-8 flex flex-col items-center justify-center border-t border-[#E5E0D5] dark:border-gray-800/80 mt-10">
-            <button
-              onClick={onBack}
-              className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-sm uppercase tracking-wider flex items-center gap-2.5 shadow-lg shadow-[#D4AF37]/20 transition-all active:scale-95 cursor-pointer"
-            >
-              <ArrowLeft className="w-5 h-5 text-black shrink-0" />
-              <span>Retour à l'application AfriSOS</span>
-            </button>
-            <p className="text-[11px] font-mono text-[#57524D] dark:text-gray-400 mt-2">
-              Quitter l'aperçu et revenir à l'espace citoyen
-            </p>
-          </div>
+          {/* Bouton retour souverain tout en bas de la page : inutile et masqué sur l'adresse Fondateur séparée
+              (on ne revient jamais vers l'application des utilisateurs depuis cette adresse). */}
+          {!isFounderHostKnown() && (
+            <div className="pt-8 pb-8 flex flex-col items-center justify-center border-t border-[#E5E0D5] dark:border-gray-800/80 mt-10">
+              <button
+                onClick={onBack}
+                className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-[#D4AF37] via-[#F5D061] to-[#D4AF37] hover:brightness-105 text-black font-black text-sm uppercase tracking-wider flex items-center gap-2.5 shadow-lg shadow-[#D4AF37]/20 transition-all active:scale-95 cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5 text-black shrink-0" />
+                <span>Retour à l'application AfriSOS</span>
+              </button>
+              <p className="text-[11px] font-mono text-[#57524D] dark:text-gray-400 mt-2">
+                Quitter l'aperçu et revenir à l'espace citoyen
+              </p>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <div className={`w-full max-w-full h-full max-h-full desktop:max-w-none desktop:mx-0 desktop:my-0 desktop:rounded-none desktop:border-0 desktop:shadow-none md:max-w-6xl mx-auto md:h-[94vh] md:my-auto md:rounded-3xl md:border md:border-[#D4AF37]/30 md:shadow-2xl ${founderTheme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF6F0] text-[#171513]'} flex flex-col relative overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300`}>
+    <div data-testid="founder-center" className={`w-full max-w-full h-full max-h-full desktop:max-w-none desktop:mx-0 desktop:my-0 desktop:rounded-none desktop:border-0 desktop:shadow-none md:max-w-6xl mx-auto md:h-[94vh] md:my-auto md:rounded-3xl md:border md:border-[#D4AF37]/30 md:shadow-2xl ${founderTheme === 'dark' ? 'dark bg-[#050505] text-white' : 'light bg-[#FAF6F0] text-[#171513]'} flex flex-col relative overflow-hidden font-sans select-none selection:bg-[#D4AF37]/30 selection:text-[#D4AF37] touch-pan-y overscroll-x-none animate-in fade-in duration-300`}>
       
       {/* Background Decorative Aura */}
       <div className="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-[300px] bg-gradient-to-b from-[#D4AF37]/10 via-[#D4AF37]/5 to-transparent blur-3xl pointer-events-none" />
@@ -449,6 +487,9 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           pendingModerationCount={pendingModerationCount}
           pendingSentinelsCount={pendingSentinelsCount}
           onBack={onBack}
+          onSignOut={() => {
+            signOutUser(onBack);
+          }}
         />
       </div>
 
@@ -691,6 +732,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           <AccountTrashCenter />
         </ViewScrollContainer>
 
+        <ViewScrollContainer viewKey="founder-publications" isActive={activeTab === 'founder-publications'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
+          <FounderPublicationsCenter founderUid={firebaseUser?.uid || user?.id} />
+        </ViewScrollContainer>
+
         <ViewScrollContainer viewKey="founder-family" isActive={activeTab === 'family'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <FamilyCenter />
         </ViewScrollContainer>
@@ -850,6 +895,12 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           <div className="mt-6"><GamificationCenter /></div>
           <div className="mt-6"><StyleShopAdmin /></div>
           <div className="mt-6"><WheelAdmin /></div>
+        </ViewScrollContainer>
+        <ViewScrollContainer viewKey="founder-audio-studio" isActive={activeTab === 'audio-studio'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
+          <FounderAudioStudioCenter
+            onNotify={(msg) => triggerQuickAction(msg)}
+            onOpenDeployment={() => setActiveTab('deployment')}
+          />
         </ViewScrollContainer>
 
         </div>

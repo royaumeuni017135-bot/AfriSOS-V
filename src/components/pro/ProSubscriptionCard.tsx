@@ -1,20 +1,35 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Crown, AlertTriangle, ArrowRight, RefreshCw } from 'lucide-react';
 import { UserPlan } from '../../types';
 import { BUSINESS_PLANS } from '../../config/businessPlans';
 import { ProButton } from './ProButton';
+import { priceWithFees } from '../../config/securityPacks';
+import { payOfferWithSaspay } from '../../services/offerCheckout';
+import { splitInvoice } from '../../utils/proBilling';
+import { netWithLaunch } from '../../hooks/useLaunchPricing';
 
 interface ProSubscriptionCardProps {
   userPlan: UserPlan;
   onOpenPlans: () => void;
+  /** Propriétaire uniquement : permet de renouveler en un clic. */
+  canRenew?: boolean;
+  onRenewed?: () => void;
 }
 
 export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   userPlan,
-  onOpenPlans
+  onOpenPlans,
+  canRenew = false,
+  onRenewed
 }) => {
+  const [renewBusy, setRenewBusy] = useState(false);
+  const [renewMsg, setRenewMsg] = useState<string | null>(null);
   const planInfo = BUSINESS_PLANS[userPlan.planId] || BUSINESS_PLANS.FREE;
-  const isPaidPlan = userPlan.planId === 'PRO' || userPlan.planId === 'ENTERPRISE';
+  const isPaidPlan =
+    userPlan.planId === 'PREMIUM_CHAUFFEUR' ||
+    userPlan.planId === 'COMMUNAUTE' ||
+    userPlan.planId === 'PRO' ||
+    userPlan.planId === 'ENTERPRISE';
 
   // Calculate days remaining dynamically from expiresAt
   const calculateDaysRemaining = (): number => {
@@ -36,22 +51,22 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   return (
     <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 dark:border-[#D4AF37]/40 shadow-xs space-y-4">
       {/* Header row */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 shrink-0">
             <Crown className="w-4 h-4" />
           </div>
-          <div>
-            <span className="text-[10px] font-mono text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase tracking-wider block">
-              Forfait Actuel
+          <div className="min-w-0">
+            <span className="text-xs font-mono text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase tracking-wider block">
+              Statut d'abonnement
             </span>
-            <h3 className="text-sm font-serif font-black text-[#171513] dark:text-white">
-              {planInfo.name}
+            <h3 className="text-sm font-serif font-black text-[#171513] dark:text-white truncate">
+              {isPaidPlan ? `Vous êtes ${planInfo.name}` : 'Aucun abonnement payant (Découverte gratuit)'}
             </h3>
           </div>
         </div>
 
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
+        <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
           {isPaidPlan ? (userPlan.billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel') : 'Gratuit'}
         </span>
       </div>
@@ -101,6 +116,47 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
         </div>
       )}
 
+      {/* Détail du prix et renouvellement en un clic (pas de renouvellement automatique) */}
+      {isPaidPlan && (() => {
+        const net = netWithLaunch(null, userPlan.planId, userPlan.billingPeriod === 'yearly' ? 'yearly' : 'monthly', planInfo.priceMonthlyXof, planInfo.priceYearlyXof);
+        if (!net || net <= 0) return null;
+        const inv = splitInvoice(net, priceWithFees(net));
+        return (
+          <div className="space-y-2" data-testid="pro-renew-block">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]" data-testid="pro-renew-breakdown">
+              Prochain paiement : {inv.netXof.toLocaleString('fr-FR')} F + frais de paiement {inv.feesXof.toLocaleString('fr-FR')} F = <strong className="text-[#171513] dark:text-white">{inv.totalXof.toLocaleString('fr-FR')} F</strong>. Pas de prélèvement automatique : vous renouvelez quand vous le souhaitez, les jours restants sont conservés.
+            </p>
+            {canRenew && (
+              <ProButton
+                variant="primary"
+                isLoading={renewBusy}
+                data-testid="pro-renew-btn"
+                onClick={async () => {
+                  setRenewBusy(true);
+                  setRenewMsg(null);
+                  await payOfferWithSaspay(
+                    { type: 'PLAN_SUBSCRIPTION', itemId: userPlan.planId, billingPeriod: userPlan.billingPeriod === 'yearly' ? 'yearly' : 'monthly' },
+                    inv.totalXof,
+                    {
+                      onWaiting: () => setRenewMsg("Page de paiement ouverte. Votre abonnement sera prolongé tout seul après le paiement."),
+                      onPaid: () => { setRenewMsg('Abonnement prolongé. Merci !'); onRenewed?.(); },
+                      onError: (m) => setRenewMsg(m)
+                    }
+                  );
+                  setRenewBusy(false);
+                }}
+                className="w-full min-h-[44px]"
+              >
+                <span>Renouveler maintenant ({inv.totalXof.toLocaleString('fr-FR')} F)</span>
+              </ProButton>
+            )}
+            {renewMsg && (
+              <p className="text-xs font-bold text-[#8A6A12] dark:text-[#D4AF37]" role="status" data-testid="pro-renew-msg">{renewMsg}</p>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Action Button */}
       <ProButton
         variant="secondary"
@@ -109,7 +165,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
         rightIcon={<ArrowRight className="w-4 h-4" />}
         className="w-full"
       >
-        <span>Changer de forfait</span>
+        <span>{isPaidPlan ? 'Changer ou prolonger mon forfait' : 'Souscrire à une offre'}</span>
       </ProButton>
     </div>
   );
