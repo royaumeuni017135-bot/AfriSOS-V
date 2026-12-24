@@ -19,6 +19,7 @@ import { registerNeighborhoodRoutes } from '../../server/community/neighborhood'
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { registerIntegrityRoutes } from '../../server/integrity/integrityRoutes';
 import { registerReportAnalyzeRoutes } from '../../server/community/reportAnalyze';
+import { registerAvatarPurchaseRoutes } from '../../server/avatars/avatarPurchases';
 import { registerAuthEmailRoutes } from '../../server/auth/authEmailRoutes';
 import { registerFounderBackfillRoutes } from '../../server/identity/founderBackfillRoutes';
 import { registerAvatarTokenGrantRoutes } from '../../server/avatars/avatarTokenGrant';
@@ -67,6 +68,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['numéros de veilleur', registerWatcherNumberRoutes, ['get /api/watcher-numbers/catalog', 'post /api/admin/watcher-numbers/update-category-price', 'post /api/admin/watcher-numbers/update-number', 'post /api/admin/watcher-numbers/add-number', 'post /api/admin/watcher-numbers/delete-number', 'post /api/admin/watcher-numbers/toggle-block', 'post /api/watcher-numbers/request', 'get /api/watcher-numbers/my-requests', 'get /api/admin/watcher-numbers/requests', 'post /api/admin/watcher-numbers/process-request', 'post /api/admin/watcher-numbers/backfill-owners', 'post /api/watcher-numbers/purchase']],
     ['intégrité', registerIntegrityRoutes, ['post /api/publications/:id/report', 'post /api/alerts/:id/acknowledge', 'post /api/alerts/:id/doubt']],
     ['analyse signalement', registerReportAnalyzeRoutes, ['post /api/report/analyze']],
+    ['achats avatars et boutique Raphaël', registerAvatarPurchaseRoutes, ['post /api/raphael/shop/buy', 'post /api/avatars/purchase']],
     ['e-mails d\'authentification', registerAuthEmailRoutes, ['post /api/auth/send-verification-email', 'post /api/auth/password-reset']],
     ['rattrapage identifiants publics', registerFounderBackfillRoutes, ['post /api/founder/backfill-public-ids', 'post /api/founder/backfill-author-public-ids']],
     ['octroi jetons avatars', registerAvatarTokenGrantRoutes, ['post /api/admin/avatars/grant-tokens', 'post /api/admin/tokens/credit']],
