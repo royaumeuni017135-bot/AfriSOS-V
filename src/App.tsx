@@ -42,7 +42,6 @@ import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { OfflineBanner } from './components/OfflineBanner';
 import { FounderAudioProvider } from './context/FounderAudioContext';
-import { FounderFloatingAudioPlayer } from './components/founder/FounderFloatingAudioPlayer';
 import { SplashScreen } from './components/auth/SplashScreen';
 import { FounderSplashScreen } from './components/founder/FounderSplashScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
@@ -2027,14 +2026,6 @@ function MainAppContent() {
       {/* Offline Status Indicator */}
       <OfflineBanner />
 
-      {/* Mini-lecteur audio rapide (strictement réservé au Fondateur, hors tableau de bord Fondateur) */}
-      {isSuperFounder && secondaryView !== 'founder' && !isFounderRoute && (
-        <FounderFloatingAudioPlayer
-          isSuperFounder={isSuperFounder}
-          onOpenStudio={() => openFounderDashboard('audio-studio')}
-        />
-      )}
-
       {/* PWA Direct Installation Banner */}
       <PwaInstallBanner 
         deferredPrompt={deferredPrompt} 
@@ -2249,6 +2240,7 @@ function MainAppContent() {
               onOpenIntelligence={() => changeView('intelligence')}
               onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
               onOpenFounderApp={canEnterThrone ? openFounderApp : undefined}
+              onOpenAudioStudio={isSuperFounder ? () => openFounderDashboard('audio-studio') : undefined}
               isSuperFounder={isSuperFounder}
               onOpenSettings={() => {
                 changeView('settings');

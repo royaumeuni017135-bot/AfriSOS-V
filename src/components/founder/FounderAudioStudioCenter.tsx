@@ -80,6 +80,8 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
   const recordChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
   const recordStreamRef = useRef<MediaStream | null>(null);
+  const draftRef = useRef<FounderAudioPlaylist>(draft);
+  draftRef.current = draft;
 
   // Sync initial / external playlist updates into draft
   useEffect(() => {
@@ -225,18 +227,34 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
     setUploadingTrackId(trackId);
     try {
       const uploaded = await uploadFounderAudioAsset(file, file.name, file.type || 'audio/mpeg');
-      updateTrack(trackId, {
-        sourceType: 'upload',
-        audioUrl: uploaded.audioUrl,
-        localBlobId: uploaded.localBlobId,
-        fileName: uploaded.fileName,
-        mimeType: uploaded.mimeType,
-        title: draft.tracks.find((t) => t.id === trackId)?.title || file.name.replace(/\.[^.]+$/, '')
-      });
+      const currentDraft = draftRef.current;
+      const nextTracks = currentDraft.tracks.map((t) =>
+        t.id === trackId
+          ? {
+              ...t,
+              sourceType: 'upload' as FounderAudioSourceType,
+              audioUrl: uploaded.audioUrl,
+              localBlobId: uploaded.localBlobId,
+              fileName: uploaded.fileName,
+              mimeType: uploaded.mimeType,
+              title: t.title || file.name.replace(/\.[^.]+$/, '')
+            }
+          : t
+      );
+      const updatedPlaylist: FounderAudioPlaylist = {
+        ...currentDraft,
+        tracks: nextTracks,
+        updatedAt: new Date().toISOString()
+      };
+      draftRef.current = updatedPlaylist;
+      setDraft(updatedPlaylist);
+      if (audioCtx) {
+        await audioCtx.savePlaylist(updatedPlaylist);
+      }
       notify(
         uploaded.storage === 'r2'
-          ? 'Fichier audio téléversé avec succès. Pense à cliquer sur Enregistrer.'
-          : 'Audio enregistré localement sur cet appareil. Pense à cliquer sur Enregistrer.'
+          ? 'Fichier audio téléversé et prêt à écouter !'
+          : 'Audio chargé et prêt à écouter sur cet appareil !'
       );
     } catch {
       notify('Impossible de charger ce fichier audio.', 'warn');
@@ -288,15 +306,32 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
         try {
           const fileName = `enregistrement-${Date.now()}.webm`;
           const saved = await uploadFounderAudioAsset(blob, fileName, blob.type || 'audio/webm');
-          updateTrack(trackId, {
-            sourceType: 'recording',
-            audioUrl: saved.audioUrl,
-            localBlobId: saved.localBlobId,
-            fileName: saved.fileName,
-            mimeType: saved.mimeType,
-            durationSec: recordSeconds
-          });
-          notify('Enregistrement ajouté à la piste. Pense à cliquer sur Enregistrer.');
+          const currentDraft = draftRef.current;
+          const nextTracks = currentDraft.tracks.map((t) =>
+            t.id === trackId
+              ? {
+                  ...t,
+                  sourceType: 'recording' as FounderAudioSourceType,
+                  audioUrl: saved.audioUrl,
+                  localBlobId: saved.localBlobId,
+                  fileName: saved.fileName,
+                  mimeType: saved.mimeType,
+                  durationSec: recordSeconds,
+                  title: t.title || `Enregistrement #${t.rank}`
+                }
+              : t
+          );
+          const updatedPlaylist: FounderAudioPlaylist = {
+            ...currentDraft,
+            tracks: nextTracks,
+            updatedAt: new Date().toISOString()
+          };
+          draftRef.current = updatedPlaylist;
+          setDraft(updatedPlaylist);
+          if (audioCtx) {
+            await audioCtx.savePlaylist(updatedPlaylist);
+          }
+          notify('Enregistrement ajouté et prêt à écouter !');
         } finally {
           setUploadingTrackId(null);
         }
@@ -581,7 +616,7 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => audioCtx?.playTrack(t.id)}
+                  onClick={() => audioCtx?.playTrack(t.id, t)}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-xs font-bold border transition-colors cursor-pointer ${
                     isCurrent
                       ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#D4AF37] light:text-[#5C4404]'
@@ -674,7 +709,7 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
                     {hasSource && !track.hidden && (
                       <button
                         type="button"
-                        onClick={() => audioCtx?.playTrack(track.id)}
+                        onClick={() => audioCtx?.playTrack(track.id, track)}
                         className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#5C4404] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Play className="w-3 h-3" /> Écouter

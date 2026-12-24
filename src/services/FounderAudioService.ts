@@ -160,11 +160,16 @@ function openAudioDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveLocalAudioBlob(blobId: string, blob: Blob): Promise<void> {
+export async function saveLocalAudioBlob(blobId: string, blob: Blob, mimeType?: string): Promise<void> {
+  const cleanMime = (mimeType || blob.type || 'audio/mpeg').split(';')[0].trim().toLowerCase();
+  const normalizedBlob =
+    blob.type && blob.type.toLowerCase().startsWith('audio/')
+      ? blob
+      : new Blob([blob], { type: cleanMime });
   const database = await openAudioDb();
   return new Promise((resolve, reject) => {
     const tx = database.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).put(blob, blobId);
+    tx.objectStore(IDB_STORE).put(normalizedBlob, blobId);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('Erreur écriture audio local'));
   });
@@ -172,28 +177,7 @@ export async function saveLocalAudioBlob(blobId: string, blob: Blob): Promise<vo
 
 const blobUrlCache = new Map<string, string>();
 
-export async function getLocalAudioBlobUrl(blobId: string): Promise<string | null> {
-  if (blobUrlCache.has(blobId)) {
-    return blobUrlCache.get(blobId)!;
-  }
-  try {
-    const database = await openAudioDb();
-    const blob: Blob | undefined = await new Promise((resolve, reject) => {
-      const tx = database.transaction(IDB_STORE, 'readonly');
-      const req = tx.objectStore(IDB_STORE).get(blobId);
-      req.onsuccess = () => resolve(req.result as Blob | undefined);
-      req.onerror = () => reject(req.error);
-    });
-    if (!blob) return null;
-    const url = URL.createObjectURL(blob);
-    blobUrlCache.set(blobId, url);
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-export async function deleteLocalAudioBlob(blobId: string): Promise<void> {
+export function invalidateLocalAudioBlobUrl(blobId: string): void {
   const existing = blobUrlCache.get(blobId);
   if (existing) {
     try {
@@ -203,6 +187,40 @@ export async function deleteLocalAudioBlob(blobId: string): Promise<void> {
     }
     blobUrlCache.delete(blobId);
   }
+}
+
+export async function getLocalAudioBlobUrl(blobId: string, mimeTypeHint?: string): Promise<string | null> {
+  if (blobUrlCache.has(blobId)) {
+    return blobUrlCache.get(blobId)!;
+  }
+  try {
+    const database = await openAudioDb();
+    const raw: Blob | ArrayBuffer | undefined = await new Promise((resolve, reject) => {
+      const tx = database.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(blobId);
+      req.onsuccess = () => resolve(req.result as Blob | ArrayBuffer | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (!raw) return null;
+    const cleanHint = (mimeTypeHint || 'audio/mpeg').split(';')[0].trim().toLowerCase();
+    let blob: Blob;
+    if (raw instanceof Blob) {
+      blob = raw.type && raw.type.toLowerCase().startsWith('audio/')
+        ? raw
+        : new Blob([raw], { type: cleanHint });
+    } else {
+      blob = new Blob([raw], { type: cleanHint });
+    }
+    const url = URL.createObjectURL(blob);
+    blobUrlCache.set(blobId, url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteLocalAudioBlob(blobId: string): Promise<void> {
+  invalidateLocalAudioBlobUrl(blobId);
   try {
     const database = await openAudioDb();
     await new Promise<void>((resolve, reject) => {
@@ -222,10 +240,24 @@ export async function uploadFounderAudioAsset(
   fileName: string,
   mimeType: string
 ): Promise<{ audioUrl: string; localBlobId?: string; storage: 'r2' | 'local'; fileName: string; mimeType: string }> {
-  const cleanMime = (mimeType || fileOrBlob.type || 'audio/mpeg').split(';')[0].trim().toLowerCase();
   const safeName = fileName || `piste-${Date.now()}.mp3`;
+  const inferredMimeFromExt = (() => {
+    const lower = safeName.toLowerCase();
+    if (lower.endsWith('.wav')) return 'audio/wav';
+    if (lower.endsWith('.ogg')) return 'audio/ogg';
+    if (lower.endsWith('.m4a')) return 'audio/mp4';
+    if (lower.endsWith('.aac')) return 'audio/aac';
+    if (lower.endsWith('.flac')) return 'audio/flac';
+    if (lower.endsWith('.webm')) return 'audio/webm';
+    return 'audio/mpeg';
+  })();
+  const rawMime = (mimeType || fileOrBlob.type || inferredMimeFromExt).split(';')[0].trim().toLowerCase();
+  const cleanMime = rawMime.startsWith('audio/') ? rawMime : inferredMimeFromExt;
 
-  // Toujours tenter le téléversement serveur R2 authentifié (Fondateur uniquement)
+  // Toujours sauvegarder une copie locale IndexedDB pour une lecture immédiate garantie
+  const localBlobId = `fa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  // Tenter le téléversement serveur R2 authentifié (Fondateur uniquement)
   try {
     const currentUser = auth?.currentUser;
     const token = currentUser ? await currentUser.getIdToken() : null;
@@ -268,8 +300,18 @@ export async function uploadFounderAudioAsset(
     // Repli propre vers stockage local IndexedDB
   }
 
-  const localBlobId = `fa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  await saveLocalAudioBlob(localBlobId, fileOrBlob);
+  await saveLocalAudioBlob(localBlobId, fileOrBlob, cleanMime);
+  // Pré-chauffer immédiatement l'URL blob en mémoire pour une lecture instantanée au premier clic
+  try {
+    const typedBlob =
+      fileOrBlob.type && fileOrBlob.type.toLowerCase().startsWith('audio/')
+        ? fileOrBlob
+        : new Blob([fileOrBlob], { type: cleanMime });
+    const immediateUrl = URL.createObjectURL(typedBlob);
+    blobUrlCache.set(localBlobId, immediateUrl);
+  } catch {
+    // ignore
+  }
   return {
     audioUrl: '',
     localBlobId,

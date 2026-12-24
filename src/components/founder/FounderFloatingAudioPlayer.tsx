@@ -18,15 +18,18 @@ import { FOUNDER_AUDIO_MODULE_ID, formatAudioTime } from '../../services/Founder
 interface FounderFloatingAudioPlayerProps {
   isSuperFounder: boolean;
   onOpenStudio?: () => void;
+  variant?: 'header-under-profile' | 'floating';
 }
 
 /**
- * Mini-lecteur audio flottant affiché dans l'application normale STRICTEMENT pour le Fondateur.
- * Synchronisé en direct avec la page dédiée du tableau de bord Fondateur et le Centre de Déploiement.
+ * Bouton / mini-lecteur audio STRICTEMENT réservé au Fondateur.
+ * Affiché dans l'en-tête juste en bas du cercle de profil par défaut,
+ * synchronisé en direct avec le Studio Audio Fondateur et le Centre de Déploiement.
  */
 export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProps> = ({
   isSuperFounder,
-  onOpenStudio
+  onOpenStudio,
+  variant = 'header-under-profile'
 }) => {
   const { getModuleStatus } = useModuleRegistry();
   const audioCtx = useFounderAudio();
@@ -38,37 +41,65 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
   if (status !== 'ACTIVE' || !audioCtx.playlist.playerVisible) return null;
 
   const currentTrack = audioCtx.currentTrack;
+  const isHeaderAnchored = variant === 'header-under-profile';
 
   return (
     <div
       data-testid="founder-floating-audio-player"
-      className="fixed left-3 top-[calc(var(--afrisos-top-chrome-h,64px)+8px)] z-[35] max-w-[calc(100vw-1.5rem)]"
+      className={
+        isHeaderAnchored
+          ? 'absolute top-full right-0 mt-1 z-[45]'
+          : 'fixed left-3 top-[calc(var(--afrisos-top-chrome-h,64px)+8px)] z-[35] max-w-[calc(100vw-1.5rem)]'
+      }
     >
       {!expanded ? (
-        <div className="inline-flex items-center gap-1 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-xl backdrop-blur-md px-1.5 py-1">
-          <button
-            type="button"
-            onClick={() => audioCtx.togglePlay()}
-            aria-label={audioCtx.isPlaying ? 'Mettre la musique en pause' : 'Lancer la musique'}
-            className="w-7 h-7 rounded-full bg-[#D4AF37] text-black flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
-          >
-            {audioCtx.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setExpanded(true)}
-            aria-label="Ouvrir le lecteur audio Fondateur"
-            className="flex items-center gap-1.5 px-1.5 text-[11px] font-bold text-white light:text-[#171513] max-w-[140px] cursor-pointer"
-          >
-            <Music className={`w-3.5 h-3.5 text-[#D4AF37] shrink-0 ${audioCtx.isPlaying ? 'animate-pulse' : ''}`} />
-            <span className="truncate">
-              {currentTrack?.title || 'Audio Fondateur'}
-            </span>
-            <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
-          </button>
-        </div>
+        isHeaderAnchored ? (
+          <div className="inline-flex items-center gap-0.5 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/60 shadow-lg backdrop-blur-md p-0.5">
+            <button
+              type="button"
+              onClick={() => audioCtx.togglePlay()}
+              aria-label={audioCtx.isPlaying ? 'Mettre la musique en pause' : 'Lancer la musique'}
+              title={audioCtx.isPlaying ? 'Mettre en pause' : 'Écouter la musique'}
+              className="w-6 h-6 rounded-full bg-[#D4AF37] text-black flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              {audioCtx.isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3 ml-0.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              aria-label="Ouvrir le lecteur audio Fondateur"
+              title={currentTrack?.title || 'Lecteur audio Fondateur'}
+              className="w-5 h-6 flex items-center justify-center text-[#D4AF37] light:text-[#7A5900] cursor-pointer pr-0.5"
+            >
+              <Music className={`w-3 h-3 shrink-0 ${audioCtx.isPlaying ? 'animate-pulse' : ''}`} />
+            </button>
+          </div>
+        ) : (
+          <div className="inline-flex items-center gap-1 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-xl backdrop-blur-md px-1.5 py-1">
+            <button
+              type="button"
+              onClick={() => audioCtx.togglePlay()}
+              aria-label={audioCtx.isPlaying ? 'Mettre la musique en pause' : 'Lancer la musique'}
+              className="w-7 h-7 rounded-full bg-[#D4AF37] text-black flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            >
+              {audioCtx.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              aria-label="Ouvrir le lecteur audio Fondateur"
+              className="flex items-center gap-1.5 px-1.5 text-[11px] font-bold text-white light:text-[#171513] max-w-[140px] cursor-pointer"
+            >
+              <Music className={`w-3.5 h-3.5 text-[#D4AF37] shrink-0 ${audioCtx.isPlaying ? 'animate-pulse' : ''}`} />
+              <span className="truncate">
+                {currentTrack?.title || 'Audio Fondateur'}
+              </span>
+              <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
+            </button>
+          </div>
+        )
       ) : (
-        <div className="w-[280px] rounded-2xl bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-2xl backdrop-blur-md p-3 space-y-2.5">
+        <div className="w-[min(280px,calc(100vw-1.5rem))] rounded-2xl bg-[#090B10]/98 light:bg-[#FBF9F4]/98 border border-[#D4AF37]/60 shadow-[0_18px_48px_rgba(0,0,0,0.85)] backdrop-blur-md p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex items-center gap-1.5">
               <Music className="w-4 h-4 text-[#D4AF37] shrink-0" />

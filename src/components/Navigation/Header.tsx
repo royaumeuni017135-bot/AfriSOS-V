@@ -29,6 +29,7 @@ import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { UserAvatar } from '../shared/UserAvatar';
 import { ReportSquareButton } from './ReportSquareButton';
+import { FounderFloatingAudioPlayer } from '../founder/FounderFloatingAudioPlayer';
 
 import { ZoneSelectorModal } from '../modals/ZoneSelectorModal';
 
@@ -58,6 +59,7 @@ interface HeaderProps {
   onOpenReport?: () => void;
   onOpenFounderTerritory?: () => void;
   onOpenSovereignSignal?: () => void;
+  onOpenAudioStudio?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -77,7 +79,8 @@ export const Header: React.FC<HeaderProps> = ({
   showReportSquareButton = false,
   onOpenReport,
   onOpenFounderTerritory,
-  onOpenSovereignSignal
+  onOpenSovereignSignal,
+  onOpenAudioStudio
 }) => {
   const { user, firebaseUser, isAuthenticated, isGuest } = useAuth();
   const { isModuleVisible, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
@@ -241,25 +244,34 @@ export const Header: React.FC<HeaderProps> = ({
             ) : null}
 
             {(showProfile || !!onOpenProfile) && onOpenProfile && !profileInBottomBar && (
-              <button
-                onClick={onOpenProfile}
-                className="p-0.5 rounded-full transition-colors shrink-0 relative group w-[36px] h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
-                title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
-                aria-label="Mon profil"
-              >
-                <UserAvatar 
-                  user={user}
-                  src={user?.avatar} 
-                  name={user?.name}
-                  frameId={user?.avatarFrameId} 
-                  auraId={user?.avatarAuraId}
-                  accessoryId={user?.avatarAccessoryId}
-                  size={28}
-                />
-                {isAuthenticated && !isGuest && (
-                  <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-[#050505]" />
+              <div className="relative flex flex-col items-center shrink-0">
+                <button
+                  onClick={onOpenProfile}
+                  className="p-0.5 rounded-full transition-colors shrink-0 relative group w-[36px] h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
+                  title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
+                  aria-label="Mon profil"
+                >
+                  <UserAvatar 
+                    user={user}
+                    src={user?.avatar} 
+                    name={user?.name}
+                    frameId={user?.avatarFrameId} 
+                    auraId={user?.avatarAuraId}
+                    accessoryId={user?.avatarAccessoryId}
+                    size={28}
+                  />
+                  {isAuthenticated && !isGuest && (
+                    <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-[#050505]" />
+                  )}
+                </button>
+                {isFounderUser && (
+                  <FounderFloatingAudioPlayer
+                    isSuperFounder={isFounderUser}
+                    onOpenStudio={onOpenAudioStudio}
+                    variant="header-under-profile"
+                  />
                 )}
-              </button>
+              </div>
             )}
           </div>
         </div>
