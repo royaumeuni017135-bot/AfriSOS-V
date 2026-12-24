@@ -127,7 +127,7 @@ describe('Lot "tout corriger" (trajet, favoris, sécurité)', () => {
     expect(read('src/components/Views/ProfileView.tsx')).not.toMatch(/5\.3489 \+ \(Math\.random/);
   });
   it('sécurité : clé wallet liée au compte, anti-devinette liaison téléphone', () => {
-    const s = read('server.ts') + read('server/phone/phoneRoutes.ts');
+    const s = read('server.ts') + read('server/phone/phoneRoutes.ts') + read('server/wallet/walletRoutes.ts');
     expect(s).toMatch(/wallet_\$\{uid\}_\$\{idempotencyKey\}/);
     expect(s).toMatch(/phone_link_verify_user/);
   });
@@ -221,7 +221,7 @@ describe('Pro : zones à risque avancées réelles sur la carte', () => {
 });
 
 describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const trips = fs.readFileSync('server/family/tripAlerts.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   it('le serveur recalcule le prix et active le Pass une seule fois', () => {
@@ -241,7 +241,7 @@ describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
 });
 
 describe('Pack Aînés réel', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const el = fs.readFileSync('server/family/elders.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const dash = fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8');
@@ -279,7 +279,7 @@ describe('Pro SaaS : rappel de renouvellement, reçus, export', () => {
 });
 
 describe('Lancement Pass Trajet : reçu e-mail, plus de « Wallet », achat utile', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const modal = fs.readFileSync('src/components/TripPassModal.tsx', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const faq = fs.readFileSync('src/services/faqConfigService.ts', 'utf8');
@@ -644,7 +644,7 @@ describe('Pack Communauté : forfait réel', () => {
   const plans = fs.readFileSync('src/config/businessPlans.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const limits = fs.readFileSync('src/shared/proLimits.ts', 'utf8');
-  const server4 = fs.readFileSync('server.ts', 'utf8');
+  const server4 = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/commerceRoutes.ts', 'utf8');
   it('le forfait existe côté serveur et côté offres', () => {
     expect(plans).toContain("id: 'COMMUNAUTE'");
     expect(server4).toContain('"COMMUNAUTE", "PRO", "ENTERPRISE"');
@@ -687,7 +687,7 @@ describe('Prix de lancement : le hook est dans le composant qui affiche le prix'
 });
 
 describe('Correctifs issus de la relecture Pro', () => {
-  const srvR = fs.readFileSync('server.ts', 'utf8');
+  const srvR = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const routesR = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
   const dashR = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
   const mapR = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
@@ -1334,7 +1334,7 @@ describe('Tendances : étiquette lisible sur toute image', () => {
 
 describe('Offres promotionnelles : une seule fois par personne', () => {
   it('le serveur refuse un 2e achat et marque la promo utilisée', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/walletRoutes.ts', 'utf8');
     expect(s).toContain('PROMO_ALREADY_USED');
     expect(s).toContain('collection("promoPurchases").doc(cleanPackId)');
     expect(s).toContain('if (isPromoPackOnce && promoUsedSnap.exists)');
@@ -2172,7 +2172,7 @@ describe('Sons de notification : module verrouillé, vide, visible du Fondateur'
 
 describe('CSP : corrections avant activation', () => {
   it('empreintes exactes des scripts, cadre de connexion Google sur notre domaine, sources de service worker', () => {
-    const sv = read('server.ts');
+    const sv = read('server.ts') + read('server/middleware/security.ts');
     expect(sv).not.toContain('match[1].trim();');
     expect(sv).toContain("frameSrc: [\"'self'\"");
     for (const h of ['https://unpkg.com', 'https://fonts.gstatic.com', 'https://lh3.googleusercontent.com', 'https://images.unsplash.com', 'https://apis.google.com']) expect(sv).toContain(h);
@@ -2201,7 +2201,7 @@ describe('Vibrations distinctes et parrainage renforcé', () => {
 
 describe('Audit 2 : codes sûrs, invité sans alerte réelle, voisinage limité', () => {
   it('codes générés avec crypto, invité = simulation, voisinage limité et atomique', () => {
-    const sv = read('server.ts');
+    const sv = read('server.ts') + read('server/wallet/walletRoutes.ts');
     expect(sv).toContain('secureRandomCode(10)');
     expect(sv).not.toContain('Math.floor(100000 + Math.random() * 900000)');
     expect(sv).toContain("verifiedUserId === 'guest' ||");
@@ -2830,6 +2830,9 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerCorsMiddleware', './server/middleware/security'],
       ['registerSeoAndHostRoutes', './server/routes/seoAndHostRoutes'],
       ['registerLockdownAndHealthRoutes', './server/routes/healthAndLockdownRoutes'],
+      ['createSaspayDeps', './server/wallet/saspayDeps'],
+      ['registerWalletRoutes', './server/wallet/walletRoutes'],
+      ['registerCommerceRoutes', './server/wallet/commerceRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
       expect(sv).toContain(`${file}";`);
