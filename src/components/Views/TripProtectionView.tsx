@@ -1980,7 +1980,7 @@ export const TripProtectionView: React.FC<TripProtectionViewProps> = ({
       />
 
       {arrivalPrompt && activeTrip && (
-        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/60 px-4 pb-6" role="dialog" aria-modal="true" aria-labelledby="arrival-title" data-testid="arrival-prompt">
+        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-lg px-4 pb-6" role="dialog" aria-modal="true" aria-labelledby="arrival-title" data-testid="arrival-prompt">
           <div className="w-full max-w-sm rounded-3xl bg-[#0A0A0A] light:bg-white border border-[#D4AF37]/60 p-5 space-y-3 shadow-2xl">
             <h3 id="arrival-title" className="text-base font-black text-white light:text-[#171513]">🏁 Tu es arrivé(e) ?</h3>
             <p className="text-xs text-gray-300 light:text-[#44403C]">

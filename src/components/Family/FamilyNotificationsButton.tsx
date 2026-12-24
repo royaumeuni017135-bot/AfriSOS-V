@@ -40,7 +40,7 @@ export const FamilyNotificationsButton: React.FC = () => {
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[10000] bg-black/70 flex items-center justify-center p-4" onClick={() => setOpen(false)} data-testid="family-notifs-panel">
+        <div className="fixed inset-0 z-[10000] bg-black/70 backdrop-blur-lg flex items-center justify-center p-4" onClick={() => setOpen(false)} data-testid="family-notifs-panel">
           <div role="dialog" aria-label="Notifications famille" onClick={(e) => e.stopPropagation()} className="w-full max-w-sm max-h-[80vh] flex flex-col rounded-3xl bg-white dark:bg-[#141414] border-2 border-[#D4AF37] shadow-2xl">
             <div className="flex items-center justify-between gap-2 p-4 border-b border-gray-200 dark:border-gray-800">
               <h3 className="text-base font-black font-serif text-[#171513] dark:text-white">👨‍👩‍👧 Notifications famille</h3>

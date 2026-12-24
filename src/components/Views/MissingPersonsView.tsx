@@ -334,7 +334,7 @@ const MissingPersonPhotoViewer: React.FC<{
       aria-label="Aperçu photo — toucher en dehors de la photo pour revenir"
       data-testid="missing-photo-viewer"
       onClick={closeViewerOnly}
-      className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center p-4 select-none cursor-pointer"
+      className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-lg flex items-center justify-center p-4 select-none cursor-pointer"
       style={{ touchAction: 'none' }}
     >
       <img
@@ -1410,7 +1410,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
       {/* Modale "J'ai une information" */}
       {detailItem && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setDetailItem(null)}>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-lg flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setDetailItem(null)}>
           <div
             role="dialog"
             aria-label="Fiche détaillée"
@@ -1453,7 +1453,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       )}
 
       {tipTarget && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-lg flex items-center justify-center p-4">
           <form
             onSubmit={handleSendTip}
             className="w-full max-w-md p-5 rounded-2xl bg-[#141414] border border-white/15 space-y-3"
@@ -1505,7 +1505,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
       {/* Modale "Signaler cette fiche" */}
       {reportTarget && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-lg flex items-center justify-center p-4">
           <form
             onSubmit={handleSendReport}
             className="w-full max-w-md p-5 rounded-2xl bg-[#141414] border border-white/15 space-y-3"

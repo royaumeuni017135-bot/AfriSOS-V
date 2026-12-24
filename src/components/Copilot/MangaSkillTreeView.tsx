@@ -1070,7 +1070,7 @@ export const MangaSkillTreeView: React.FC<MangaSkillTreeViewProps> = ({
         const branchCfg = BRANCH_CONFIG[selectedNode.branch];
 
         return (
-          <div className="absolute inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="absolute inset-0 z-50 bg-black/75 backdrop-blur-lg flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
             <div className={`w-full sm:max-w-md border-t-4 sm:border-4 rounded-t-3xl sm:rounded-3xl p-6 space-y-5 shadow-2xl relative overflow-hidden font-sans ${
               isLightTheme 
                 ? 'bg-[#FFFDF8] border-[#8C7322] text-[#171513]' 

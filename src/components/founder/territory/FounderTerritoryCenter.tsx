@@ -3667,7 +3667,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
 
       {/* FORMULAIRE MODAL : AJOUT D'UN ENFANT */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-lg flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
           <div className="w-full max-w-lg bg-gradient-to-b from-[#141A29] to-[#080B12] light:bg-[#FFFFFF] rounded-3xl border-2 border-[#D4AF37] p-6 space-y-4 shadow-2xl relative">
             <h3 className="text-lg font-black font-serif text-[#D4AF37] flex items-center gap-1.5">
               <FolderPlus className="w-5 h-5" />
@@ -3835,7 +3835,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
 
       {/* FORMULAIRE MODAL : MODIFICATION */}
       {isEditModalOpen && selectedNode && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-lg flex items-center justify-center p-4 overflow-y-auto animate-in fade-in">
           <div className="w-full max-w-lg bg-gradient-to-b from-[#141A29] to-[#080B12] light:bg-[#FFFFFF] rounded-3xl border-2 border-[#D4AF37] p-6 space-y-4 shadow-2xl relative">
             <h3 className="text-lg font-black font-serif text-[#D4AF37] flex items-center gap-1.5">
               <Edit3 className="w-5 h-5" />
@@ -3980,7 +3980,7 @@ export const FounderTerritoryCenter: React.FC<FounderTerritoryCenterProps> = ({
 
       {/* MODAL / PLEIN ÉCRAN CARTE CITOYENNE EN MODE FOUNDER 💎 */}
       {isMapViewOpen && (
-        <div className="fixed inset-0 z-[1000] bg-black/90 backdrop-blur-md flex flex-col p-2 sm:p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[1000] bg-black/90 backdrop-blur-lg flex flex-col p-2 sm:p-4 animate-in fade-in duration-200">
           <div className="flex items-center justify-between p-3 rounded-2xl bg-[#0A0A0A] border border-gray-800 text-white mb-2 shadow-xl">
             <div className="flex items-center gap-2">
               <button

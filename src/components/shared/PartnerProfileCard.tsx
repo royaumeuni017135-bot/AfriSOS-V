@@ -130,7 +130,7 @@ export const PartnerProfileCard: React.FC<{ profile: PartnerProfile; className?:
         </div>
       )}
       {zoom && (
-        <div className="fixed inset-0 z-[200] bg-black/90 flex flex-col items-center justify-center p-4" onClick={() => setZoom(null)}>
+        <div className="fixed inset-0 z-[200] bg-black/90 backdrop-blur-lg flex flex-col items-center justify-center p-4" onClick={() => setZoom(null)}>
           <button type="button" aria-label="Fermer" className="absolute top-4 right-4 p-2 rounded-full bg-white/10 text-white cursor-pointer" onClick={() => setZoom(null)}>
             <X className="w-5 h-5" />
           </button>

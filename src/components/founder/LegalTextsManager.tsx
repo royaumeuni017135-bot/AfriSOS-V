@@ -218,7 +218,7 @@ export const LegalTextsManager: React.FC<LegalTextsManagerProps> = ({ onNotify }
   return (
     <div className="space-y-6 min-w-0 max-w-full">
       {/* Header */}
-      <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 rounded-2xl p-4 sm:p-6 shadow-xl backdrop-blur-md min-w-0 max-w-full">
+      <div className="bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 rounded-2xl p-4 sm:p-6 shadow-xl backdrop-blur-lg min-w-0 max-w-full">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="min-w-0 max-w-full">
             <div className="flex items-center space-x-3">

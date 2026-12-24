@@ -151,7 +151,7 @@ export const NeighborhoodVibeWidget: React.FC<NeighborhoodVibeWidgetProps> = ({
       {/* BOUTON FLOTTANT DU BAROMÈTRE (GLASSMORPHISM PILL) */}
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-md border shadow-lg transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${vibeConfig.badgeBg} ${vibeConfig.badgeBorder} ${vibeConfig.glowColor}`}
+        className={`flex items-center gap-2 px-3 py-1.5 rounded-full backdrop-blur-lg border shadow-lg transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${vibeConfig.badgeBg} ${vibeConfig.badgeBorder} ${vibeConfig.glowColor}`}
         title="Baromètre Communautaire Hyperlocal — Cliquez pour voir les détails"
       >
         {/* Signal Lumineux clignotant / Pulse */}

@@ -354,7 +354,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     <div
       data-testid="public-pages-modal"
       data-desktop-overlay="true"
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-lg"
       onClick={() => setIsPublicPagesOpen(false)}
     >
       <div
@@ -396,7 +396,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
     <div
       data-testid="open-link-modal"
       data-desktop-overlay="true"
-      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+      className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-lg"
       onClick={() => setIsOpenLinkOpen(false)}
     >
       <div
@@ -448,7 +448,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
       
       {/* 1. Backdrop Overlay */}
       <div 
-        className="drawer-backdrop fixed inset-0 bg-black/75 transition-opacity"
+        className="drawer-backdrop fixed inset-0 bg-black/75 backdrop-blur-lg transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />

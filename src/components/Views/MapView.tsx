@@ -1329,7 +1329,7 @@ export const MapView: React.FC<MapViewProps> = ({
         </button>
       )}
       {!isFormActive && !headerCollapsed && (
-        <div data-testid="map-header-bar" className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] shadow-lg">
+        <div data-testid="map-header-bar" className="absolute top-3 left-3 right-3 z-[400] flex items-center justify-between gap-1.5 p-1.5 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 backdrop-blur-lg border border-gray-800 light:border-[#E5E0D5] shadow-lg">
           {/* Bouton retour si fourni */}
           {onBack && (
             <button
@@ -1429,7 +1429,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* RECHERCHE DE LIEUX */}
       {showPlaceSearch && !headerCollapsed && !isFormActive && (
-        <div data-testid="map-place-search-panel" className={`absolute ${T16} left-3 right-3 z-[450] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 text-[#171513] dark:text-white shadow-2xl backdrop-blur-md space-y-2`}>
+        <div data-testid="map-place-search-panel" className={`absolute ${T16} left-3 right-3 z-[450] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 text-[#171513] dark:text-white shadow-2xl backdrop-blur-lg space-y-2`}>
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -1472,7 +1472,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* PANNEAU DE FILTRES EN POPOVER COMPACT */}
       {showFilterMenu && (
-        <div className={`absolute ${T16} left-3 right-3 z-[450] p-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-md animate-in fade-in space-y-1`}>
+        <div className={`absolute ${T16} left-3 right-3 z-[450] p-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl backdrop-blur-lg animate-in fade-in space-y-1`}>
           <div className="flex items-center justify-between pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
             <span className="text-[11px] font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] tracking-wider font-mono">
               ⚡ Filtrer par catégorie
@@ -1532,14 +1532,14 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* ZONE COMMUNE DE NOTIFICATIONS SANS CHEVAUCHEMENT */}
       <div className={`absolute ${T16} left-3 right-3 z-[410] pointer-events-none flex flex-col items-center gap-1.5`}>
         {gpsNotification && (
-          <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-xl text-[11px] font-mono font-bold text-[#171513] dark:text-white flex items-center gap-2 backdrop-blur-md animate-in fade-in max-w-full">
+          <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-xl text-[11px] font-mono font-bold text-[#171513] dark:text-white flex items-center gap-2 backdrop-blur-lg animate-in fade-in max-w-full">
             <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
             <span className="truncate">{gpsNotification}</span>
           </div>
         )}
 
         {isOffline && !gpsNotification && (
-          <div className="pointer-events-auto w-full px-3 py-1.5 rounded-xl bg-amber-500/20 light:bg-amber-100/95 border border-amber-500/40 light:border-amber-300 text-amber-300 light:text-amber-900 text-[10.5px] font-mono flex items-center justify-between backdrop-blur-md shadow-md">
+          <div className="pointer-events-auto w-full px-3 py-1.5 rounded-xl bg-amber-500/20 light:bg-amber-100/95 border border-amber-500/40 light:border-amber-300 text-amber-300 light:text-amber-900 text-[10.5px] font-mono flex items-center justify-between backdrop-blur-lg shadow-md">
             <span className="flex items-center gap-1.5 font-bold truncate">
               <WifiOff className="w-3.5 h-3.5 shrink-0" /> Mode Hors Ligne ({selectedCity.name})
             </span>
@@ -1564,7 +1564,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 <span className="text-[12px] font-bold">Outils</span>
               </button>
             ) : (
-              <div className="flex flex-col gap-1.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/98 p-1.5 rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-2xl backdrop-blur-md animate-in fade-in">
+              <div className="flex flex-col gap-1.5 bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/98 p-1.5 rounded-2xl border border-gray-800 light:border-[#E5E0D5] shadow-2xl backdrop-blur-lg animate-in fade-in">
                 <div className="flex items-center justify-between px-1 pb-1 border-b border-gray-800 light:border-[#E5E0D5]">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#D4AF37]">Boîte à outils</span>
                   <button
@@ -1651,7 +1651,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
           {/* TIROIR REGROUPÉ : CALQUES & LÉGENDE */}
           {showLayersMenu && (
-            <div className={`absolute ${T16} right-3 z-[450] w-56 max-h-[75vh] overflow-y-auto overscroll-contain p-2 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-md animate-in fade-in space-y-1.5`}>
+            <div className={`absolute ${T16} right-3 z-[450] w-56 max-h-[75vh] overflow-y-auto overscroll-contain p-2 rounded-3xl bg-[#0A0A0A]/98 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white text-xs shadow-2xl backdrop-blur-lg animate-in fade-in space-y-1.5`}>
               <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-1">
                 <span className="font-extrabold uppercase text-[#D4AF37] light:text-[#A98720] font-mono text-[11px] flex items-center gap-1">
                   <Layers className="w-3 h-3" /> Calques & Légende
@@ -1822,7 +1822,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   type="button"
                   data-testid="map-territory-details-toggle"
                   onClick={() => setShowTerritoryDetails(!showTerritoryDetails)}
-                  className="flex items-center gap-1 px-2.5 py-1 h-8 max-w-full overflow-hidden whitespace-nowrap rounded-xl bg-[#0A0A0A]/92 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[10px] font-mono font-bold shadow-lg backdrop-blur-md hover:border-[#D4AF37]/50 transition-colors select-none cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1 h-8 max-w-full overflow-hidden whitespace-nowrap rounded-xl bg-[#0A0A0A]/92 light:bg-[#FAF8F5]/98 border border-gray-800 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[10px] font-mono font-bold shadow-lg backdrop-blur-lg hover:border-[#D4AF37]/50 transition-colors select-none cursor-pointer"
                 >
                   <MapPin className="w-3.5 h-3.5 text-[#D4AF37] light:text-[#A98720] shrink-0" />
                   <span className="min-w-0 truncate">{compactTerritoryLabel}</span>
@@ -1876,7 +1876,7 @@ export const MapView: React.FC<MapViewProps> = ({
               {showTerritoryDetails && (
                 <div
                   data-testid="map-territory-details-panel"
-                  className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+54px)] left-3 z-[520] w-[min(290px,calc(100%-24px))] max-w-[290px] sm:max-w-xs p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-md space-y-2.5 animate-in fade-in"
+                  className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+54px)] left-3 z-[520] w-[min(290px,calc(100%-24px))] max-w-[290px] sm:max-w-xs p-3.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white text-[11px] shadow-2xl backdrop-blur-lg space-y-2.5 animate-in fade-in"
                 >
                   <div className="flex items-center justify-between border-b border-gray-800 light:border-[#E5E0D5] pb-2 font-bold text-[11px] text-[#D4AF37] light:text-[#A98720] font-mono">
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -2016,7 +2016,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {gestureToast && (
             <div
               key={gestureToast.id}
-              className={`absolute ${T20} left-1/2 -translate-x-1/2 z-[460] px-4 py-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37] text-white light:text-gray-900 text-xs font-mono font-bold shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 pointer-events-none flex items-center gap-2`}
+              className={`absolute ${T20} left-1/2 -translate-x-1/2 z-[460] px-4 py-2 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37] text-white light:text-gray-900 text-xs font-mono font-bold shadow-2xl backdrop-blur-lg animate-in fade-in zoom-in-95 pointer-events-none flex items-center gap-2`}
             >
               <span>{gestureToast.message}</span>
             </div>
@@ -2103,7 +2103,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedIncident && (
         <div 
           id="map-selected-incident-sheet"
-          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[70vh] overflow-y-auto overscroll-contain"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-lg border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet max-h-[70vh] overflow-y-auto overscroll-contain"
         >
           {/* Header Bar */}
           <div className="flex items-start justify-between gap-2 mb-2">
@@ -2305,7 +2305,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedAlert && (
         <div 
           id="map-selected-alert-sheet"
-          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-lg border border-[#D4AF37]/50 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -2381,7 +2381,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedSOS && (
         <div 
           id="map-selected-sos-sheet"
-          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-lg border-2 border-red-500 text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -2485,7 +2485,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {selectedPublication && (
         <div 
           id="map-selected-publication-sheet"
-          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-md border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
+          className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 backdrop-blur-lg border border-[#D4AF37]/60 light:border-[#E5E0D5] text-[#171513] dark:text-white shadow-2xl animate-bottom-sheet space-y-3"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -2625,7 +2625,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* 5. FICHE DÉTAILLÉE DU TERRITOIRE SÉLECTIONNÉ (OPEN / LOCKED) */}
       {selectedTerritoryNode && (
-        <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-md animate-in slide-in-from-bottom-3 duration-200 space-y-3">
+        <div className="absolute bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[600] p-4 rounded-3xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border-2 border-[#D4AF37]/50 light:border-[#E5E0D5] text-white light:text-[#171513] shadow-2xl backdrop-blur-lg animate-in slide-in-from-bottom-3 duration-200 space-y-3">
           <div className="flex items-start justify-between gap-2 border-b border-gray-800 light:border-[#E5E0D5] pb-2.5">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">
@@ -2804,7 +2804,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* ACTIVE TRIP FLOATING BANNER */}
       {!isFormActive && activeTrip && activeTrip.status !== 'ARRIVED' && activeTrip.status !== 'CANCELLED' && activeTrip.destination?.lat && (
-        <div data-testid="map-active-trip-banner" className={`absolute ${T20} left-1/2 -translate-x-1/2 z-[410] max-w-sm w-auto px-3.5 py-1.5 rounded-full bg-black/80 dark:bg-black/90 light:bg-white/95 border border-[#D4AF37]/50 shadow-lg backdrop-blur-md flex items-center gap-2 text-xs`}>
+        <div data-testid="map-active-trip-banner" className={`absolute ${T20} left-1/2 -translate-x-1/2 z-[410] max-w-sm w-auto px-3.5 py-1.5 rounded-full bg-black/80 dark:bg-black/90 light:bg-white/95 border border-[#D4AF37]/50 shadow-lg backdrop-blur-lg flex items-center gap-2 text-xs`}>
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
           <span className="font-bold text-[#D4AF37] text-[11px] uppercase tracking-wider">Trajet :</span>
           <span className="text-gray-200 light:text-[#171513] font-semibold truncate max-w-[200px]" title={`${activeTrip.origin?.name} → ${activeTrip.destination?.name}`}>

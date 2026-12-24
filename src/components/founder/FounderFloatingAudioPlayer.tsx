@@ -45,7 +45,7 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
       className="fixed left-3 top-[calc(var(--afrisos-top-chrome-h,64px)+8px)] z-[35] max-w-[calc(100vw-1.5rem)]"
     >
       {!expanded ? (
-        <div className="inline-flex items-center gap-1 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-xl backdrop-blur-md px-1.5 py-1">
+        <div className="inline-flex items-center gap-1 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-xl backdrop-blur-lg px-1.5 py-1">
           <button
             type="button"
             onClick={() => audioCtx.togglePlay()}
@@ -68,7 +68,7 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
           </button>
         </div>
       ) : (
-        <div className="w-[280px] rounded-2xl bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-2xl backdrop-blur-md p-3 space-y-2.5">
+        <div className="w-[280px] rounded-2xl bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-2xl backdrop-blur-lg p-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex items-center gap-1.5">
               <Music className="w-4 h-4 text-[#D4AF37] shrink-0" />

@@ -81,7 +81,7 @@ export const FounderTestTokens: React.FC = () => {
         <FlaskConical className="w-4 h-4" aria-hidden="true" /> Jetons test{testBalance ? ` · ${testBalance.toLocaleString('fr-FR')}` : ''}
       </button>
       {open && createPortal(
-        <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Jetons de test" data-testid="founder-test-tokens-popup" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/60 backdrop-blur-lg p-4" role="dialog" aria-modal="true" aria-label="Jetons de test" data-testid="founder-test-tokens-popup" onClick={() => setOpen(false)}>
           <div className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#12182B] border border-[#D4AF37]/50 p-4 space-y-2" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-black text-gray-900 dark:text-white">Me donner des jetons (test)</h2>

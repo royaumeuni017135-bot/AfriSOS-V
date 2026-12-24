@@ -995,7 +995,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       {/* MODAL : AJOUTER UN LIEU SURVEILLÉ */}
       <AnimatePresence>
         {isAddPlaceOpen && (
-          <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 backdrop-blur-lg flex items-center justify-center p-4">
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -1127,7 +1127,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       {/* DETAIL OVERLAY MODAL (0 TECHNICAL IDS) */}
       <AnimatePresence>
         {selectedNotif && (
-          <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 backdrop-blur-lg flex items-center justify-center p-4">
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

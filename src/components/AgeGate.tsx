@@ -82,7 +82,7 @@ export const AgeGate: React.FC<AgeGateProps> = ({ isGuest, user, firebaseUser, i
   };
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-lg" role="dialog" aria-modal="true">
       <div className="w-full max-w-sm rounded-3xl p-5 text-center space-y-4 bg-[var(--card-bg,#fff)] text-[var(--text-primary,#111)] border border-[var(--card-border,#ddd)] shadow-2xl">
         {step === 'ask' && (
           <>

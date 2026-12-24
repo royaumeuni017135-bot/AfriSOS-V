@@ -837,7 +837,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               </div>
 
               {showGpsConsent && (
-                <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60" data-testid="gps-consent-modal">
+                <div className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-lg" data-testid="gps-consent-modal">
                   <div className="w-full max-w-sm rounded-3xl bg-[#0F141F] text-white border border-[#D4AF37]/40 p-5 space-y-3">
                     <p className="text-base font-bold">{GPS_CONSENT_TITLE}</p>
                     <ul className="text-sm text-gray-200 space-y-1.5 list-disc pl-5 max-h-[50vh] overflow-y-auto" data-testid="gps-consent-points">

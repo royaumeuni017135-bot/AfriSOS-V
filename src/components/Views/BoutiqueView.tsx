@@ -391,7 +391,7 @@ export const BoutiqueView: React.FC<BoutiqueViewProps> = ({ userId, onBack }) =>
       <TokenHistoryModal isOpen={historyOpen} onClose={() => setHistoryOpen(false)} userId={userId || undefined} />
       <WheelModal isOpen={wheelOpen && showWheel} onClose={() => setWheelOpen(false)} />
       {sentinelNumOpen && showSentinelNumber && createPortal(
-        <div className="fixed inset-0 z-[9000] flex items-end sm:items-center justify-center bg-black/60 p-3" data-testid="sentinel-number-popup" role="dialog" aria-modal="true" aria-label="Numéro Sentinelle" onClick={() => setSentinelNumOpen(false)}>
+        <div className="fixed inset-0 z-[9000] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-lg p-3" data-testid="sentinel-number-popup" role="dialog" aria-modal="true" aria-label="Numéro Sentinelle" onClick={() => setSentinelNumOpen(false)}>
           <div className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-3xl bg-[var(--card)] border border-[var(--card-border)] p-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-sm font-black text-[var(--text-primary)]">Numéro Sentinelle</h2>

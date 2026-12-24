@@ -75,7 +75,7 @@ export class ErrorBoundary extends Component<Props, State> {
           }}
         >
           <div 
-            className="w-full max-w-md p-6 rounded-2xl border backdrop-blur-md space-y-4 shadow-xl"
+            className="w-full max-w-md p-6 rounded-2xl border backdrop-blur-lg space-y-4 shadow-xl"
             style={{
               backgroundColor: isDark ? 'rgba(10, 10, 10, 0.95)' : 'rgba(255, 253, 248, 0.95)',
               borderColor: 'rgba(212, 175, 55, 0.4)'

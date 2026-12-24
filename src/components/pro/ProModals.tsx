@@ -77,7 +77,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-lg animate-in fade-in duration-200">
       <div className="w-full max-w-md bg-white dark:bg-[#0D1527] border border-[#D4AF37]/30 rounded-3xl p-6 space-y-6 text-[#171513] dark:text-white shadow-2xl overflow-y-auto max-h-[90vh]">
         <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
@@ -249,7 +249,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-lg animate-in fade-in duration-200">
       <div className="w-full max-w-md bg-white dark:bg-[#0D1527] border border-[#D4AF37]/30 rounded-3xl p-6 space-y-5 text-[#171513] dark:text-white shadow-2xl">
         <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
@@ -351,7 +351,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-lg animate-in fade-in duration-200">
       <div className="w-full max-w-lg bg-white dark:bg-[#0B0F19] border border-[#D4AF37]/40 rounded-t-3xl sm:rounded-3xl p-6 space-y-6 text-[#171513] dark:text-white shadow-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
@@ -494,7 +494,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-lg animate-in fade-in duration-200">
       <div className="w-full max-w-md bg-white dark:bg-[#0D1527] border border-amber-500/30 rounded-3xl p-6 space-y-6 text-[#171513] dark:text-white shadow-2xl">
         <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
@@ -634,7 +634,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-lg animate-in fade-in duration-200">
       <div className="w-full max-w-sm bg-white dark:bg-[#0D1527] border border-red-500/20 rounded-3xl p-6 space-y-6 text-[#171513] dark:text-white shadow-2xl">
         <div className="flex items-center gap-3 text-red-500">
           <Trash2 className="w-6 h-6 shrink-0" />

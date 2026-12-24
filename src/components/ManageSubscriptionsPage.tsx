@@ -200,7 +200,7 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
       </main>
 
       {confirming && (
-        <div className="fixed inset-0 z-[70] bg-black/70 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-testid="cancel-confirm">
+        <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-lg flex items-center justify-center p-4" role="dialog" aria-modal="true" data-testid="cancel-confirm">
           <div className="w-full max-w-sm rounded-2xl bg-[#141414] light:bg-white border border-[#D4AF37]/40 p-5 space-y-3">
             <h3 className="text-base font-black text-[#D4AF37] light:text-[#A98720]">Résilier « {confirming.title} » ?</h3>
             <p className="text-sm text-gray-300 light:text-[#171513]">Tu perds l'accès <b>tout de suite</b>, même s'il reste {daysLeft(confirming.expiresAt)} jour(s). <b>Aucun remboursement</b> n'est fait.</p>

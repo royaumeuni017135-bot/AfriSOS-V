@@ -165,7 +165,7 @@ export const FounderModuleGear: React.FC<Props> = ({ tab, ids, note, positionCla
       </button>
 
       {open && createPortal(
-        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/70 p-0 sm:p-4" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-lg p-0 sm:p-4" onClick={() => setOpen(false)}>
           <div
             className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0A0A0A] border border-[#D4AF37]/40 text-white p-4 space-y-4"
             onClick={(e) => e.stopPropagation()}
