@@ -6509,6 +6509,7 @@ const ALLOWED_R2_FOLDERS = new Set([
   "missing-persons",
   "partners/applications",
   "partners/portfolio",
+  "founder/audio",
 ]);
 
 const ALLOWED_R2_MIME_TYPES = new Set([
@@ -6526,6 +6527,16 @@ const ALLOWED_R2_MIME_TYPES = new Set([
   "video/x-m4v",
   "video/m4v",
   "video/avi",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/ogg",
+  "audio/webm",
+  "audio/aac",
+  "audio/flac",
 ]);
 
 // (Le contrôle de santé /api/health est défini plus haut : public = « ok » seulement, détails réservés au Fondateur.)
@@ -7865,6 +7876,23 @@ app.post("/api/storage/presigned-url", requireAuthForUpload, uploadRateLimiter, 
         return res.status(400).json({
           error: `Vidéo trop longue (maximum ${MAX_VIDEO_SECONDS} secondes).`
         });
+      }
+      if (folder === "founder/audio") {
+        const fAuth = await verifyFounderAuth(req);
+        if (!fAuth.authorized) {
+          return res.status(403).json({ error: "Dossier réservé strictement au Fondateur." });
+        }
+        if (!cleanContentType.startsWith("audio/")) {
+          return res.status(400).json({ error: "Seuls les fichiers audio sont autorisés dans ce dossier." });
+        }
+        const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25 Mo
+        if (declaredSize > MAX_AUDIO_BYTES) {
+          return res.status(400).json({
+            error: `Fichier audio trop volumineux (${(declaredSize / (1024 * 1024)).toFixed(1)} Mo). Maximum : 25 Mo.`
+          });
+        }
+      } else if (cleanContentType.startsWith("audio/")) {
+        return res.status(403).json({ error: "Téléversement audio non autorisé dans ce dossier." });
       }
     }
 

@@ -26,6 +26,7 @@ import { HelpCircle,
   LayoutTemplate,
   Megaphone,
   UserSearch,
+  Music,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -572,5 +573,17 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     colorHex: '#10B981',
     badgeClass: 'text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
     priority: 13
+  },
+  {
+    id: 'audio-studio',
+    label: '🎵 Piste Audio (Musique)',
+    icon: Music,
+    desc: 'Lecteur audio privé, playlist, rangs, téléversement & enregistrement (Fondateur uniquement)',
+    category: 'system',
+    categoryLabel: 'Système / Fondateur',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
+    priority: 14,
+    registryModuleId: 'founder_audio_studio'
   }
 ];

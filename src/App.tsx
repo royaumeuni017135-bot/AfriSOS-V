@@ -41,6 +41,8 @@ import { VersionUpdateBanner } from './components/VersionUpdateBanner';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { OfflineBanner } from './components/OfflineBanner';
+import { FounderAudioProvider } from './context/FounderAudioContext';
+import { FounderFloatingAudioPlayer } from './components/founder/FounderFloatingAudioPlayer';
 import { SplashScreen } from './components/auth/SplashScreen';
 import { FounderSplashScreen } from './components/founder/FounderSplashScreen';
 import { AuthRequiredModal } from './components/AuthRequiredModal';
@@ -1022,6 +1024,10 @@ function MainAppContent() {
 
   useEffect(() => {
     const handlePopState = () => {
+      if ((window as any).__afrisosSuppressPhotoViewerPop) {
+        (window as any).__afrisosSuppressPhotoViewerPop = false;
+        return;
+      }
       const p = window.location.pathname.toLowerCase();
       setIsFounderRoute(window.location.pathname === '/The_Throne_Of_Sylvester_Founder');
       setIsVerifyPassRoute(window.location.pathname.startsWith('/verify-pass'));
@@ -1911,6 +1917,7 @@ function MainAppContent() {
   const wallpaperBackdrop = equippedWallpaperScene ? <AppWallpaper sceneKey={equippedWallpaperScene} /> : undefined;
 
   return (
+    <FounderAudioProvider isSuperFounder={isSuperFounder}>
     <div
       data-testid="app-root-frame"
       className="h-[100vh] h-[100dvh] max-h-[100dvh] afrisos-dvh afrisos-ios-dvh w-full transition-colors font-sans bg-[#030303] light:bg-[#ECE8DF] text-[var(--afri-text)] flex flex-col items-center justify-start overflow-hidden relative"
@@ -2019,6 +2026,14 @@ function MainAppContent() {
 
       {/* Offline Status Indicator */}
       <OfflineBanner />
+
+      {/* Mini-lecteur audio rapide (strictement réservé au Fondateur, hors tableau de bord Fondateur) */}
+      {isSuperFounder && secondaryView !== 'founder' && !isFounderRoute && (
+        <FounderFloatingAudioPlayer
+          isSuperFounder={isSuperFounder}
+          onOpenStudio={() => openFounderDashboard('audio-studio')}
+        />
+      )}
 
       {/* PWA Direct Installation Banner */}
       <PwaInstallBanner 
@@ -3137,6 +3152,7 @@ function MainAppContent() {
       {/* Pop-up global de félicitations pour les badges civiques nouvellement débloqués */}
       <BadgeCelebrationModal />
     </div>
+    </FounderAudioProvider>
   );
 }
 

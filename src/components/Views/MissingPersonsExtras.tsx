@@ -90,7 +90,7 @@ export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: (
           {enabled ? 'Désactiver' : 'Activer'}
         </button>
       </div>
-      {enabled && <p className="text-[11px] text-emerald-400">Alerte active : {commune}</p>}
+      {enabled && <p className="text-[11px] font-semibold text-emerald-200 light:text-[#0F5132]">Alerte active : {commune}</p>}
     </div>
   );
 };
@@ -112,10 +112,10 @@ export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Pr
   if (!cfg.wallEnabled || items.length === 0) return null;
   return (
     <div className={card}>
-      <div className="flex items-center gap-2 text-sm font-black"><Heart className="w-4 h-4 text-emerald-400" /> Retrouvés grâce à la communauté</div>
-      <p className="text-2xl font-black text-emerald-400">{items.length}</p>
+      <div className="flex items-center gap-2 text-sm font-black"><Heart className="w-4 h-4 text-emerald-300 light:text-[#0F5132]" /> Retrouvés grâce à la communauté</div>
+      <p className="text-2xl font-black text-emerald-300 light:text-[#0F5132]">{items.length}</p>
       <div className="flex flex-wrap gap-2">
-        {items.map(i => <span key={i.id} className="text-[11px] px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">{i.firstNameOrUnknown || 'Une personne'} · {i.city}</span>)}
+        {items.map(i => <span key={i.id} className="text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-500/15 light:bg-emerald-100 text-emerald-100 light:text-[#0F5132] border border-emerald-400/35 light:border-emerald-700/30">{i.firstNameOrUnknown || 'Une personne'} · {i.city}</span>)}
       </div>
     </div>
   );
@@ -151,7 +151,7 @@ export const PosterButton: React.FC<{
     } finally { setBusy(false); }
   }, [item, getToken]);
   return (
-    <button onClick={make} disabled={busy} className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-xs font-bold flex items-center gap-1 disabled:opacity-50">
+    <button onClick={make} disabled={busy} className="py-2 px-3 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-gray-200 light:text-[#171513] text-xs font-bold flex items-center gap-1 disabled:opacity-50">
       {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />} Affiche
     </button>
   );

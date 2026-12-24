@@ -181,7 +181,7 @@ export function registerReferralRoutes(app: Express, deps: ReferralDeps) {
     const reads = await Promise.all(grants.map(async (g) => {
       const m = deps.getAdminDb()!.collection("users").doc(g.uid).collection("tokenWallet").doc("main");
       const c = deps.getAdminDb()!.collection("users").doc(g.uid).collection("tokenWallet").doc("current");
-      const [ms, cs] = await Promise.all([tx.get(m), tx.get(c)]);
+      const [ms, cs] = (await Promise.all([tx.get(m), tx.get(c)])) as unknown as [FirebaseFirestore.DocumentSnapshot, FirebaseFirestore.DocumentSnapshot];
       const bal = ms.exists ? Number(ms.data()?.balance ?? 0) : (cs.exists ? Number(cs.data()?.balance ?? 0) : 0);
       return { g, m, c, bal: Math.floor(Number.isFinite(bal) ? bal : 0) };
     }));

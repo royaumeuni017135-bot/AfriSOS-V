@@ -37,7 +37,8 @@ export type FounderTab =
   | 'home-studio'
   | 'missing-persons'
   | 'community-trust'
-  | 'founder-publications';
+  | 'founder-publications'
+  | 'audio-studio';
 
 export interface AuditLog {
   id: string;
