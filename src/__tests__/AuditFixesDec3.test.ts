@@ -2798,6 +2798,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerProBusinessRoutes', './server/pro/proBusiness'],
       ['registerVerificationRoutes', './server/verification/verificationRoutes'],
       ['registerAvatarCatalogRoutes', './server/avatars/avatarCatalog'],
+      ['registerAvatarTokenGrantRoutes', './server/avatars/avatarTokenGrant'],
       ['registerIntegrityRoutes', './server/integrity/integrityRoutes'],
       ['registerReportAnalyzeRoutes', './server/community/reportAnalyze'],
       ['registerAccountRoutes', './server/account/accountRoutes'],
