@@ -265,6 +265,10 @@ export function registerPhoneRoutes(app: Express, deps: PhoneDeps) {
     }
 
     const normalizedPhone = normalizeCiPhone(String(phone));
+    // Sécurité : un SMS n'est envoyé qu'à un numéro ivoirien valide (+225 et 10 chiffres), comme pour la connexion par téléphone.
+    if (!/^\+225\d{10}$/.test(normalizedPhone)) {
+      return res.status(400).json({ success: false, error: "INVALID_PHONE", message: "Numéro ivoirien invalide (+225 suivi de 10 chiffres)." });
+    }
     const phoneHash = hashPhoneNumber(normalizedPhone);
     const phoneLast3 = getPhoneLast3(normalizedPhone);
 

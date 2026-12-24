@@ -200,9 +200,26 @@ export async function fulfillOfferIfNeeded(db: any, deps: SaspayDeps, orderId: s
   if (!order || order.kind !== "OFFER" || order.status !== "CREDITED") return false;
   if (order.fulfilledAt) return true;
   if (!deps.fulfillOffer) return false;
+  // Sécurité : réservation atomique. Si le webhook et la confirmation arrivent en même temps,
+  // un seul des deux active l'offre (l'autre attend). Une réservation expire au bout de 2 minutes (crash en cours).
+  if (typeof db.runTransaction === "function") {
+    const nowMs = Date.now();
+    const claimed = await db.runTransaction(async (tx: any) => {
+      const cur = await tx.get(ref);
+      const d = cur.exists ? cur.data() : null;
+      if (!d || d.fulfilledAt) return "DONE";
+      const claimMs = Number(d.fulfillClaimedAtMs) || 0;
+      if (claimMs && nowMs - claimMs < 2 * 60 * 1000) return "BUSY";
+      tx.set(ref, { fulfillClaimedAtMs: nowMs }, { merge: true });
+      return "CLAIMED";
+    });
+    if (claimed === "DONE") return true;
+    if (claimed === "BUSY") return false;
+  }
   let ok = false;
   try { ok = await deps.fulfillOffer(order, orderId); } catch (e: any) { console.error("[SasPay offer fulfil]", e?.message || e); }
   if (ok) await ref.set({ fulfilledAt: new Date().toISOString() }, { merge: true });
+  else if (typeof db.runTransaction === "function") await ref.set({ fulfillClaimedAtMs: 0 }, { merge: true });
   return ok;
 }
 
