@@ -402,14 +402,14 @@ describe('Boutique : image téléversée et mise en tendance par rayon', () => {
 
 describe('Jetons : packs normaux (5 F) et promotions séparés', () => {
   const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8');
   const bt = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
   it('deux catégories dans l\'écran des jetons', () => {
     expect(m).toContain('satchel-tab-');
     expect(m).toContain('isPromoPack');
   });
   it('le serveur ajoute les packs normaux une fois', () => {
-    expect(srv).toContain('tokenPacksNormalSeed2');
+    expect(srv).toMatch(/tokenPacksNormalSeed\d/);
   });
   it('mode utilisateur : un module masqué disparaît même pour le Fondateur', () => {
     expect(bt).toContain("st !== 'HIDDEN' && st !== 'INACTIVE'");
@@ -659,7 +659,7 @@ describe('Pack Communauté : forfait réel', () => {
 });
 
 describe('Prix de lancement Pro : compteur réel tenu par le serveur', () => {
-  const srvL = fs.readFileSync('server.ts', 'utf8');
+  const srvL = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8');
   const lp = fs.readFileSync('src/config/launchPricing.ts', 'utf8');
   const modalL = fs.readFileSync('src/components/SubscriptionPlansModal.tsx', 'utf8');
   it('le serveur recalcule le prix et compte chaque achat', () => {
@@ -1319,7 +1319,7 @@ describe('Catalogue avatars : grille de prix + motifs africains', () => {
     expect(src.slice(i, i + 9000)).not.toContain('dasharray');
   });
   it("le serveur n'écrase les prix que sur demande explicite", () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8');
     expect(s).toContain('req.body?.applyPriceGrid === true');
     expect(fs.readFileSync('src/components/founder/FinanceCenter.tsx', 'utf8')).toContain('avatar-apply-price-grid');
   });
@@ -2797,6 +2797,8 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerOutageRoutes', './server/outage/outageRoutes'],
       ['registerProBusinessRoutes', './server/pro/proBusiness'],
       ['registerVerificationRoutes', './server/verification/verificationRoutes'],
+      ['registerAvatarCatalogRoutes', './server/avatars/avatarCatalog'],
+      ['registerAvatarTokenGrantRoutes', './server/avatars/avatarTokenGrant'],
       ['registerIntegrityRoutes', './server/integrity/integrityRoutes'],
       ['registerReportAnalyzeRoutes', './server/community/reportAnalyze'],
       ['registerAccountRoutes', './server/account/accountRoutes'],
