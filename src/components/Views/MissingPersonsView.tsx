@@ -17,7 +17,9 @@ import {
   Clock,
   XCircle,
   Loader2,
-  Lock
+  Lock,
+  X,
+  ImageOff
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -88,18 +90,23 @@ export const GENDER_LABELS: Record<MissingPersonGender, string> = {
   UNKNOWN: 'Non précisé'
 };
 
+const MISSING_PERSON_PHOTO_ALT = 'Photo de la personne recherchée';
+
 export const PrivateMissingPersonPhoto: React.FC<{
   missingId: string;
   photoKey: string;
   alt: string;
   className?: string;
   getToken: () => Promise<string | null>;
-}> = ({ missingId, photoKey, alt, className, getToken }) => {
+  onOpenViewer?: (src: string) => void;
+}> = ({ missingId, photoKey, alt, className, getToken, onOpenViewer }) => {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setSignedUrl(null);
+    setFailed(false);
     async function loadSignedUrl() {
       try {
         const token = await getToken();
@@ -133,21 +140,206 @@ export const PrivateMissingPersonPhoto: React.FC<{
 
   if (failed) {
     return (
-      <div className={`flex items-center justify-center bg-white/5 text-gray-500 text-xs ${className || ''}`}>
-        Photo protégée
+      <div
+        role="img"
+        aria-label={alt || MISSING_PERSON_PHOTO_ALT}
+        className={`flex flex-col items-center justify-center gap-1.5 bg-[#1F1F23] light:bg-[#EAE5D9] text-gray-400 light:text-[#57524D] text-xs font-medium ${className || ''}`}
+      >
+        <ImageOff className="w-5 h-5 opacity-80" />
+        <span>Photo indisponible</span>
       </div>
     );
   }
 
   if (!signedUrl) {
     return (
-      <div className={`flex items-center justify-center bg-white/5 text-gray-400 ${className || ''}`}>
-        <Loader2 className="w-4 h-4 animate-spin" />
+      <div className={`flex items-center justify-center bg-[#1F1F23] light:bg-[#EAE5D9] text-gray-400 light:text-[#57524D] ${className || ''}`}>
+        <Loader2 className="w-5 h-5 animate-spin" />
       </div>
     );
   }
 
-  return <img src={signedUrl} alt={alt} className={className} loading="lazy" />;
+  const imgEl = (
+    <img
+      src={signedUrl}
+      alt={alt || MISSING_PERSON_PHOTO_ALT}
+      className={className}
+      loading="lazy"
+      draggable={false}
+      onError={() => setFailed(true)}
+    />
+  );
+
+  if (!onOpenViewer) return imgEl;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpenViewer(signedUrl)}
+      aria-label="Agrandir la photo de la personne recherchée"
+      className="block w-full h-full p-0 border-0 bg-transparent cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+    >
+      {imgEl}
+    </button>
+  );
+};
+
+const MissingPersonPhotoGallery: React.FC<{
+  missingId: string;
+  photoKeys?: string[];
+  getToken: () => Promise<string | null>;
+  onOpenViewer: (src: string) => void;
+}> = ({ missingId, photoKeys, getToken, onOpenViewer }) => {
+  const keys = Array.isArray(photoKeys) ? photoKeys.filter(Boolean) : [];
+
+  if (keys.length === 0) {
+    return (
+      <div
+        role="img"
+        aria-label={MISSING_PERSON_PHOTO_ALT}
+        className="w-full aspect-[4/3] rounded-xl bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5] flex flex-col items-center justify-center gap-1.5 text-gray-400 light:text-[#57524D] text-xs font-medium"
+      >
+        <ImageOff className="w-6 h-6 opacity-80" />
+        <span>Aucune photo disponible</span>
+      </div>
+    );
+  }
+
+  const [primaryKey, ...secondaryKeys] = keys;
+
+  return (
+    <div className="w-full space-y-2">
+      <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5]">
+        <PrivateMissingPersonPhoto
+          missingId={missingId}
+          photoKey={primaryKey}
+          alt={MISSING_PERSON_PHOTO_ALT}
+          className="w-full h-full object-cover"
+          getToken={getToken}
+          onOpenViewer={onOpenViewer}
+        />
+      </div>
+      {secondaryKeys.length > 0 && (
+        <div className={`grid gap-2 ${secondaryKeys.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          {secondaryKeys.map((key) => (
+            <div
+              key={key}
+              className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5]"
+            >
+              <PrivateMissingPersonPhoto
+                missingId={missingId}
+                photoKey={key}
+                alt={MISSING_PERSON_PHOTO_ALT}
+                className="w-full h-full object-cover"
+                getToken={getToken}
+                onOpenViewer={onOpenViewer}
+              />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const MissingPersonPhotoViewer: React.FC<{
+  src: string;
+  onClose: () => void;
+}> = ({ src, onClose }) => {
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const closedByPopStateRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const stateMarker = { missingPersonPhotoViewer: true };
+    window.history.pushState(stateMarker, '');
+
+    const handlePopState = () => {
+      closedByPopStateRef.current = true;
+      onCloseRef.current();
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseRef.current();
+      }
+    };
+
+    const overlayEl = overlayRef.current;
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 1) e.preventDefault();
+    };
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) e.preventDefault();
+    };
+    const handleGesture = (e: Event) => {
+      e.preventDefault();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    if (overlayEl) {
+      overlayEl.addEventListener('touchmove', handleTouchMove, { passive: false });
+      overlayEl.addEventListener('wheel', handleWheel, { passive: false });
+      overlayEl.addEventListener('gesturestart', handleGesture, { passive: false });
+      overlayEl.addEventListener('gesturechange', handleGesture, { passive: false });
+    }
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+      if (overlayEl) {
+        overlayEl.removeEventListener('touchmove', handleTouchMove);
+        overlayEl.removeEventListener('wheel', handleWheel);
+        overlayEl.removeEventListener('gesturestart', handleGesture);
+        overlayEl.removeEventListener('gesturechange', handleGesture);
+      }
+      if (!closedByPopStateRef.current && window.history.state?.missingPersonPhotoViewer) {
+        window.history.back();
+      }
+    };
+  }, []);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      ref={overlayRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={MISSING_PERSON_PHOTO_ALT}
+      data-testid="missing-photo-viewer"
+      onClick={onClose}
+      className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center p-4 select-none"
+      style={{ touchAction: 'none' }}
+    >
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
+        aria-label="Fermer la photo"
+        className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-[max(1rem,env(safe-area-inset-right,0px))] z-10 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/25 flex items-center justify-center cursor-pointer"
+      >
+        <X className="w-6 h-6" />
+      </button>
+      <img
+        src={src}
+        alt={MISSING_PERSON_PHOTO_ALT}
+        draggable={false}
+        onClick={(e) => e.stopPropagation()}
+        className="max-w-full max-h-full w-full h-full object-contain select-none"
+        style={{ touchAction: 'none' }}
+      />
+    </div>,
+    document.body
+  );
 };
 
 export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
@@ -166,6 +358,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [cityFilter, setCityFilter] = useState<string>('');
   const [filters, setFilters] = useState<MissingFilters>(DEFAULT_MISSING_FILTERS);
   const [detailItem, setDetailItem] = useState<MissingPersonPublicItem | null>(null);
+  const [viewerPhotoSrc, setViewerPhotoSrc] = useState<string | null>(null);
   const isFounderUser = FounderSandboxService.isFounder(user, firebaseUser);
   const [testOn, setTestOn] = useState<boolean>(() => getFounderTestModeForPage('missing'));
   const [verdicts, setVerdicts] = useState<Record<string, TestVerdict>>({});
@@ -541,9 +734,9 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Bandeau obligatoire Police / Secours */}
-        <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-200 light:text-red-900 space-y-2">
+        <div className="p-3.5 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-700/30 text-red-100 light:text-red-900 space-y-2">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-red-400 light:text-red-800 shrink-0 mt-0.5" />
             <p className="text-xs font-bold leading-relaxed">
               AfriSOS ne remplace pas la police. En cas de disparition, préviens d&apos;abord les autorités.
             </p>
@@ -622,14 +815,14 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             </div>
 
             {feedbackMsg && (
-              <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-emerald-500/15 light:bg-emerald-100 border border-emerald-400/40 light:border-emerald-700/40 text-emerald-100 light:text-[#0F5132] font-medium text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{feedbackMsg}</span>
               </div>
             )}
 
             {errorMsg && (
-              <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-red-500/15 light:bg-red-100 border border-red-400/40 light:border-red-700/35 text-red-100 light:text-red-900 font-medium text-xs flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -726,35 +919,27 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <span className="inline-block text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 mb-1">
+                            <span className="inline-block text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 light:bg-amber-100 text-amber-100 light:text-[#6B4200] border border-amber-400/40 light:border-amber-700/40 mb-1">
                               {CATEGORY_LABELS[item.category] || item.category}
                             </span>
                             <h3 className="text-base font-black">
                               {item.firstNameOrUnknown} • {item.approxAge}
                             </h3>
-                            <p className="text-xs text-gray-400">
+                            <p className="text-xs text-gray-400 light:text-[#57524D]">
                               Sexe : {GENDER_LABELS[item.gender] || item.gender}
                             </p>
                           </div>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 light:bg-emerald-100 text-emerald-100 light:text-[#0F5132] border border-emerald-400/40 light:border-emerald-700/35">
                             VÉRIFIÉ
                           </span>
                         </div>
 
-                        {item.photoKeys && item.photoKeys.length > 0 && (
-                          <div className="grid grid-cols-3 gap-2">
-                            {item.photoKeys.map((key) => (
-                              <PrivateMissingPersonPhoto
-                                key={key}
-                                missingId={item.id}
-                                photoKey={key}
-                                alt={item.firstNameOrUnknown}
-                                className="w-full h-28 object-cover rounded-xl border border-white/10"
-                                getToken={getToken}
-                              />
-                            ))}
-                          </div>
-                        )}
+                        <MissingPersonPhotoGallery
+                          missingId={item.id}
+                          photoKeys={item.photoKeys}
+                          getToken={getToken}
+                          onOpenViewer={setViewerPhotoSrc}
+                        />
 
                         <p className="text-xs text-gray-200 light:text-[#171513] leading-relaxed">
                           {item.description}
@@ -769,16 +954,16 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                             <Calendar className="w-3.5 h-3.5 text-amber-400" />
                             Vu(e) le : {item.lastSeenDate}
                           </span>
-                          <span className="font-bold text-red-400">{missingSinceLabel(item.lastSeenDate)}</span>
+                          <span className="font-bold text-red-300 light:text-red-800">{missingSinceLabel(item.lastSeenDate)}</span>
                           {item.policeReportFiled && (
-                            <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-bold">Plainte déposée</span>
+                            <span className="px-2 py-0.5 rounded bg-sky-500/15 light:bg-sky-100 text-sky-100 light:text-sky-950 border border-sky-400/40 light:border-sky-700/35 text-[10px] font-bold">Plainte déposée</span>
                           )}
                         </div>
 
                         <div className="flex items-center gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
                           <button
                             onClick={() => handleOpenTipModal(item)}
-                            className="flex-1 py-2 px-3 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#D4AF37] text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#D4AF37]/25"
+                            className="flex-1 py-2 px-3 rounded-xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/20 border border-[#D4AF37]/40 light:border-[#A98720]/50 text-[#E6C65A] light:text-[#5C4404] text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#D4AF37]/25"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
                             Je l&apos;ai vu(e) / j&apos;ai une info
@@ -829,7 +1014,17 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                             {item.city} — {item.district} • {CATEGORY_LABELS[item.category] || item.category}
                           </p>
                         </div>
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-white/20">
+                        <span
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                            item.status === 'PENDING'
+                              ? 'bg-amber-500/15 light:bg-amber-100 border-amber-400/40 light:border-amber-700/40 text-amber-100 light:text-[#6B4200]'
+                              : item.status === 'APPROVED' || item.status === 'FOUND'
+                              ? 'bg-emerald-500/15 light:bg-emerald-100 border-emerald-400/40 light:border-emerald-700/35 text-emerald-100 light:text-[#0F5132]'
+                              : item.status === 'REJECTED'
+                              ? 'bg-red-500/15 light:bg-red-100 border-red-400/40 light:border-red-700/35 text-red-100 light:text-red-900'
+                              : 'bg-white/10 light:bg-[#EAE5D9] border-white/25 light:border-[#B8B0A0] text-gray-200 light:text-[#171513]'
+                          }`}
+                        >
                           {item.status === 'PENDING' && 'EN ATTENTE DE VALIDATION'}
                           {item.status === 'APPROVED' && 'PUBLIÉE'}
                           {item.status === 'REJECTED' && 'REFUSÉE'}
@@ -839,14 +1034,14 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                       </div>
 
                       {item.status === 'REJECTED' && item.myDeclaration?.rejectionReason && (
-                        <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 flex items-center gap-2">
+                        <div className="p-2.5 rounded-xl bg-red-500/15 light:bg-red-100 border border-red-400/40 light:border-red-700/35 text-xs font-medium text-red-100 light:text-red-900 flex items-center gap-2">
                           <XCircle className="w-4 h-4 shrink-0" />
                           <span>Motif du refus : {item.myDeclaration.rejectionReason}</span>
                         </div>
                       )}
 
                       {item.status === 'PENDING' && (
-                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-center gap-2">
+                        <div className="p-2.5 rounded-xl bg-amber-500/15 light:bg-amber-100 border border-amber-400/40 light:border-amber-700/40 text-xs font-medium text-amber-100 light:text-[#6B4200] flex items-center gap-2">
                           <Clock className="w-4 h-4 shrink-0" />
                           <span>
                             Ta fiche est en attente : elle n&apos;est visible par aucun autre citoyen tant qu&apos;elle n&apos;est pas validée.
@@ -854,16 +1049,23 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                         </div>
                       )}
 
+                      <MissingPersonPhotoGallery
+                        missingId={item.id}
+                        photoKeys={item.photoKeys}
+                        getToken={getToken}
+                        onOpenViewer={setViewerPhotoSrc}
+                      />
+
                       {item.tips && item.tips.length > 0 && (
-                        <div className="space-y-1.5 pt-2 border-t border-white/10">
-                          <p className="text-[11px] font-bold text-[#D4AF37]">
+                        <div className="space-y-1.5 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
+                          <p className="text-[11px] font-bold text-[#E6C65A] light:text-[#6E5306]">
                             Informations reçues ({item.tips.length}) :
                           </p>
                           {item.tips.map((t) => (
-                            <div key={t.id} className="p-2.5 rounded-xl bg-white/5 text-xs space-y-1">
+                            <div key={t.id} className="p-2.5 rounded-xl bg-white/5 light:bg-[#F7F4EC] text-xs space-y-1">
                               <p>{t.message}</p>
                               {t.seenDistrict && (
-                                <p className="text-[10px] text-gray-400">Lieu signalé : {t.seenDistrict}</p>
+                                <p className="text-[10px] text-gray-400 light:text-[#57524D]">Lieu signalé : {t.seenDistrict}</p>
                               )}
                             </div>
                           ))}
@@ -873,7 +1075,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                       <div className="pt-2 flex justify-end">
                         <button
                           onClick={() => handleWithdrawFiche(item.id)}
-                          className="px-3 py-1.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-bold flex items-center gap-1.5 hover:bg-red-500/25"
+                          className="px-3 py-1.5 rounded-xl bg-red-500/15 light:bg-red-100 border border-red-400/40 light:border-red-700/35 text-red-100 light:text-red-900 text-xs font-bold flex items-center gap-1.5 hover:bg-red-500/25 light:hover:bg-red-200"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Retirer ma fiche
@@ -1109,13 +1311,13 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     {photoKeys.map((k, idx) => (
                       <span
                         key={k}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[11px] text-emerald-300"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 light:bg-emerald-100 border border-emerald-400/40 light:border-emerald-700/35 text-[11px] font-medium text-emerald-100 light:text-[#0F5132]"
                       >
                         Photo #{idx + 1} prête
                         <button
                           type="button"
                           onClick={() => setPhotoKeys((prev) => prev.filter((item) => item !== k))}
-                          className="text-red-300 hover:text-red-200 ml-1"
+                          className="text-red-200 light:text-red-800 hover:text-red-100 ml-1"
                         >
                           ×
                         </button>
@@ -1125,14 +1327,14 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 </div>
 
                 {/* Case obligatoire de certification */}
-                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 cursor-pointer">
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-500/15 light:bg-amber-100 border border-amber-400/40 light:border-amber-700/40 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={certifiedAccurate}
                     onChange={(e) => setCertifiedAccurate(e.target.checked)}
                     className="mt-0.5"
                   />
-                  <span className="text-xs text-amber-200 light:text-amber-900 font-semibold leading-relaxed">
+                  <span className="text-xs text-amber-100 light:text-[#6B4200] font-semibold leading-relaxed">
                     Je certifie que ces informations sont vraies. Une fausse déclaration peut entraîner la suppression de mon compte.
                   </span>
                 </label>
@@ -1168,13 +1370,12 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               </div>
               <button type="button" aria-label="Fermer" onClick={() => setDetailItem(null)} className="w-10 h-10 rounded-full bg-white/10 light:bg-black/5 font-black">✕</button>
             </div>
-            {detailItem.photoKeys?.length > 0 && (
-              <div className="grid grid-cols-2 gap-2">
-                {detailItem.photoKeys.map((key) => (
-                  <PrivateMissingPersonPhoto key={key} missingId={detailItem.id} photoKey={key} alt={detailItem.firstNameOrUnknown} className="w-full h-40 object-cover rounded-xl" getToken={getToken} />
-                ))}
-              </div>
-            )}
+            <MissingPersonPhotoGallery
+              missingId={detailItem.id}
+              photoKeys={detailItem.photoKeys}
+              getToken={getToken}
+              onOpenViewer={setViewerPhotoSrc}
+            />
             <p className="text-sm leading-relaxed">{detailItem.description}</p>
             <ul className="text-xs space-y-1 text-gray-300 light:text-[#171513]">
               <li>Sexe : {GENDER_LABELS[detailItem.gender] || detailItem.gender}</li>
@@ -1286,6 +1487,12 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             </div>
           </form>
         </div>
+      )}
+      {viewerPhotoSrc && (
+        <MissingPersonPhotoViewer
+          src={viewerPhotoSrc}
+          onClose={() => setViewerPhotoSrc(null)}
+        />
       )}
     </div>
   );
