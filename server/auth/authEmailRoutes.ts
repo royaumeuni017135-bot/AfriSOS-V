@@ -9,7 +9,12 @@ export interface AuthEmailRoutesDeps {
   getClientIpAddress: (req: express.Request) => string;
 }
 
-export function registerAuthEmailRoutes(app: Express, deps: AuthEmailRoutesDeps) {
+/**
+ * Fabrique les deux gestionnaires d'e-mails d'authentification.
+ * Séparée de l'enregistrement des routes pour que server.ts puisse continuer
+ * à exporter les gestionnaires (utilisés directement par les tests).
+ */
+export function createAuthEmailHandlers(deps: AuthEmailRoutesDeps) {
   // fonctions hissées de server.ts : wrappers paresseux
   const authenticateFirebaseRequest = (...a: any[]): any => (deps.authenticateFirebaseRequest as any)(...a);
   const consumeFirestoreRateLimit = (...a: any[]): any => (deps.consumeFirestoreRateLimit as any)(...a);
@@ -368,6 +373,12 @@ async function handleSendVerificationEmail(req: express.Request, res: express.Re
     });
   }
 }
+
+  return { handlePasswordResetEmail, handleSendVerificationEmail };
+}
+
+export function registerAuthEmailRoutes(app: Express, deps: AuthEmailRoutesDeps) {
+  const { handlePasswordResetEmail, handleSendVerificationEmail } = createAuthEmailHandlers(deps);
 
   // 11b. POST /api/auth/send-verification-email : Envoi souverain de l'e-mail de validation d'adresse via Resend
   app.post("/api/auth/send-verification-email", handleSendVerificationEmail);

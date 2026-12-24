@@ -72,6 +72,7 @@ import { registerReportAnalyzeRoutes } from "./server/community/reportAnalyze";
 import { registerAvatarCatalogRoutes } from "./server/avatars/avatarCatalog";
 import { registerAvatarTokenGrantRoutes } from "./server/avatars/avatarTokenGrant";
 import { registerFounderBackfillRoutes } from "./server/identity/founderBackfillRoutes";
+import { createAuthEmailHandlers } from "./server/auth/authEmailRoutes";
 import { registerAuthEmailRoutes } from "./server/auth/authEmailRoutes";
 import { registerAccountRoutes } from "./server/account/accountRoutes";
 import { registerServiceRequestRoutes } from "./server/services/serviceRequests";
@@ -11226,6 +11227,15 @@ async function googleSessionPasswordStepOk(uid: string, authTime: number): Promi
   }
   return false;
 }
+
+// Gestionnaires d'e-mails d'authentification (module server/auth/authEmailRoutes.ts), exportés pour les tests.
+export const { handlePasswordResetEmail, handleSendVerificationEmail } = createAuthEmailHandlers({
+  getAdminDb: () => adminDb,
+  getAdminAuth: () => adminAuth,
+  authenticateFirebaseRequest: (req: express.Request) => authenticateFirebaseRequest(req),
+  consumeFirestoreRateLimit: (...a: [any, any]) => consumeFirestoreRateLimit(...a),
+  getClientIpAddress: (req: express.Request) => getClientIpAddress(req)
+});
 
 async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid: string; email?: string; picture?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null> {
   const authHeader = req.headers.authorization;
