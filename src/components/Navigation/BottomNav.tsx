@@ -231,7 +231,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         className={
           isFixedMode
             ? 'w-full flex flex-col items-center'
-            : 'ml-3 sm:ml-5 w-[min(calc(100vw-5.5rem),308px)] flex flex-col items-center'
+            : 'ml-3 sm:ml-5 w-auto max-w-[calc(100vw-5.5rem)] flex flex-col items-center'
         }
       >
         {/* Barre de navigation : Mode Fixe en bas vs Mode Flottant */}
@@ -251,11 +251,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             className={
               isFixedMode
                 ? 'flex items-center justify-between w-full max-w-md mx-auto relative min-h-[48px] h-12 px-0.5'
-                : 'grid grid-cols-[1fr_auto_1fr] items-center w-full relative min-h-[44px] h-11'
+                : 'flex items-center justify-center gap-0.5 sm:gap-1 w-auto relative min-h-[44px] h-11'
             }
           >
-            {/* Groupe gauche en mode flottant : Accueil + Carte (sans jamais décaler Signaler) */}
-            <div className={isFixedMode ? 'contents' : 'flex items-center justify-end gap-0.5 sm:gap-1 min-w-0'}>
+            {/* Groupe gauche : Accueil + Carte */}
+            <div className="contents">
               {/* 1. Accueil */}
               {showHome && (
                 <button
@@ -305,7 +305,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             </div>
             {/* 3. Signaler (Bouton central mis en relief, rond doré légèrement sorti de la barre — strictement centré en mode flottant) */}
             {showReport ? (
-              <div className={`relative -top-5 flex flex-col items-center w-14 shrink-0 ${isFixedMode ? '' : 'mx-0.5 sm:mx-1 justify-self-center'}`}>
+              <div className={`relative -top-5 flex flex-col items-center w-14 shrink-0 ${isFixedMode ? '' : 'mx-0.5'}`}>
                 <button
                   type="button"
                   data-testid="nav-report-button"
@@ -337,8 +337,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             ) : !isFixedMode ? (
               <div />
             ) : null}
-            {/* Groupe droit en mode flottant : Personnes disparues / favori + Notifications */}
-            <div className={isFixedMode ? 'contents' : 'flex items-center justify-start gap-0.5 sm:gap-1 min-w-0'}>
+            {/* Groupe droit : Personnes disparues / favori + Notifications */}
+            <div className="contents">
               {/* 4. Sentinelles (uniquement si le module sentinel est ACTIVE) */}
               {showSentinel && (
                 <button

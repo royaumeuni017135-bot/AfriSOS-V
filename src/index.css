@@ -1462,3 +1462,39 @@ html.afri-reduce-motion .afri-wp-particle { display: none !important; }
   font-size: 12px !important;
   line-height: 1.4 !important;
 }
+
+/* ===================================================================== */
+/* EFFET PREMIUM : VOILE D'OMBRE PROFOND SUR MODALES / BOTTOM SHEETS     */
+/* ET OMBRES FLOTTANTES SUR LES CONTENEURS DE MODULES                    */
+/* ===================================================================== */
+.fixed.inset-0.bg-black\/40,
+.fixed.inset-0.bg-black\/50,
+.fixed.inset-0.bg-black\/60,
+.fixed.inset-0.bg-black\/70,
+.fixed.inset-0.bg-black\/75,
+.fixed.inset-0.bg-black\/80,
+.fixed.inset-0.bg-black\/85 {
+  background-color: rgba(0, 0, 0, 0.9) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+
+/* Les fenêtres centrées ou feuilles qui montent du bas projettent une vraie ombre de profondeur */
+.fixed.inset-0[role="dialog"] > div,
+[data-testid="founder-modules-drawer-modal"] > div:last-child {
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(212, 175, 55, 0.14);
+}
+
+/* Cartes & conteneurs du Tableau de bord Fondateur : relief flottant subtil */
+[data-testid="founder-center"] .rounded-2xl.border,
+[data-testid="founder-center"] .rounded-3xl.border,
+[data-testid="founder-audio-studio"] .rounded-2xl.border {
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.72), 0 2px 8px -2px rgba(0, 0, 0, 0.45);
+}
+
+.light [data-testid="founder-center"] .rounded-2xl.border,
+.light [data-testid="founder-center"] .rounded-3xl.border,
+.light [data-testid="founder-audio-studio"] .rounded-2xl.border {
+  box-shadow: 0 12px 28px -12px rgba(23, 21, 19, 0.2), 0 2px 8px -2px rgba(23, 21, 19, 0.1);
+}
+

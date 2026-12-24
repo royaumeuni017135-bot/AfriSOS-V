@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { PublicationService } from '../services/PublicationService';
-import { useSupremeFounderClaim, isSupremeFounder } from '../config/founder';
+import { useSupremeFounderClaim, isSupremeFounder, isBlacklistedFounderEmail } from '../config/founder';
 import { founderModeExpiresAt, isFounderModeActive, subscribeFounderMode } from '../utils/founderMode';
 
 /** true tant que le mode Fondateur est activé (12 h max) ; revient seul à false à l'échéance. */
@@ -28,7 +28,17 @@ export function useIsRealFounder(): boolean {
   const claim = useSupremeFounderClaim();
   return useMemo(() => {
     if (isGuest) return false;
-    if (claim || isSupremeFounder(firebaseUser || user)) return true;
-    return PublicationService.isFounder(firebaseUser?.email || user?.email, firebaseUser || user);
+    if (
+      isBlacklistedFounderEmail(firebaseUser?.email || user?.email) ||
+      isBlacklistedFounderEmail(firebaseUser) ||
+      isBlacklistedFounderEmail(user)
+    ) {
+      return false;
+    }
+    if (claim || isSupremeFounder(firebaseUser) || isSupremeFounder(user)) return true;
+    return (
+      PublicationService.isFounder(firebaseUser?.email, firebaseUser) ||
+      PublicationService.isFounder(user?.email, user)
+    );
   }, [claim, firebaseUser, user, isGuest]);
 }

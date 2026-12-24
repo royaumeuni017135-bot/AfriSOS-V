@@ -1,7 +1,7 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from '../config/firebase';
 
-export type FounderAudioSourceType = 'url' | 'upload' | 'recording';
+export type FounderAudioSourceType = 'url' | 'upload' | 'github';
 export type FounderAudioLoopMode = 'all' | 'one' | 'none';
 
 export interface FounderAudioTrack {
@@ -11,6 +11,8 @@ export interface FounderAudioTrack {
   rank: number;
   sourceType: FounderAudioSourceType;
   audioUrl: string;
+  githubPath?: string;
+  githubRepo?: string;
   localBlobId?: string;
   mimeType?: string;
   fileName?: string;
@@ -77,6 +79,66 @@ export function isValidAudioUrl(raw: string): boolean {
   }
 }
 
+export function resolveGithubAudioUrl(rawPath: string, rawRepo?: string): string {
+  const pathVal = (rawPath || '').trim();
+  const repoVal = (rawRepo || '').trim();
+  if (!pathVal) return '';
+
+  // 1. Lien complet github.com/.../blob/... ou /raw/... -> conversion automatique en raw.githubusercontent.com
+  const ghBlobMatch = pathVal.match(
+    /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/([^/]+)\/(.+)$/i
+  );
+  if (ghBlobMatch) {
+    const [, owner, repo, branch, filePath] = ghBlobMatch;
+    const cleanFilePath = filePath.split('#')[0].replace(/[?&]raw=(?:1|true)$/i, '');
+    return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${cleanFilePath}`;
+  }
+
+  // 2. Déjà une URL directe (raw.githubusercontent.com ou https://)
+  if (/^https?:\/\//i.test(pathVal)) {
+    return pathVal;
+  }
+
+  // 3. Syntaxe compacte github:owner/repo/branch/path
+  if (/^github:/i.test(pathVal)) {
+    const rest = pathVal.replace(/^github:/i, '').replace(/^\/+/, '');
+    const parts = rest.split('/').filter(Boolean);
+    if (parts.length >= 4) {
+      const [owner, repo, branch, ...fileParts] = parts;
+      return `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${fileParts.join('/')}`;
+    }
+    if (parts.length === 3) {
+      const [owner, repo, ...fileParts] = parts;
+      return `https://raw.githubusercontent.com/${owner}/${repo}/main/${fileParts.join('/')}`;
+    }
+  }
+
+  // 4. Si un dépôt GitHub est renseigné (ex: utilisateur/depot ou utilisateur/depot@branche)
+  if (repoVal) {
+    let cleanRepo = repoVal
+      .replace(/^https?:\/\/(?:www\.)?github\.com\//i, '')
+      .replace(/\.git$/i, '')
+      .replace(/^\/+|\/+$/g, '');
+    let branch = 'main';
+    if (cleanRepo.includes('@')) {
+      const [rPart, bPart] = cleanRepo.split('@');
+      cleanRepo = rPart.trim();
+      if (bPart?.trim()) branch = bPart.trim();
+    }
+    const cleanFile = pathVal.replace(/^\.\//, '').replace(/^\/+/, '');
+    if (cleanRepo.includes('/') && cleanFile) {
+      return `https://raw.githubusercontent.com/${cleanRepo}/${branch}/${cleanFile}`;
+    }
+  }
+
+  // 5. Chemin relatif dans le projet GitHub (ex: public/audio/son.mp3 ou audio/son.mp3 -> /audio/son.mp3)
+  let cleanLocal = pathVal.replace(/^\.\//, '').replace(/^\/+/, '');
+  if (cleanLocal.startsWith('public/')) {
+    cleanLocal = cleanLocal.slice('public/'.length);
+  }
+  return cleanLocal ? `/${cleanLocal}` : '';
+}
+
 export function normalizePlaylist(raw: unknown): FounderAudioPlaylist {
   if (!raw || typeof raw !== 'object') {
     return createDefaultPlaylist();
@@ -85,23 +147,39 @@ export function normalizePlaylist(raw: unknown): FounderAudioPlaylist {
   const rawTracks: unknown[] = Array.isArray(obj.tracks) ? obj.tracks : [];
   const cleanedTracks: FounderAudioTrack[] = rawTracks
     .filter((t): t is Partial<FounderAudioTrack> => Boolean(t && typeof t === 'object'))
-    .map((t, idx) => ({
-      id: typeof t.id === 'string' && t.id.trim() ? t.id : `trk_${idx + 1}`,
-      title: typeof t.title === 'string' ? t.title.slice(0, 120) : '',
-      artist: typeof t.artist === 'string' ? t.artist.slice(0, 100) : '',
-      rank: Number.isFinite(Number(t.rank)) && Number(t.rank) >= 1 ? Math.floor(Number(t.rank)) : idx + 1,
-      sourceType:
-        t.sourceType === 'upload' || t.sourceType === 'recording' || t.sourceType === 'url'
+    .map((t, idx) => {
+      const githubPath = typeof t.githubPath === 'string' ? t.githubPath.trim().slice(0, 1000) : undefined;
+      const githubRepo = typeof t.githubRepo === 'string' ? t.githubRepo.trim().slice(0, 200) : undefined;
+      const sourceType: FounderAudioSourceType =
+        t.sourceType === 'upload' || t.sourceType === 'github' || t.sourceType === 'url'
           ? t.sourceType
-          : 'url',
-      audioUrl: typeof t.audioUrl === 'string' ? t.audioUrl.trim().slice(0, 2000) : '',
-      localBlobId: typeof t.localBlobId === 'string' ? t.localBlobId : undefined,
-      mimeType: typeof t.mimeType === 'string' ? t.mimeType : undefined,
-      fileName: typeof t.fileName === 'string' ? t.fileName.slice(0, 180) : undefined,
-      durationSec: Number.isFinite(Number(t.durationSec)) ? Math.max(0, Number(t.durationSec)) : undefined,
-      hidden: Boolean(t.hidden),
-      createdAt: typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString()
-    }));
+          : githubPath
+          ? 'github'
+          : t.localBlobId
+          ? 'upload'
+          : 'url';
+      const rawUrl = typeof t.audioUrl === 'string' ? t.audioUrl.trim().slice(0, 2000) : '';
+      const resolvedUrl =
+        sourceType === 'github' && githubPath
+          ? resolveGithubAudioUrl(githubPath, githubRepo) || rawUrl
+          : rawUrl;
+      return {
+        id: typeof t.id === 'string' && t.id.trim() ? t.id : `trk_${idx + 1}`,
+        title: typeof t.title === 'string' ? t.title.slice(0, 120) : '',
+        artist: typeof t.artist === 'string' ? t.artist.slice(0, 100) : '',
+        rank: Number.isFinite(Number(t.rank)) && Number(t.rank) >= 1 ? Math.floor(Number(t.rank)) : idx + 1,
+        sourceType,
+        audioUrl: resolvedUrl,
+        githubPath,
+        githubRepo,
+        localBlobId: typeof t.localBlobId === 'string' ? t.localBlobId : undefined,
+        mimeType: typeof t.mimeType === 'string' ? t.mimeType : undefined,
+        fileName: typeof t.fileName === 'string' ? t.fileName.slice(0, 180) : undefined,
+        durationSec: Number.isFinite(Number(t.durationSec)) ? Math.max(0, Number(t.durationSec)) : undefined,
+        hidden: Boolean(t.hidden),
+        createdAt: typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString()
+      };
+    });
 
   while (cleanedTracks.length < 3) {
     cleanedTracks.push(createEmptyTrackSlot(cleanedTracks.length + 1));
@@ -127,10 +205,20 @@ export function sortTracksByRank(tracks: FounderAudioTrack[]): FounderAudioTrack
   });
 }
 
+export function getTrackResolvedUrl(track: FounderAudioTrack): string {
+  if (track.sourceType === 'github' && track.githubPath) {
+    const gh = resolveGithubAudioUrl(track.githubPath, track.githubRepo);
+    if (gh) return gh;
+  }
+  return track.audioUrl || '';
+}
+
 export function getPlayableTracks(playlist: FounderAudioPlaylist): FounderAudioTrack[] {
-  return sortTracksByRank(playlist.tracks).filter(
-    (t) => !t.hidden && (Boolean(t.audioUrl && isValidAudioUrl(t.audioUrl)) || Boolean(t.localBlobId))
-  );
+  return sortTracksByRank(playlist.tracks).filter((t) => {
+    if (t.hidden) return false;
+    const url = getTrackResolvedUrl(t);
+    return (Boolean(url) && isValidAudioUrl(url)) || Boolean(t.localBlobId);
+  });
 }
 
 export function formatAudioTime(seconds: number): string {
@@ -160,11 +248,16 @@ function openAudioDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveLocalAudioBlob(blobId: string, blob: Blob): Promise<void> {
+export async function saveLocalAudioBlob(blobId: string, blob: Blob, mimeType?: string): Promise<void> {
+  const cleanMime = (mimeType || blob.type || 'audio/mpeg').split(';')[0].trim().toLowerCase();
+  const normalizedBlob =
+    blob.type && blob.type.toLowerCase().startsWith('audio/')
+      ? blob
+      : new Blob([blob], { type: cleanMime });
   const database = await openAudioDb();
   return new Promise((resolve, reject) => {
     const tx = database.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).put(blob, blobId);
+    tx.objectStore(IDB_STORE).put(normalizedBlob, blobId);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('Erreur écriture audio local'));
   });
@@ -172,28 +265,7 @@ export async function saveLocalAudioBlob(blobId: string, blob: Blob): Promise<vo
 
 const blobUrlCache = new Map<string, string>();
 
-export async function getLocalAudioBlobUrl(blobId: string): Promise<string | null> {
-  if (blobUrlCache.has(blobId)) {
-    return blobUrlCache.get(blobId)!;
-  }
-  try {
-    const database = await openAudioDb();
-    const blob: Blob | undefined = await new Promise((resolve, reject) => {
-      const tx = database.transaction(IDB_STORE, 'readonly');
-      const req = tx.objectStore(IDB_STORE).get(blobId);
-      req.onsuccess = () => resolve(req.result as Blob | undefined);
-      req.onerror = () => reject(req.error);
-    });
-    if (!blob) return null;
-    const url = URL.createObjectURL(blob);
-    blobUrlCache.set(blobId, url);
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-export async function deleteLocalAudioBlob(blobId: string): Promise<void> {
+export function invalidateLocalAudioBlobUrl(blobId: string): void {
   const existing = blobUrlCache.get(blobId);
   if (existing) {
     try {
@@ -203,6 +275,40 @@ export async function deleteLocalAudioBlob(blobId: string): Promise<void> {
     }
     blobUrlCache.delete(blobId);
   }
+}
+
+export async function getLocalAudioBlobUrl(blobId: string, mimeTypeHint?: string): Promise<string | null> {
+  if (blobUrlCache.has(blobId)) {
+    return blobUrlCache.get(blobId)!;
+  }
+  try {
+    const database = await openAudioDb();
+    const raw: Blob | ArrayBuffer | undefined = await new Promise((resolve, reject) => {
+      const tx = database.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(blobId);
+      req.onsuccess = () => resolve(req.result as Blob | ArrayBuffer | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (!raw) return null;
+    const cleanHint = (mimeTypeHint || 'audio/mpeg').split(';')[0].trim().toLowerCase();
+    let blob: Blob;
+    if (raw instanceof Blob) {
+      blob = raw.type && raw.type.toLowerCase().startsWith('audio/')
+        ? raw
+        : new Blob([raw], { type: cleanHint });
+    } else {
+      blob = new Blob([raw], { type: cleanHint });
+    }
+    const url = URL.createObjectURL(blob);
+    blobUrlCache.set(blobId, url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteLocalAudioBlob(blobId: string): Promise<void> {
+  invalidateLocalAudioBlobUrl(blobId);
   try {
     const database = await openAudioDb();
     await new Promise<void>((resolve, reject) => {
@@ -222,10 +328,24 @@ export async function uploadFounderAudioAsset(
   fileName: string,
   mimeType: string
 ): Promise<{ audioUrl: string; localBlobId?: string; storage: 'r2' | 'local'; fileName: string; mimeType: string }> {
-  const cleanMime = (mimeType || fileOrBlob.type || 'audio/mpeg').split(';')[0].trim().toLowerCase();
   const safeName = fileName || `piste-${Date.now()}.mp3`;
+  const inferredMimeFromExt = (() => {
+    const lower = safeName.toLowerCase();
+    if (lower.endsWith('.wav')) return 'audio/wav';
+    if (lower.endsWith('.ogg')) return 'audio/ogg';
+    if (lower.endsWith('.m4a')) return 'audio/mp4';
+    if (lower.endsWith('.aac')) return 'audio/aac';
+    if (lower.endsWith('.flac')) return 'audio/flac';
+    if (lower.endsWith('.webm')) return 'audio/webm';
+    return 'audio/mpeg';
+  })();
+  const rawMime = (mimeType || fileOrBlob.type || inferredMimeFromExt).split(';')[0].trim().toLowerCase();
+  const cleanMime = rawMime.startsWith('audio/') ? rawMime : inferredMimeFromExt;
 
-  // Toujours tenter le téléversement serveur R2 authentifié (Fondateur uniquement)
+  // Toujours sauvegarder une copie locale IndexedDB pour une lecture immédiate garantie
+  const localBlobId = `fa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  // Tenter le téléversement serveur R2 authentifié (Fondateur uniquement)
   try {
     const currentUser = auth?.currentUser;
     const token = currentUser ? await currentUser.getIdToken() : null;
@@ -268,8 +388,18 @@ export async function uploadFounderAudioAsset(
     // Repli propre vers stockage local IndexedDB
   }
 
-  const localBlobId = `fa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  await saveLocalAudioBlob(localBlobId, fileOrBlob);
+  await saveLocalAudioBlob(localBlobId, fileOrBlob, cleanMime);
+  // Pré-chauffer immédiatement l'URL blob en mémoire pour une lecture instantanée au premier clic
+  try {
+    const typedBlob =
+      fileOrBlob.type && fileOrBlob.type.toLowerCase().startsWith('audio/')
+        ? fileOrBlob
+        : new Blob([fileOrBlob], { type: cleanMime });
+    const immediateUrl = URL.createObjectURL(typedBlob);
+    blobUrlCache.set(localBlobId, immediateUrl);
+  } catch {
+    // ignore
+  }
   return {
     audioUrl: '',
     localBlobId,
@@ -369,6 +499,8 @@ export const FounderAudioService = {
           hidden: Boolean(t.hidden),
           createdAt: t.createdAt
         };
+        if (t.githubPath) obj.githubPath = t.githubPath;
+        if (t.githubRepo) obj.githubRepo = t.githubRepo;
         if (t.localBlobId) obj.localBlobId = t.localBlobId;
         if (t.mimeType) obj.mimeType = t.mimeType;
         if (t.fileName) obj.fileName = t.fileName;

@@ -13,6 +13,7 @@ import { getDisabledFonts, getStoredFontFamily, getStoredTextSize, saveFontFamil
 import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
 import { PushNotificationService, type PushStatus } from '../../services/PushNotificationService';
 import { subscribeToContactSettings, type AppContactSettings } from '../../services/contactConfigService';
+import { useFounderBottomBarStyle } from '../../utils/founderNavStyle';
 
 // Mêmes polices, mêmes noms et mêmes exemples que dans les Paramètres de l'application normale.
 const FONT_OPTIONS: { id: FontFamily; label: string; sample: string }[] = [
@@ -109,6 +110,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   const [openSection, setOpenSection] = useState<string | null>(null);
   const toggleSection = useCallback((id: string) => setOpenSection((cur) => (cur === id ? null : id)), []);
   const [font, setFont] = useState<FontFamily>(() => getStoredFontFamily());
+  const [founderBarStyle, setFounderBarStyle] = useFounderBottomBarStyle();
   const [disabledFonts] = useState<string[]>(() => { try { return getDisabledFonts(); } catch { return []; } });
   const [textSize, setTextSize] = useState<TextSize>(() => getStoredTextSize());
   const handleTextSize = useCallback((t: TextSize) => {
@@ -325,13 +327,13 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   return createPortal(
     <div
       data-testid="founder-settings-panel"
-      className="fixed inset-0 z-[10000] flex items-start sm:items-center justify-center p-4 bg-black/70 backdrop-blur-lg"
+      className="fixed inset-0 z-[10000] flex items-start sm:items-center justify-center p-4 bg-black/92 backdrop-blur-lg"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm mt-14 sm:mt-0 max-h-[85vh] overflow-y-auto rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/40 p-5 space-y-4 text-white"
+        className="w-full max-w-sm mt-14 sm:mt-0 max-h-[85vh] overflow-y-auto rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/40 p-5 space-y-4 text-white shadow-[0_26px_90px_rgba(0,0,0,0.96)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
@@ -401,6 +403,31 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
                 aria-pressed={textSize === id}
                 data-testid={`founder-settings-textsize-${id}`}
                 className={`min-h-[44px] rounded-lg border text-[12px] font-bold cursor-pointer ${textSize === id ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="py-2 border-t border-white/10" data-testid="founder-settings-bar-style">
+          <span className="text-[12px] text-gray-300 font-medium block mb-2">Barre du bas (Tableau de bord)</span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {([
+              ['docked', 'Collée (ultra-fine)'],
+              ['floating', 'Flottante']
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setFounderBarStyle(id)}
+                aria-pressed={founderBarStyle === id}
+                data-testid={`founder-settings-barstyle-${id}`}
+                className={`min-h-[42px] rounded-lg border text-[12px] font-bold cursor-pointer ${
+                  founderBarStyle === id
+                    ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]'
+                    : 'border-white/15 text-gray-300'
+                }`}
               >
                 {label}
               </button>
