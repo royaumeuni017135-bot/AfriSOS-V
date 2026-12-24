@@ -1967,7 +1967,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* En-tête du fil */}
         <div className="flex items-center justify-between px-1 gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
+            <Radio className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <h2
               className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider truncate"
               title="Dans ton quartier"
@@ -2113,7 +2113,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     );
 
   return (
-    <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4 animate-in fade-in duration-200">
+    <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4">
       {/* TOAST FLOTTANT */}
       {toastMessage && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">

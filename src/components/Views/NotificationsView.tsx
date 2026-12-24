@@ -1,11 +1,11 @@
 import React from 'react';
 import { CityPreset } from '../../types';
-import { InboxView } from './InboxView';
+import { InboxView, NotificationContextTarget } from './InboxView';
 
 interface NotificationsViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications', params?: any) => void;
+  onNavigate?: (target: NotificationContextTarget, params?: any) => void;
 }
 
 export const NotificationsView: React.FC<NotificationsViewProps> = (props) => {

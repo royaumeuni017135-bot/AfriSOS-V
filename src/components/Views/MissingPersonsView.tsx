@@ -77,6 +77,8 @@ interface MissingPersonsViewProps {
   onBack: () => void;
   defaultCity?: string;
   onNotify?: (msg: string) => void;
+  initialMissingId?: string | null;
+  onInitialMissingHandled?: () => void;
 }
 
 export const CATEGORY_LABELS: Record<MissingPersonCategory, string> = {
@@ -353,7 +355,9 @@ const MissingPersonPhotoViewer: React.FC<{
 export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   onBack,
   defaultCity = '',
-  onNotify
+  onNotify,
+  initialMissingId = null,
+  onInitialMissingHandled
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal, user } = useAuth();
   const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'guide'>('public');
@@ -469,6 +473,18 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   useEffect(() => {
     fetchFiches();
   }, [fetchFiches]);
+
+  useEffect(() => {
+    if (!initialMissingId) return;
+    const matchPublic = items.find((it) => it.id === initialMissingId);
+    const matchMine = myItems.find((it) => it.id === initialMissingId);
+    const match = matchPublic || matchMine;
+    if (match) {
+      if (!matchPublic && matchMine) setActiveTab('mine');
+      setDetailItem(match);
+      onInitialMissingHandled?.();
+    }
+  }, [initialMissingId, items, myItems, onInitialMissingHandled]);
 
   useEffect(() => {
     if (isGuest || !firebaseUser) return;

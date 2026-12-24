@@ -1,7 +1,8 @@
 import { useBarSlot } from '../../hooks/useBarSlot';
 import { NAV_SLOT_OPTIONS } from '../../config/navSlot';
 import { NAV_SLOT_ICONS } from './navSharedIcons';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useAuth } from '../../context/AuthContext';
@@ -78,6 +79,20 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const [showFounderMenu, setShowFounderMenu] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCircleCollapsed, setIsCircleCollapsed] = useState(false);
+  const [dragOffsetX, setDragOffsetX] = useState(0);
+  const [isDraggingBar, setIsDraggingBar] = useState(false);
+  const gestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    currentX: number;
+    lockedAxis: 'x' | 'y' | null;
+    source: 'bar' | 'circle';
+    moved: boolean;
+  } | null>(null);
+  const suppressClickSourceRef = useRef<'bar' | 'circle' | null>(null);
+  const suppressTimerRef = useRef<number | null>(null);
   const [isPopupBlockingNav, setIsPopupBlockingNav] = useState(false);
   const [studioNavConfig, setStudioNavConfig] = useState<HomeNavigationConfig>(
     DEFAULT_HOME_STUDIO_CONFIG.navigation
@@ -112,10 +127,22 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   // Si la barre passe en mode collée au bas (fixed) ou si le pliage est désactivé, s'assurer qu'elle reste dépliée
   useEffect(() => {
-    if ((isFixedMode || !showCollapseToggle) && isCollapsed) {
+    if ((isFixedMode || !showCollapseToggle) && (isCollapsed || isCircleCollapsed || isDraggingBar || dragOffsetX !== 0)) {
       setIsCollapsed(false);
+      setIsCircleCollapsed(false);
+      setIsDraggingBar(false);
+      setDragOffsetX(0);
+      gestureRef.current = null;
     }
-  }, [isFixedMode, showCollapseToggle, isCollapsed]);
+  }, [isFixedMode, showCollapseToggle, isCollapsed, isCircleCollapsed, isDraggingBar, dragOffsetX]);
+
+  useEffect(() => {
+    return () => {
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current);
+      }
+    };
+  }, []);
 
   // Synchroniser les variables CSS --afrisos-bottom-nav-h et --bottom-nav-h pour éviter tout chevauchement avec SOS et le contenu
   useEffect(() => {
@@ -125,6 +152,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       ? '0px'
       : isFixedMode
       ? '68px'
+      : isCircleCollapsed
+      ? '66px'
       : isCollapsed
       ? '36px'
       : '80px';
@@ -138,7 +167,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     if (root.style.getPropertyValue('--afrisos-sos-shift') !== sosShift) {
       root.style.setProperty('--afrisos-sos-shift', sosShift);
     }
-  }, [navMode, isFixedMode, isCollapsed, showCollapseToggle, isPopupBlockingNav]);
+  }, [navMode, isFixedMode, isCollapsed, isCircleCollapsed, showCollapseToggle, isPopupBlockingNav]);
 
   // Remettre la hauteur à 0px uniquement au démontage réel de BottomNav (ex: passage en mode "top")
   useEffect(() => {
@@ -184,34 +213,155 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const CollapseDownIcon = NAV_COLLAPSE_ICONS.down;
   const CollapseUpIcon = NAV_COLLAPSE_ICONS.up;
 
+  const handleReportAction = () => {
+    if (isSuperFounder && onOpenSovereignSignal && isSovereignSignalEnabled) {
+      setShowFounderMenu(prev => !prev);
+    } else {
+      onTabChange('report');
+    }
+  };
+
+  const armClickSuppress = (source: 'bar' | 'circle') => {
+    suppressClickSourceRef.current = source;
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current);
+    }
+    suppressTimerRef.current = window.setTimeout(() => {
+      suppressClickSourceRef.current = null;
+      suppressTimerRef.current = null;
+    }, 180);
+  };
+
+  const handleFloatingPointerDown = (source: 'bar' | 'circle') => (e: React.PointerEvent<HTMLElement>) => {
+    // Geste exclusivement réservé à la barre flottante
+    if (isFixedMode || !showCollapseToggle) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    gestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      currentX: e.clientX,
+      lockedAxis: null,
+      source,
+      moved: false
+    };
+  };
+
+  const handleFloatingPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const g = gestureRef.current;
+    if (!g || g.pointerId !== e.pointerId || isFixedMode) return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    g.currentX = e.clientX;
+
+    if (!g.lockedAxis) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      g.lockedAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      if (g.lockedAxis === 'x') {
+        try {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Environnements sans pointer capture (ex: tests)
+        }
+        setIsDraggingBar(true);
+      }
+    }
+
+    if (g.lockedAxis !== 'x') return;
+
+    if (g.source === 'bar') {
+      const clamped = Math.max(-160, Math.min(0, dx));
+      if (Math.abs(dx) >= 12) g.moved = true;
+      setDragOffsetX(clamped);
+    } else {
+      const clamped = Math.max(0, Math.min(160, dx));
+      if (Math.abs(dx) >= 12) g.moved = true;
+      setDragOffsetX(clamped);
+    }
+  };
+
+  const finishFloatingGesture = (e: React.PointerEvent<HTMLElement>) => {
+    const g = gestureRef.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    const dx = e.clientX - g.startX;
+
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // Ignorer si la capture n'était pas active
+    }
+
+    if (g.moved) {
+      armClickSuppress(g.source);
+    }
+
+    if (!isFixedMode && g.lockedAxis === 'x') {
+      if (g.source === 'bar' && dx <= -56) {
+        setShowFounderMenu(false);
+        setIsCollapsed(false);
+        setIsCircleCollapsed(true);
+      } else if (g.source === 'circle' && dx >= 52) {
+        setShowFounderMenu(false);
+        setIsCircleCollapsed(false);
+        setIsCollapsed(false);
+      }
+    }
+
+    gestureRef.current = null;
+    setIsDraggingBar(false);
+    setDragOffsetX(0);
+  };
+
+  const handleFloatingClickCapture = (source: 'bar' | 'circle') => (e: React.MouseEvent<HTMLElement>) => {
+    if (suppressClickSourceRef.current === source) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickSourceRef.current = null;
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+    }
+  };
+
+  const barDragProgress = !isFixedMode && !isCircleCollapsed ? Math.min(1, Math.abs(Math.min(0, dragOffsetX)) / 140) : 0;
+  const circleDragProgress = !isFixedMode && isCircleCollapsed ? Math.min(1, Math.max(0, dragOffsetX) / 110) : 0;
+
   return (
     <div
       data-testid="bottom-nav"
-      className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col ${isFixedMode ? 'items-center' : 'items-start'} transition-all duration-300 desktop:hidden ${
+      className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col ${isFixedMode ? 'items-center' : 'items-start'} ${
+        !isFixedMode && isCircleCollapsed ? 'pointer-events-none' : ''
+      } transition-all duration-300 desktop:hidden ${
         isCollapsed
           ? 'pb-[max(0.75rem,var(--safe-bottom,0px))]'
+          : isCircleCollapsed
+          ? 'pb-[calc(var(--safe-bottom,0px)+31px)]'
           : isFixedMode
           ? 'pb-0'
           : 'pb-[max(0.35rem,var(--safe-bottom,0px))]'
       }`}
       data-nav-mode={navMode}
+      data-nav-collapsed={!isFixedMode && isCircleCollapsed ? 'circle' : !isFixedMode && isCollapsed ? 'arrow' : 'false'}
     >
       {/* Menu popup Founder partagé (si géré localement) */}
       {!isCollapsed && onOpenSovereignSignal && (
-        <FounderReportChoiceMenu
-          isOpen={showFounderMenu}
-          isSuperFounder={isSuperFounder}
-          sovereignSignalEnabled={isSovereignSignalEnabled}
-          onClose={() => setShowFounderMenu(false)}
-          onSelectIncidentReport={() => onTabChange('report')}
-          onSelectSovereignSignal={onOpenSovereignSignal}
-          onDisableSovereignSignal={
-            updateSystemConfig
-              ? () => updateSystemConfig({ sovereignSignalEnabled: false })
-              : undefined
-          }
-          mode="popover-bottom"
-        />
+        <div className={!isFixedMode && isCircleCollapsed ? 'pointer-events-auto' : ''}>
+          <FounderReportChoiceMenu
+            isOpen={showFounderMenu}
+            isSuperFounder={isSuperFounder}
+            sovereignSignalEnabled={isSovereignSignalEnabled}
+            onClose={() => setShowFounderMenu(false)}
+            onSelectIncidentReport={() => onTabChange('report')}
+            onSelectSovereignSignal={onOpenSovereignSignal}
+            onDisableSovereignSignal={
+              updateSystemConfig
+                ? () => updateSystemConfig({ sovereignSignalEnabled: false })
+                : undefined
+            }
+            mode="popover-bottom"
+          />
+        </div>
       )}
 
       {/* En mode collé au bas (fixed), aucun bouton de pliage n'est affiché (masqué pour ne pas gêner le bouton Signaler) */}
@@ -227,11 +377,78 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         </button>
       )}
 
+      {/* État replié en cercle : bouton Signaler aligné à la même taille et sur la même ligne que SOS, flèche placée à côté sans chevauchement */}
+      {!isFixedMode && isCircleCollapsed ? (
+        <div
+          data-testid="bottom-nav-circle-container"
+          onPointerDown={handleFloatingPointerDown('circle')}
+          onPointerMove={handleFloatingPointerMove}
+          onPointerUp={finishFloatingGesture}
+          onPointerCancel={finishFloatingGesture}
+          onClickCapture={handleFloatingClickCapture('circle')}
+          className="ml-4 pointer-events-auto flex items-center gap-1 select-none animate-in fade-in zoom-in-75 slide-in-from-left-4 duration-300"
+          style={{
+            touchAction: 'pan-y',
+            transform: `translateX(${dragOffsetX}px) scale(${1 + circleDragProgress * 0.05})`,
+            transition: isDraggingBar
+              ? 'none'
+              : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+          }}
+        >
+          <button
+            type="button"
+            data-testid="nav-report-button"
+            data-collapsed-circle="true"
+            onClick={handleReportAction}
+            className={`relative flex items-center justify-center w-12 h-12 min-w-[48px] min-h-[48px] rounded-full bg-[#D4AF37] text-black shadow-[0_0_22px_rgba(212,175,55,0.42)] border-2 border-[#050505] light:border-[#FBF9F4] active:scale-95 hover:bg-[#E6C65A] transition-colors cursor-pointer shrink-0 ${
+              activeTab === 'report' ? 'ring-2 ring-[#D4AF37]' : ''
+            }`}
+            title="Signaler (glisser vers la droite pour rouvrir la barre)"
+            aria-label="Signaler — glisser vers la droite pour ouvrir la barre de navigation"
+          >
+            <ReportIcon className="w-6 h-6 stroke-[2.2] shrink-0" />
+          </button>
+          <button
+            type="button"
+            data-testid="bottom-nav-circle-expand"
+            onClick={() => {
+              setShowFounderMenu(false);
+              setIsCircleCollapsed(false);
+              setIsCollapsed(false);
+            }}
+            className={`relative before:content-[''] before:absolute before:-inset-2 flex items-center justify-center w-5 h-7 p-0 bg-transparent border-0 shadow-none text-[#D4AF37] hover:opacity-80 active:scale-95 transition-transform cursor-pointer shrink-0 ${
+              isDraggingBar && dragOffsetX > 12 ? 'translate-x-1 scale-110' : ''
+            }`}
+            title="Rouvrir la barre de navigation"
+            aria-label="Ouvrir la barre de navigation"
+          >
+            <ChevronRight className="w-4 h-4 stroke-[2.8]" />
+          </button>
+        </div>
+      ) : (
       <div
         className={
           isFixedMode
             ? 'w-full flex flex-col items-center'
-            : 'ml-3 sm:ml-5 w-auto max-w-[calc(100vw-5.5rem)] flex flex-col items-center'
+            : 'ml-3 sm:ml-5 w-auto max-w-[calc(100vw-5.5rem)] flex flex-col items-center select-none'
+        }
+        onPointerDown={!isFixedMode && !isCollapsed ? handleFloatingPointerDown('bar') : undefined}
+        onPointerMove={!isFixedMode && !isCollapsed ? handleFloatingPointerMove : undefined}
+        onPointerUp={!isFixedMode && !isCollapsed ? finishFloatingGesture : undefined}
+        onPointerCancel={!isFixedMode && !isCollapsed ? finishFloatingGesture : undefined}
+        onClickCapture={!isFixedMode ? handleFloatingClickCapture('bar') : undefined}
+        style={
+          !isFixedMode && !isCollapsed
+            ? {
+                touchAction: 'pan-y',
+                transform: `translateX(${dragOffsetX}px) scale(${1 - barDragProgress * 0.1})`,
+                opacity: 1 - barDragProgress * 0.35,
+                transformOrigin: 'left center',
+                transition: isDraggingBar
+                  ? 'none'
+                  : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease'
+              }
+            : undefined
         }
       >
         {/* Barre de navigation : Mode Fixe en bas vs Mode Flottant */}
@@ -309,13 +526,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 <button
                   type="button"
                   data-testid="nav-report-button"
-                  onClick={() => {
-                    if (isSuperFounder && onOpenSovereignSignal && isSovereignSignalEnabled) {
-                      setShowFounderMenu(prev => !prev);
-                    } else {
-                      onTabChange('report');
-                    }
-                  }}
+                  onClick={handleReportAction}
                   className={`flex items-center justify-center w-13 h-13 sm:w-14 sm:h-14 min-w-[52px] min-h-[52px] rounded-full bg-[#D4AF37] text-black shadow-lg shadow-black/40 border-4 border-[#050505] light:border-[#FBF9F4] transition-colors active:scale-95 hover:bg-[#E6C65A] cursor-pointer ${
                     activeTab === 'report' ? 'ring-2 ring-[#D4AF37]' : ''
                   }`}
@@ -432,6 +643,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

@@ -50,7 +50,7 @@ import { ThemeMode } from '../../utils/storage';
 import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { useCountryRegistry } from '../../context/CountryRegistryContext';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, AFRICAN_DEFAULT_AVATAR } from '../../context/AuthContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { ModuleStatus } from '../../types/moduleRegistry';
 import { APP_VERSION } from '../../config/appVersion';
@@ -446,16 +446,16 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   return (
     <div className="drawer fixed inset-0 z-[9999] flex animate-in fade-in duration-200">
       
-      {/* 1. Backdrop Overlay */}
+      {/* 1. Backdrop Overlay : voile d'ombre noire léger + floutage doux sur la partie ouverte de l'écran */}
       <div 
-        className="drawer-backdrop fixed inset-0 bg-black/75 transition-opacity"
+        className="drawer-backdrop fixed inset-0 bg-black/45 transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* 2. Left Slide-out Panel (Occupies ~82% of screen width, max 320px) */}
       <aside 
-        className="relative w-[82%] max-w-[320px] h-full bg-[#0A0A0A] light:bg-[#FBF9F4] border-r border-gray-800/90 light:border-[#E5E0D5] shadow-2xl flex flex-col z-20 overflow-hidden rounded-tr-lg rounded-br-lg animate-in slide-in-from-left duration-300 ease-out text-[#171513] dark:text-white"
+        className="relative w-[82%] max-w-[320px] h-full bg-[#0A0A0A] light:bg-[#FBF9F4] border-r border-gray-800/90 light:border-[#E5E0D5] shadow-[14px_0_44px_rgba(0,0,0,0.48)] flex flex-col z-20 overflow-hidden rounded-tr-lg rounded-br-lg animate-in slide-in-from-left duration-300 ease-out text-[#171513] dark:text-white"
         aria-label="Menu principal"
       >
         
@@ -554,9 +554,15 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           ) : (
             <div className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-gray-800 light:border-[#E5E0D5] shadow-sm">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-gray-800/80 light:bg-gray-200 border border-gray-700 light:border-gray-300 flex items-center justify-center shrink-0 text-gray-400 light:text-gray-600">
-                  <User className="w-6 h-6" />
-                </div>
+                <UserAvatar
+                  user={authUser || user}
+                  src={(authUser || user)?.avatar || AFRICAN_DEFAULT_AVATAR}
+                  name={(authUser || user)?.name}
+                  frameId={(authUser || user)?.avatarFrameId}
+                  auraId={(authUser || user)?.avatarAuraId}
+                  accessoryId={(authUser || user)?.avatarAccessoryId}
+                  size={48}
+                />
                 <div className="min-w-0 flex-1">
                   <h3 className="text-sm font-black text-[#171513] dark:text-white truncate">
                     Non connecté

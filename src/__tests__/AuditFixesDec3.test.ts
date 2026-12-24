@@ -1633,7 +1633,7 @@ describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
     expect(c).not.toContain('ALERTE ROUGE - DÉCRET DU FONDATEUR');
   });
   it('route verrouillage réservée au Fondateur Suprême, sans notification', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/healthAndLockdownRoutes.ts');
     const i = srv.indexOf('app.post("/api/founder/lockdown"');
     const block = srv.slice(i, i + 2500);
     expect(block).toContain('verifySupremeFounder');
@@ -1646,7 +1646,7 @@ describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
 });
 
 describe('Adresse fondateur séparée (13 déc)', () => {
-  const srv = read('server.ts');
+  const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
   it('interrupteur FOUNDER_HOST : éteint par défaut', () => {
     expect(srv).toContain('process.env.FOUNDER_HOST');
     expect(srv).toContain('if (FOUNDER_HOSTS.size === 0) return next();');
@@ -1669,7 +1669,7 @@ describe('Adresse fondateur séparée (13 déc)', () => {
 
 describe('FOUNDER_HOST tolérant + diagnostic (13 déc)', () => {
   it('nettoie https://, chemin et espaces', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
     expect(srv).toContain('replace(/^https?:\\/\\//, "")');
     expect(srv).toContain('app.get("/api/host-mode"');
   });
@@ -1720,7 +1720,7 @@ describe('Adresse fondateur : jamais l\'application des utilisateurs (13 déc)',
 
 describe('Adresse fondateur : manifeste FoundPort servi par le serveur (13 déc)', () => {
   it('/manifest.json renvoie founder-manifest.json sur l\'adresse fondateur', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
     expect(srv).toContain('p === "/manifest.json"');
     expect(srv).toContain('"founder-manifest.json"');
   });
@@ -2246,8 +2246,9 @@ describe('Icône FoundPort : logo rond fondu avec la page', () => {
 describe('Carte : barre pliée, les autres éléments remontent', () => {
   it('positions dépendantes de la barre du haut', () => {
     const m = read('src/components/Views/MapView.tsx');
-    expect(m).toContain("const T16 = headerCollapsed ? 'top-10' : 'top-16'");
+    expect(m).toContain("const T16 = headerCollapsed ? 'top-1.5' : 'top-16'");
     expect(m).toContain('absolute ${T16} right-3');
+    expect(m).toContain("headerCollapsed ? 'left-16 h-[44px] flex items-center max-w-[calc(100%-172px)]' : 'left-3'");
   });
 });
 
@@ -2375,7 +2376,7 @@ describe('Mode discret : installation sous le nom Notes (icône et nom automatiq
 describe('CSP : service worker rafraîchi et gstatic autorisé', () => {
   it('nouvelle version du service worker pour relire la politique CSP', () => {
     expect(read('public/sw.js')).toContain("SW_VERSION = 'v1.4.13'");
-    expect(read('server.ts')).toContain('"https://www.gstatic.com"');
+    expect(read('server.ts') + read('server/middleware/security.ts')).toContain('"https://www.gstatic.com"');
   });
 });
 
@@ -2825,9 +2826,13 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerStyleShopRoutes', './server/style/styleShop'],
       ['registerWheelRoutes', './server/wheel/wheelRoutes'],
       ['registerCommunicationsRoutes', './server/communications/communicationsRoutes'],
+      ['registerEarlySecurityMiddleware', './server/middleware/security'],
+      ['registerCorsMiddleware', './server/middleware/security'],
+      ['registerSeoAndHostRoutes', './server/routes/seoAndHostRoutes'],
+      ['registerLockdownAndHealthRoutes', './server/routes/healthAndLockdownRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
-      expect(sv).toContain(`import { ${fn} } from "${file}";`);
+      expect(sv).toContain(`${file}";`);
     }
   });
 });

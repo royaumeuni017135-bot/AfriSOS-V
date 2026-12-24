@@ -4,14 +4,15 @@ import { registerMySubscriptionsRoutes } from "./server/mySubscriptions";
 import { registerSaspayWebhook, registerSaspayRoutes, SASPAY_MODULE_ID } from "./server/saspay";
 import { validateSchedule } from "./src/utils/maintenance";
 import { FOUNDER_SWITCHES, configValue, moduleValue, validateSwitchChange } from "./server/founderSwitches";
-import { PUBLIC_PAGES, SAFETY_NOTICE, isPrivatePath, isKnownSpaPath, isWwwHost, isNonProductionHost, buildRobotsTxt, buildSitemapXml, renderPublicPage, renderNotFoundPage } from "./server/seoPages";
-import { applyOverrides, htmlToText, sanitizeOverride, pathKey, type OverrideMap } from "./server/seoPagesEdit";
+import { isKnownSpaPath, renderNotFoundPage } from "./server/seoPages";
+import { registerEarlySecurityMiddleware, registerCorsMiddleware } from "./server/middleware/security";
+import { FOUNDER_PAGE_PATH, FOUNDER_HOSTS, registerSeoAndHostRoutes } from "./server/routes/seoAndHostRoutes";
+import { registerLockdownAndHealthRoutes } from "./server/routes/healthAndLockdownRoutes";
 import { anonymousAuthorLabel, AUTHOR_IDENTITY_FIELDS_TO_REMOVE } from "./server/security/anonymizeAuthor";
 import { applyRaphaelShopGrid, RAPHAEL_REQUEST_PACKS } from "./src/shared/raphaelShopGrid";
 import express from "express";
 import { proximity as proximityOf } from "./src/shared/partnerMatching";
 import { CITY_PRESETS as OUTAGE_CITY_PRESETS } from "./src/data/locations";
-import helmet from "helmet";
 import path from "path";
 import crypto from "crypto";
 import fs from "fs";
@@ -320,246 +321,14 @@ if (!process.env.VITEST) {
   setupRaphaelShopListener();
 }
 
-function getInlineScriptHashes(): string[] {
-  try {
-    const distPath = path.join(process.cwd(), 'dist');
-    const indexPath = path.join(distPath, 'index.html');
-    if (!fs.existsSync(indexPath)) return [];
-    
-    const html = fs.readFileSync(indexPath, 'utf8');
-    const scriptRegex = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
-    const hashes: string[] = [];
-    
-    let match;
-    while ((match = scriptRegex.exec(html)) !== null) {
-      // Le navigateur calcule l'empreinte sur le texte EXACT du script (espaces et retours à la ligne compris) : pas de trim().
-      const content = match[1];
-      if (content.trim()) {
-        const hash = crypto.createHash('sha256').update(content).digest('base64');
-        hashes.push(`'sha256-${hash}'`);
-      }
-    }
-    return hashes;
-  } catch (err) {
-    console.warn("[CSP] Error extracting script hashes:", err);
-    return [];
-  }
-}
-
 const app = express();
 
-// Sécurité : en production, les raccourcis réservés aux tests ne peuvent jamais être utilisés (défense en profondeur).
-if (process.env.NODE_ENV === "production") {
-  const TEST_ONLY_REQUEST_KEYS = ["_testAuthUser", "_testDb", "_testAdminDb", "_skipModuleCheck", "trustTestAuthUser", "badgeTestAuthUser"];
-  app.use((req, _res, next) => {
-    for (const k of TEST_ONLY_REQUEST_KEYS) delete (req as any)[k];
-    next();
-  });
-}
-
-let cspReportCount = 0;
-let cspReportMinute = new Date().getMinutes();
-
-app.post("/api/csp-report", express.json({ type: ["application/json", "application/csp-report", "application/reports+json"], limit: "20kb" }), (req, res) => {
-  const currentMinute = new Date().getMinutes();
-  if (currentMinute !== cspReportMinute) {
-    cspReportMinute = currentMinute;
-    cspReportCount = 0;
-  }
-
-  if (cspReportCount < 100) {
-    const report = req.body?.["csp-report"] || req.body?.[0]?.body || req.body;
-    if (report) {
-      const reduced = {
-        directive: report["violated-directive"] || report.effectiveDirective,
-        blockedUri: report["blocked-uri"] || report.blockedURL,
-        documentUri: (report["document-uri"] || report.documentURL || "").split("?")[0],
-        sourceFile: report["source-file"] || report.sourceFile
-      };
-      console.warn("[CSP_REPORT]", JSON.stringify(reduced));
-      cspReportCount++;
-    }
-  }
-  res.sendStatus(204);
+registerEarlySecurityMiddleware(app);
+const { getSeoOverrides } = registerSeoAndHostRoutes(app, {
+  getAdminDb: () => adminDb,
 });
-
-// Pages de connexion Firebase servies sous notre propre domaine (/__/auth/* et /__/firebase/init.json) :
-// la connexion Google affiche alors « afrisos.online » au lieu du nom technique firebaseapp.com.
-// Adresse fixe côté Firebase (aucune adresse choisie par l'utilisateur) ; placé avant helmet : ces pages gardent leurs propres en-têtes.
-const FIREBASE_AUTH_UPSTREAM = "https://afri-3e790.firebaseapp.com";
-app.get(/^\/__\/(auth\/[A-Za-z0-9_.\-\/]*|firebase\/init\.json)$/, async (req, res) => {
-  try {
-    if (req.path.includes("..")) return res.sendStatus(400);
-    const r = await fetch(FIREBASE_AUTH_UPSTREAM + req.originalUrl, { signal: AbortSignal.timeout(8000), redirect: "follow" });
-    const body = Buffer.from(await r.arrayBuffer());
-    const ct = r.headers.get("content-type");
-    if (ct) res.setHeader("Content-Type", ct);
-    const cc = r.headers.get("cache-control");
-    if (cc) res.setHeader("Cache-Control", cc);
-    res.status(r.status).send(body);
-  } catch (err: any) {
-    console.error("[firebase-auth-proxy]", err?.message || err);
-    res.status(502).send("Connexion momentanément indisponible.");
-  }
-});
-
-const inlineScriptHashes = process.env.NODE_ENV === "production" ? getInlineScriptHashes() : [];
-
-app.use(helmet({
-  contentSecurityPolicy: process.env.NODE_ENV === "production" ? {
-    useDefaults: false,
-    reportOnly: true,
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "https://apis.google.com", ...inlineScriptHashes],
-      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://unpkg.com"],
-      fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
-      imgSrc: ["'self'", "data:", "blob:", "https:"],
-      mediaSrc: ["'self'", "blob:", "https:"],
-      connectSrc: ["'self'", "https://*.googleapis.com", "https://apis.google.com", "https://unpkg.com", "https://fonts.gstatic.com", "https://lh3.googleusercontent.com", "https://images.unsplash.com", "https://www.google.com", "https://www.gstatic.com", "https://*.firebaseio.com", "wss://*.firebaseio.com", "https://*.firebaseapp.com", "https://*.cloudflarestorage.com", "https://*.r2.dev", "https://nominatim.openstreetmap.org", "https://router.project-osrm.org", "https://api.open-meteo.com", "https://api.dicebear.com", "https://*.tile.openstreetmap.org", "https://server.arcgisonline.com"],
-      frameSrc: ["'self'", "https://*.firebaseapp.com", "https://accounts.google.com"],
-      workerSrc: ["'self'", "blob:"],
-      manifestSrc: ["'self'"],
-      objectSrc: ["'none'"],
-      baseUri: ["'self'"],
-      formAction: ["'self'"],
-      frameAncestors: ["'self'"],
-      reportUri: ["/api/csp-report"]
-    }
-  } : false,
-  crossOriginEmbedderPolicy: false,
-  crossOriginOpenerPolicy: false,
-  crossOriginResourcePolicy: false,
-  frameguard: process.env.NODE_ENV === "production" ? { action: "sameorigin" } : false,
-  referrerPolicy: false,
-  strictTransportSecurity: { maxAge: 15552000, includeSubDomains: false }
-}));
-app.set("trust proxy", 1);
-
-// ==================== RÉFÉRENCEMENT (SEO) ====================
-// Page fondateur : chemin gardé ici uniquement (jamais dans robots.txt ni sitemap.xml, qui sont publics).
-const FOUNDER_PAGE_PATH = "/The_Throne_Of_Sylvester_Founder";
-// www -> sans www (301) pour une seule adresse officielle.
-app.use((req, res, next) => {
-  if ((req.method === "GET" || req.method === "HEAD") && isWwwHost(req.headers.host)) {
-    return res.redirect(301, `https://afrisos.online${req.originalUrl}`);
-  }
-  next();
-});
-// ── ADRESSE FONDATEUR SÉPARÉE (interrupteur : variable FOUNDER_HOST, éteint par défaut) ──
-// Sans la variable : aucun changement. Avec : l'adresse secrète sert le tableau Fondateur,
-// et toutes les autres adresses (afrisos.online, onrender.com…) refusent la page et les commandes Fondateur.
-const FOUNDER_HOSTS = new Set(
-  String(process.env.FOUNDER_HOST || "").split(",").map((h) => h.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[\/:?#].*$/, "").replace(/\s+/g, "")).filter(Boolean)
-);
-app.use((req, res, next) => {
-  if (FOUNDER_HOSTS.size === 0) return next();
-  const host = String(req.hostname || "").toLowerCase();
-  if (host === "localhost" || host === "127.0.0.1") return next();
-  const p = req.path || "";
-  if (FOUNDER_HOSTS.has(host)) {
-    // Sur l'adresse Fondateur, le manifeste de l'appli est TOUJOURS celui de FoundPort (nom + icône), quelle que soit la page d'où on installe.
-    if ((req.method === "GET" || req.method === "HEAD") && p === "/manifest.json") {
-      for (const dir of ["dist", "public"]) {
-        const f = path.join(process.cwd(), dir, "founder-manifest.json");
-        if (fs.existsSync(f)) {
-          res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
-          res.setHeader("Cache-Control", "no-store");
-          return res.send(fs.readFileSync(f, "utf8"));
-        }
-      }
-    }
-    if ((req.method === "GET" || req.method === "HEAD") && (p === "/" || p === "")) {
-      return res.redirect(302, FOUNDER_PAGE_PATH);
-    }
-    return next();
-  }
-  const isFounderPage = p.toLowerCase() === FOUNDER_PAGE_PATH.toLowerCase() || p.toLowerCase().startsWith(FOUNDER_PAGE_PATH.toLowerCase() + "/");
-  const isFounderApi = p.startsWith("/api/founder/") || p.startsWith("/api/admin/") || p === "/api/founder" || p === "/api/admin";
-  if (isFounderPage) return res.status(404).type("text/plain").send("Not found");
-  if (isFounderApi) return res.status(404).json({ success: false, error: "Not found" });
-  next();
-});
-// Diagnostic public minimal : cette adresse est-elle l'adresse Fondateur ? (ne révèle aucun nom)
-app.get("/api/host-mode", (req, res) => {
-  const host = String(req.hostname || "").toLowerCase();
-  res.setHeader("Cache-Control", "no-store");
-  res.json({ separated: FOUNDER_HOSTS.size > 0, founderHost: FOUNDER_HOSTS.has(host) });
-});
-// Pages privées ou techniques, et tout le site de test : jamais indexés.
-app.use((req, res, next) => {
-  if (isNonProductionHost(req.headers.host) || isPrivatePath(req.path, FOUNDER_PAGE_PATH)) {
-    res.setHeader("X-Robots-Tag", "noindex, nofollow");
-  }
-  next();
-});
-app.get("/robots.txt", (req, res) => {
-  res.type("text/plain; charset=utf-8").send(buildRobotsTxt(isNonProductionHost(req.headers.host)));
-});
-app.get("/sitemap.xml", (req, res) => {
-  if (isNonProductionHost(req.headers.host)) return res.status(404).type("text/plain").send("Not found");
-  res.type("application/xml; charset=utf-8").send(buildSitemapXml(new Date().toISOString().slice(0, 10)));
-});
-// Textes modifiés par le Fondateur (publicConfig/seoPages), relus au plus toutes les 60 s ; en cas de souci on garde les textes d'origine.
-let seoOverridesCache: { at: number; data: OverrideMap } = { at: 0, data: {} };
-async function getSeoOverrides(force = false): Promise<OverrideMap> {
-  if (!force && Date.now() - seoOverridesCache.at < 60_000) return seoOverridesCache.data;
-  try {
-    if (!adminDb) return seoOverridesCache.data;
-    const snap = await adminDb.collection("publicConfig").doc("seoPages").get();
-    const pages = snap.exists ? (snap.data()?.pages || {}) : {};
-    seoOverridesCache = { at: Date.now(), data: pages as OverrideMap };
-  } catch (err) {
-    console.warn("[SEO] lecture des textes modifiés impossible:", (err as any)?.message || err);
-    seoOverridesCache = { ...seoOverridesCache, at: Date.now() };
-  }
-  return seoOverridesCache.data;
-}
-for (const seoPage of PUBLIC_PAGES) {
-  app.get([seoPage.path, `${seoPage.path}/`], async (_req, res) => {
-    const overrides = await getSeoOverrides();
-    const page = applyOverrides(PUBLIC_PAGES, overrides, SAFETY_NOTICE).find((p) => p.path === seoPage.path) || seoPage;
-    res.type("text/html; charset=utf-8").send(renderPublicPage(page));
-  });
-}
 const PORT = Number(process.env.PORT) || 3000;
-
-// ==================== STRICT CORS CONFIGURATION ====================
-// Seuls localhost et l'origine de production APP_ORIGIN sont autorisés
-const ALLOWED_ORIGINS = new Set<string>([
-  "http://localhost:3000",
-  "http://localhost:5173",
-  "http://127.0.0.1:3000",
-  "http://127.0.0.1:5173",
-  "https://afrisos.online",
-  "https://www.afrisos.online",
-]);
-
-if (process.env.APP_ORIGIN) {
-  process.env.APP_ORIGIN.split(',').forEach((orig) => {
-    const trimmed = orig.trim();
-    if (trimmed) ALLOWED_ORIGINS.add(trimmed);
-  });
-}
-
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  if (origin) {
-    // Sécurité : en production, l'adresse locale (localhost) n'est plus acceptée.
-    const isLocalhost = process.env.NODE_ENV !== "production" && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    const isAllowed = (process.env.NODE_ENV !== "production" ? ALLOWED_ORIGINS.has(origin) : ALLOWED_ORIGINS.has(origin) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) || isLocalhost;
-    if (isAllowed) {
-      res.setHeader("Access-Control-Allow-Origin", origin);
-      res.setHeader("Access-Control-Allow-Credentials", "true");
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
-    }
-  }
-  if (req.method === "OPTIONS") {
-    return res.sendStatus(204);
-  }
-  next();
-});
+registerCorsMiddleware(app);
 
 // SasPay : le webhook lit le corps BRUT (signature) ; il doit donc être enregistré avant express.json().
 const saspayDeps = {
@@ -836,120 +605,15 @@ app.use(
   })
 );
 
-// ── VERROUILLAGE TOTAL (Fondateur Suprême uniquement) ─────────────────────────────────
-// Silencieux : aucune notification, aucun email, aucun SMS, aucun message à qui que ce soit.
-// Effet : l'appli passe en maintenance et tout appel API d'un non-Fondateur est refusé.
-let lockdownCache = { active: false, at: 0 };
-async function isLockdownActive(): Promise<boolean> {
-  if (Date.now() - lockdownCache.at < 5000) return lockdownCache.active;
-  try {
-    if (!adminDb) return lockdownCache.active;
-    const snap = await adminDb.collection("publicConfig").doc("system").get();
-    lockdownCache = { active: snap.exists && snap.data()?.lockdownActive === true, at: Date.now() };
-  } catch { /* on garde la dernière valeur connue */ }
-  return lockdownCache.active;
-}
-app.use("/api", async (req, res, next) => {
-  try {
-    if (!(await isLockdownActive())) return next();
-    const p = req.path || "";
-    if (p === "/health" || p.startsWith("/founder") || p.startsWith("/admin")) return next();
-    const who = await authenticateFirebaseRequest(req);
-    if (who && who.supremeFounder === true) return next();
-    return res.status(503).json({ success: false, code: "LOCKDOWN", error: "Service en maintenance." });
-  } catch {
-    return res.status(503).json({ success: false, code: "LOCKDOWN", error: "Service en maintenance." });
-  }
-});
-app.post("/api/founder/lockdown", async (req, res) => {
-  const f = await verifySupremeFounder(req);
-  if (!f.authorized || !adminDb || !adminAuth) return res.status(401).json({ success: false, error: "Accès Fondateur Suprême requis." });
-  try {
-    const active = req.body?.active === true;
-    const now = new Date().toISOString();
-    await adminDb.collection("publicConfig").doc("system").set(
-      active
-        ? { lockdownActive: true, maintenanceMode: true, lockdownAt: now, updatedAt: now }
-        : { lockdownActive: false, maintenanceMode: false, updatedAt: now },
-      { merge: true }
-    );
-    lockdownCache = { active, at: Date.now() };
-    let revoking = false;
-    if (active && req.body?.revokeSessions !== false) {
-      revoking = true;
-      const keep = new Set<string>(Array.from(await getFounderUids({ uid: f.uid, supremeFounder: true })));
-      if (f.uid) keep.add(f.uid);
-      // En arrière-plan : on déconnecte tous les autres appareils sans faire attendre le Fondateur.
-      (async () => {
-        let token: string | undefined;
-        try {
-          do {
-            const page = await adminAuth.listUsers(1000, token);
-            for (const u of page.users) {
-              if (keep.has(u.uid)) continue;
-              try { await adminAuth.revokeRefreshTokens(u.uid); } catch { /* suivant */ }
-            }
-            token = page.pageToken;
-          } while (token);
-        } catch (e: any) { console.error("[lockdown] revoke", e?.message || e); }
-      })();
-    }
-    try {
-      await adminDb.collection("deploymentAuditLogs").add({
-        targetType: "SYSTEM", targetId: "lockdown", targetName: "Verrouillage total",
-        action: active ? "Verrouillage total ACTIVÉ" : "Verrouillage total levé",
-        founderEmail: f.uid || "", timestamp: now
-      });
-    } catch { /* journal facultatif */ }
-    return res.json({ success: true, active, revoking });
-  } catch (e: any) {
-    console.error("[lockdown]", e?.message || e);
-    return res.status(500).json({ success: false, error: "Erreur serveur." });
-  }
-});
-app.get("/api/founder/lockdown", async (req, res) => {
-  const f = await verifySupremeFounder(req);
-  if (!f.authorized) return res.status(401).json({ success: false });
-  return res.json({ success: true, active: await isLockdownActive() });
-});
-
-// ==================== HEALTH & ENVIRONMENT DIAGNOSTIC ====================
-app.get("/api/health", async (req, res) => {
-  // Public : seulement « le serveur répond ». L'état des variables (envStatus) est réservé au Fondateur (jeton Bearer).
-  let isFounderCaller = false;
-  if (req.headers.authorization) {
-    try {
-      isFounderCaller = (await verifyFounderAuth(req)).authorized === true;
-    } catch {
-      isFounderCaller = false;
-    }
-  }
-  if (!isFounderCaller) {
-    return res.json({ status: "ok", version: SERVER_VERSION, timestamp: new Date().toISOString() });
-  }
-  return res.json({
-    status: "ok",
-    service: "AfriSOS Territorial Intelligence Server (Node.js/Express)",
-    version: SERVER_VERSION,
-    timestamp: new Date().toISOString(),
-    firebaseAdminInitialized: Boolean(adminDb && adminAuth),
-    envStatus: {
-      FIREBASE_SERVICE_ACCOUNT: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT?.trim()),
-      FOUNDER_EMAIL: Boolean(process.env.FOUNDER_EMAIL?.trim()),
-      SUPER_FOUNDER_EMAIL: Boolean(process.env.SUPER_FOUNDER_EMAIL?.trim()),
-      ENGINE_ENCRYPTION_SECRET: Boolean(process.env.ENGINE_ENCRYPTION_SECRET?.trim()),
-      VAPID_PUBLIC_KEY: Boolean(process.env.VAPID_PUBLIC_KEY?.trim()),
-      VAPID_PRIVATE_KEY: Boolean(process.env.VAPID_PRIVATE_KEY?.trim()),
-      VAPID_SUBJECT: Boolean(process.env.VAPID_SUBJECT?.trim()),
-      CLOUDFLARE_R2_ACCOUNT_ID: Boolean(process.env.CLOUDFLARE_R2_ACCOUNT_ID?.trim()),
-      CLOUDFLARE_R2_ACCESS_KEY_ID: Boolean(process.env.CLOUDFLARE_R2_ACCESS_KEY_ID?.trim()),
-      CLOUDFLARE_R2_SECRET_ACCESS_KEY: Boolean(process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY?.trim()),
-      CLOUDFLARE_R2_BUCKET_NAME: Boolean(process.env.CLOUDFLARE_R2_BUCKET_NAME?.trim()),
-      GEMINI_API_KEY: Boolean(process.env.GEMINI_API_KEY?.trim()),
-      GEMINI_MODEL: getPrimaryGeminiModel(process.env.GEMINI_MODEL),
-      APP_ORIGIN: Boolean(process.env.APP_ORIGIN?.trim())
-    }
-  });
+registerLockdownAndHealthRoutes(app, {
+  getAdminDb: () => adminDb,
+  getAdminAuth: () => adminAuth,
+  authenticateFirebaseRequest: (req) => authenticateFirebaseRequest(req),
+  verifyFounderAuth: (req) => verifyFounderAuth(req),
+  verifySupremeFounder: (req) => verifySupremeFounder(req),
+  getFounderUids: (u) => getFounderUids(u),
+  getPrimaryGeminiModel: (m) => getPrimaryGeminiModel(m),
+  serverVersion: SERVER_VERSION,
 });
 
 // Fonction d'assainissement automatique de la collection /sentinel_dispatches

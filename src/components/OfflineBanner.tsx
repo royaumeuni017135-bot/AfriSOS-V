@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { WifiOff, Wifi, SignalLow } from 'lucide-react';
+import { WifiOff, Wifi, SignalLow, X } from 'lucide-react';
 
 type BannerState = 'hidden' | 'offline' | 'slow' | 'restored';
 
@@ -20,52 +20,92 @@ function isSlowConnection(): boolean {
   return effectiveType === 'slow-2g' || effectiveType === '2g';
 }
 
+const AUTO_HIDE_MS: Record<Exclude<BannerState, 'hidden'>, number> = {
+  offline: 4000,
+  slow: 4000,
+  restored: 3000,
+};
+
 export const OfflineBanner: React.FC = () => {
   const [state, setState] = useState<BannerState>(() => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return 'offline';
     if (isSlowConnection()) return 'slow';
     return 'hidden';
   });
-  const restoreTimerRef = useRef<number | null>(null);
+  const hideTimerRef = useRef<number | null>(null);
   const wasOfflineRef = useRef<boolean>(typeof navigator !== 'undefined' ? !navigator.onLine : false);
+  const lastSlowNotifiedRef = useRef<boolean>(isSlowConnection());
+
+  const scheduleAutoHide = (nextState: Exclude<BannerState, 'hidden'>) => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    hideTimerRef.current = window.setTimeout(() => {
+      hideTimerRef.current = null;
+      setState('hidden');
+    }, AUTO_HIDE_MS[nextState]);
+  };
 
   useEffect(() => {
-    const clearRestoreTimer = () => {
-      if (restoreTimerRef.current !== null) {
-        window.clearTimeout(restoreTimerRef.current);
-        restoreTimerRef.current = null;
+    // Masquer automatiquement si l'état initial est visible (ex. lancement hors ligne)
+    if (state !== 'hidden') {
+      scheduleAutoHide(state);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const clearTimer = () => {
+      if (hideTimerRef.current !== null) {
+        window.clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
       }
     };
 
+    const showPopup = (nextState: Exclude<BannerState, 'hidden'>) => {
+      setState(nextState);
+      clearTimer();
+      hideTimerRef.current = window.setTimeout(() => {
+        hideTimerRef.current = null;
+        setState('hidden');
+      }, AUTO_HIDE_MS[nextState]);
+    };
+
     const handleOffline = () => {
-      clearRestoreTimer();
       wasOfflineRef.current = true;
-      setState('offline');
+      lastSlowNotifiedRef.current = false;
+      showPopup('offline');
     };
 
     const handleOnline = () => {
-      clearRestoreTimer();
       if (wasOfflineRef.current) {
         wasOfflineRef.current = false;
-        setState('restored');
-        restoreTimerRef.current = window.setTimeout(() => {
-          restoreTimerRef.current = null;
-          setState(isSlowConnection() ? 'slow' : 'hidden');
-        }, 3000);
+        showPopup('restored');
+      } else if (isSlowConnection() && !lastSlowNotifiedRef.current) {
+        lastSlowNotifiedRef.current = true;
+        showPopup('slow');
       } else {
-        setState(isSlowConnection() ? 'slow' : 'hidden');
+        clearTimer();
+        setState('hidden');
       }
     };
 
     const handleConnectionChange = () => {
       if (!navigator.onLine) {
-        clearRestoreTimer();
-        wasOfflineRef.current = true;
-        setState('offline');
+        if (!wasOfflineRef.current) {
+          wasOfflineRef.current = true;
+          showPopup('offline');
+        }
         return;
       }
-      if (restoreTimerRef.current !== null) return;
-      setState(isSlowConnection() ? 'slow' : 'hidden');
+      const slow = isSlowConnection();
+      if (slow && !lastSlowNotifiedRef.current) {
+        lastSlowNotifiedRef.current = true;
+        showPopup('slow');
+      } else if (!slow) {
+        lastSlowNotifiedRef.current = false;
+      }
     };
 
     window.addEventListener('online', handleOnline);
@@ -75,7 +115,7 @@ export const OfflineBanner: React.FC = () => {
     conn?.addEventListener?.('change', handleConnectionChange);
 
     return () => {
-      clearRestoreTimer();
+      clearTimer();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       conn?.removeEventListener?.('change', handleConnectionChange);
@@ -90,36 +130,52 @@ export const OfflineBanner: React.FC = () => {
   > = {
     offline: {
       label: 'Pas de connexion',
-      className: 'bg-[#7F1D1D] text-white border-b border-red-950/40',
+      className: 'bg-[#1A0D0D]/95 text-red-100 border border-red-500/45 shadow-red-950/50',
       Icon: WifiOff,
     },
     slow: {
       label: 'Réseau faible',
-      className: 'bg-[#FEF3C7] text-[#6B4200] border-b border-amber-700/30',
+      className: 'bg-[#221A08]/95 text-amber-100 border border-amber-400/45 shadow-amber-950/40',
       Icon: SignalLow,
     },
     restored: {
       label: 'Connexion rétablie',
-      className: 'bg-[#0F5132] text-white border-b border-emerald-950/30',
+      className: 'bg-[#082215]/95 text-emerald-100 border border-emerald-400/45 shadow-emerald-950/40',
       Icon: Wifi,
     },
   };
 
   const { label, className, Icon } = config[state];
 
+  const handleDismiss = () => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+    setState('hidden');
+  };
+
   return (
     <div
       role="status"
       aria-live="polite"
       data-testid="offline-banner"
-      className="fixed top-0 left-0 right-0 z-[9500] pointer-events-none"
-      style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), var(--safe-top, 0px))' }}
+      className="fixed left-0 right-0 z-[9500] flex justify-center px-3 pointer-events-none"
+      style={{ top: 'calc(max(env(safe-area-inset-top, 0px), var(--safe-top, 0px)) + 5.25rem)' }}
     >
       <div
-        className={`h-[30px] w-full flex items-center justify-center gap-1.5 px-3 text-xs font-semibold leading-none shadow-sm ${className}`}
+        className={`pointer-events-auto inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full backdrop-blur-md shadow-xl text-xs font-semibold leading-none animate-in fade-in slide-in-from-top-2 duration-200 max-w-[90vw] ${className}`}
       >
         <Icon className="w-3.5 h-3.5 shrink-0" />
-        <span>{label}</span>
+        <span className="truncate">{label}</span>
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Fermer l'alerte réseau"
+          className="ml-0.5 p-0.5 rounded-full hover:bg-white/15 transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-3 h-3" />
+        </button>
       </div>
     </div>
   );
