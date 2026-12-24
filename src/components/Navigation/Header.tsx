@@ -1,7 +1,7 @@
 import { useNavSlot } from '../../hooks/useNavSlot';
 import { NavigationConfigService } from '../../services/NavigationConfigService';
 import React, { useState, useMemo } from 'react';
-import { useFounderModeActive } from '../../hooks/useFounderMode';
+import { useFounderModeActive, useIsRealFounder } from '../../hooks/useFounderMode';
 import { 
   MapPin, 
   Download,
@@ -122,11 +122,14 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Contrôle d'accès souverain Fondateur (strictement par identifiant UID ou custom claim)
   const founderModeActive = useFounderModeActive();
+  const isRealFounder = useIsRealFounder();
   const isFounderUser = Boolean(
     propIsSuperFounder ||
     isRegistrySuperFounder ||
     (founderModeActive && isSupremeFounder(firebaseUser || user))
   );
+  // Le lecteur audio personnel du Fondateur reste toujours accessible au compte Fondateur réel (même avant l'activation du mode Fondateur)
+  const canUseFounderAudio = isFounderUser || isRealFounder;
 
   // Synchronisation dynamique partagée : GPS réel, météo réelle, heure réelle, alertes réelles
   const syncData = useHeaderSyncContext();
@@ -244,47 +247,51 @@ export const Header: React.FC<HeaderProps> = ({
             ) : null}
 
             {(showProfile || !!onOpenProfile) && onOpenProfile && !profileInBottomBar && (
-              <div className="relative flex flex-col items-center shrink-0">
-                <button
-                  onClick={onOpenProfile}
-                  className="p-0.5 rounded-full transition-colors shrink-0 relative group w-[36px] h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
-                  title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
-                  aria-label="Mon profil"
-                >
-                  <UserAvatar 
-                    user={user}
-                    src={user?.avatar} 
-                    name={user?.name}
-                    frameId={user?.avatarFrameId} 
-                    auraId={user?.avatarAuraId}
-                    accessoryId={user?.avatarAccessoryId}
-                    size={28}
-                  />
-                  {isAuthenticated && !isGuest && (
-                    <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-[#050505]" />
-                  )}
-                </button>
-                {isFounderUser && (
-                  <FounderFloatingAudioPlayer
-                    isSuperFounder={isFounderUser}
-                    onOpenStudio={onOpenAudioStudio}
-                    variant="header-under-profile"
-                  />
+              <button
+                onClick={onOpenProfile}
+                className="p-0.5 rounded-full transition-colors shrink-0 relative group w-[36px] h-[36px] flex items-center justify-center active:scale-95 cursor-pointer shadow-2xs"
+                title={user?.name ? `Profil de ${user.name}` : 'Mon Profil'}
+                aria-label="Mon profil"
+              >
+                <UserAvatar 
+                  user={user}
+                  src={user?.avatar} 
+                  name={user?.name}
+                  frameId={user?.avatarFrameId} 
+                  auraId={user?.avatarAuraId}
+                  accessoryId={user?.avatarAccessoryId}
+                  size={28}
+                />
+                {isAuthenticated && !isGuest && (
+                  <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-1 ring-[#050505]" />
                 )}
-              </div>
+              </button>
             )}
           </div>
         </div>
 
-        {/* LIGNE 2 : SLOGAN ÉLÉGANT EN BAS DE L'EN-TÊTE */}
-        <div className="flex items-center justify-center pt-0.5 pb-0.5">
-          <div className="flex items-center gap-2 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none">
-            <span className="w-5 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent" />
-            <span className="font-medium drop-shadow-2xs">Alertes de ton quartier</span>
-            <span className="text-[#FF3B30] font-normal not-italic">•</span>
-            <span className="font-normal">Sécurité &amp; Solidarité</span>
-            <span className="w-5 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent" />
+        {/* LIGNE 2 : SLOGAN ÉLÉGANT EN BAS DE L'EN-TÊTE + MINI-PISTE AUDIO FONDATEUR SOUS LE CERCLE DE PROFIL */}
+        <div className="relative flex items-center justify-center pt-0.5 pb-0.5 min-h-[24px]">
+          <div
+            className={`flex items-center gap-2 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none ${
+              canUseFounderAudio ? 'max-w-[calc(100%-118px)] sm:max-w-none truncate' : ''
+            }`}
+          >
+            <span className="w-5 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
+            <span className="font-medium drop-shadow-2xs truncate">Alertes de ton quartier</span>
+            <span className="text-[#FF3B30] font-normal not-italic shrink-0">•</span>
+            <span className="font-normal truncate">Sécurité &amp; Solidarité</span>
+            <span className="w-5 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
           </div>
+          {canUseFounderAudio && (
+            <div className="absolute right-0 top-1/2 -translate-y-1/2 z-[45]">
+              <FounderFloatingAudioPlayer
+                isSuperFounder={true}
+                onOpenStudio={onOpenAudioStudio}
+                variant="header-under-profile"
+              />
+            </div>
+          )}
         </div>
 
       </div>

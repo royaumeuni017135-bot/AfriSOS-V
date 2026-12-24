@@ -8,7 +8,9 @@ import {
   getPlayableTracks,
   getLocalAudioBlobUrl,
   invalidateLocalAudioBlobUrl,
-  isValidAudioUrl
+  isValidAudioUrl,
+  resolveGithubAudioUrl,
+  getTrackResolvedUrl
 } from '../services/FounderAudioService';
 
 interface FounderAudioContextValue {
@@ -26,6 +28,7 @@ interface FounderAudioContextValue {
   playTrack: (trackId: string, trackOverride?: FounderAudioTrack) => Promise<void>;
   togglePlay: () => Promise<void>;
   pause: () => void;
+  stop: () => void;
   nextTrack: () => Promise<void>;
   prevTrack: () => Promise<void>;
   seek: (seconds: number) => void;
@@ -89,6 +92,12 @@ export const FounderAudioProvider: React.FC<{
   }, [currentTrackId, playableTracks]);
 
   const resolveSrc = useCallback(async (track: FounderAudioTrack, forceFreshBlob = false): Promise<string | null> => {
+    if (track.sourceType === 'github' && track.githubPath) {
+      const ghUrl = resolveGithubAudioUrl(track.githubPath, track.githubRepo);
+      if (ghUrl && isValidAudioUrl(ghUrl)) {
+        return ghUrl;
+      }
+    }
     if (track.audioUrl && isValidAudioUrl(track.audioUrl)) {
       return track.audioUrl;
     }
@@ -144,14 +153,18 @@ export const FounderAudioProvider: React.FC<{
 
   const playTrack = useCallback(
     async (trackId: string, trackOverride?: FounderAudioTrack) => {
-      if (trackOverride && (Boolean(trackOverride.audioUrl && isValidAudioUrl(trackOverride.audioUrl)) || Boolean(trackOverride.localBlobId))) {
+      const overrideResolvedUrl = trackOverride ? getTrackResolvedUrl(trackOverride) : '';
+      if (
+        trackOverride &&
+        ((overrideResolvedUrl && isValidAudioUrl(overrideResolvedUrl)) || Boolean(trackOverride.localBlobId))
+      ) {
         await loadAndPlay(trackOverride);
         return;
       }
       const tracks = getPlayableTracks(playlistRef.current);
       const found = tracks.find((t) => t.id === trackId);
       if (!found) {
-        setAudioError('Piste introuvable ou vide. Ajoute un lien ou téléverse un fichier.');
+        setAudioError('Piste introuvable ou vide. Ajoute un lien, un chemin GitHub ou téléverse un fichier.');
         return;
       }
       await loadAndPlay(found);
@@ -162,6 +175,20 @@ export const FounderAudioProvider: React.FC<{
   const pause = useCallback(() => {
     const audio = audioRef.current;
     if (audio) audio.pause();
+    setIsPlaying(false);
+  }, []);
+
+  const stop = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    setCurrentTime(0);
     setIsPlaying(false);
   }, []);
 
@@ -337,6 +364,7 @@ export const FounderAudioProvider: React.FC<{
         playTrack,
         togglePlay,
         pause,
+        stop,
         nextTrack,
         prevTrack,
         seek,
