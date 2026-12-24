@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import type express from "express";
+import crypto from "crypto";
 
 export interface AuthEmailRoutesDeps {
   getAdminDb: () => any;
