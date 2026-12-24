@@ -3484,5 +3484,29 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     dependencies: [],
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
+    id: 'founder_audio_studio',
+    name: 'Piste Audio (Fondateur)',
+    shortDescription: 'Lecteur audio et gestionnaire de playlist réservés strictement au Fondateur.',
+    description: 'Studio musique et piste d’écoute rapide accessible uniquement au Fondateur. Synchronisé entre la page dédiée du tableau de bord, le Centre de Déploiement et le mini-lecteur flottant de l’application.',
+    category: 'system',
+    status: 'ACTIVE',
+    isCitizenVisible: false,
+    comingSoonMessage: 'Module interne réservé au Fondateur.',
+    maintenanceMessage: 'La piste audio du Fondateur est momentanément masquée.',
+    route: 'founder-audio-studio',
+    componentName: 'FounderAudioStudioCenter',
+    allowGuest: false,
+    allowUser: false,
+    allowedRoles: ['FOUNDER'],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: ['FounderAudioStudioCenter'],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
   }
 ];

@@ -231,7 +231,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         className={
           isFixedMode
             ? 'w-full flex flex-col items-center'
-            : 'ml-3 sm:ml-5 w-fit max-w-[calc(100%-5.25rem)] sm:max-w-[calc(100%-6.5rem)] flex flex-col items-center'
+            : 'ml-3 sm:ml-5 w-[min(calc(100vw-5.5rem),308px)] flex flex-col items-center'
         }
       >
         {/* Barre de navigation : Mode Fixe en bas vs Mode Flottant */}
@@ -242,8 +242,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               ? `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border-t border-gray-800/90 light:border-[#E5E0D5] pt-1.5 pb-[max(0.4rem,var(--safe-bottom,0px))] pl-[max(0.5rem,var(--safe-left,0px))] pr-[max(0.5rem,var(--safe-right,0px))] sm:px-6 shadow-[0_-6px_25px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
                   isCollapsed ? 'hidden' : 'flex justify-center'
                 }`
-              : `w-fit max-w-full bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1 px-2 sm:px-3 shadow-xl transition-colors duration-200 ${
-                  isCollapsed ? 'hidden' : 'flex'
+              : `w-full max-w-full bg-[#050505] light:bg-[#FBF9F4] border border-gray-800/80 light:border-[#E5E0D5] rounded-full py-1 px-1.5 sm:px-2 shadow-xl transition-colors duration-200 ${
+                  isCollapsed ? 'hidden' : 'block'
                 }`
           }
         >
@@ -251,58 +251,61 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             className={
               isFixedMode
                 ? 'flex items-center justify-between w-full max-w-md mx-auto relative min-h-[48px] h-12 px-0.5'
-                : 'flex items-center justify-center gap-0.5 sm:gap-1.5 relative min-h-[44px] h-11'
+                : 'grid grid-cols-[1fr_auto_1fr] items-center w-full relative min-h-[44px] h-11'
             }
           >
-            {/* 1. Accueil */}
-            {showHome && (
-              <button
-                type="button"
-                data-testid="bottom-tab-home"
-                aria-label="Accueil"
-                onClick={() => onTabChange('home')}
-                className={`${
-                  isFixedMode
-                    ? 'flex-[0.9] min-w-0 min-h-[48px] h-12 py-1'
-                    : 'flex-none px-2.5 sm:px-3 min-w-[40px] min-h-[44px] h-11 py-0.5'
-                } flex flex-col items-center justify-center transition-colors cursor-pointer ${
-                  activeTab === 'home' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
-                }`}
-              >
-                <HomeIcon className={getNavTabIconClass(activeTab === 'home')} />
-                {(isFixedMode || activeTab === 'home') && (
-                  <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
-                    Accueil
-                  </span>
-                )}
-              </button>
-            )}
-            {/* 2. Carte */}
-            {showMap && (
-              <button
-                type="button"
-                data-testid="bottom-tab-map"
-                aria-label="Carte"
-                onClick={() => onTabChange('map')}
-                className={`${
-                  isFixedMode
-                    ? 'flex-[0.9] min-w-0 min-h-[48px] h-12 py-1'
-                    : 'flex-none px-2.5 sm:px-3 min-w-[40px] min-h-[44px] h-11 py-0.5'
-                } flex flex-col items-center justify-center transition-colors cursor-pointer ${
-                  activeTab === 'map' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
-                }`}
-              >
-                <MapIcon className={getNavTabIconClass(activeTab === 'map')} />
-                {(isFixedMode || activeTab === 'map') && (
-                  <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
-                    Carte
-                  </span>
-                )}
-              </button>
-            )}
-            {/* 3. Signaler (Bouton central mis en relief, rond doré légèrement sorti de la barre) */}
-            {showReport && (
-              <div className="relative -top-5 flex flex-col items-center w-14 shrink-0">
+            {/* Groupe gauche en mode flottant : Accueil + Carte (sans jamais décaler Signaler) */}
+            <div className={isFixedMode ? 'contents' : 'flex items-center justify-end gap-0.5 sm:gap-1 min-w-0'}>
+              {/* 1. Accueil */}
+              {showHome && (
+                <button
+                  type="button"
+                  data-testid="bottom-tab-home"
+                  aria-label="Accueil"
+                  onClick={() => onTabChange('home')}
+                  className={`${
+                    isFixedMode
+                      ? 'flex-[0.9] min-w-0 min-h-[48px] h-12 py-1'
+                      : 'flex-none px-2 sm:px-2.5 min-w-[38px] min-h-[44px] h-11 py-0.5'
+                  } flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                    activeTab === 'home' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+                  }`}
+                >
+                  <HomeIcon className={getNavTabIconClass(activeTab === 'home')} />
+                  {(isFixedMode || activeTab === 'home') && (
+                    <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
+                      Accueil
+                    </span>
+                  )}
+                </button>
+              )}
+              {/* 2. Carte */}
+              {showMap && (
+                <button
+                  type="button"
+                  data-testid="bottom-tab-map"
+                  aria-label="Carte"
+                  onClick={() => onTabChange('map')}
+                  className={`${
+                    isFixedMode
+                      ? 'flex-[0.9] min-w-0 min-h-[48px] h-12 py-1'
+                      : 'flex-none px-2 sm:px-2.5 min-w-[38px] min-h-[44px] h-11 py-0.5'
+                  } flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                    activeTab === 'map' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+                  }`}
+                >
+                  <MapIcon className={getNavTabIconClass(activeTab === 'map')} />
+                  {(isFixedMode || activeTab === 'map') && (
+                    <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
+                      Carte
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+            {/* 3. Signaler (Bouton central mis en relief, rond doré légèrement sorti de la barre — strictement centré en mode flottant) */}
+            {showReport ? (
+              <div className={`relative -top-5 flex flex-col items-center w-14 shrink-0 ${isFixedMode ? '' : 'mx-0.5 sm:mx-1 justify-self-center'}`}>
                 <button
                   type="button"
                   data-testid="nav-report-button"
@@ -331,80 +334,85 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   Signaler
                 </span>
               </div>
-            )}
-            {/* 4. Sentinelles (uniquement si le module sentinel est ACTIVE) */}
-            {showSentinel && (
-              <button
-                type="button"
-                data-testid="bottom-tab-sentinel"
-                data-nav-slot={slotUsable ? chosenSlot : 'sentinel'}
-                aria-label={chosenSlot !== 'sentinel' ? slotOption.label : 'Personnes disparues'}
-                onClick={() => (slotUsable ? onOpenNavSlot!(slotOption.target) : onTabChange('sentinel'))}
-                className={`${
-                  isFixedMode
-                    ? 'flex-1 min-w-0 min-h-[48px] h-12 py-1'
-                    : 'flex-none px-2.5 sm:px-3 min-w-[40px] min-h-[44px] h-11 py-0.5'
-                } flex flex-col items-center justify-center transition-colors cursor-pointer ${
-                  (slotUsable ? slotActive : activeTab === 'sentinel') ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
-                }`}
-              >
-                {(() => { const SlotIcon = slotUsable ? (NAV_SLOT_ICONS[chosenSlot] || SentinelIcon) : SentinelIcon; return <SlotIcon className={getNavTabIconClass(slotUsable ? slotActive : activeTab === 'sentinel')} />; })()}
-                {(isFixedMode || (slotUsable ? slotActive : activeTab === 'sentinel')) && (
-                  <span className={`text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-normal break-words text-center ${isFixedMode ? 'max-w-full' : 'max-w-[74px]'}`}>
-                    {chosenSlot !== 'sentinel' ? slotOption.label : 'Personnes disparues'}
-                  </span>
-                )}
-              </button>
-            )}
-            {/* 5. Notifications */}
-            {showAlerts && (
-              <button
-                type="button"
-                data-testid="bottom-tab-alerts"
-                aria-label={unreadAlertsCount > 0 ? `Notifications (${unreadAlertsCount} non lues)` : 'Notifications'}
-                onClick={() => onTabChange('alerts')}
-                className={`${
-                  isFixedMode
-                    ? 'flex-[1.25] min-w-0 min-h-[48px] h-12 py-1'
-                    : 'flex-none px-2.5 sm:px-3 min-w-[40px] min-h-[44px] h-11 py-0.5'
-                } flex flex-col items-center justify-center relative transition-colors cursor-pointer ${
-                  activeTab === 'alerts' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
-                }`}
-              >
-                <AlertsIcon className={getNavTabIconClass(activeTab === 'alerts')} />
-                {unreadAlertsCount > 0 && (
-                  <span data-testid="bottom-tab-alerts-badge" className={NAV_UNREAD_BADGE_CLASS} />
-                )}
-                {(isFixedMode || activeTab === 'alerts') && (
-                  <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
-                    Notifications
-                  </span>
-                )}
-              </button>
-            )}
-            {/* 6. Profil (affiché comme 4e onglet lorsque Sentinelles n'est pas ACTIVE) */}
-            {showProfileFallback && (
-              <button
-                type="button"
-                data-testid="bottom-tab-profile"
-                aria-label="Profil"
-                onClick={() => onTabChange('profile')}
-                className={`${
-                  isFixedMode
-                    ? 'flex-1 min-w-[48px] min-h-[48px] h-12 py-1'
-                    : 'flex-none px-2.5 sm:px-3 min-w-[40px] min-h-[44px] h-11 py-0.5'
-                } flex flex-col items-center justify-center transition-colors cursor-pointer ${
-                  activeTab === 'profile' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
-                }`}
-              >
-                <ProfileIcon className={getNavTabIconClass(activeTab === 'profile')} />
-                {(isFixedMode || activeTab === 'profile') && (
-                  <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
-                    Profil
-                  </span>
-                )}
-              </button>
-            )}
+            ) : !isFixedMode ? (
+              <div />
+            ) : null}
+            {/* Groupe droit en mode flottant : Personnes disparues / favori + Notifications */}
+            <div className={isFixedMode ? 'contents' : 'flex items-center justify-start gap-0.5 sm:gap-1 min-w-0'}>
+              {/* 4. Sentinelles (uniquement si le module sentinel est ACTIVE) */}
+              {showSentinel && (
+                <button
+                  type="button"
+                  data-testid="bottom-tab-sentinel"
+                  data-nav-slot={slotUsable ? chosenSlot : 'sentinel'}
+                  aria-label={chosenSlot !== 'sentinel' ? slotOption.label : 'Personnes disparues'}
+                  onClick={() => (slotUsable ? onOpenNavSlot!(slotOption.target) : onTabChange('sentinel'))}
+                  className={`${
+                    isFixedMode
+                      ? 'flex-1 min-w-0 min-h-[48px] h-12 py-1'
+                      : 'flex-none px-1.5 sm:px-2 min-w-[36px] min-h-[44px] h-11 py-0.5'
+                  } flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                    (slotUsable ? slotActive : activeTab === 'sentinel') ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+                  }`}
+                >
+                  {(() => { const SlotIcon = slotUsable ? (NAV_SLOT_ICONS[chosenSlot] || SentinelIcon) : SentinelIcon; return <SlotIcon className={getNavTabIconClass(slotUsable ? slotActive : activeTab === 'sentinel')} />; })()}
+                  {(isFixedMode || (slotUsable ? slotActive : activeTab === 'sentinel')) && (
+                    <span className={`text-[8.5px] sm:text-[9.5px] leading-[1.05] mt-0.5 font-bold tracking-tight text-center ${isFixedMode ? 'whitespace-normal break-words max-w-full' : 'truncate max-w-[58px]'}`}>
+                      {chosenSlot !== 'sentinel' ? slotOption.label : 'Personnes disparues'}
+                    </span>
+                  )}
+                </button>
+              )}
+              {/* 5. Notifications */}
+              {showAlerts && (
+                <button
+                  type="button"
+                  data-testid="bottom-tab-alerts"
+                  aria-label={unreadAlertsCount > 0 ? `Notifications (${unreadAlertsCount} non lues)` : 'Notifications'}
+                  onClick={() => onTabChange('alerts')}
+                  className={`${
+                    isFixedMode
+                      ? 'flex-[1.25] min-w-0 min-h-[48px] h-12 py-1'
+                      : 'flex-none px-1.5 sm:px-2 min-w-[36px] min-h-[44px] h-11 py-0.5'
+                  } flex flex-col items-center justify-center relative transition-colors cursor-pointer ${
+                    activeTab === 'alerts' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+                  }`}
+                >
+                  <AlertsIcon className={getNavTabIconClass(activeTab === 'alerts')} />
+                  {unreadAlertsCount > 0 && (
+                    <span data-testid="bottom-tab-alerts-badge" className={NAV_UNREAD_BADGE_CLASS} />
+                  )}
+                  {(isFixedMode || activeTab === 'alerts') && (
+                    <span className={`text-[8.5px] sm:text-[9.5px] leading-[1.05] mt-0.5 font-bold tracking-tight text-center ${isFixedMode ? 'whitespace-nowrap' : 'truncate max-w-[58px]'}`}>
+                      Notifications
+                    </span>
+                  )}
+                </button>
+              )}
+              {/* 6. Profil (affiché comme 4e onglet lorsque Sentinelles n'est pas ACTIVE) */}
+              {showProfileFallback && (
+                <button
+                  type="button"
+                  data-testid="bottom-tab-profile"
+                  aria-label="Profil"
+                  onClick={() => onTabChange('profile')}
+                  className={`${
+                    isFixedMode
+                      ? 'flex-1 min-w-[48px] min-h-[48px] h-12 py-1'
+                      : 'flex-none px-1.5 sm:px-2 min-w-[36px] min-h-[44px] h-11 py-0.5'
+                  } flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                    activeTab === 'profile' ? NAV_TAB_ACTIVE_CLASS : NAV_TAB_INACTIVE_CLASS
+                  }`}
+                >
+                  <ProfileIcon className={getNavTabIconClass(activeTab === 'profile')} />
+                  {(isFixedMode || activeTab === 'profile') && (
+                    <span className="text-[9px] sm:text-[10px] leading-[1.1] mt-0.5 font-bold tracking-tight whitespace-nowrap text-center">
+                      Profil
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </nav>
 

@@ -996,6 +996,9 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     <BookOpen className="w-5 h-5 text-[#D4AF37] light:text-[#7A5900] shrink-0" />
                     <h2 className="text-sm font-black">Que faire dans les premières heures ?</h2>
                   </div>
+                  <p className="text-[11px] leading-relaxed text-gray-300 light:text-[#4A4642]">
+                    AfriSOS n&apos;est pas un service de police ni de secours. Ce guide rassemble seulement des rappels pratiques.
+                  </p>
                   <ol className="list-decimal pl-5 space-y-2 text-xs leading-relaxed text-gray-200 light:text-[#171513]">
                     {(cfg.guideSteps.length > 0
                       ? cfg.guideSteps
@@ -1003,8 +1006,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                           "Préviens immédiatement la police ou la gendarmerie la plus proche — n'attends pas 24 heures, surtout pour un enfant ou une personne vulnérable.",
                           'Rassemble une photo récente et nette, les vêtements portés, le dernier lieu connu et les signes distinctifs.',
                           'Vérifie auprès des proches, de l’école, du lieu de travail, des hôpitaux et des gares à proximité.',
-                          'Déclare ensuite la disparition sur AfriSOS avec le bouton « Déclarer » pour alerter la communauté après vérification.',
-                          'Signale immédiatement aux autorités toute personne qui demande de l’argent en échange d’informations.'
+                          'Tu peux ensuite publier une fiche sur AfriSOS avec le bouton « Déclarer ». Elle ne devient visible aux autres citoyens qu’après vérification.',
+                          'Ne verse jamais d’argent à un inconnu et signale aux autorités toute demande suspecte.'
                         ]
                     ).map((step, idx) => (
                       <li key={idx}>{step}</li>
@@ -1019,9 +1022,9 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {[
-                      { label: 'Police secours', number: '110' },
-                      { label: 'Gendarmerie', number: '170' },
-                      { label: 'Pompiers (GSPM)', number: '180' },
+                      { label: 'Police', number: '110' },
+                      { label: 'Police / Secours', number: '170' },
+                      { label: 'Pompiers', number: '180' },
                       { label: 'Urgences', number: '112' },
                       ...cfg.guideNumbers.filter(
                         (n) => !['110', '170', '180', '112'].includes(n.number.replace(/\s/g, ''))

@@ -63,6 +63,7 @@ import { AboutPageManager } from './AboutPageManager';
 import { FounderModuleGear } from './FounderModuleGear';
 import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
+import { FounderAudioStudioCenter } from './FounderAudioStudioCenter';
 import { MissingPersonsManager } from './MissingPersonsManager';
 import { CommunityTrustCenter } from './CommunityTrustCenter';
 import { CampaignsCenter } from './CampaignsCenter';
@@ -891,6 +892,12 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           <div className="mt-6"><GamificationCenter /></div>
           <div className="mt-6"><StyleShopAdmin /></div>
           <div className="mt-6"><WheelAdmin /></div>
+        </ViewScrollContainer>
+        <ViewScrollContainer viewKey="founder-audio-studio" isActive={activeTab === 'audio-studio'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
+          <FounderAudioStudioCenter
+            onNotify={(msg) => triggerQuickAction(msg)}
+            onOpenDeployment={() => setActiveTab('deployment')}
+          />
         </ViewScrollContainer>
 
         </div>

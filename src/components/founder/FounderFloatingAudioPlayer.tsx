@@ -1,0 +1,211 @@
+import React, { useState } from 'react';
+import {
+  Music,
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+  ChevronDown,
+  ChevronUp,
+  Settings2
+} from 'lucide-react';
+import { useModuleRegistry } from '../../context/ModuleRegistryContext';
+import { useFounderAudio } from '../../context/FounderAudioContext';
+import { FOUNDER_AUDIO_MODULE_ID, formatAudioTime } from '../../services/FounderAudioService';
+
+interface FounderFloatingAudioPlayerProps {
+  isSuperFounder: boolean;
+  onOpenStudio?: () => void;
+}
+
+/**
+ * Mini-lecteur audio flottant affiché dans l'application normale STRICTEMENT pour le Fondateur.
+ * Synchronisé en direct avec la page dédiée du tableau de bord Fondateur et le Centre de Déploiement.
+ */
+export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProps> = ({
+  isSuperFounder,
+  onOpenStudio
+}) => {
+  const { getModuleStatus } = useModuleRegistry();
+  const audioCtx = useFounderAudio();
+  const [expanded, setExpanded] = useState(false);
+
+  // Triple verrou : Fondateur uniquement + contexte actif + module non masqué/non inactif dans le Centre de Déploiement
+  if (!isSuperFounder || !audioCtx) return null;
+  const status = getModuleStatus ? getModuleStatus(FOUNDER_AUDIO_MODULE_ID) : 'ACTIVE';
+  if (status !== 'ACTIVE' || !audioCtx.playlist.playerVisible) return null;
+
+  const currentTrack = audioCtx.currentTrack;
+
+  return (
+    <div
+      data-testid="founder-floating-audio-player"
+      className="fixed left-3 top-[calc(var(--afrisos-top-chrome-h,64px)+8px)] z-[35] max-w-[calc(100vw-1.5rem)]"
+    >
+      {!expanded ? (
+        <div className="inline-flex items-center gap-1 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-xl backdrop-blur-md px-1.5 py-1">
+          <button
+            type="button"
+            onClick={() => audioCtx.togglePlay()}
+            aria-label={audioCtx.isPlaying ? 'Mettre la musique en pause' : 'Lancer la musique'}
+            className="w-7 h-7 rounded-full bg-[#D4AF37] text-black flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+          >
+            {audioCtx.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            aria-label="Ouvrir le lecteur audio Fondateur"
+            className="flex items-center gap-1.5 px-1.5 text-[11px] font-bold text-white light:text-[#171513] max-w-[140px] cursor-pointer"
+          >
+            <Music className={`w-3.5 h-3.5 text-[#D4AF37] shrink-0 ${audioCtx.isPlaying ? 'animate-pulse' : ''}`} />
+            <span className="truncate">
+              {currentTrack?.title || 'Audio Fondateur'}
+            </span>
+            <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
+          </button>
+        </div>
+      ) : (
+        <div className="w-[280px] rounded-2xl bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-2xl backdrop-blur-md p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex items-center gap-1.5">
+              <Music className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-black text-white light:text-[#171513] truncate">
+                  {currentTrack?.title || 'Aucune piste'}
+                </p>
+                {currentTrack?.artist && (
+                  <p className="text-[10px] text-gray-400 light:text-[#6B6661] truncate">{currentTrack.artist}</p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              {onOpenStudio && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpanded(false);
+                    onOpenStudio();
+                  }}
+                  aria-label="Ouvrir le Studio Audio"
+                  title="Ouvrir le Studio Audio"
+                  className="p-1.5 rounded-lg bg-white/10 light:bg-[#EFECE4] text-[#D4AF37] light:text-[#7A5900] cursor-pointer"
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                aria-label="Réduire le lecteur audio"
+                className="p-1.5 rounded-lg bg-white/10 light:bg-[#EFECE4] text-gray-300 light:text-[#171513] cursor-pointer"
+              >
+                <ChevronUp className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <input
+              type="range"
+              min={0}
+              max={audioCtx.duration || 100}
+              step={0.5}
+              value={Math.min(audioCtx.currentTime, audioCtx.duration || 100)}
+              onChange={(e) => audioCtx.seek(Number(e.target.value))}
+              aria-label="Position de lecture"
+              className="w-full accent-[#D4AF37] cursor-pointer"
+            />
+            <div className="flex items-center justify-between text-[10px] font-mono text-gray-400 light:text-[#6B6661]">
+              <span>{formatAudioTime(audioCtx.currentTime)}</span>
+              <span>{formatAudioTime(audioCtx.duration)}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => audioCtx.prevTrack()}
+                aria-label="Précédent"
+                className="w-8 h-8 rounded-full bg-white/10 light:bg-[#EFECE4] text-white light:text-[#171513] flex items-center justify-center cursor-pointer"
+              >
+                <SkipBack className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => audioCtx.togglePlay()}
+                aria-label={audioCtx.isPlaying ? 'Pause' : 'Lecture'}
+                className="w-9 h-9 rounded-full bg-[#D4AF37] text-black flex items-center justify-center cursor-pointer active:scale-95"
+              >
+                {audioCtx.isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => audioCtx.nextTrack()}
+                aria-label="Suivant"
+                className="w-8 h-8 rounded-full bg-white/10 light:bg-[#EFECE4] text-white light:text-[#171513] flex items-center justify-center cursor-pointer"
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => audioCtx.toggleMute()}
+                aria-label={audioCtx.isMuted ? 'Réactiver le son' : 'Muet'}
+                className="text-gray-300 light:text-[#171513] cursor-pointer"
+              >
+                {audioCtx.isMuted || audioCtx.volume === 0 ? (
+                  <VolumeX className="w-3.5 h-3.5" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioCtx.isMuted ? 0 : audioCtx.volume}
+                onChange={(e) => audioCtx.setVolume(Number(e.target.value))}
+                aria-label="Volume"
+                className="w-16 accent-[#D4AF37] cursor-pointer"
+              />
+            </div>
+          </div>
+
+          {audioCtx.playableTracks.length > 0 && (
+            <div className="max-h-32 overflow-y-auto space-y-1 pt-1 border-t border-white/10 light:border-[#E5E0D5]">
+              {audioCtx.playableTracks.map((t) => {
+                const active = audioCtx.currentTrackId === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => audioCtx.playTrack(t.id)}
+                    className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-[11px] font-bold text-left cursor-pointer ${
+                      active
+                        ? 'bg-[#D4AF37]/20 text-[#D4AF37] light:text-[#5C4404]'
+                        : 'text-gray-200 light:text-[#171513] hover:bg-white/5 light:hover:bg-black/5'
+                    }`}
+                  >
+                    <span className="truncate">#{t.rank} · {t.title || t.fileName || 'Piste'}</span>
+                    {active && audioCtx.isPlaying ? <Pause className="w-3 h-3 shrink-0" /> : <Play className="w-3 h-3 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {audioCtx.audioError && (
+            <p className="text-[10px] text-amber-300 light:text-[#6B4E00]">{audioCtx.audioError}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
