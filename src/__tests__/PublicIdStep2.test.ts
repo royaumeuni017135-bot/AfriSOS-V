@@ -38,7 +38,7 @@ describe('Identifiant public sur les nouveaux contenus (étape 2)', () => {
     expect((r.match(/'publicPseudo', 'publicId'/g) || []).length).toBe(2);
   });
   it('le rattrapage des anciens contenus ne supprime rien', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/identity/founderBackfillRoutes.ts');
     const i = s.indexOf('/api/founder/backfill-author-public-ids');
     const body = s.slice(i, i + 4500);
     expect(body).toMatch(/verifyFounderAuth/);

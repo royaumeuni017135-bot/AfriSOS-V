@@ -4,7 +4,8 @@ import { resolve } from 'path';
 
 const server =
   readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8') +
-  readFileSync(resolve(__dirname, '../../server/phone/phoneRoutes.ts'), 'utf-8');
+  readFileSync(resolve(__dirname, '../../server/phone/phoneRoutes.ts'), 'utf-8') +
+  readFileSync(resolve(__dirname, '../../server/auth/authEmailRoutes.ts'), 'utf-8');
 const auth = readFileSync(resolve(__dirname, '../context/AuthContext.tsx'), 'utf-8');
 
 describe('Connexion par code SMS (Orange) liée à l\'interrupteur Connexion Téléphone', () => {
