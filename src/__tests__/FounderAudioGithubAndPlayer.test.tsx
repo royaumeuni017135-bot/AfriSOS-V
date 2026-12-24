@@ -155,4 +155,15 @@ describe('Founder Audio: Chemin GitHub, Bouton En-tête Fondateur & Lecture Cont
     expect(headerSrc).toContain('useIsRealFounder');
     expect(headerSrc).toContain('variant="header-under-profile"');
   });
+
+  it('applique exactement la même taille de texte (text-[10px]) à tous les onglets de BottomNav', () => {
+    const navSrc = fs.readFileSync('src/components/Navigation/BottomNav.tsx', 'utf8');
+    expect(navSrc).not.toContain('text-[8.5px]');
+    expect(navSrc).not.toContain('text-[9px]');
+    expect(navSrc).not.toContain('text-[11px]');
+    const labelSizes = navSrc.match(/text-\[[0-9.]+px\]/g) || [];
+    expect(labelSizes.length).toBeGreaterThanOrEqual(5);
+    expect(labelSizes.every((s) => s === 'text-[10px]')).toBe(true);
+  });
 });
+
