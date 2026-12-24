@@ -55,10 +55,11 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
     };
   }, [expanded]);
 
-  // Triple verrou : Fondateur uniquement + contexte actif + module non masqué/non inactif
+  // Triple verrou : Fondateur uniquement + contexte actif + non désactivé / non masqué côté Fondateur
+  // Remarque : le statut 'HIDDEN' dans le Centre de Déploiement masque aux citoyens, pas au Fondateur.
   if (!isSuperFounder || !audioCtx) return null;
   const status = getModuleStatus ? getModuleStatus(FOUNDER_AUDIO_MODULE_ID) : 'ACTIVE';
-  if (status !== 'ACTIVE' || !audioCtx.playlist.playerVisible) return null;
+  if (status === 'INACTIVE' || !audioCtx.playlist.playerVisible) return null;
 
   const currentTrack = audioCtx.currentTrack;
   const isCompactHeader = variant === 'header-under-profile' || variant === 'page-corner';
@@ -75,10 +76,10 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
     >
       {isCompactHeader ? (
         <div
-          className={`inline-flex items-center gap-0.5 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border shadow-md backdrop-blur-md p-0.5 transition-colors ${
+          className={`inline-flex items-center gap-1 rounded-full bg-[#171308]/95 light:bg-[#FFF9E6] border shadow-md backdrop-blur-md p-0.5 pr-1.5 transition-colors ${
             audioCtx.isPlaying
-              ? 'border-[#D4AF37] shadow-[0_0_12px_rgba(212,175,55,0.35)]'
-              : 'border-[#D4AF37]/50'
+              ? 'border-[#D4AF37] shadow-[0_0_14px_rgba(212,175,55,0.45)]'
+              : 'border-[#D4AF37]/80 shadow-[0_2px_10px_rgba(212,175,55,0.22)]'
           }`}
         >
           <button
@@ -97,10 +98,11 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
             aria-expanded={expanded}
             aria-label="Ouvrir le mini-lecteur audio Fondateur"
             title={currentTrack?.title || 'Piste audio Fondateur'}
-            className="h-5 px-1 flex items-center justify-center gap-0.5 text-[#D4AF37] light:text-[#7A5900] cursor-pointer"
+            className="h-5 px-0.5 flex items-center justify-center gap-1 text-[#F4D57A] light:text-[#6E5000] cursor-pointer"
           >
             <Music className={`w-3 h-3 shrink-0 ${audioCtx.isPlaying ? 'animate-pulse' : ''}`} />
-            {expanded ? <ChevronUp className="w-2.5 h-2.5 shrink-0" /> : <ChevronDown className="w-2.5 h-2.5 shrink-0 opacity-80" />}
+            <span className="text-[10px] font-black tracking-tight leading-none">Piste</span>
+            {expanded ? <ChevronUp className="w-2.5 h-2.5 shrink-0" /> : <ChevronDown className="w-2.5 h-2.5 shrink-0 opacity-90" />}
           </button>
         </div>
       ) : (
@@ -256,7 +258,7 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
             </div>
           </div>
 
-          {audioCtx.playableTracks.length > 0 && (
+          {audioCtx.playableTracks.length > 0 ? (
             <div className="max-h-32 overflow-y-auto space-y-1 pt-1 border-t border-white/10 light:border-[#E5E0D5]">
               {audioCtx.playableTracks.map((t) => {
                 const active = audioCtx.currentTrackId === t.id;
@@ -276,6 +278,22 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
                   </button>
                 );
               })}
+            </div>
+          ) : (
+            <div className="pt-1.5 border-t border-white/10 light:border-[#E5E0D5] flex items-center justify-between gap-2">
+              <span className="text-[10px] text-gray-400 light:text-[#6B6661]">Aucune piste ajoutée</span>
+              {onOpenStudio && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpanded(false);
+                    onOpenStudio();
+                  }}
+                  className="px-2 py-1 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#D4AF37] light:text-[#6E5000] text-[10px] font-black cursor-pointer"
+                >
+                  Ajouter
+                </button>
+              )}
             </div>
           )}
 

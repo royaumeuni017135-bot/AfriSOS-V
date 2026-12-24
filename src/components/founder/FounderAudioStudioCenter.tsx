@@ -376,6 +376,34 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
           </button>
         </div>
 
+        {(!draft.playerVisible || moduleStatus === 'INACTIVE') && (
+          <div className="p-2.5 rounded-xl text-xs font-bold flex flex-wrap items-center justify-between gap-2 border bg-amber-500/15 light:bg-amber-100 border-amber-400/50 text-amber-100 light:text-[#6B4E00]">
+            <span>
+              Le petit bouton « Piste » dans l&apos;en-tête de l&apos;application est actuellement{' '}
+              {moduleStatus === 'INACTIVE' ? 'désactivé' : 'masqué'}.
+            </span>
+            <button
+              type="button"
+              disabled={togglingModule}
+              onClick={async () => {
+                setTogglingModule(true);
+                try {
+                  await updateModule(FOUNDER_AUDIO_MODULE_ID, { status: 'ACTIVE', isCitizenVisible: false });
+                  const next = { ...draft, playerVisible: true, updatedAt: new Date().toISOString() };
+                  setDraft(next);
+                  if (audioCtx) await audioCtx.savePlaylist(next);
+                  notify('Bouton « Piste » réaffiché sous le profil dans l’en-tête !');
+                } finally {
+                  setTogglingModule(false);
+                }
+              }}
+              className="px-3 py-1 rounded-lg bg-[#D4AF37] text-black text-[11px] font-black cursor-pointer"
+            >
+              Afficher dans l&apos;en-tête
+            </button>
+          </div>
+        )}
+
         {feedback && (
           <div
             className={`p-2.5 rounded-xl text-xs font-medium flex items-center gap-2 border ${

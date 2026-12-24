@@ -73,10 +73,12 @@ vi.mock('../context/FounderAudioContext', () => ({
   useFounderAudio: () => mockAudioCtx,
 }));
 
+const mockGetModuleStatus = vi.fn(() => 'ACTIVE');
+
 vi.mock('../context/ModuleRegistryContext', () => ({
   useModuleRegistry: () => ({
     modules: {},
-    getModuleStatus: () => 'ACTIVE',
+    getModuleStatus: mockGetModuleStatus,
     updateModule: vi.fn(async () => ({ success: true })),
   }),
 }));
@@ -84,6 +86,7 @@ vi.mock('../context/ModuleRegistryContext', () => ({
 describe('Founder Audio: Chemin GitHub, Bouton En-tête Fondateur & Lecture Continue', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetModuleStatus.mockReturnValue('ACTIVE');
   });
 
   it('résout correctement les différents formats de Chemin GitHub', () => {
@@ -130,6 +133,17 @@ describe('Founder Audio: Chemin GitHub, Bouton En-tête Fondateur & Lecture Cont
     fireEvent.click(cutBtn);
     expect(mockStop).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('founder-audio-popup')).toBeNull();
+  });
+
+  it('reste visible pour le Fondateur même si le module est HIDDEN (masqué aux citoyens) et se cache seulement si INACTIVE', () => {
+    mockGetModuleStatus.mockReturnValue('HIDDEN');
+    const { unmount } = render(<FounderFloatingAudioPlayer isSuperFounder={true} variant="header-under-profile" />);
+    expect(screen.getByTestId('founder-audio-popup-trigger')).toBeTruthy();
+    unmount();
+
+    mockGetModuleStatus.mockReturnValue('INACTIVE');
+    const { container } = render(<FounderFloatingAudioPlayer isSuperFounder={true} variant="header-under-profile" />);
+    expect(container.firstChild).toBeNull();
   });
 
   it('garde le fournisseur audio au niveau racine App et ancre le bouton dans Header sous le profil', () => {

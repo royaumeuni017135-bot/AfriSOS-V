@@ -278,7 +278,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
         data-testid="founder-mobile-tabbar"
         role="tablist"
         aria-label="Navigation rapide Centre Fondateur"
-        className="md:hidden w-full bg-[#FAF7F0] dark:bg-[#060911] border-b border-[#E5E0D5] dark:border-[#D4AF37]/30 px-2.5 py-1.5 shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap transition-colors shadow-[0_6px_18px_-8px_rgba(0,0,0,0.45)]"
+        className="md:hidden w-full bg-[#FAF7F0] dark:bg-[#060911] border-b border-[#E5E0D5] dark:border-[#D4AF37]/30 px-2.5 py-1.5 shrink-0 flex items-center gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar whitespace-nowrap transition-colors shadow-[0_6px_18px_-8px_rgba(0,0,0,0.45)]"
       >
         {/* 1. Sélecteur complet (Liste / Roue) */}
         <button
@@ -533,11 +533,11 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
         })}
       </div>
 
-      {/* MOBILE BOTTOM NAVIGATION BAR (< md) : COLLÉE ULTRA-FINE PAR DÉFAUT (OPTION FLOTTANTE DANS LES PARAMÈTRES) */}
+      {/* MOBILE BOTTOM NAVIGATION BAR (< md) : COLLÉE FINE PAR DÉFAUT (OPTION FLOTTANTE DANS LES PARAMÈTRES) */}
       <div
         data-testid="founder-bottom-nav"
         data-founder-bar-style={bottomBarStyle}
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 flex flex-col items-center transition-all duration-200 ${
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 flex flex-col items-center touch-pan-x overscroll-x-contain transition-all duration-200 ${
           isDockedBar ? 'pb-0' : isCollapsed ? 'pb-3' : 'pb-1.5'
         }`}
       >
@@ -545,8 +545,8 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
           aria-label="Barre inférieure Centre Fondateur"
           className={
             isDockedBar
-              ? 'w-full bg-white/95 dark:bg-[#06080E]/95 backdrop-blur-xl border-t border-[#E5E0D5] dark:border-[#D4AF37]/25 px-1.5 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] shadow-[0_-6px_22px_rgba(0,0,0,0.45)] flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap'
-              : `w-[calc(100%-1.5rem)] max-w-md bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/35 rounded-full py-1 px-2.5 shadow-[0_14px_45px_rgba(0,0,0,0.85)] transition-all duration-200 overflow-x-auto no-scrollbar whitespace-nowrap ${
+              ? 'w-full bg-white/95 dark:bg-[#06080E]/95 backdrop-blur-xl border-t border-[#E5E0D5] dark:border-[#D4AF37]/25 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom,0px))] shadow-[0_-6px_22px_rgba(0,0,0,0.45)] flex items-center gap-1 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar whitespace-nowrap'
+              : `w-[calc(100%-1.5rem)] max-w-md bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/35 rounded-full py-1 px-2.5 shadow-[0_14px_45px_rgba(0,0,0,0.85)] transition-all duration-200 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar whitespace-nowrap ${
                   isCollapsed ? 'hidden' : 'flex items-center gap-1 h-12'
                 }`
           }

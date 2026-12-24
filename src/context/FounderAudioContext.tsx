@@ -343,39 +343,65 @@ export const FounderAudioProvider: React.FC<{
     };
   }, [currentTrackId, isSuperFounder, nextTrack]);
 
-  if (!isSuperFounder) {
-    return <>{children}</>;
-  }
+  const contextValue = useMemo<FounderAudioContextValue | null>(
+    () =>
+      isSuperFounder
+        ? {
+            enabled: true,
+            playlist,
+            playableTracks,
+            currentTrack,
+            currentTrackId,
+            isPlaying,
+            currentTime,
+            duration,
+            volume,
+            isMuted,
+            audioError,
+            playTrack,
+            togglePlay,
+            pause,
+            stop,
+            nextTrack,
+            prevTrack,
+            seek,
+            setVolume,
+            toggleMute,
+            setLoopMode,
+            toggleShuffle,
+            savePlaylist
+          }
+        : null,
+    [
+      isSuperFounder,
+      playlist,
+      playableTracks,
+      currentTrack,
+      currentTrackId,
+      isPlaying,
+      currentTime,
+      duration,
+      volume,
+      isMuted,
+      audioError,
+      playTrack,
+      togglePlay,
+      pause,
+      stop,
+      nextTrack,
+      prevTrack,
+      seek,
+      setVolume,
+      toggleMute,
+      setLoopMode,
+      toggleShuffle,
+      savePlaylist
+    ]
+  );
 
   return (
-    <FounderAudioContext.Provider
-      value={{
-        enabled: true,
-        playlist,
-        playableTracks,
-        currentTrack,
-        currentTrackId,
-        isPlaying,
-        currentTime,
-        duration,
-        volume,
-        isMuted,
-        audioError,
-        playTrack,
-        togglePlay,
-        pause,
-        stop,
-        nextTrack,
-        prevTrack,
-        seek,
-        setVolume,
-        toggleMute,
-        setLoopMode,
-        toggleShuffle,
-        savePlaylist
-      }}
-    >
-      <audio ref={audioRef} preload="metadata" className="hidden" />
+    <FounderAudioContext.Provider value={contextValue}>
+      {isSuperFounder && <audio ref={audioRef} preload="metadata" className="hidden" />}
       {children}
     </FounderAudioContext.Provider>
   );
