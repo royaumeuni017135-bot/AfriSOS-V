@@ -1334,7 +1334,7 @@ describe('Tendances : étiquette lisible sur toute image', () => {
 
 describe('Offres promotionnelles : une seule fois par personne', () => {
   it('le serveur refuse un 2e achat et marque la promo utilisée', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarEquipAndTokenBuy.ts', 'utf8');
     expect(s).toContain('PROMO_ALREADY_USED');
     expect(s).toContain('collection("promoPurchases").doc(cleanPackId)');
     expect(s).toContain('if (isPromoPackOnce && promoUsedSnap.exists)');
