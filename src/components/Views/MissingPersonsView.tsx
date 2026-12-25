@@ -103,6 +103,15 @@ export const GENDER_LABELS: Record<MissingPersonGender, string> = {
 };
 
 const MISSING_PERSON_PHOTO_ALT = 'Photo de la personne recherchée';
+const MissingPersonSilhouette: React.FC = () => (
+  <div className="w-full h-full min-h-[88px] bg-[#EAE5D9] flex items-end justify-center overflow-hidden" aria-label="Silhouette de la personne recherchée">
+    <svg viewBox="0 0 120 120" className="w-[88%] h-[88%]" role="img" aria-hidden="true">
+      <circle cx="60" cy="38" r="22" fill="#777875" />
+      <path d="M18 116c2-28 18-45 42-45s40 17 42 45" fill="#777875" />
+    </svg>
+  </div>
+);
+
 
 const getLocalDateInputMax = (): string => {
   const now = new Date();
@@ -167,13 +176,8 @@ export const PrivateMissingPersonPhoto: React.FC<{
 
   if (failed) {
     return (
-      <div
-        role="img"
-        aria-label={alt || MISSING_PERSON_PHOTO_ALT}
-        className={`flex flex-col items-center justify-center gap-1.5 bg-[#1F1F23] light:bg-[#EAE5D9] text-gray-400 light:text-[#57524D] text-xs font-medium ${className || ''}`}
-      >
-        <ImageOff className="w-5 h-5 opacity-80" />
-        <span>Photo indisponible</span>
+      <div role="img" aria-label={alt || MISSING_PERSON_PHOTO_ALT} className={`overflow-hidden ${className || ''}`}>
+        <MissingPersonSilhouette />
       </div>
     );
   }
@@ -221,13 +225,8 @@ const MissingPersonPhotoGallery: React.FC<{
 
   if (keys.length === 0) {
     return (
-      <div
-        role="img"
-        aria-label={MISSING_PERSON_PHOTO_ALT}
-        className="w-full aspect-square rounded-xl bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5] flex flex-col items-center justify-center gap-1.5 text-gray-400 light:text-[#57524D] text-xs font-medium"
-      >
-        <ImageOff className="w-6 h-6 opacity-80" />
-        <span>Aucune photo disponible</span>
+      <div role="img" aria-label={MISSING_PERSON_PHOTO_ALT} className="w-full aspect-square rounded-xl overflow-hidden border border-[#E5DED0]">
+        <MissingPersonSilhouette />
       </div>
     );
   }
@@ -929,7 +928,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   </div>
                   <div className="p-2.5 text-center">
                     <MapPin className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
-                    <strong className="block text-[13px] leading-5 font-black truncate">{cityFilter || defaultCity || 'Abidjan'}</strong><span className="text-[9px] leading-3 font-medium">Zone active</span>
+                    <strong className="block text-[13px] leading-5 font-black truncate">{cityFilter || defaultCity || 'Zone principale'}</strong><span className="text-[9px] leading-3 font-medium">Zone active</span>
                   </div>
                 </div>
 
