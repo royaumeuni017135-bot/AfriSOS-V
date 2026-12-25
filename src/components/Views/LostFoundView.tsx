@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { ArrowLeft, Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X } from 'lucide-react';
+import { Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X } from 'lucide-react';
+import { PageHeader } from '../Navigation/PageHeader';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { CITY_PRESETS } from '../../data/locations';
@@ -140,12 +141,19 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
 
   return (
     <div className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+      <PageHeader
+        title="Objets perdus et retrouvés"
+        subtitle="L’entraide de proximité, quartier par quartier."
+        icon={PackageSearch}
+        onBack={onBack}
+        className="mx-0 mt-0 rounded-none mb-0"
+        rightAction={
+          <button type="button" onClick={() => void refresh()} disabled={loading} aria-label="Actualiser les annonces" className="w-10 h-10 rounded-xl border border-white/15 light:border-[#E5E0D5] flex items-center justify-center disabled:opacity-50">
+            <RefreshCw className={loading ? 'w-4 h-4 animate-spin' : 'w-4 h-4'} />
+          </button>
+        }
+      />
       <div className="max-w-3xl mx-auto p-4 space-y-4">
-        <header className="flex items-center gap-3">
-          <button type="button" onClick={onBack} aria-label="Retour" className="w-10 h-10 rounded-xl border border-white/15 light:border-[#E5E0D5] flex items-center justify-center"><ArrowLeft className="w-4 h-4" /></button>
-          <div className="flex-1 min-w-0"><h1 className="text-lg font-black">Objets perdus et retrouvés</h1><p className="text-[11px] text-gray-400 light:text-[#6B6661]">L’entraide de proximité, quartier par quartier.</p></div>
-          <button type="button" onClick={() => void refresh()} disabled={loading} aria-label="Actualiser les annonces" className="w-10 h-10 rounded-xl border border-white/15 light:border-[#E5E0D5] flex items-center justify-center disabled:opacity-50"><RefreshCw className={loading ? 'w-4 h-4 animate-spin' : 'w-4 h-4'} /></button>
-        </header>
 
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-100 light:text-amber-900">
           Ne publie jamais de numéro de téléphone, code secret, pièce d’identité, adresse exacte ou détail permettant de détourner un objet. Les réponses sont transmises en privé.
