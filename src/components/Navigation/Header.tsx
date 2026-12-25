@@ -272,7 +272,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* SLOGAN CENTRÉ SUR L'AXE DE L'EN-TÊTE ; MINI-LECTEUR FONDATEUR ALIGNÉ SOUS LE PROFIL */}
         <div className="relative flex items-center justify-center min-h-[34px] pt-0.5 pb-0.5">
-          <div className="w-full flex items-center justify-center gap-1.5 px-1 pr-9 text-[10px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none text-center whitespace-nowrap">
+          <div className="absolute left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-38px)] flex items-center justify-center gap-1.5 text-[10px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none text-center whitespace-nowrap">
             <span className="w-3 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
             <span className="font-medium drop-shadow-2xs">Alertes de ton quartier</span>
             <span className="text-[#FF3B30] font-normal not-italic shrink-0">•</span>
