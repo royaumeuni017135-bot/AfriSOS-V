@@ -375,6 +375,26 @@ describe('A & B — Resilience Signalements Supprimés & Focus Notifications', (
     }));
   });
 
+  it('(f) notification Personnes disparues → ouvre directement le module avec l’identifiant de la fiche', () => {
+    const onNavigate = vi.fn();
+    const notifItem: any = {
+      id: 'notif_missing_1',
+      title: 'Avis de recherche dans ta commune',
+      message: 'Une personne est recherchée à Abidjan.',
+      type: 'missing_person',
+      severity: 'faible',
+      read: false,
+      timeAgo: 'À l’instant',
+      createdAt: new Date().toISOString(),
+      metadata: { view: 'missing_persons', missingId: 'missing_123' }
+    };
+    NotificationRepository.saveAll([notifItem]);
+    render(<InboxView selectedCity={mockCity} onBack={vi.fn()} onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByText('Avis de recherche dans ta commune').closest('div[class*="flex items-start"]')!);
+    fireEvent.click(screen.getByTestId('notif-open-context'));
+    expect(onNavigate).toHaveBeenCalledWith('missing-persons', { missingId: 'missing_123' });
+  });
+
   it('(f) contenu introuvable → PublicationsView affiche le message "Ce contenu n\'existe plus ou n\'est plus visible" et ne plante pas', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
