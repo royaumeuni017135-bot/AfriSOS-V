@@ -33,6 +33,7 @@ import { registerLostFoundRoutes } from '../../server/lostFound/lostFoundRoutes'
 import { registerScamCheckRoutes, registerScamReportRoute } from '../../server/scam/scamCitizenRoutes';
 import { registerSignedUrlRoutes } from '../../server/storage/signedUrlRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
+import { registerWalletTopupRequestRoute } from '../../server/wallet/topupRequestRoute';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
 // et déclarer exactement les mêmes routes qu'avant le découpage.
@@ -111,6 +112,13 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     expect(isAllowedPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe(true);
     expect(isAllowedPushEndpoint('http://fcm.googleapis.com/x')).toBe(false);
     expect(isAllowedPushEndpoint('https://evil.example.com/x')).toBe(false);
+  });
+
+  it('recharge Wallet : conserve la route HTTP et expose son handler', () => {
+    const { app, routes } = fakeApp();
+    const registered: any = registerWalletTopupRequestRoute(app, deps);
+    expect(Object.keys(routes)).toContain('post /api/wallet/topup-request');
+    expect(typeof registered.handleWalletTopupRequest).toBe('function');
   });
 
   it('objets perdus et retrouvés : déclare les routes citoyennes', () => {
