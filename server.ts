@@ -96,6 +96,7 @@ import { registerStyleShopRoutes } from "./server/style/styleShop";
 import { registerWheelRoutes } from "./server/wheel/wheelRoutes";
 import { registerCommunicationsRoutes } from "./server/communications/communicationsRoutes";
 import { createMissingPersons } from "./server/missing/missingPersons";
+import { registerLostFoundRoutes } from "./server/lostFound/lostFoundRoutes";
 import { registerScamCheckRoutes } from "./server/scam/scamCitizenRoutes";
 import { registerScamReportRoute } from "./server/scam/scamCitizenRoutes";
 import { registerSignedUrlRoutes } from "./server/storage/signedUrlRoutes";
@@ -7591,6 +7592,15 @@ export const purgeExpiredMissingPersonPhotos = missingPersons.purgeExpiredMissin
 export const runMissingPersonsWeeklyReminders = missingPersons.runMissingPersonsWeeklyReminders;
 export const sanitizeMissingPersonPublicDoc = missingPersons.sanitizeMissingPersonPublicDoc;
 export const setMissingPersonR2TestHooks = missingPersons.setMissingPersonR2TestHooks;
+
+// Objets perdus et retrouvés : annonces citoyennes et réponses privées.
+registerLostFoundRoutes(app, {
+  getAdminDb: () => adminDb,
+  authenticateFirebaseRequest: (...a: any[]) => (authenticateFirebaseRequest as any)(...a),
+  assertModuleOperationalForCitizen: (...a: any[]) => (assertModuleOperationalForCitizen as any)(...a),
+  rejectIfEmailUnverified: (...a: any[]) => (rejectIfEmailUnverified as any)(...a),
+  consumeFirestoreRateLimit: (...a: any[]) => (consumeFirestoreRateLimit as any)(...a),
+});
 export { MISSING_PERSON_CATEGORIES, MISSING_PERSON_GENDERS, MISSING_PERSON_RELATIONSHIPS, MISSING_PERSON_STATUSES, MISSING_PERSON_PHOTO_RETENTION_MS, MISSING_PERSON_INACTIVITY_ARCHIVE_MS } from "./server/missing/missingPersons";
 
 // Radar des coupures : voir server/outage/outageRoutes.ts
