@@ -23,7 +23,11 @@ import {
   BookOpen,
   Phone,
   RefreshCw,
-  History
+  History,
+  FileText,
+  Eye,
+  Megaphone,
+  Users
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -220,7 +224,7 @@ const MissingPersonPhotoGallery: React.FC<{
       <div
         role="img"
         aria-label={MISSING_PERSON_PHOTO_ALT}
-        className="w-full aspect-[4/3] rounded-xl bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5] flex flex-col items-center justify-center gap-1.5 text-gray-400 light:text-[#57524D] text-xs font-medium"
+        className="w-full aspect-square rounded-xl bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5] flex flex-col items-center justify-center gap-1.5 text-gray-400 light:text-[#57524D] text-xs font-medium"
       >
         <ImageOff className="w-6 h-6 opacity-80" />
         <span>Aucune photo disponible</span>
@@ -232,7 +236,7 @@ const MissingPersonPhotoGallery: React.FC<{
 
   return (
     <div className="w-full space-y-2">
-      <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5]">
+      <div className="w-full aspect-square rounded-xl overflow-hidden bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5]">
         <PrivateMissingPersonPhoto
           missingId={missingId}
           photoKey={primaryKey}
@@ -838,6 +842,37 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
+        {/* Bandeau titre illustré fidèle à la maquette */}
+        <section className="flex items-center gap-3 rounded-[22px] border border-[#E6CF83] bg-[#FFFCF4] px-3.5 py-3.5 text-[#171513] shadow-[0_4px_14px_rgba(90,65,10,0.06)]">
+          <div className="w-12 h-12 shrink-0 rounded-xl bg-[#FFF2C9] flex items-center justify-center text-[#B8870B]">
+            <Megaphone className="w-8 h-8" />
+          </div>
+          <span className="w-[3px] self-stretch rounded-full bg-[#D4AF37]" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[20px] sm:text-[23px] font-black leading-tight">Personnes disparues</h2>
+            <p className="text-[12px] sm:text-sm mt-1 leading-snug">Retrouvons ensemble nos proches.</p>
+          </div>
+          <div className="hidden sm:flex items-end justify-center w-[86px] h-14 text-[#E9DCA9]">
+            <Users className="w-[72px] h-[52px] stroke-[2.8]" />
+          </div>
+        </section>
+
+        {/* Carte d'appel à la solidarité et accès direct à la déclaration */}
+        <section className="rounded-[22px] border border-[#E8D18D] bg-[#FFF1C9] p-4 sm:p-5 text-[#171513] shadow-[0_5px_18px_rgba(90,65,10,0.07)]">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-full bg-[#B8870B] text-white shrink-0 flex items-center justify-center text-xl font-black">i</span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-[18px] sm:text-[21px] font-black leading-tight">Une personne a disparu ?</h3>
+              <p className="mt-1 text-[13px] sm:text-base leading-snug">Publiez un avis pour permettre à la communauté de vous aider.</p>
+            </div>
+            <span className="text-[#B8870B] text-3xl leading-none">›</span>
+          </div>
+          <button type="button" onClick={handleOpenDeclareTab} className="mt-4 w-full min-h-[54px] rounded-full border-[3px] border-[#D4AF37] bg-[#111111] text-white flex items-center justify-center gap-3 text-[15px] sm:text-lg font-black shadow-md active:scale-[0.99]">
+            <span className="w-7 h-7 rounded-full bg-white text-[#171513] flex items-center justify-center text-xl leading-none">+</span>
+            Signaler une disparition
+          </button>
+        </section>
+
         {/* Bandeau obligatoire Police / Secours */}
         <div className="px-2.5 py-3 sm:p-3.5 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-700/30 text-red-100 light:text-red-900 space-y-2">
           <div className="flex items-start gap-2.5">
