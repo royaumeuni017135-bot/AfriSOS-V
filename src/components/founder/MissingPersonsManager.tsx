@@ -10,7 +10,8 @@ import {
   FileText,
   MessageSquare,
   Flag,
-  Clock
+  Clock,
+  Settings
 } from 'lucide-react';
 import { auth } from '../../config/firebase';
 import {
@@ -64,6 +65,7 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
   const [rejectReason, setRejectReason] = useState<string>('');
   const [notesById, setNotesById] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [showFeatureSettings, setShowFeatureSettings] = useState(false);
 
   const getToken = useCallback(async (): Promise<string | null> => {
     const user = auth?.currentUser;
@@ -185,7 +187,6 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
 
   return (
     <div className="space-y-4">
-      <MissingPersonsOptionsPanel onNotify={onNotify} />
       <div className="p-4 rounded-2xl bg-[#111318] border border-white/10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
@@ -200,14 +201,30 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
             </p>
           </div>
         </div>
-        <button
-          onClick={loadAll}
-          className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-gray-200 flex items-center gap-1.5 hover:bg-white/10"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Actualiser
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowFeatureSettings((value) => !value)}
+            aria-expanded={showFeatureSettings}
+            className="px-3 py-2 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-xs font-bold text-[#E6C65A] flex items-center gap-1.5 hover:bg-[#D4AF37]/25"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            {showFeatureSettings ? 'Fermer les configurations' : 'Configurer les fonctionnalités'}
+          </button>
+          <button
+            onClick={loadAll}
+            className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-gray-200 flex items-center gap-1.5 hover:bg-white/10"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Actualiser
+          </button>
+        </div>
       </div>
+      {showFeatureSettings && (
+        <div id="missing-feature-settings">
+          <MissingPersonsOptionsPanel onNotify={onNotify} />
+        </div>
+      )}
 
       {/* Tableau de bord */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" data-testid="missing-stats">
