@@ -212,6 +212,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
                   id: t.id,
                   message: String(td.message || ""),
                   seenDistrict: String(td.seenDistrict || ""),
+                  seenAt: String(td.seenAt || ""),
                   createdAt: td.createdAt || null,
                 };
               });
