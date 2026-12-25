@@ -51,6 +51,7 @@ type ServerSkillNode = { id:string; name:string; description:string; branch:stri
 export interface CopilotQueryRouteDeps {
   getAdminDb: () => any;
   getActiveEngineConfig: () => any;
+  authenticateFirebaseRequest: (req: express.Request) => Promise<{ uid: string; email?: string; picture?: string; token?: string; email_verified?: boolean; supremeFounder?: boolean } | null>;
   copilotRateLimiter: express.RequestHandler;
   COPILOT_MAX_PROMPT_LENGTH: number;
   sanitizeSensitiveData: (text: string) => string;
@@ -84,6 +85,7 @@ export function registerCopilotQueryRoute(app: express.Express, deps: CopilotQue
   const {
     getAdminDb,
     getActiveEngineConfig,
+    authenticateFirebaseRequest,
     copilotRateLimiter,
     COPILOT_MAX_PROMPT_LENGTH,
     sanitizeSensitiveData,
