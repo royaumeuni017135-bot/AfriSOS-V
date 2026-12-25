@@ -2957,6 +2957,10 @@ function MainAppContent() {
                     setFocusedMissingId(String(params.missingId));
                   }
                   changeView('missing-persons');
+                } else if (target === 'lost-found') {
+                  const itemId = String(params?.itemId || '').trim();
+                  try { if (itemId) sessionStorage.setItem('afrisos_lost_found_focus', itemId); } catch { /* sessionStorage indisponible */ }
+                  changeView('lost-found');
                 } else if (target === 'founder-missing') {
                   try {
                     if (params?.missingId) sessionStorage.setItem('afrisos_founder_missing_focus', String(params.missingId));
