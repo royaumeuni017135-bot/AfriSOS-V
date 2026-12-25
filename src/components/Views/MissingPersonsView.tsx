@@ -51,6 +51,7 @@ export interface MissingPersonTipItem {
   id: string;
   message: string;
   seenDistrict?: string;
+  seenAt?: string;
   createdAt?: string | null;
 }
 
@@ -1250,6 +1251,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                               {t.seenDistrict && (
                                 <p className="text-[10px] text-gray-400 light:text-[#57524D]">Lieu signalé : {t.seenDistrict}</p>
                               )}
+                              {t.seenAt && <p className="text-[10px] text-gray-400 light:text-[#57524D]">Observation : {new Date(t.seenAt).toLocaleString('fr-FR')}</p>}
                             </div>
                           ))}
                         </div>
