@@ -159,7 +159,7 @@ export const PosterButton: React.FC<{
 
 export const ScamWarning: React.FC = () => (
   <div role="note" className="p-3 rounded-2xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/40 text-[11px] leading-relaxed text-amber-200 light:text-[#6B4E00]">
-    <strong className="block text-xs font-black">⚠ Attention aux arnaques</strong>
-    Ne donne jamais d'argent, de code reçu par SMS ni de pièce d'identité à quelqu'un qui dit « savoir où est la personne ». Une vraie information se transmet ici, en privé, ou à la police.
+    <strong className="block text-xs font-black">⚠ Protéger la famille et éviter les arnaques</strong>
+    Ne verse jamais d'argent, ne communique aucun code SMS, mot de passe, pièce d'identité ou adresse précise à un inconnu. Méfie-toi des personnes qui réclament une récompense ou prétendent détenir une information. Transmets les témoignages dans AfriSOS, en privé, et laisse les autorités vérifier les faits. Ne republie pas de rumeur ni de coordonnées personnelles.
   </div>
 );
