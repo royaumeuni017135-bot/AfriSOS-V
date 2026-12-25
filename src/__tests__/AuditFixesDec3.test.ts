@@ -329,7 +329,7 @@ describe('Boutique accueillante + vitrine pilotée par le Fondateur', () => {
 describe('Packs de la Boutique : catalogue du Fondateur, masqués par défaut, achat réel', () => {
   const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
   it('le serveur recalcule le prix et livre de vrais droits datés, une seule fois', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/wallet/saspayDeps.ts') + read('server/wallet/walletRoutes.ts');
     expect(s).toContain('type === "SHOP_PACK"');
     expect(s).toContain('pack.status !== "ACTIVE"');
     expect(s).toContain('isStudentEmail(authUser?.email)');
@@ -465,7 +465,7 @@ describe('Jetons offerts (bonus) sur les packs', () => {
 
 describe('Frais de 5 % sur les jetons et notification de reçu partout', () => {
   const sp = fs.readFileSync('server/saspay.ts', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
   it('le serveur recalcule le prix payé (net + frais) pour les jetons', () => {
     expect(sp).toContain('addPaymentFees(netPriceXof)');
@@ -477,8 +477,8 @@ describe('Frais de 5 % sur les jetons et notification de reçu partout', () => {
   });
   it('notification d\'achat pour offres, pack sécurité et jetons', () => {
     expect(srv).toContain('async function notifyPurchase');
-    expect(srv).toContain('void notifyPurchase(info.uid, info.orderId, "Pack Sécurité activé.")');
-    expect(srv).toContain('void notifyPurchase(String(order?.uid');
+    expect(srv).toContain('void notifyPurchase(adminDb, info.uid, info.orderId, "Pack Sécurité activé.")');
+    expect(srv).toContain('void notifyPurchase(adminDb, String(order?.uid');
   });
 });
 
@@ -659,7 +659,7 @@ describe('Pack Communauté : forfait réel', () => {
 });
 
 describe('Prix de lancement Pro : compteur réel tenu par le serveur', () => {
-  const srvL = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8');
+  const srvL = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8') + fs.readFileSync('server/wallet/walletRoutes.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const lp = fs.readFileSync('src/config/launchPricing.ts', 'utf8');
   const modalL = fs.readFileSync('src/components/SubscriptionPlansModal.tsx', 'utf8');
   it('le serveur recalcule le prix et compte chaque achat', () => {
@@ -2069,7 +2069,7 @@ describe('Sécurité fondateur : coupure réelle des appareils, préférences pr
     expect(p).toContain('auth?.signOut()');
   });
   it('préférences de notifications dans un espace privé (repli sur l\'ancien, puis suppression)', () => {
-    const s = read('server.ts') + read('server/founder/founderDevices.ts');
+    const s = read('server.ts') + read('server/founder/founderDevices.ts') + read('server/wallet/commerceRoutes.ts');
     expect(s).toContain('collection("founderPrivate").doc("notifPrefs")');
     expect(s).toContain('readFounderNotifPrefs');
     expect(s).toContain('collection("publicConfig").doc("founderNotifPrefs").delete()');

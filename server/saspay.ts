@@ -218,7 +218,13 @@ export async function fulfillOfferIfNeeded(db: any, deps: SaspayDeps, orderId: s
   }
   let ok = false;
   try { ok = await deps.fulfillOffer(order, orderId); } catch (e: any) { console.error("[SasPay offer fulfil]", e?.message || e); }
-  if (ok) await ref.set({ fulfilledAt: new Date().toISOString() }, { merge: true });
+  if (ok) {
+    // L'offre est activée : on note l'activation (3 essais), pour qu'elle ne soit jamais refaite.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { await ref.set({ fulfilledAt: new Date().toISOString() }, { merge: true }); break; }
+      catch (e: any) { if (attempt === 2) console.error("[SasPay offer fulfil] fulfilledAt non écrit", e?.message || e); }
+    }
+  }
   else if (typeof db.runTransaction === "function") await ref.set({ fulfillClaimedAtMs: 0 }, { merge: true });
   return ok;
 }
