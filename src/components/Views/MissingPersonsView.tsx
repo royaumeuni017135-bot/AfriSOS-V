@@ -470,6 +470,26 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     fetchFiches();
   }, [fetchFiches]);
 
+  // Ouvre automatiquement la fiche ciblée par une notification après le chargement des avis.
+  useEffect(() => {
+    if (!items.length && !myItems.length) return;
+    let missingId = '';
+    try {
+      missingId = sessionStorage.getItem('afrisos_missing_person_focus') || '';
+      if (missingId) sessionStorage.removeItem('afrisos_missing_person_focus');
+    } catch { /* sessionStorage indisponible */ }
+    if (!missingId) return;
+    const publicItem = items.find((item) => item.id === missingId);
+    const ownItem = myItems.find((item) => item.id === missingId);
+    const target = publicItem || ownItem;
+    if (target) {
+      setActiveTab(publicItem ? 'public' : 'mine');
+      setDetailItem(target);
+    } else {
+      onNotify?.('Cette fiche n’est plus disponible ou n’est pas accessible.');
+    }
+  }, [items, myItems, onNotify]);
+
   useEffect(() => {
     if (isGuest || !firebaseUser) return;
     (async () => {
