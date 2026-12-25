@@ -2,6 +2,8 @@ name: Vérification des types
 
 # Lecture seule : liste les erreurs de types du code (sans rien modifier).
 on:
+  push:
+    branches: [chatgpt-travail]
   workflow_dispatch:
 
 permissions:
