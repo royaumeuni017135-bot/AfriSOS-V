@@ -95,20 +95,20 @@ export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: (
   );
 };
 
-export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean }> = ({ cfg, getToken, simulate }) => {
+export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean; onCount?: (count: number) => void; refreshKey?: number }> = ({ cfg, getToken, simulate, onCount, refreshKey }) => {
   const [items, setItems] = useState<Array<{ id: string; firstNameOrUnknown: string; city: string }>>([]);
   useEffect(() => {
-    if (simulate) { setItems([{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]); return; }
-    if (!cfg.wallEnabled) return;
+    if (simulate) { const examples = [{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]; setItems(examples); onCount?.(examples.length); return; }
+    if (!cfg.wallEnabled) { setItems([]); onCount?.(0); return; }
     (async () => {
       try {
         const t = await getToken(); if (!t) return;
         const r = await fetch('/api/missing-persons/wall', { headers: { Authorization: `Bearer ${t}` } });
         const d = await r.json().catch(() => ({}));
-        if (d?.success && Array.isArray(d.items)) setItems(d.items);
+        if (d?.success && Array.isArray(d.items)) { setItems(d.items); onCount?.(d.items.length); }
       } catch { /* silencieux */ }
     })();
-  }, [cfg.wallEnabled, getToken, simulate]);
+  }, [cfg.wallEnabled, getToken, simulate, onCount, refreshKey]);
   if (!cfg.wallEnabled || items.length === 0) return null;
   return (
     <div className={card}>
@@ -159,7 +159,7 @@ export const PosterButton: React.FC<{
 
 export const ScamWarning: React.FC = () => (
   <div role="note" className="p-3 rounded-2xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/40 text-[11px] leading-relaxed text-amber-200 light:text-[#6B4E00]">
-    <strong className="block text-xs font-black">⚠ Attention aux arnaques</strong>
-    Ne donne jamais d'argent, de code reçu par SMS ni de pièce d'identité à quelqu'un qui dit « savoir où est la personne ». Une vraie information se transmet ici, en privé, ou à la police.
+    <strong className="block text-xs font-black">⚠ Protéger la famille et éviter les arnaques</strong>
+    Ne verse jamais d'argent, ne communique aucun code SMS, mot de passe, pièce d'identité ou adresse précise à un inconnu. Méfie-toi des personnes qui réclament une récompense ou prétendent détenir une information. Transmets les témoignages dans AfriSOS, en privé, et laisse les autorités vérifier les faits. Ne republie pas de rumeur ni de coordonnées personnelles.
   </div>
 );
