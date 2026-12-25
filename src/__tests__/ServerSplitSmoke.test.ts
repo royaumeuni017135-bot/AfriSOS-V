@@ -29,6 +29,7 @@ import { registerSecurityPackRoutes } from '../../server/security/securityPack';
 import { registerAuthorNotificationRoutes } from '../../server/notifications/authorNotifications';
 import { registerWatcherNumberRoutes } from '../../server/watcher/watcherNumbers';
 import { createMissingPersons } from '../../server/missing/missingPersons';
+import { registerLostFoundRoutes } from '../../server/lostFound/lostFoundRoutes';
 import { registerScamCheckRoutes, registerScamReportRoute } from '../../server/scam/scamCitizenRoutes';
 import { registerSignedUrlRoutes } from '../../server/storage/signedUrlRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
@@ -110,6 +111,15 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     expect(isAllowedPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/x')).toBe(true);
     expect(isAllowedPushEndpoint('http://fcm.googleapis.com/x')).toBe(false);
     expect(isAllowedPushEndpoint('https://evil.example.com/x')).toBe(false);
+  });
+
+  it('objets perdus et retrouvés : déclare les routes citoyennes', () => {
+    const { app, routes } = fakeApp();
+    registerLostFoundRoutes(app, deps);
+    expect(Object.keys(routes)).toContain('get /api/lost-found');
+    expect(Object.keys(routes)).toContain('post /api/lost-found');
+    expect(Object.keys(routes)).toContain('post /api/lost-found/:id/tip');
+    expect(Object.keys(routes)).toContain('post /api/lost-found/:id/close');
   });
 
   it('personnes disparues : branche ses routes et fournit ses fonctions', () => {
