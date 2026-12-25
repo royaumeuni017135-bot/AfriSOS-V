@@ -1064,12 +1064,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
-                          <button type="button" onClick={() => handleToggleFollow(item)} aria-pressed={followedIds.includes(item.id)} className="py-2 px-3 rounded-xl border border-sky-400/30 text-sky-200 light:text-sky-800 text-xs font-bold inline-flex items-center gap-1.5">
-                            <Bell className="w-3.5 h-3.5" /> {followedIds.includes(item.id) ? 'Suivi activé' : 'Suivre la fiche'}
-                          </button>
-                          <button type="button" onClick={() => handleShareMissing(item)} className="py-2 px-3 rounded-xl border border-white/10 text-xs font-bold inline-flex items-center gap-1.5">
-                            <Share2 className="w-3.5 h-3.5" /> Partager
-                          </button>
                           <button
                             onClick={() => handleOpenTipModal(item)}
                             className="flex-1 py-2 px-3 rounded-xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/20 border border-[#D4AF37]/40 light:border-[#A98720]/50 text-[#E6C65A] light:text-[#5C4404] text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#D4AF37]/25"
