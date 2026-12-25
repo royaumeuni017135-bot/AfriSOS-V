@@ -37,22 +37,17 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
       }
 
       const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
-      const publicBucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
 
-      // Essayer dans le bucket privé d'abord, puis repli sur le bucket public pour les anciens KYC
-      let targetBucket = privateBucket;
-      try {
-        const headCommand = new HeadObjectCommand({
-          Bucket: privateBucket,
-          Key: objectKey,
-        });
-        await s3.send(headCommand);
-      } catch {
-        targetBucket = publicBucket;
-      }
+      // Les documents sensibles restent exclusivement dans le bucket privé.
+      // Toute erreur (objet absent, permission, réseau ou configuration) échoue sans repli public.
+      const headCommand = new HeadObjectCommand({
+        Bucket: privateBucket,
+        Key: objectKey,
+      });
+      await s3.send(headCommand);
 
       const command = new GetObjectCommand({
-        Bucket: targetBucket,
+        Bucket: privateBucket,
         Key: objectKey,
       });
 
@@ -84,22 +79,17 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
       }
 
       const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
-      const publicBucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
 
-      // Essayer dans le bucket privé d'abord, puis repli sur le bucket public pour les anciens reçus
-      let targetBucket = privateBucket;
-      try {
-        const headCommand = new HeadObjectCommand({
-          Bucket: privateBucket,
-          Key: objectKey,
-        });
-        await s3.send(headCommand);
-      } catch {
-        targetBucket = publicBucket;
-      }
+      // Les justificatifs restent exclusivement dans le bucket privé.
+      // Aucune erreur de stockage ne doit provoquer un repli vers le bucket public.
+      const headCommand = new HeadObjectCommand({
+        Bucket: privateBucket,
+        Key: objectKey,
+      });
+      await s3.send(headCommand);
 
       const command = new GetObjectCommand({
-        Bucket: targetBucket,
+        Bucket: privateBucket,
         Key: objectKey,
       });
 
@@ -201,21 +191,16 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
       }
 
       const privateBucket = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET_NAME || "afrisos-private";
-      const publicBucket = process.env.CLOUDFLARE_R2_BUCKET_NAME || "afrisos-media";
 
-      let targetBucket = privateBucket;
-      try {
-        const headCommand = new HeadObjectCommand({
-          Bucket: privateBucket,
-          Key: objectKey,
-        });
-        await s3.send(headCommand);
-      } catch {
-        targetBucket = publicBucket;
-      }
+      // Un reçu privé n'est jamais recherché dans le bucket public, même en cas d'échec.
+      const headCommand = new HeadObjectCommand({
+        Bucket: privateBucket,
+        Key: objectKey,
+      });
+      await s3.send(headCommand);
 
       const command = new GetObjectCommand({
-        Bucket: targetBucket,
+        Bucket: privateBucket,
         Key: objectKey,
       });
 
