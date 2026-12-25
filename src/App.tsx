@@ -2527,7 +2527,7 @@ function MainAppContent() {
         {secondaryView === 'lost-found' && (
           <ViewScrollContainer viewKey="sec_lost_found" isActive={true} scrollable={true} padding={false} className="">
             <ModuleStatusGuard moduleId="lost_found" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
-              <LostFoundView onBack={navigateBack} onNotify={showToast} />
+              <LostFoundView onBack={navigateBack} onNotify={showToast} defaultCity={selectedCity?.name || ''} />
             </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
