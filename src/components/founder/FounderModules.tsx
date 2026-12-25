@@ -644,7 +644,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
       {isPlusMenuOpen && (
         <div
           data-testid="founder-modules-drawer-modal"
-          className="fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex flex-col justify-end md:items-center md:justify-center md:p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/92 backdrop-blur-lg flex flex-col justify-end md:items-center md:justify-center md:p-4 animate-in fade-in"
         >
           <div
             onClick={() => setIsPlusMenuOpen(false)}

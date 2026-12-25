@@ -135,7 +135,7 @@ export const FounderSecurityModal: React.FC<FounderSecurityModalProps> = ({ isOp
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fade-in">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-lg animate-fade-in">
       <div 
         className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#090D14] border border-[#E5E0D5] dark:border-[#D4AF37]/30 shadow-2xl text-[#171513] dark:text-white overflow-hidden flex flex-col max-h-[90vh] transition-colors"
         onClick={e => e.stopPropagation()}

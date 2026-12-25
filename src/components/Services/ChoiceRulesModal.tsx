@@ -18,7 +18,7 @@ export default function ChoiceRulesModal({ partnerName, price, balance, urgent, 
   const [ok, setOk] = useState(false);
   const enough = balance === null || balance >= price.tokens;
   return (
-    <div data-testid="choice-rules-modal" className="fixed inset-0 z-[120] bg-black/80 flex items-end sm:items-center justify-center p-3" onClick={onClose}>
+    <div data-testid="choice-rules-modal" className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-lg flex items-end sm:items-center justify-center p-3" onClick={onClose}>
       <div onClick={e => e.stopPropagation()} className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl border border-[#D4AF37]/30 bg-[#14110C] light:bg-[#FBF8F1] text-[#F5F1E6] light:text-[#2D2821] p-5 space-y-3 shadow-2xl">
         <h3 className="font-extrabold text-base">{CHOICE_RULES_TITLE}</h3>
         <p className="text-xs">

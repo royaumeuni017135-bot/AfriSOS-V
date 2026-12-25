@@ -153,7 +153,7 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
 
 
       {reqOpen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-md" onClick={() => setReqOpen(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-lg" onClick={() => setReqOpen(false)}>
           <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0a0a0a] border border-[#D4AF37]/40 p-4 space-y-3 shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between">
               <div><div className="font-black">Demander un numéro</div><div className="text-[11px] text-gray-500">Solde {id.balance} jetons</div></div>
@@ -190,7 +190,7 @@ export const SentinelSpaceCard: React.FC<{ collapsible?: boolean }> = ({ collaps
       )}
 
       {shopOpen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-md" onClick={() => setShopOpen(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-lg" onClick={() => setShopOpen(false)}>
 <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0a0a0a] border border-[#D4AF37]/40 p-4 space-y-3 shadow-2xl" onClick={e => e.stopPropagation()}>
           <div className="flex items-start justify-between">
             <div><div className="font-black">Acheter un numéro</div><div className="text-[11px] text-gray-500">Solde {id.balance} jetons</div></div>

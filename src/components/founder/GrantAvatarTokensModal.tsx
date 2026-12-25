@@ -162,7 +162,7 @@ export const GrantAvatarTokensModal: React.FC<GrantAvatarTokensModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[600] flex items-center justify-center p-3 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[600] flex items-center justify-center p-3 bg-black/80 backdrop-blur-lg animate-in fade-in duration-200">
       <div className="w-full max-w-lg bg-[#0A0A0A] light:bg-[#FFFFFF] text-white light:text-[#171513] border border-[#D4AF37]/50 light:border-[#D4AF37]/40 rounded-3xl p-4 sm:p-5 shadow-2xl relative overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* En-tête Ligne Dorée */}

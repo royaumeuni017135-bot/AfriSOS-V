@@ -20,6 +20,7 @@ import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { registerIntegrityRoutes } from '../../server/integrity/integrityRoutes';
 import { registerReportAnalyzeRoutes } from '../../server/community/reportAnalyze';
 import { registerAvatarPurchaseRoutes } from '../../server/avatars/avatarPurchases';
+import { registerAvatarEquipRoutes } from '../../server/avatars/avatarEquip';
 import { registerAuthEmailRoutes } from '../../server/auth/authEmailRoutes';
 import { registerFounderBackfillRoutes } from '../../server/identity/founderBackfillRoutes';
 import { registerAvatarTokenGrantRoutes } from '../../server/avatars/avatarTokenGrant';
@@ -72,6 +73,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['intégrité', registerIntegrityRoutes, ['post /api/publications/:id/report', 'post /api/alerts/:id/acknowledge', 'post /api/alerts/:id/doubt']],
     ['analyse signalement', registerReportAnalyzeRoutes, ['post /api/report/analyze']],
     ['achats avatars et boutique Raphaël', registerAvatarPurchaseRoutes, ['post /api/raphael/shop/buy', 'post /api/avatars/purchase']],
+    ['équipement d\'avatar', registerAvatarEquipRoutes, ['post /api/avatars/equip']],
     ['e-mails d\'authentification', registerAuthEmailRoutes, ['post /api/auth/send-verification-email', 'post /api/auth/password-reset']],
     ['rattrapage identifiants publics', registerFounderBackfillRoutes, ['post /api/founder/backfill-public-ids', 'post /api/founder/backfill-author-public-ids']],
     ['octroi jetons avatars', registerAvatarTokenGrantRoutes, ['post /api/admin/avatars/grant-tokens', 'post /api/admin/tokens/credit']],

@@ -545,7 +545,7 @@ export const CustomWatcherNumberModal: React.FC<CustomWatcherNumberModalProps> =
       aria-modal="true"
       data-desktop-page="true"
       aria-labelledby="custom-watcher-number-modal-title"
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-lg animate-fadeIn"
     >
       <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl bg-white dark:bg-stone-900 border border-gray-200 dark:border-stone-800 shadow-2xl overflow-hidden">
         {/* En-tête */}

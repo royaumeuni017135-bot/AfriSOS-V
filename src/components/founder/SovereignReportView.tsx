@@ -661,7 +661,7 @@ export const SovereignReportView: React.FC<SovereignReportViewProps> = ({ select
       </div>
 
       {/* Footer Submit Button */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 dark:bg-black/80 backdrop-blur-md border-t border-[#E5E0D5] dark:border-gray-800 z-30">
+      <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/80 dark:bg-black/80 backdrop-blur-lg border-t border-[#E5E0D5] dark:border-gray-800 z-30">
         <button 
           onClick={executeFinalSubmit}
           disabled={isSubmitting}

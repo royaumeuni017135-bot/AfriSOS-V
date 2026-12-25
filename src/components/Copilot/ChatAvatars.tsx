@@ -43,7 +43,7 @@ export const RaphaelChatAvatar: React.FC<{ size?: number; viewable?: boolean }> 
   );
   if (!hasPhoto || !viewable) return circle;
   const viewer = (
-    <div data-testid="raphael-photo-viewer" role="dialog" aria-label="Photo de Raphaël" onClick={() => setOpen(false)} className="fixed inset-0 z-[600] bg-black/45 flex items-center justify-center p-6 cursor-pointer">
+    <div data-testid="raphael-photo-viewer" role="dialog" aria-label="Photo de Raphaël" onClick={() => setOpen(false)} className="fixed inset-0 z-[600] bg-black/45 backdrop-blur-lg flex items-center justify-center p-6 cursor-pointer">
       <div className="flex flex-col items-center">
         <img src={v.photo} alt="Raphaël" className={`block w-[min(78vw,340px)] h-[min(78vw,340px)] object-cover ${v.shape === 'rounded' ? 'rounded-3xl' : 'rounded-full'} border-2 border-[#D4AF37]/70`} />
         <span className="mt-3 px-3 py-1 rounded-full bg-black/60 text-xs font-bold text-white">Raphaël · touchez pour fermer</span>

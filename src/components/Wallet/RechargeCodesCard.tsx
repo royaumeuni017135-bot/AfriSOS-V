@@ -99,7 +99,7 @@ export const RechargeCodesCard: React.FC = () => {
       </div>
 
       {open && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-md" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 bg-black/75 backdrop-blur-lg" onClick={() => setOpen(false)}>
           <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-[#0a0a0a] border border-[#D4AF37]/40 p-4 space-y-3 shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <div className="font-black">Codes de recharge</div>

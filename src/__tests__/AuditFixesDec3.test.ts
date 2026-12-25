@@ -2803,6 +2803,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerFounderBackfillRoutes', './server/identity/founderBackfillRoutes'],
       ['registerAuthEmailRoutes', './server/auth/authEmailRoutes'],
       ['registerAvatarPurchaseRoutes', './server/avatars/avatarPurchases'],
+      ['registerAvatarEquipRoutes', './server/avatars/avatarEquip'],
       ['registerIntegrityRoutes', './server/integrity/integrityRoutes'],
       ['registerReportAnalyzeRoutes', './server/community/reportAnalyze'],
       ['registerAccountRoutes', './server/account/accountRoutes'],
