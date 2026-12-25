@@ -23,8 +23,6 @@ import {
   BookOpen,
   Phone,
   RefreshCw,
-  Bell,
-  Share2,
   History
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
