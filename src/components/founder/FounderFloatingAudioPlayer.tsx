@@ -72,21 +72,21 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
       data-testid="founder-floating-audio-player"
       className={
         isCompactHeader
-          ? 'relative inline-flex items-center'
+          ? 'relative inline-flex items-center justify-center'
           : 'fixed left-3 top-[calc(var(--afrisos-top-chrome-h,64px)+8px)] z-[35] max-w-[calc(100vw-1.5rem)]'
       }
     >
       {isCompactHeader ? (
-        <div className="relative w-[32px] h-[32px] shrink-0">
+        <div className="relative w-[26px] h-[26px] shrink-0">
           <button
             type="button"
             onClick={() => audioCtx.togglePlay()}
             aria-label={audioCtx.isPlaying ? 'Mettre la musique en pause' : 'Écouter la musique'}
             title={currentTrack?.title || 'Écouter la musique'}
-            className={`w-[30px] h-[30px] rounded-full border flex items-center justify-center shadow-sm active:scale-95 transition-colors ${
+            className={`w-[24px] h-[24px] rounded-full border border-[#D4AF37] flex items-center justify-center bg-[#080808] text-[#D4AF37] shadow-sm active:scale-95 transition-colors ${
               audioCtx.isPlaying
-                ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-[0_0_10px_rgba(212,175,55,0.4)]'
-                : 'bg-[#171308]/95 light:bg-[#FFF9E6] text-[#D4AF37] light:text-[#6E5000] border-[#D4AF37]/80'
+                ? 'bg-[#080808] text-[#D4AF37] border-[#D4AF37] shadow-[0_0_8px_rgba(212,175,55,0.3)]'
+                : 'bg-[#080808] text-[#D4AF37] border-[#D4AF37]'
             }`}
           >
             {audioCtx.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
@@ -98,7 +98,7 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
             aria-expanded={expanded}
             aria-label="Ouvrir les commandes audio Fondateur"
             title="Commandes audio"
-            className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-[#D4AF37] text-black border border-[#FAF7F0] flex items-center justify-center"
+            className="absolute -right-0.5 -bottom-0.5 w-2.5 h-2.5 rounded-full bg-[#D4AF37] text-black border border-[#080808] flex items-center justify-center"
           >
             {expanded ? <ChevronUp className="w-2 h-2" /> : <Music className="w-2 h-2" />}
           </button>
