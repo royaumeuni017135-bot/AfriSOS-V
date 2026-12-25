@@ -4,7 +4,7 @@ name: Contrôle de construction
 # et que le serveur est lisible (fautes d'import, fichier manquant, erreur de syntaxe).
 on:
   push:
-    branches: [main]
+    branches: [main, chatgpt-travail]
   workflow_dispatch:
 
 permissions:
