@@ -25,8 +25,6 @@ import {
   History,
   FileText,
   Eye,
-  Megaphone,
-  Users
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -840,21 +838,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
-        {/* Bandeau titre illustré fidèle à la maquette */}
-        <section className="flex items-center gap-3 rounded-[22px] border border-[#E6CF83] bg-[#FFFCF4] px-3.5 py-3.5 text-[#171513] shadow-[0_4px_14px_rgba(90,65,10,0.06)]">
-          <div className="w-12 h-12 shrink-0 rounded-xl bg-[#FFF2C9] flex items-center justify-center text-[#B8870B]">
-            <Megaphone className="w-8 h-8" />
-          </div>
-          <span className="w-[3px] self-stretch rounded-full bg-[#D4AF37]" />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[20px] sm:text-[23px] font-black leading-tight">Personnes disparues</h2>
-            <p className="text-[12px] sm:text-sm mt-1 leading-snug">Retrouvons ensemble nos proches.</p>
-          </div>
-          <div className="hidden sm:flex items-end justify-center w-[86px] h-14 text-[#E9DCA9]">
-            <Users className="w-[72px] h-[52px] stroke-[2.8]" />
-          </div>
-        </section>
-
         {/* Carte d'appel à la solidarité et accès direct à la déclaration */}
         <section className="rounded-[22px] border border-[#E8D18D] bg-[#FFF1C9] p-4 sm:p-5 text-[#171513] shadow-[0_5px_18px_rgba(90,65,10,0.07)]">
           <div className="flex items-start gap-3">
@@ -865,9 +848,13 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             </div>
             <span className="text-[#B8870B] text-3xl leading-none">›</span>
           </div>
-          <button type="button" onClick={handleOpenDeclareTab} className="mt-4 w-full min-h-[54px] rounded-full border-[3px] border-[#D4AF37] bg-[#111111] text-white flex items-center justify-center gap-3 text-[15px] sm:text-lg font-black shadow-md active:scale-[0.99]">
-            <span className="w-7 h-7 rounded-full bg-white text-[#171513] flex items-center justify-center text-xl leading-none">+</span>
-            Signaler une disparition
+          <button type="button" onClick={handleOpenDeclareTab} aria-label="Signaler une disparition" className="mt-4 w-full min-h-[58px] rounded-full border-[3px] border-[#D4AF37] bg-[#111111] text-white grid grid-cols-[1fr_auto_1fr] items-center px-4 shadow-[0_4px_10px_rgba(0,0,0,0.18)] active:scale-[0.99]">
+            <span />
+            <span className="inline-flex items-center justify-center gap-3 text-white text-[15px] sm:text-lg font-black whitespace-nowrap">
+              <span className="w-8 h-8 rounded-full bg-white text-[#171513] flex items-center justify-center text-[25px] leading-none font-medium">+</span>
+              <span className="text-white">Signaler une disparition</span>
+            </span>
+            <span />
           </button>
         </section>
 
@@ -884,21 +871,21 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         )}
 
                 <div className="grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
-                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
-                    <FileText className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
-                    <strong className="block text-lg leading-5 font-black">{items.length}</strong><span className="text-[9px] leading-3 font-medium">Avis actifs</span>
+                  <div className="px-2 py-1.5 text-center border-r border-[#E7D69B]">
+                    <FileText className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
+                    <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[8px] leading-3 font-medium">Avis actifs</span>
                   </div>
                   <div className="p-2.5 text-center border-r border-[#E7D69B]">
-                    <CheckCircle2 className="w-5 h-5 mx-auto mb-1 text-emerald-600" />
-                    <strong className="block text-lg leading-5 font-black text-emerald-700">{foundCount}</strong><span className="text-[9px] leading-3 font-medium">Retrouvées</span>
+                    <CheckCircle2 className="w-4 h-4 mx-auto mb-0.5 text-emerald-600" />
+                    <strong className="block text-base leading-4 font-black text-emerald-700">{foundCount}</strong><span className="text-[9px] leading-3 font-medium">Retrouvées</span>
                   </div>
                   <div className="p-2.5 text-center border-r border-[#E7D69B]">
-                    <UserSearch className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
+                    <UserSearch className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
                     <strong className="block text-lg leading-5 font-black">{followedIds.length}</strong><span className="text-[9px] leading-3 font-medium">Suivies</span>
                   </div>
-                  <div className="p-2.5 text-center">
+                  <div className="px-2 py-1.5 text-center">
                     <MapPin className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
-                    <strong className="block text-[13px] leading-5 font-black truncate">{cityFilter || defaultCity || 'Zone principale'}</strong><span className="text-[9px] leading-3 font-medium">Zone active</span>
+                    <strong className="block text-[12px] leading-4 font-black truncate">{cityFilter || defaultCity || 'Zone principale'}</strong><span className="text-[9px] leading-3 font-medium">Zone active</span>
                   </div>
                 </div>
 
@@ -980,9 +967,20 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     onNotify={onNotify}
                   />
                 )}
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div id="missing-persons-list" className="flex items-center justify-between gap-2 pt-1 scroll-mt-20">
                   <h2 className="text-[19px] sm:text-xl font-black text-[#171513] light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
-                  <button type="button" onClick={() => { setFilters(DEFAULT_MISSING_FILTERS); setCityFilter(''); }} className="shrink-0 px-3 py-2 rounded-full border border-[#D4AF37] bg-[#FFFCF4] text-[#171513] text-[10px] sm:text-xs font-bold">Voir tous les avis →</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('public');
+                      setFilters({ ...DEFAULT_MISSING_FILTERS });
+                      setCityFilter('');
+                      window.requestAnimationFrame(() => document.getElementById('missing-persons-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                    }}
+                    className="shrink-0 px-3 py-2 rounded-full border border-[#D4AF37] bg-[#FFFCF4] text-[#171513] text-[10px] sm:text-xs font-bold"
+                  >
+                    Voir tous les avis →
+                  </button>
                 </div>
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
 
@@ -1091,6 +1089,9 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                           <button onClick={() => setDetailItem(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><Eye className="w-4 h-4" />Consulter la fiche</button>
                           <span className="w-px h-7 bg-[#D8B64C]" />
                           <button onClick={() => handleOpenTipModal(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><MapPin className="w-4 h-4" />J&apos;ai une information</button>
+                        </div>
+                        <div className="flex justify-end pt-1">
+                          {cfg.posterEnabled && <PosterButton item={item} getToken={getToken} />}
                         </div>
                         {item.policeReportFiled && <p className="text-[9px] text-[#5F6D79]">Plainte déposée</p>}
                       </div>
