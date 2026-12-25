@@ -77,34 +77,30 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
       }
     >
       {isCompactHeader ? (
-        <div
-          className={`inline-flex items-center gap-1 rounded-full bg-[#171308]/95 light:bg-[#FFF9E6] border shadow-md backdrop-blur-md p-0.5 pr-1.5 transition-colors ${
-            audioCtx.isPlaying
-              ? 'border-[#D4AF37] shadow-[0_0_14px_rgba(212,175,55,0.45)]'
-              : 'border-[#D4AF37]/80 shadow-[0_2px_10px_rgba(212,175,55,0.22)]'
-          }`}
-        >
+        <div className="relative w-[32px] h-[32px] shrink-0">
           <button
             type="button"
             onClick={() => audioCtx.togglePlay()}
-            aria-label={audioCtx.isPlaying ? 'Mettre la musique en pause' : 'Lancer la musique'}
-            title={audioCtx.isPlaying ? 'Pause' : 'Écouter la musique'}
-            className="w-5 h-5 rounded-full bg-[#D4AF37] text-black flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
+            aria-label={audioCtx.isPlaying ? 'Mettre la musique en pause' : 'Écouter la musique'}
+            title={currentTrack?.title || 'Écouter la musique'}
+            className={`w-[30px] h-[30px] rounded-full border flex items-center justify-center shadow-sm active:scale-95 transition-colors ${
+              audioCtx.isPlaying
+                ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-[0_0_10px_rgba(212,175,55,0.4)]'
+                : 'bg-[#171308]/95 light:bg-[#FFF9E6] text-[#D4AF37] light:text-[#6E5000] border-[#D4AF37]/80'
+            }`}
           >
-            {audioCtx.isPlaying ? <Pause className="w-2.5 h-2.5" /> : <Play className="w-2.5 h-2.5 ml-0.5" />}
+            {audioCtx.isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
           </button>
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
             data-testid="founder-audio-popup-trigger"
             aria-expanded={expanded}
-            aria-label="Ouvrir le mini-lecteur audio Fondateur"
-            title={currentTrack?.title || 'Piste audio Fondateur'}
-            className="h-5 px-0.5 flex items-center justify-center gap-1 text-[#F4D57A] light:text-[#6E5000] cursor-pointer"
+            aria-label="Ouvrir les commandes audio Fondateur"
+            title="Commandes audio"
+            className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-[#D4AF37] text-black border border-[#FAF7F0] flex items-center justify-center"
           >
-            <Music className={`w-3 h-3 shrink-0 ${audioCtx.isPlaying ? 'animate-pulse' : ''}`} />
-            <span className="text-[10px] font-black tracking-tight leading-none">Piste</span>
-            {expanded ? <ChevronUp className="w-2.5 h-2.5 shrink-0" /> : <ChevronDown className="w-2.5 h-2.5 shrink-0 opacity-90" />}
+            {expanded ? <ChevronUp className="w-2 h-2" /> : <Music className="w-2 h-2" />}
           </button>
         </div>
       ) : (
