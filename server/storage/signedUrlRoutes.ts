@@ -4,15 +4,11 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { publicErrorMessage } from "../security/publicError";
 
 /**
- * Liens de téléchargement sécurisés (pièces d'identité, justificatifs de recharge) et état des variables.
- * Déplacé tel quel depuis server.ts (aucun changement de comportement).
+ * Liens de téléchargement sécurisés (pièces d'identité, justificatifs d'abonnement) et état des variables.
  */
 export interface SignedUrlDeps {
   getAdminDb: () => any;
   verifyFounderAuth: (req: any) => Promise<any>;
-  authenticateFirebaseRequest: (req: any) => Promise<any>;
-  assertModuleOperationalForCitizen: (...args: any[]) => Promise<any>;
-  getFounderUids: (...args: any[]) => Promise<any>;
   getR2Client: () => any;
 }
 
@@ -59,7 +55,7 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
     }
   });
 
-  // Secure signed download URL endpoint for private wallet proof documents (Founder only)
+  // Secure signed download URL endpoint for private subscription proof documents (Founder only)
   app.get("/api/admin/wallet/proof-signed-url", async (req, res) => {
     const adminDb = deps.getAdminDb();
     try {
@@ -69,8 +65,8 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
       }
 
       const objectKey = (req.query.key as string) || "";
-      if (!objectKey || (!objectKey.startsWith("wallet/proofs/") && !objectKey.startsWith("subscriptions/proofs/"))) {
-        return res.status(400).json({ error: "Clé de reçu de virement invalide" });
+      if (!objectKey || !objectKey.startsWith("subscriptions/proofs/")) {
+        return res.status(400).json({ error: "Clé de justificatif d'abonnement invalide" });
       }
 
       const s3 = deps.getR2Client();
@@ -96,7 +92,7 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
       const signedUrl = await getSignedUrl(s3, command, { expiresIn: 300 }); // 5 minutes expiration
       res.json({ success: true, signedUrl });
     } catch (err: any) {
-      console.error("[Wallet Proof Signed URL Error]:", err);
+      console.error("[Subscription Proof Signed URL Error]:", err);
       res.status(500).json({ error: publicErrorMessage(err, "Erreur lors de la génération de l'URL signée") });
     }
   });
@@ -133,18 +129,7 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
     }
   });
 
-  // Secure signed download URL endpoint for citizens to view their own topup receipts
-  app.get("/api/wallet/proof-signed-url", async (req, res) => {
-    const adminDb = deps.getAdminDb();
-    try {
-      const authUser = await deps.authenticateFirebaseRequest(req);
-      if (!authUser || !authUser.uid) {
-        return res.status(401).json({ error: "Authentification requise" });
-      }
 
-      const modCheck = await deps.assertModuleOperationalForCitizen(req, "wallet_recharge", "Recharge Wallet", {
-        parentId: "wallet"
-      });
       if (!modCheck.allowed) {
         return res.status(modCheck.status || 403).json({ error: modCheck.error });
       }
