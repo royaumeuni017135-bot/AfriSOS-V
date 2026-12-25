@@ -27,7 +27,7 @@ export const VersionUpdateBanner: React.FC<VersionUpdateBannerProps> = ({
     <div
       role="status"
       data-testid="version-update-banner"
-      className="fixed top-[var(--afrisos-top-chrome-h,53px)] left-0 right-0 z-50 w-full bg-[#E11D2E] border-b border-[#9F1239] text-white px-3 py-2 shadow-lg afrisos-update-banner"
+      className="fixed top-[var(--afrisos-top-chrome-h,53px)] left-0 right-0 z-[60] w-full bg-[#E11D2E] border-b border-[#9F1239] text-white px-3 py-2 shadow-lg afrisos-update-banner"
     >
       <style>{`
         @keyframes afrisosUpdateBlink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .25; transform: scale(1.18); } }

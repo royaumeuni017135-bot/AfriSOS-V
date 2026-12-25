@@ -37,7 +37,7 @@ export const TokenHistoryModal: React.FC<{ isOpen: boolean; onClose: () => void;
       className={`min-h-[44px] px-3 rounded-full text-xs font-bold border cursor-pointer ${filter === id ? 'bg-[#D4AF37] text-[#171513] border-[#D4AF37]' : 'border-gray-400/50 text-gray-800 dark:text-gray-100'}`}>{label}</button>
   );
   return createPortal(
-    <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Historique des jetons" data-testid="token-history" onClick={onClose}>
+    <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/60 backdrop-blur-lg p-4" role="dialog" aria-modal="true" aria-label="Historique des jetons" data-testid="token-history" onClick={onClose}>
       <div className="w-full max-w-md max-h-[85vh] flex flex-col rounded-3xl bg-white dark:bg-[#12182B] border border-[#D4AF37]/50 p-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-black text-gray-900 dark:text-white">Historique de mes jetons</h2>

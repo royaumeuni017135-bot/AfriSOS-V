@@ -339,6 +339,7 @@ function getIncidentTimestampMs(data: any): number | null {
 }
 
 let lastMemoryScan: { ids: Set<string>; at: number } | null = null;
+let proactivePermDeniedUntil = 0; // pause de 30 min après un refus de droits, puis nouvel essai
 
 /**
  * MOTEUR D'ANALYSE PROACTIVE DE RAPHAËL (AfriSOS V2.0)
@@ -360,7 +361,7 @@ export async function evaluateProactiveAlerts(
     return result;
   }
 
-  if (!adminDb) return result;
+  if (!adminDb || Date.now() < proactivePermDeniedUntil) return result;
 
   if (isProactiveAlertsRunning) {
     console.log("[Proactive Alerts Worker] Ignoré : une exécution est déjà en cours.");
@@ -609,7 +610,15 @@ export async function evaluateProactiveAlerts(
       console.log(`[Proactive Alerts Worker] ${result.alertsSent} notification(s) envoyée(s) pour ${result.scannedUsers} utilisateur(s) scanné(s).`);
     }
   } catch (err: any) {
-    console.error("[Proactive Alerts Worker Error]:", err?.message || err);
+    const msg = String(err?.message || err || "");
+    if (err?.code === 7 || msg.includes("PERMISSION_DENIED")) {
+      {
+        console.warn("[Proactive Alerts Worker] Ignoré : Firebase Admin sans droits d'accès (FIREBASE_SERVICE_ACCOUNT manquant ou insuffisant). Nouvel essai dans 30 min.");
+        proactivePermDeniedUntil = Date.now() + 30 * 60_000;
+      }
+    } else {
+      console.error("[Proactive Alerts Worker Error]:", err?.message || err);
+    }
   } finally {
     isProactiveAlertsRunning = false;
     console.log(`[Proactive Alerts Worker] Exécution terminée : ${totalReads} lectures Firestore journalisées, ${result.alertsSent} notification(s) envoyée(s).`);

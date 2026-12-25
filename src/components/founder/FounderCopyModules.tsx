@@ -37,7 +37,7 @@ export const FounderCopyModules: React.FC = () => {
         <ClipboardCopy className="w-4 h-4" aria-hidden="true" /> {done ? `✅ ${modulesList.length} copiés` : 'Modules'}
       </button>
       {fallback && createPortal(
-        <div className="fixed inset-0 z-[10000] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-[10000] bg-black/60 backdrop-blur-lg flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#101624] p-4 space-y-2">
             <div className="flex items-center justify-between">
               <p className="font-black text-sm text-gray-900 dark:text-white">État des modules</p>

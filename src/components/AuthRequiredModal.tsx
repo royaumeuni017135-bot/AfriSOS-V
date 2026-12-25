@@ -52,6 +52,28 @@ export const AuthRequiredModal: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [isGuest, loading, showOnboarding, showAuthModal, triggerAuthRequiredModal]);
 
+  useEffect(() => {
+    const handleViewRequest = (e: Event) => {
+      const detail = (e as CustomEvent<{ view?: 'providers' | 'email' | 'phone' }>).detail;
+      if (detail?.view && ['providers', 'email', 'phone'].includes(detail.view)) {
+        setAuthError(null);
+        setValidationError(null);
+        setPhoneConfirmation(null);
+        setAuthView(detail.view);
+      }
+    };
+    window.addEventListener('afrisos:auth-modal-view', handleViewRequest);
+    return () => window.removeEventListener('afrisos:auth-modal-view', handleViewRequest);
+  }, [setAuthError]);
+
+  useEffect(() => {
+    if (!showAuthModal) {
+      setAuthView('providers');
+      setValidationError(null);
+      setPhoneConfirmation(null);
+    }
+  }, [showAuthModal]);
+
   if (!showAuthModal) return null;
 
   const isGoogleDisabled = systemConfig && systemConfig.googleLoginEnabled === false;
@@ -176,7 +198,7 @@ export const AuthRequiredModal: React.FC = () => {
   };
 
   return (
-    <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 dark:bg-black/85 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
+    <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 dark:bg-black/85 backdrop-blur-lg p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
         className="w-full max-w-sm bg-[var(--card)] text-[var(--text-primary)] border border-[var(--gold)]/35 light:border-[var(--card-border)] rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative space-y-4 text-center animate-bottom-sheet afrisos-desktop-modal max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}

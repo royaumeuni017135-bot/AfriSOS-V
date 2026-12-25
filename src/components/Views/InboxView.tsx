@@ -36,10 +36,35 @@ import { useAuth } from '../../context/AuthContext';
 import { isSupremeFounder } from '../../config/founder';
 import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification, isFamilyNotification } from '../../utils/notificationCategories';
 
+export type NotificationContextTarget =
+  | 'wallet'
+  | 'receipts'
+  | 'sos'
+  | 'alerts'
+  | 'map'
+  | 'trip-protection'
+  | 'family'
+  | 'publication'
+  | 'communications'
+  | 'missing-persons'
+  | 'founder-missing'
+  | 'founder-feedback'
+  | 'founder-finance'
+  | 'founder-support'
+  | 'founder-partners'
+  | 'support-chat'
+  | 'scam-report'
+  | 'pro'
+  | 'sentinel'
+  | 'community-trust'
+  | 'announcement'
+  | 'legal'
+  | 'copilot';
+
 interface InboxViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications', params?: any) => void;
+  onNavigate?: (target: NotificationContextTarget, params?: any) => void;
 }
 
 export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
@@ -252,13 +277,18 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
   };
 
   /** Où mène « Ouvrir Contexte » pour cette notification ? null = nulle part de logique (le bouton est alors caché). */
-  const resolveContext = (notif: NotificationItem): { target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications'; params?: any } | null => {
+  const resolveContext = (notif: NotificationItem): { target: NotificationContextTarget; params?: any } | null => {
     const titleUpper = (notif.title || '').toUpperCase();
     const msgUpper = (notif.message || '').toUpperCase();
+    const rawType = String(notif.type || '');
+    const meta = notif.metadata || {};
+    const kind = String(meta.kind || '');
+    const view = String(meta.view || '');
+    const route = String(meta.route || (notif as any).route || '');
     const targetPubOrIncidentId =
-      notif.metadata?.targetId ||
-      notif.metadata?.publicationId ||
-      notif.metadata?.incidentId ||
+      meta.targetId ||
+      meta.publicationId ||
+      meta.incidentId ||
       notif.incidentId ||
       (notif as any).targetId ||
       (notif as any).publicationId;
@@ -274,29 +304,113 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       'author_reaction'
     ];
 
-    if (notif.metadata?.view === 'communications') {
+    // 1. Routes explicites (metadata.view / route)
+    if (view === 'communications' || kind === 'sentinel_invite') {
       return { target: 'communications' };
     }
-    // Paiements, reçus, achats, jetons : la page Portefeuille
+    if (rawType === 'MISSING_PERSON_PENDING' || route === 'founder_missing') {
+      return { target: 'founder-missing', params: { missingId: meta.missingId } };
+    }
     if (
-      notif.type === 'wallet' ||
-      /REÇU|RECU|ACHAT|BOUTIQUE|PAIEMENT|JETON|TICKET/.test(titleUpper) ||
-      /REÇU|RECU|ACHAT|BOUTIQUE|PAIEMENT|JETON|TICKET/.test(msgUpper)
+      rawType === 'missing_person' ||
+      view === 'missing_persons' ||
+      Boolean(meta.missingId) ||
+      /PERSONNE DISPARUE|PERSONNES DISPARUES|AVIS DE RECHERCHE|DISPARITION/.test(titleUpper) ||
+      /AVIS DE RECHERCHE|FICHE.*DISPARU/.test(msgUpper)
+    ) {
+      return { target: 'missing-persons', params: { missingId: meta.missingId } };
+    }
+
+    // 2. Reçus de paiement / factures -> directement "Mes reçus"
+    if (
+      kind === 'purchase_receipt' ||
+      rawType === 'receipt' ||
+      /\bRE[ÇC]US?\b|FACTURE/.test(titleUpper) ||
+      /REÇU DE PAIEMENT|TON REÇU|VOTRE REÇU|FACTURE/.test(msgUpper)
+    ) {
+      return { target: 'receipts', params: { receiptId: meta.receiptId || meta.orderId } };
+    }
+
+    // 3. Portefeuille, achats, jetons, recharges
+    if (
+      route === 'founder_finance' ||
+      route === 'topup_request' ||
+      kind === 'topup_request'
+    ) {
+      return { target: 'founder-finance' };
+    }
+    if (
+      rawType === 'wallet' ||
+      kind === 'WALLET_TOPUP' ||
+      /ACHAT|BOUTIQUE|PAIEMENT|JETON|TICKET|RECHARGE/.test(titleUpper) ||
+      /ACHAT|BOUTIQUE|PAIEMENT|JETON|TICKET|RECHARGE/.test(msgUpper)
     ) {
       return { target: 'wallet' };
     }
-    if (notif.type === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
+
+    // 4. SOS & sécurité critique
+    if (rawType === 'security' && (titleUpper.includes('SOS') || msgUpper.includes('SOS'))) {
       return { target: 'sos' };
     }
+
+    // 5. Signalements d'arnaque, Espace Pro, Partenaires, Annonces, Légal
+    if (kind === 'scam_report_validated' || Boolean(meta.reportId)) {
+      return { target: 'scam-report', params: { reportId: meta.reportId } };
+    }
+    if (kind === 'pro_team' || Boolean(meta.businessId)) {
+      return { target: 'pro', params: { businessId: meta.businessId } };
+    }
+    if (route === 'founder_partners') {
+      return { target: 'founder-partners' };
+    }
+    if (meta.announcementId) {
+      return { target: 'announcement', params: { announcementId: meta.announcementId } };
+    }
+    if (Boolean(meta.isLegal) || /conditions d'utilisation|confidentialit|document légal|politique de/i.test(`${notif.title || ''} ${notif.message || ''}`)) {
+      return { target: 'legal' };
+    }
+
+    // 6. Retours utilisateurs / Bugs / Suggestions / Assistance
+    if (rawType === 'BUG_REPORTED' || rawType === 'SUGGESTION_CREATED' || route === 'founder_feedback' || route === 'founder-feedback') {
+      const feedbackId = meta.feedbackId || meta.suggestionId || (notif as any).feedbackId;
+      return isFounderViewer
+        ? { target: 'founder-feedback', params: { feedbackId } }
+        : { target: 'support-chat' };
+    }
+    if (route === 'founder_support') {
+      return { target: 'founder-support' };
+    }
+    if (rawType === 'support' || /ASSISTANCE|SUPPORT|TICKET DE SUPPORT/.test(titleUpper)) {
+      return { target: 'support-chat' };
+    }
+
+    // 7. Sentinelle & numéros de Sentinelle, Missions & Confiance, Raphaël
+    if (rawType === 'SENTINEL_NUMBER' || rawType === 'SENTINEL_NUMBER_REQUEST' || rawType === 'sentinel') {
+      return { target: 'sentinel', params: { requestId: (notif as any).requestId || meta.requestId } };
+    }
+    if (rawType === 'mission' || /BADGE|MISSION|POINTS DE CONFIANCE/.test(titleUpper)) {
+      return { target: 'community-trust' };
+    }
+    if (rawType === 'RAPHAEL_PROACTIVE' || rawType === 'copilot') {
+      return { target: 'copilot' };
+    }
+
+    // 8. Cercle familial (signal explicite). Les mots-clés « cercle / trajet » sont testés plus bas,
+    //    après les publications et alertes, pour ne pas détourner un commentaire qui contient ces mots.
+    if (isFamilyNotification(notif)) {
+      return { target: 'family', params: { circleId: meta.circleId } };
+    }
+
+    // 9. Publications, commentaires, confirmations, contestations
     if (
       targetPubOrIncidentId ||
-      notif.metadata?.isAuthorReactionNotification ||
-      notif.metadata?.isAuthorCommentNotification ||
-      contentNotifTypes.includes(notif.type)
+      meta.isAuthorReactionNotification ||
+      meta.isAuthorCommentNotification ||
+      contentNotifTypes.includes(rawType)
     ) {
       const shouldOpenComments =
-        notif.type === 'comment' ||
-        Boolean(notif.metadata?.isAuthorCommentNotification || notif.metadata?.openComments);
+        rawType === 'comment' ||
+        Boolean(meta.isAuthorCommentNotification || meta.openComments);
       return {
         target: 'publication',
         params: {
@@ -309,15 +423,43 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         }
       };
     }
-    if (notif.alertId || notif.type === 'alert' || notif.type === 'alert_update' || notif.type === 'alert_resolved') {
+
+    // 10. Alertes officielles & Radar
+    if (notif.alertId || rawType === 'alert' || rawType === 'alert_update' || rawType === 'alert_resolved') {
       return { target: 'alerts', params: { alertId: notif.alertId || targetPubOrIncidentId, incidentId: notif.incidentId } };
+    }
+
+    // 10b. Trajet protégé / cercle familial reconnus par le texte (dernier recours)
+    if (
+      titleUpper.includes('CERCLE') ||
+      msgUpper.includes('CERCLE') ||
+      titleUpper.includes('FAMILIAL') ||
+      msgUpper.includes('FAMILIAL') ||
+      titleUpper.includes('FAMILLE')
+    ) {
+      return { target: 'family', params: { circleId: meta.circleId } };
     }
     if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
       return { target: 'trip-protection' };
     }
-    if (titleUpper.includes('CERCLE') || msgUpper.includes('CERCLE') || titleUpper.includes('FAMILIAL') || msgUpper.includes('FAMILIAL') || titleUpper.includes('FAMILLE')) {
-      return { target: 'family' };
+
+    // 11. Fallback sur deepLink explicite (si présent)
+    const deep = String(notif.deepLink || meta.actionUrl || '').trim();
+    if (deep) {
+      if (deep.includes('missing')) return { target: 'missing-persons' };
+      if (deep.includes('receipt')) return { target: 'receipts' };
+      if (deep.includes('wallet') || deep.includes('token')) return { target: 'wallet' };
+      if (deep.includes('family')) return { target: 'family' };
+      if (deep.includes('trip')) return { target: 'trip-protection' };
+      if (deep.includes('support')) return { target: 'support-chat' };
+      if (deep.includes('sentinel')) return { target: 'sentinel' };
+      if (deep.includes('communication')) return { target: 'communications' };
+      if (deep.includes('scam')) return { target: 'scam-report' };
+      if (deep.includes('copilot') || deep.includes('raphael')) return { target: 'copilot' };
+      if (deep.includes('legal')) return { target: 'legal' };
+      if (deep.includes('map')) return { target: 'map' };
     }
+
     return null;
   };
 
@@ -995,7 +1137,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       {/* MODAL : AJOUTER UN LIEU SURVEILLÉ */}
       <AnimatePresence>
         {isAddPlaceOpen && (
-          <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 backdrop-blur-lg flex items-center justify-center p-4">
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -1127,7 +1269,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       {/* DETAIL OVERLAY MODAL (0 TECHNICAL IDS) */}
       <AnimatePresence>
         {selectedNotif && (
-          <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 bg-black/80 light:bg-black/50 backdrop-blur-lg flex items-center justify-center p-4">
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

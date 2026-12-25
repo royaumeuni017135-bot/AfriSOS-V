@@ -1823,7 +1823,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
       {/* MODAL: IMAGE PREVIEW */}
       {previewImageUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-lg">
           <div className="relative max-w-2xl w-full bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)] rounded-3xl p-4 space-y-3">
             <div className="flex justify-between items-center pb-2 border-b border-gray-800">
               <h3 className="text-xs font-black uppercase text-[var(--afrisos-gold)] flex items-center gap-2">
@@ -1846,7 +1846,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
       {/* MODAL: REJECTION (MOTIF OBLIGATOIRE) */}
       {rejectingId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-lg">
           <div className="w-full max-w-sm bg-[var(--afrisos-surface)] light:bg-[var(--afrisos-surface-card)] text-white light:text-[var(--afrisos-text)] border border-rose-500/50 rounded-3xl p-5 space-y-4 shadow-2xl">
             <h3 className="text-xs font-black uppercase text-rose-500 flex items-center gap-1.5">
               <XCircle className="w-4 h-4" /> Motif Obligatoire du Refus
@@ -1884,7 +1884,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
       {/* MODAL: CRÉDIT MANUEL PAR LE FONDATEUR */}
       {isManualModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-lg">
           <form onSubmit={handleManualCreditSubmit} className="w-full max-w-md bg-[var(--afrisos-surface)] border-2 border-[var(--afrisos-gold)] rounded-3xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-gray-800 pb-3">
               <div className="flex items-center gap-2">

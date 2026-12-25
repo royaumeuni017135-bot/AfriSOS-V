@@ -202,7 +202,7 @@ export function dismissCommitUpdate(commit?: string): void {
 
 /**
  * Vérifie si un nouveau commit a réellement été déployé sur le serveur via /version.json.
- * Ne déclenche une mise à jour qu'une seule fois par commit (mémorisé en sessionStorage).
+ * Le bandeau reste proposé tant que la personne ne l'a pas fermé (la fermeture est mémorisée en sessionStorage).
  */
 export async function checkForNewDeploy(currentCommit: string = APP_COMMIT): Promise<VersionData | null> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -227,10 +227,11 @@ export async function checkForNewDeploy(currentCommit: string = APP_COMMIT): Pro
 
     try {
       const alreadyNotifiedCommit = sessionStorage.getItem(AFRISOS_NOTIFIED_COMMIT_KEY);
+      // Mémorisé uniquement quand la personne ferme le bandeau (dismissCommitUpdate) :
+      // sinon le bandeau, perdu lors d'un rechargement d'écran, ne revenait plus de la session.
       if (alreadyNotifiedCommit === remoteCommit) {
         return null;
       }
-      sessionStorage.setItem(AFRISOS_NOTIFIED_COMMIT_KEY, remoteCommit);
     } catch {
       // Ignore sessionStorage errors
     }

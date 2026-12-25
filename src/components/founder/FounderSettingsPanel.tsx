@@ -327,7 +327,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   return createPortal(
     <div
       data-testid="founder-settings-panel"
-      className="fixed inset-0 z-[10000] flex items-start sm:items-center justify-center p-4 bg-black/92 backdrop-blur-md"
+      className="fixed inset-0 z-[10000] flex items-start sm:items-center justify-center p-4 bg-black/92 backdrop-blur-lg"
       role="dialog"
       aria-modal="true"
       onClick={onClose}

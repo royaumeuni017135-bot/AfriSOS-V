@@ -88,7 +88,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
           style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}
         >
           {gearOpen && (
-            <div className={`w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-md space-y-2 text-xs ${statusBg}`}>
+            <div className={`w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-lg space-y-2 text-xs ${statusBg}`}>
               <p className="font-black text-[11px] uppercase tracking-wide text-[#D4AF37] truncate">{mod?.name || moduleId}</p>
               <span className={`inline-block text-[9px] font-mono font-black px-1.5 py-0.5 rounded border uppercase ${badgeColor}`}>
                 Citoyens : {statusLabel}

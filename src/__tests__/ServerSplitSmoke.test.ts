@@ -19,6 +19,8 @@ import { registerNeighborhoodRoutes } from '../../server/community/neighborhood'
 import { registerScamAdminRoutes } from '../../server/scam/scamAdminRoutes';
 import { registerIntegrityRoutes } from '../../server/integrity/integrityRoutes';
 import { registerReportAnalyzeRoutes } from '../../server/community/reportAnalyze';
+import { registerAvatarPurchaseRoutes } from '../../server/avatars/avatarPurchases';
+import { registerAvatarEquipRoutes } from '../../server/avatars/avatarEquip';
 import { registerAuthEmailRoutes } from '../../server/auth/authEmailRoutes';
 import { registerFounderBackfillRoutes } from '../../server/identity/founderBackfillRoutes';
 import { registerAvatarTokenGrantRoutes } from '../../server/avatars/avatarTokenGrant';
@@ -32,6 +34,9 @@ import { createMissingPersons } from '../../server/missing/missingPersons';
 import { registerScamCheckRoutes, registerScamReportRoute } from '../../server/scam/scamCitizenRoutes';
 import { registerSignedUrlRoutes } from '../../server/storage/signedUrlRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
+import { registerWalletRoutes } from '../../server/wallet/walletRoutes';
+import { registerCommerceRoutes } from '../../server/wallet/commerceRoutes';
+import { createSaspayDeps } from '../../server/wallet/saspayDeps';
 
 // Contrôle de démarrage des morceaux sortis de server.ts : chacun doit se brancher sans erreur
 // et déclarer exactement les mêmes routes qu'avant le découpage.
@@ -67,6 +72,8 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['numéros de veilleur', registerWatcherNumberRoutes, ['get /api/watcher-numbers/catalog', 'post /api/admin/watcher-numbers/update-category-price', 'post /api/admin/watcher-numbers/update-number', 'post /api/admin/watcher-numbers/add-number', 'post /api/admin/watcher-numbers/delete-number', 'post /api/admin/watcher-numbers/toggle-block', 'post /api/watcher-numbers/request', 'get /api/watcher-numbers/my-requests', 'get /api/admin/watcher-numbers/requests', 'post /api/admin/watcher-numbers/process-request', 'post /api/admin/watcher-numbers/backfill-owners', 'post /api/watcher-numbers/purchase']],
     ['intégrité', registerIntegrityRoutes, ['post /api/publications/:id/report', 'post /api/alerts/:id/acknowledge', 'post /api/alerts/:id/doubt']],
     ['analyse signalement', registerReportAnalyzeRoutes, ['post /api/report/analyze']],
+    ['achats avatars et boutique Raphaël', registerAvatarPurchaseRoutes, ['post /api/raphael/shop/buy', 'post /api/avatars/purchase']],
+    ['équipement d\'avatar', registerAvatarEquipRoutes, ['post /api/avatars/equip']],
     ['e-mails d\'authentification', registerAuthEmailRoutes, ['post /api/auth/send-verification-email', 'post /api/auth/password-reset']],
     ['rattrapage identifiants publics', registerFounderBackfillRoutes, ['post /api/founder/backfill-public-ids', 'post /api/founder/backfill-author-public-ids']],
     ['octroi jetons avatars', registerAvatarTokenGrantRoutes, ['post /api/admin/avatars/grant-tokens', 'post /api/admin/tokens/credit']],
@@ -86,6 +93,8 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     ['parrainage', registerReferralRoutes, ['post /api/referral/my-code', 'get /api/referral/status', 'post /api/referral/redeem', 'get /api/founder/referral/settings', 'post /api/founder/referral/settings', 'get /api/founder/referral/pending', 'post /api/founder/referral/reward']],
     ['voisinage', registerNeighborhoodRoutes, ['get /api/neighborhood/groups', 'post /api/neighborhood/groups', 'post /api/neighborhood/join', 'post /api/neighborhood/:id/leave', 'get /api/neighborhood/:id/messages', 'post /api/neighborhood/:id/messages', 'post /api/neighborhood/:id/messages/:msgId/report', 'delete /api/neighborhood/:id/messages/:msgId']],
     ['compte', registerAccountRoutes, ['post /api/consent', 'get /api/age/status', 'post /api/age/confirm', 'post /api/profile/home-zone', 'post /api/profile/welcome-done']],
+    ['portefeuille', registerWalletRoutes, ['post /api/wallet/spend', 'get /api/wallet/balance', 'post /api/admin/wallet/validate-topup', 'post /api/admin/wallet/manual-credit', 'post /api/admin/wallet/update-config', 'post /api/wallet/tokens/buy']],
+    ['commerce', registerCommerceRoutes, ['get /api/admin/promo-codes', 'post /api/admin/promo-codes', 'post /api/admin/promo-codes/:code/active', 'post /api/admin/commissions', 'post /api/subscriptions/request', 'get /api/admin/receipts', 'post /api/admin/receipts/settings', 'post /api/admin/receipts/resend']],
   ])('%s se branche et déclare ses routes', (_n, reg: any, expected: string[]) => {
     const { app, routes } = fakeApp();
     reg(app, deps);
@@ -97,6 +106,17 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     for (const f of ['isReceiptAutoSendEnabled', 'deliverReceiptEmail', 'createReceiptAndSend', 'retryFailedReceipts']) {
       expect(typeof h[f]).toBe('function');
     }
+  });
+
+  it('portefeuille et saspay : retournent les handlers et dépendances attendus', () => {
+    const { app } = fakeApp();
+    const w: any = registerWalletRoutes(app, deps);
+    expect(typeof w.handleWalletSpend).toBe('function');
+    expect(typeof w.handleWalletTopupRequest).toBe('function');
+    const sp: any = createSaspayDeps({ ...deps, verifyRecaptchaToken: noop, getEntitlementOffer: noop, grantEntitlement: noop, resolveAdminRole: noop, computeServerAuthorTrustSnapshot: noop, getEffectivePricing: noop });
+    expect(typeof sp.rawBodyParser).toBe('function');
+    expect(typeof sp.resolveOffer).toBe('function');
+    expect(typeof sp.fulfillOffer).toBe('function');
   });
 
   it('appareils fondateur : fournit la lecture des préférences', () => {

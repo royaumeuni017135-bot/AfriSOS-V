@@ -1436,7 +1436,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
       {/* MODALS EN OVERLAY */}
       {/* Confirmation Modal */}
       {showConfirmationModal && (
-        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-lg p-4 animate-in fade-in">
           <div className="w-full max-w-sm afrisos-modal-container p-6 space-y-4 shadow-2xl">
             <h2 className="text-base font-extrabold text-white font-serif text-center">
               Confirmer l'envoi du signalement
@@ -1477,7 +1477,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ selectedCity, onReportSu
 
       {/* Success Modal */}
       {lastReportResult && (
-        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
+        <div data-desktop-overlay="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-lg p-4 animate-in fade-in">
           <div className="w-full max-w-sm afrisos-modal-container p-8 text-center space-y-4 shadow-2xl">
             <div className="w-16 h-16 mx-auto rounded-full bg-[#D4AF37]/20 border border-[#D4AF37] flex items-center justify-center text-[#D4AF37] text-3xl animate-bounce">
               🎉

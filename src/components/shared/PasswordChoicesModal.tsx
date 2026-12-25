@@ -63,7 +63,7 @@ export const PasswordChoicesModal: React.FC<{ onClose: () => void }> = ({ onClos
   };
 
   const node = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70" role="dialog" aria-modal="true" onClick={onClose}>
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-lg" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="w-full max-w-sm rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/40 p-5 space-y-4 text-white max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <h3 className="text-sm font-black uppercase tracking-wider text-[#D4AF37]">Où mon mot de passe est demandé</h3>

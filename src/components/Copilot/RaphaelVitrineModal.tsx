@@ -53,7 +53,7 @@ const PhotoCropper: React.FC<{ file: File; onCancel: () => void; onDone: (dataUr
   };
 
   return (
-    <div className="fixed inset-0 z-[510] bg-black/60 flex items-center justify-center p-4" data-testid="raphael-photo-cropper" role="dialog" aria-label="Recadrer la photo">
+    <div className="fixed inset-0 z-[510] bg-black/60 backdrop-blur-lg flex items-center justify-center p-4" data-testid="raphael-photo-cropper" role="dialog" aria-label="Recadrer la photo">
       <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#141417] text-[#171513] dark:text-white p-4 space-y-3">
         <h3 className="text-sm font-black">Recadrer la photo</h3>
         <div
@@ -114,7 +114,7 @@ export const RaphaelVitrineModal: React.FC<{ onClose: () => void }> = ({ onClose
   };
 
   return (
-    <div className="fixed inset-0 z-[500] bg-black/60 flex items-end sm:items-center justify-center" data-testid="raphael-vitrine-modal">
+    <div className="fixed inset-0 z-[500] bg-black/60 backdrop-blur-lg flex items-end sm:items-center justify-center" data-testid="raphael-vitrine-modal">
       <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#141417] text-[#171513] dark:text-white p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-black">Vitrine de Raphaël</h2>
