@@ -113,12 +113,12 @@ export function registerCopilotQueryRoute(app: express.Express, deps: CopilotQue
     fetchCurrentWeather,
   } = deps;
 app.post("/api/copilot/query", copilotRateLimiter, async (req, res) => {
-  const adminDb = getAdminDb();
-  const activeEngineConfig = getActiveEngineConfig();
-const reqStartTime = Date.now();
+  const reqStartTime = Date.now();
   let tAuth = 0;
   const attemptsRecord: Array<{ model: string; attempt: number; durationMs: number; result: string }> = [];
   let tSecondTurn = 0;
+  const adminDb = getAdminDb();
+  const activeEngineConfig = getActiveEngineConfig();
 
   let authUser: { uid: string; email?: string; token?: string; email_verified?: boolean } | null = null;
   try {
