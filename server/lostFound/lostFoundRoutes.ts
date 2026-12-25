@@ -23,17 +23,19 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     const db = dbFor(req);
     if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
     try {
-      const snap = await db.collection("lostFound").get();
-      const items: any[] = [];
-      const myItems: any[] = [];
-      for (const doc of snap.docs) {
+      const [publicSnap, ownSnap] = await Promise.all([
+        db.collection("lostFound").where("status", "==", "OPEN").limit(200).get(),
+        db.collection("lostFound").where("ownerUid", "==", user.uid).limit(100).get(),
+      ]);
+      const toItem = (doc: any) => {
         const d = doc.data() || {};
-        const item = { id: doc.id, type: String(d.type || "LOST"), category: String(d.category || "AUTRE"), title: String(d.title || ""), description: String(d.description || ""), city: String(d.city || ""), district: String(d.district || ""), createdAt: d.createdAt || null, updatedAt: d.updatedAt || null, status: String(d.status || "OPEN") };
-        if (item.status === "OPEN") items.push(item);
-        if (d.ownerUid === user.uid) {
-          const tips = await doc.ref.collection("tips").get();
-          myItems.push({ ...item, tips: tips.docs.map((t: any) => ({ id: t.id, message: String((t.data() || {}).message || ""), createdAt: (t.data() || {}).createdAt || null })) });
-        }
+        return { id: doc.id, type: String(d.type || "LOST"), category: String(d.category || "AUTRE"), title: String(d.title || ""), description: String(d.description || ""), city: String(d.city || ""), district: String(d.district || ""), createdAt: d.createdAt || null, updatedAt: d.updatedAt || null, status: String(d.status || "OPEN") };
+      };
+      const items: any[] = publicSnap.docs.map(toItem);
+      const myItems: any[] = [];
+      for (const doc of ownSnap.docs) {
+        const tips = await doc.ref.collection("tips").get();
+        myItems.push({ ...toItem(doc), tips: tips.docs.map((t: any) => ({ id: t.id, message: String((t.data() || {}).message || ""), createdAt: (t.data() || {}).createdAt || null })) });
       }
       items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
       myItems.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
