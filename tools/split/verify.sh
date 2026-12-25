@@ -12,4 +12,4 @@ echo "== routes avant/après"
 (grep -o 'app\.\(get\|post\|put\|delete\|patch\|use\)([^,)]*' server.ts; for m in $MODS; do grep -o 'app\.\(get\|post\|put\|delete\|patch\|use\)([^,)]*' $m; done) | sort > /tmp/routes-now.txt
 diff tools/split/routes-baseline.txt /tmp/routes-now.txt && echo "ROUTES IDENTIQUES ($(wc -l < tools/split/routes-baseline.txt))"
 echo "== modules branchés importés"
-for f in $(grep -o "\b\(register[A-Z][A-Za-z]*\|createReceiptHelpers\)(" server.ts | tr -d '(' | sort -u); do grep -q "import.*\b$f\b\|^function $f\b\|^async function $f\b" server.ts || echo "IMPORT MANQUANT: $f"; done; echo fin
+for f in $(grep -o "\b\(register[A-Z][A-Za-z]*\|createReceiptHelpers\)(" server.ts | tr -d '(' | sort -u); do grep -q "import.*\b$f\b\|^  $f,\?$\|^function $f\b\|^async function $f\b" server.ts || echo "IMPORT MANQUANT: $f"; done; echo fin

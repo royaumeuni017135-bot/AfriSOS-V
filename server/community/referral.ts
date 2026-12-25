@@ -225,11 +225,11 @@ export function registerReferralRoutes(app: Express, deps: ReferralDeps) {
 
   // Balayage : bienvenue (email vérifié) puis récompense du parrain (filleul actif, plafond par parrain).
   // Retourne les jetons de bienvenue accordés au filleul ciblé (pour l'afficher tout de suite).
-  let referralPermDeniedLogged = false;
+  let referralPermDeniedUntil = 0; // pause de 30 min après un refus de droits, puis nouvel essai
   const processReferralRewards = async (onlyRefereeUid?: string): Promise<{ welcomeTokens: number }> => {
     const out = { welcomeTokens: 0 };
     if (!deps.getAdminDb()) return out;
-    if (!onlyRefereeUid && referralPermDeniedLogged) return out;
+    if (!onlyRefereeUid && Date.now() < referralPermDeniedUntil) return out;
     try {
       const settings = await readReferralSettings();
       if (!settings.autoRewards) return out;
@@ -268,9 +268,9 @@ export function registerReferralRoutes(app: Express, deps: ReferralDeps) {
     } catch (e: any) {
       const msg = String(e?.message || e || "");
       if (e?.code === 7 || msg.includes("PERMISSION_DENIED")) {
-        if (!referralPermDeniedLogged) {
-          referralPermDeniedLogged = true;
-          console.warn("[Referral auto-rewards] Ignoré : Firebase Admin sans droits d'accès (FIREBASE_SERVICE_ACCOUNT manquant ou insuffisant).");
+        {
+          console.warn("[Referral auto-rewards] Ignoré : Firebase Admin sans droits d'accès (FIREBASE_SERVICE_ACCOUNT manquant ou insuffisant). Nouvel essai dans 30 min.");
+          referralPermDeniedUntil = Date.now() + 30 * 60_000;
         }
       } else {
         console.error("[Referral auto-rewards]", e);

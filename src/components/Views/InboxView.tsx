@@ -325,7 +325,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     if (
       kind === 'purchase_receipt' ||
       rawType === 'receipt' ||
-      /REÇU|RECU|FACTURE/.test(titleUpper) ||
+      /\bRE[ÇC]US?\b|FACTURE/.test(titleUpper) ||
       /REÇU DE PAIEMENT|TON REÇU|VOTRE REÇU|FACTURE/.test(msgUpper)
     ) {
       return { target: 'receipts', params: { receiptId: meta.receiptId || meta.orderId } };
@@ -395,19 +395,10 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
       return { target: 'copilot' };
     }
 
-    // 8. Cercle familial / Aînés & Trajet protégé
-    if (
-      isFamilyNotification(notif) ||
-      titleUpper.includes('CERCLE') ||
-      msgUpper.includes('CERCLE') ||
-      titleUpper.includes('FAMILIAL') ||
-      msgUpper.includes('FAMILIAL') ||
-      titleUpper.includes('FAMILLE')
-    ) {
+    // 8. Cercle familial (signal explicite). Les mots-clés « cercle / trajet » sont testés plus bas,
+    //    après les publications et alertes, pour ne pas détourner un commentaire qui contient ces mots.
+    if (isFamilyNotification(notif)) {
       return { target: 'family', params: { circleId: meta.circleId } };
-    }
-    if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
-      return { target: 'trip-protection' };
     }
 
     // 9. Publications, commentaires, confirmations, contestations
@@ -436,6 +427,20 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     // 10. Alertes officielles & Radar
     if (notif.alertId || rawType === 'alert' || rawType === 'alert_update' || rawType === 'alert_resolved') {
       return { target: 'alerts', params: { alertId: notif.alertId || targetPubOrIncidentId, incidentId: notif.incidentId } };
+    }
+
+    // 10b. Trajet protégé / cercle familial reconnus par le texte (dernier recours)
+    if (
+      titleUpper.includes('CERCLE') ||
+      msgUpper.includes('CERCLE') ||
+      titleUpper.includes('FAMILIAL') ||
+      msgUpper.includes('FAMILIAL') ||
+      titleUpper.includes('FAMILLE')
+    ) {
+      return { target: 'family', params: { circleId: meta.circleId } };
+    }
+    if (titleUpper.includes('TRAJET') || msgUpper.includes('TRAJET') || msgUpper.includes('ITINÉRAIRE') || titleUpper.includes('SUIVI')) {
+      return { target: 'trip-protection' };
     }
 
     // 11. Fallback sur deepLink explicite (si présent)
