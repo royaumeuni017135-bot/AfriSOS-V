@@ -172,6 +172,7 @@ const ExploreView = lazyView(() => import('./components/Views/ExploreView').then
 const AboutAfriSOSView = lazyView(() => import('./components/Views/AboutAfriSOSView').then((m) => ({ default: m.AboutAfriSOSView })));
 const CommunityTrustView = lazyView(() => import('./components/Views/CommunityTrustView').then((m) => ({ default: m.CommunityTrustView })));
 const MissingPersonsView = lazyView(() => import('./components/Views/MissingPersonsView').then((m) => ({ default: m.MissingPersonsView })));
+const LostFoundView = lazyView(() => import('./components/Views/LostFoundView').then((m) => ({ default: m.LostFoundView })));
 
 function MainAppContent() {
   useKeyboardInset();
@@ -358,7 +359,7 @@ function MainAppContent() {
   }, []);
   const [homeFeedFilter, setHomeFeedFilter] = useState<'ALL' | 'PUBLICATIONS' | 'EMERGENCIES' | 'NEARBY' | 'SAVED'>('ALL');
   const [founderAppOnlyMode, setFounderAppOnlyMode] = useState<boolean>(false);
-  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
+  const [secondaryView, setSecondaryView] = useState<'none' | 'inbox' | 'explore' | 'copilot' | 'sentinel' | 'intelligence' | 'founder' | 'pro' | 'wallet' | 'services' | 'missing-persons' | 'lost-found' | 'community-trust' | 'trip-protection' | 'family' | 'settings' | 'help' | 'support-chat' | 'publications' | 'my-publications' | 'communications' | 'radar' | 'bug-report' | 'suggestion' | 'expired' | 'verify-pass' | 'announcement' | 'updates' | 'scam-report' | 'legal' | 'about'>('none');
   // Sentinelles n'existe pas pour qui n'y a pas droit : aucun lien, notification ni adresse ne peut l'ouvrir
   useEffect(() => {
     if (!loading && activeTab === 'sentinel' && !sentinelAccessApp) { setActiveTab('home'); setSecondaryView('none'); }
@@ -2165,6 +2166,7 @@ function MainAppContent() {
               onOpenFamily={() => changeView('family')}
               onOpenServices={() => changeView('services')}
               onOpenMissingPersons={() => changeView('missing-persons')}
+              onOpenLostFound={() => changeView('lost-found')}
               onOpenCopilot={() => changeView('copilot')}
               onOpenSettings={() => changeView('settings')}
               onOpenHelp={() => changeView('help')}
@@ -2518,6 +2520,14 @@ function MainAppContent() {
                 defaultCity={selectedCity?.name || ''}
                 onNotify={showToast}
               />
+            </ModuleStatusGuard>
+          </ViewScrollContainer>
+        )}
+
+        {secondaryView === 'lost-found' && (
+          <ViewScrollContainer viewKey="sec_lost_found" isActive={true} scrollable={true} padding={false} className="">
+            <ModuleStatusGuard moduleId="lost_found" onBack={navigateBack} onGoHome={() => { setSecondaryView('none'); setActiveTab('home'); }}>
+              <LostFoundView onBack={navigateBack} onNotify={showToast} />
             </ModuleStatusGuard>
           </ViewScrollContainer>
         )}
@@ -3103,6 +3113,7 @@ function MainAppContent() {
         onOpenFamily={() => openViewFromDrawer('family')}
         onOpenServices={() => openViewFromDrawer('services')}
         onOpenMissingPersons={() => openViewFromDrawer('missing-persons')}
+        onOpenLostFound={() => openViewFromDrawer('lost-found')}
         onOpenCommunityTrust={() => openViewFromDrawer('community-trust')}
         onOpenCopilot={() => openViewFromDrawer('copilot')}
         onOpenDailySummary={() => setIsDailySummaryOpen(true)}
