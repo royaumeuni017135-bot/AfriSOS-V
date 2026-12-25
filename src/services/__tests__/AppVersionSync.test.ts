@@ -135,7 +135,7 @@ describe("Gouvernance des Versions AfriSOS & Bandeau de Mise à Jour (Commit)", 
     expect(devServerResult).toBeNull();
   });
 
-  test("6. (b) Commit différent → bandeau affiché une seule fois par commit et fermable via ✕", async () => {
+  test("6. (b) Commit différent → bandeau reproposé tant qu'il n'est pas fermé via ✕", async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -150,11 +150,12 @@ describe("Gouvernance des Versions AfriSOS & Bandeau de Mise à Jour (Commit)", 
     expect(firstDetection).not.toBeNull();
     expect(firstDetection?.commit).toBe("f9e8d7c");
     expect(firstDetection?.version).toBe("1.0.1");
-    expect(sessionStorage.getItem(AFRISOS_NOTIFIED_COMMIT_KEY)).toBe("f9e8d7c");
+    // Pas encore fermé : rien n'est mémorisé
+    expect(sessionStorage.getItem(AFRISOS_NOTIFIED_COMMIT_KEY)).toBeNull();
 
-    // 2e appel pour le même commit : ne renvoie plus rien (une seule fois)
+    // 2e appel pour le même commit (bandeau perdu, retour sur l'appli) : il est de nouveau proposé
     const secondDetection = await checkForNewDeploy("a1b2c3d");
-    expect(secondDetection).toBeNull();
+    expect(secondDetection?.commit).toBe("f9e8d7c");
 
     // Rendu du composant VersionUpdateBanner et clic sur ✕
     const onApplyUpdate = vi.fn();
