@@ -28,6 +28,7 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
   const [createOpen, setCreateOpen] = useState(false);
   const [tipTarget, setTipTarget] = useState<LostFoundItem | null>(null);
   const [tipMessage, setTipMessage] = useState('');
+  const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ type: 'LOST' as LostFoundType, category: 'AUTRE', title: '', description: '', city: '', district: '' });
 
@@ -52,6 +53,18 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
   }, [isGuest, firebaseUser, getToken]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (loading || (!items.length && !myItems.length)) return;
+    let itemId = '';
+    try {
+      itemId = sessionStorage.getItem('afrisos_lost_found_focus') || '';
+      if (itemId) sessionStorage.removeItem('afrisos_lost_found_focus');
+    } catch { /* sessionStorage indisponible */ }
+    if (!itemId) return;
+    setFocusedItemId(itemId);
+    if (myItems.some(item => item.id === itemId)) setTab('mine');
+    else if (items.some(item => item.id === itemId)) setTab('browse');
+  }, [loading, items, myItems]);
 
   const visibleItems = useMemo(() => items.filter(item =>
     (typeFilter === 'ALL' || item.type === typeFilter) &&
