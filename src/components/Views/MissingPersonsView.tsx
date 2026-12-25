@@ -660,6 +660,42 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     }
   };
 
+  const handleToggleFollow = async (item: MissingPersonPublicItem) => {
+    if (isGuest || !firebaseUser) { triggerAuthRequiredModal('Connecte-toi pour suivre une fiche et recevoir ses mises à jour.'); return; }
+    if (!assertEmailVerifiedForAction()) return;
+    const following = !followedIds.includes(item.id);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error('Connexion expirée.');
+      const response = await fetch('/api/missing-persons/' + encodeURIComponent(item.id) + '/follow', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ following }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de modifier le suivi.');
+      setFollowedIds(Array.isArray(data.followedIds) ? data.followedIds : (following ? [...followedIds, item.id] : followedIds.filter(id => id !== item.id)));
+      onNotify?.(following ? 'Tu suis maintenant cette fiche. Tu seras averti de ses changements.' : 'Tu ne suis plus cette fiche.');
+    } catch (error: any) { onNotify?.(error?.message || 'Erreur réseau pendant la modification du suivi.'); }
+  };
+
+  const handleResolveFiche = async (item: MissingPersonPublicItem) => {
+    if (isGuest || !firebaseUser) return;
+    if (!window.confirm('Confirmer que la personne a été retrouvée ? La fiche sera clôturée et retirée des avis actifs.')) return;
+    try {
+      const token = await getToken();
+      const response = await fetch('/api/missing-persons/' + encodeURIComponent(item.id) + '/resolve', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de clôturer cette fiche.');
+      setDetailItem(null); setFeedbackMsg(data.message || 'Fiche clôturée.'); await fetchFiches();
+    } catch (error: any) { setErrorMsg(error?.message || 'Erreur réseau pendant la clôture.'); }
+  };
+
+  const handleShareMissing = async (item: MissingPersonPublicItem) => {
+    const shareText = ['AVIS DE RECHERCHE — AfriSOS', item.firstNameOrUnknown + ' • ' + item.approxAge, 'Zone : ' + item.city + ' — ' + item.district, 'Dernière apparition : ' + item.lastSeenDate, item.description, 'Si tu as une information, transmets-la dans AfriSOS. Ne partage aucune accusation ni information non vérifiée.'].join('\n');
+    try {
+      if (navigator.share) await navigator.share({ title: 'Avis de recherche AfriSOS', text: shareText });
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(shareText); onNotify?.('Résumé de la fiche copié pour partage.'); }
+      else onNotify?.('Le partage n’est pas disponible sur cet appareil.');
+    } catch (error: any) { if (error?.name !== 'AbortError') onNotify?.('Impossible de partager cette fiche.'); }
+  };
+
   const handleOpenTipModal = (item: MissingPersonPublicItem) => {
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Connecte-toi pour transmettre une information.');
