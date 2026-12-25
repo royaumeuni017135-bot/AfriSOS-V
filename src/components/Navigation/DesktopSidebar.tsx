@@ -267,6 +267,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         return secondaryView === 'explore';
       case 'services':
         return secondaryView === 'services';
+      case 'lost_found':
+        return secondaryView === 'lost-found';
       case 'missing_persons':
         return secondaryView === 'missing-persons';
       case 'intelligence':
