@@ -65,7 +65,8 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
       }
 
       const objectKey = (req.query.key as string) || "";
-      if (!objectKey || !objectKey.startsWith("subscriptions/proofs/")) {
+      // Anciens reçus de recharge (historique FinanceCenter) : toujours lus dans le bucket PRIVÉ uniquement.
+      if (!objectKey || (!objectKey.startsWith("subscriptions/proofs/") && !objectKey.startsWith("wallet/proofs/"))) {
         return res.status(400).json({ error: "Clé de justificatif d'abonnement invalide" });
       }
 
