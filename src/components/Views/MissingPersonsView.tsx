@@ -380,7 +380,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   // « Nouvelle fiche » s'ouvre en fenêtre au centre de l'écran, par-dessus la page
   const [declareOpen, setDeclareOpen] = useState(false);
   const [serverCfg, setCfg] = useState<MissingPersonsConfig>({
-    guideEnabled: false, posterEnabled: false, alertsEnabled: false, wallEnabled: false, remindersEnabled: false,
+    guideEnabled: false, posterEnabled: false, alertsEnabled: false, wallEnabled: true, remindersEnabled: false,
     guideSteps: [], guideNumbers: []
   });
   const [cityFilter, setCityFilter] = useState<string>('');
@@ -944,7 +944,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     <strong className="block text-lg font-black">{myItems.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Mes fiches</span>
                   </div>
                   <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
-                    <strong className="block text-lg font-black text-emerald-300">{myItems.filter(item => item.status === 'FOUND').length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Retrouvées</span>
+                    <strong className="block text-lg font-black text-emerald-300">{myItems.filter(item => item.status === 'FOUND').length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]" >Mes retrouvées</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
