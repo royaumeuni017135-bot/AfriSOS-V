@@ -59,8 +59,9 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
   // Remarque : le statut 'HIDDEN' dans le Centre de Déploiement masque aux citoyens, pas au Fondateur.
   if (!isSuperFounder || !audioCtx) return null;
   const status = getModuleStatus ? getModuleStatus(FOUNDER_AUDIO_MODULE_ID) : 'ACTIVE';
-  if (status === 'INACTIVE') return null;
-  if (status === 'HIDDEN' && !audioCtx.playlist.playerVisible) return null;
+  // Le mini-lecteur du header reste visible pour le Fondateur, même si le
+  // module audio est masqué dans le déploiement général.
+  if (variant !== 'header-under-profile' && (status === 'INACTIVE' || !audioCtx.playlist.playerVisible)) return null;
 
   const currentTrack = audioCtx.currentTrack;
   const isCompactHeader = variant === 'header-under-profile' || variant === 'page-corner';
@@ -77,7 +78,7 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
     >
       {isCompactHeader ? (
         <div
-          className={`inline-flex items-center gap-1 rounded-full bg-[#171308]/95 light:bg-[#FFF9E6] border shadow-md backdrop-blur-lg p-0.5 pr-1.5 transition-colors ${
+          className={`inline-flex items-center gap-1 rounded-full bg-[#171308]/95 light:bg-[#FFF9E6] border shadow-md backdrop-blur-md p-0.5 pr-1.5 transition-colors ${
             audioCtx.isPlaying
               ? 'border-[#D4AF37] shadow-[0_0_14px_rgba(212,175,55,0.45)]'
               : 'border-[#D4AF37]/80 shadow-[0_2px_10px_rgba(212,175,55,0.22)]'
@@ -107,7 +108,7 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
           </button>
         </div>
       ) : (
-        <div className="inline-flex items-center gap-1 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-xl backdrop-blur-lg px-1.5 py-1">
+        <div className="inline-flex items-center gap-1 rounded-full bg-[#090B10]/95 light:bg-[#FBF9F4]/95 border border-[#D4AF37]/50 shadow-xl backdrop-blur-md px-1.5 py-1">
           <button
             type="button"
             onClick={() => audioCtx.togglePlay()}
@@ -132,7 +133,7 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
       {expanded && (
         <div
           data-testid="founder-audio-popup"
-          className={`w-[min(276px,calc(100vw-1.5rem))] rounded-2xl bg-[#090B10]/98 light:bg-[#FBF9F4]/98 border border-[#D4AF37]/60 shadow-[0_18px_48px_rgba(0,0,0,0.85)] backdrop-blur-lg p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150 ${
+          className={`w-[min(276px,calc(100vw-1.5rem))] rounded-2xl bg-[#090B10]/98 light:bg-[#FBF9F4]/98 border border-[#D4AF37]/60 shadow-[0_18px_48px_rgba(0,0,0,0.85)] backdrop-blur-md p-3 space-y-2.5 animate-in fade-in zoom-in-95 duration-150 ${
             isCompactHeader ? 'absolute top-full right-0 mt-1.5 z-[95]' : 'mt-1.5'
           }`}
         >
