@@ -851,7 +851,15 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         </div>
 
-        {/* Compte connecté obligatoire pour lire les fiches */}
+        {!isGuest && firebaseUser && (
+          <div className="flex justify-end">
+            <button type="button" onClick={() => fetchFiches()} disabled={loading} aria-label="Actualiser les données de Personnes disparues" title="Actualiser uniquement cette page" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-white text-xs font-bold disabled:opacity-50">
+              <RefreshCw className={loading ? 'w-3.5 h-3.5 animate-spin' : 'w-3.5 h-3.5'} /> Actualiser
+            </button>
+          </div>
+        )}
+
+        {/* Compte connecté obligatoire pour lire les fiches */
         {(isGuest || !firebaseUser) ? (
           <div className="p-6 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center space-y-3">
             <Lock className="w-8 h-8 text-amber-400 mx-auto" />
@@ -930,12 +938,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   />
                 )}
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-gray-400 light:text-[#6B6661]">Avis vérifiés et déclarations</span>
-                  <button type="button" onClick={() => fetchFiches()} disabled={loading} aria-label="Actualiser les avis de personnes disparues" title="Actualiser cette page" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-white text-xs font-bold disabled:opacity-50">
-                    <RefreshCw className={loading ? 'w-3.5 h-3.5 animate-spin' : 'w-3.5 h-3.5'} /> Actualiser
-                  </button>
-                </div>
                 <div className="grid grid-cols-3 gap-2" data-testid="missing-summary">
                   <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
                     <strong className="block text-lg font-black">{items.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Avis actifs</span>
