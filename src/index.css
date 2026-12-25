@@ -547,10 +547,14 @@
   color: #857F76 !important;
 }
 
-/* Modals Backdrops */
-.light .fixed.inset-0[class*="bg-black"],
+/* Modals & Drawer Backdrops (Thème Clair) : léger voile sombre + floutage doux façon InDesign */
+.light .fixed.inset-0.drawer-backdrop,
+.light .fixed.inset-0[class*="bg-black/"]:not(.bg-black\/90):not(.bg-black\/95),
+.light .fixed.inset-0[data-desktop-overlay="true"][class*="bg-black"],
 .light .fixed.inset-0[class*="bg-\[\#050505\]"] {
-  background-color: rgba(23, 21, 19, 0.65) !important;
+  background-color: rgba(15, 14, 12, 0.34) !important;
+  backdrop-filter: blur(5px) !important;
+  -webkit-backdrop-filter: blur(5px) !important;
 }
 
 /* Ensure Solid Gold Buttons in Light and Dark Mode have crisp dark text */
@@ -1464,25 +1468,42 @@ html.afri-reduce-motion .afri-wp-particle { display: none !important; }
 }
 
 /* ===================================================================== */
-/* EFFET PREMIUM : VOILE D'OMBRE PROFOND SUR MODALES / BOTTOM SHEETS     */
-/* ET OMBRES FLOTTANTES SUR LES CONTENEURS DE MODULES                    */
+/* EFFET INDESIGN : FLOUTAGE DOUX + LÉGER VOILE D'OMBRE NOIRE            */
+/* SUR LE MENU LATÉRAL, TOUS LES POP-UPS, MODALES ET BOTTOM SHEETS       */
 /* ===================================================================== */
+.fixed.inset-0.drawer-backdrop {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.52) 0%, rgba(0, 0, 0, 0.38) 55%, rgba(0, 0, 0, 0.28) 100%) !important;
+  backdrop-filter: blur(5px) !important;
+  -webkit-backdrop-filter: blur(5px) !important;
+}
+
+.light .fixed.inset-0.drawer-backdrop {
+  background: linear-gradient(90deg, rgba(15, 14, 12, 0.42) 0%, rgba(15, 14, 12, 0.30) 55%, rgba(15, 14, 12, 0.22) 100%) !important;
+  backdrop-filter: blur(5px) !important;
+  -webkit-backdrop-filter: blur(5px) !important;
+}
+
+.fixed.inset-0.bg-black\/30,
 .fixed.inset-0.bg-black\/40,
+.fixed.inset-0.bg-black\/45,
 .fixed.inset-0.bg-black\/50,
 .fixed.inset-0.bg-black\/60,
 .fixed.inset-0.bg-black\/70,
 .fixed.inset-0.bg-black\/75,
 .fixed.inset-0.bg-black\/80,
-.fixed.inset-0.bg-black\/85 {
-  background-color: rgba(0, 0, 0, 0.9) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
+.fixed.inset-0.bg-black\/85,
+.fixed.inset-0[data-desktop-overlay="true"][class*="bg-black"] {
+  background-color: rgba(0, 0, 0, 0.44) !important;
+  backdrop-filter: blur(5px) !important;
+  -webkit-backdrop-filter: blur(5px) !important;
 }
 
-/* Les fenêtres centrées ou feuilles qui montent du bas projettent une vraie ombre de profondeur */
+/* Les fenêtres centrées ou feuilles qui montent du bas projettent une ombre portée douce façon InDesign */
 .fixed.inset-0[role="dialog"] > div,
+.fixed.inset-0[role="alertdialog"] > div,
+.fixed.inset-0[data-desktop-overlay="true"] > div,
 [data-testid="founder-modules-drawer-modal"] > div:last-child {
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(212, 175, 55, 0.14);
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.48), 0 4px 16px rgba(0, 0, 0, 0.26), 0 0 0 1px rgba(212, 175, 55, 0.14);
 }
 
 /* Cartes & conteneurs du Tableau de bord Fondateur : relief flottant subtil */
@@ -1498,3 +1519,25 @@ html.afri-reduce-motion .afri-wp-particle { display: none !important; }
   box-shadow: 0 12px 28px -12px rgba(23, 21, 19, 0.2), 0 2px 8px -2px rgba(23, 21, 19, 0.1);
 }
 
+/* Animations des auras d'avatar (définies une seule fois pour éviter l'injection répétée de <style> dans les fils) */
+@keyframes aura-breath {
+  0%, 100% { transform: scale(1.1); opacity: 0.3; }
+  50% { transform: scale(1.3); opacity: 0.6; }
+}
+@keyframes aura-rotate {
+  from { transform: rotate(0deg) scale(1.2); }
+  to { transform: rotate(360deg) scale(1.2); }
+}
+.aura-animate-breath {
+  animation: aura-breath 3s ease-in-out infinite;
+}
+.aura-animate-rotate {
+  animation: aura-rotate 10s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .user-avatar-container img,
+  .user-avatar-container div {
+    animation: none !important;
+    transform: scale(1.1) !important;
+  }
+}

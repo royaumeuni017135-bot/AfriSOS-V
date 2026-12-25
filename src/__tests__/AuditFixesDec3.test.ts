@@ -127,7 +127,7 @@ describe('Lot "tout corriger" (trajet, favoris, sécurité)', () => {
     expect(read('src/components/Views/ProfileView.tsx')).not.toMatch(/5\.3489 \+ \(Math\.random/);
   });
   it('sécurité : clé wallet liée au compte, anti-devinette liaison téléphone', () => {
-    const s = read('server.ts') + read('server/phone/phoneRoutes.ts');
+    const s = read('server.ts') + read('server/phone/phoneRoutes.ts') + read('server/wallet/walletRoutes.ts');
     expect(s).toMatch(/wallet_\$\{uid\}_\$\{idempotencyKey\}/);
     expect(s).toMatch(/phone_link_verify_user/);
   });
@@ -221,7 +221,7 @@ describe('Pro : zones à risque avancées réelles sur la carte', () => {
 });
 
 describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const trips = fs.readFileSync('server/family/tripAlerts.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   it('le serveur recalcule le prix et active le Pass une seule fois', () => {
@@ -241,7 +241,7 @@ describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
 });
 
 describe('Pack Aînés réel', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const el = fs.readFileSync('server/family/elders.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const dash = fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8');
@@ -279,7 +279,7 @@ describe('Pro SaaS : rappel de renouvellement, reçus, export', () => {
 });
 
 describe('Lancement Pass Trajet : reçu e-mail, plus de « Wallet », achat utile', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const modal = fs.readFileSync('src/components/TripPassModal.tsx', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const faq = fs.readFileSync('src/services/faqConfigService.ts', 'utf8');
@@ -644,7 +644,7 @@ describe('Pack Communauté : forfait réel', () => {
   const plans = fs.readFileSync('src/config/businessPlans.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const limits = fs.readFileSync('src/shared/proLimits.ts', 'utf8');
-  const server4 = fs.readFileSync('server.ts', 'utf8');
+  const server4 = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/commerceRoutes.ts', 'utf8');
   it('le forfait existe côté serveur et côté offres', () => {
     expect(plans).toContain("id: 'COMMUNAUTE'");
     expect(server4).toContain('"COMMUNAUTE", "PRO", "ENTERPRISE"');
@@ -687,7 +687,7 @@ describe('Prix de lancement : le hook est dans le composant qui affiche le prix'
 });
 
 describe('Correctifs issus de la relecture Pro', () => {
-  const srvR = fs.readFileSync('server.ts', 'utf8');
+  const srvR = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const routesR = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
   const dashR = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
   const mapR = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
@@ -1334,7 +1334,7 @@ describe('Tendances : étiquette lisible sur toute image', () => {
 
 describe('Offres promotionnelles : une seule fois par personne', () => {
   it('le serveur refuse un 2e achat et marque la promo utilisée', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/walletRoutes.ts', 'utf8');
     expect(s).toContain('PROMO_ALREADY_USED');
     expect(s).toContain('collection("promoPurchases").doc(cleanPackId)');
     expect(s).toContain('if (isPromoPackOnce && promoUsedSnap.exists)');
@@ -1633,7 +1633,7 @@ describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
     expect(c).not.toContain('ALERTE ROUGE - DÉCRET DU FONDATEUR');
   });
   it('route verrouillage réservée au Fondateur Suprême, sans notification', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/healthAndLockdownRoutes.ts');
     const i = srv.indexOf('app.post("/api/founder/lockdown"');
     const block = srv.slice(i, i + 2500);
     expect(block).toContain('verifySupremeFounder');
@@ -1646,7 +1646,7 @@ describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
 });
 
 describe('Adresse fondateur séparée (13 déc)', () => {
-  const srv = read('server.ts');
+  const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
   it('interrupteur FOUNDER_HOST : éteint par défaut', () => {
     expect(srv).toContain('process.env.FOUNDER_HOST');
     expect(srv).toContain('if (FOUNDER_HOSTS.size === 0) return next();');
@@ -1669,7 +1669,7 @@ describe('Adresse fondateur séparée (13 déc)', () => {
 
 describe('FOUNDER_HOST tolérant + diagnostic (13 déc)', () => {
   it('nettoie https://, chemin et espaces', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
     expect(srv).toContain('replace(/^https?:\\/\\//, "")');
     expect(srv).toContain('app.get("/api/host-mode"');
   });
@@ -1720,7 +1720,7 @@ describe('Adresse fondateur : jamais l\'application des utilisateurs (13 déc)',
 
 describe('Adresse fondateur : manifeste FoundPort servi par le serveur (13 déc)', () => {
   it('/manifest.json renvoie founder-manifest.json sur l\'adresse fondateur', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
     expect(srv).toContain('p === "/manifest.json"');
     expect(srv).toContain('"founder-manifest.json"');
   });
@@ -2172,7 +2172,7 @@ describe('Sons de notification : module verrouillé, vide, visible du Fondateur'
 
 describe('CSP : corrections avant activation', () => {
   it('empreintes exactes des scripts, cadre de connexion Google sur notre domaine, sources de service worker', () => {
-    const sv = read('server.ts');
+    const sv = read('server.ts') + read('server/middleware/security.ts');
     expect(sv).not.toContain('match[1].trim();');
     expect(sv).toContain("frameSrc: [\"'self'\"");
     for (const h of ['https://unpkg.com', 'https://fonts.gstatic.com', 'https://lh3.googleusercontent.com', 'https://images.unsplash.com', 'https://apis.google.com']) expect(sv).toContain(h);
@@ -2201,7 +2201,7 @@ describe('Vibrations distinctes et parrainage renforcé', () => {
 
 describe('Audit 2 : codes sûrs, invité sans alerte réelle, voisinage limité', () => {
   it('codes générés avec crypto, invité = simulation, voisinage limité et atomique', () => {
-    const sv = read('server.ts');
+    const sv = read('server.ts') + read('server/wallet/walletRoutes.ts');
     expect(sv).toContain('secureRandomCode(10)');
     expect(sv).not.toContain('Math.floor(100000 + Math.random() * 900000)');
     expect(sv).toContain("verifiedUserId === 'guest' ||");
@@ -2246,8 +2246,9 @@ describe('Icône FoundPort : logo rond fondu avec la page', () => {
 describe('Carte : barre pliée, les autres éléments remontent', () => {
   it('positions dépendantes de la barre du haut', () => {
     const m = read('src/components/Views/MapView.tsx');
-    expect(m).toContain("const T16 = headerCollapsed ? 'top-10' : 'top-16'");
+    expect(m).toContain("const T16 = headerCollapsed ? 'top-1.5' : 'top-16'");
     expect(m).toContain('absolute ${T16} right-3');
+    expect(m).toContain("headerCollapsed ? 'left-16 h-[44px] flex items-center max-w-[calc(100%-172px)]' : 'left-3'");
   });
 });
 
@@ -2375,7 +2376,7 @@ describe('Mode discret : installation sous le nom Notes (icône et nom automatiq
 describe('CSP : service worker rafraîchi et gstatic autorisé', () => {
   it('nouvelle version du service worker pour relire la politique CSP', () => {
     expect(read('public/sw.js')).toContain("SW_VERSION = 'v1.4.13'");
-    expect(read('server.ts')).toContain('"https://www.gstatic.com"');
+    expect(read('server.ts') + read('server/middleware/security.ts')).toContain('"https://www.gstatic.com"');
   });
 });
 
@@ -2826,9 +2827,16 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerStyleShopRoutes', './server/style/styleShop'],
       ['registerWheelRoutes', './server/wheel/wheelRoutes'],
       ['registerCommunicationsRoutes', './server/communications/communicationsRoutes'],
+      ['registerEarlySecurityMiddleware', './server/middleware/security'],
+      ['registerCorsMiddleware', './server/middleware/security'],
+      ['registerSeoAndHostRoutes', './server/routes/seoAndHostRoutes'],
+      ['registerLockdownAndHealthRoutes', './server/routes/healthAndLockdownRoutes'],
+      ['createSaspayDeps', './server/wallet/saspayDeps'],
+      ['registerWalletRoutes', './server/wallet/walletRoutes'],
+      ['registerCommerceRoutes', './server/wallet/commerceRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
-      expect(sv).toContain(`import { ${fn} } from "${file}";`);
+      expect(sv).toContain(`${file}";`);
     }
   });
 });

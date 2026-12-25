@@ -376,7 +376,7 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
           </button>
         </div>
 
-        {(!draft.playerVisible || moduleStatus === 'INACTIVE') && (
+        {(moduleStatus === 'INACTIVE' || (moduleStatus === 'HIDDEN' && !draft.playerVisible)) && (
           <div className="p-2.5 rounded-xl text-xs font-bold flex flex-wrap items-center justify-between gap-2 border bg-amber-500/15 light:bg-amber-100 border-amber-400/50 text-amber-100 light:text-[#6B4E00]">
             <span>
               Le petit bouton « Piste » dans l&apos;en-tête de l&apos;application est actuellement{' '}

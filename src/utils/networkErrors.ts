@@ -26,6 +26,21 @@ export function installFriendlyFetchErrors(): void {
   if (installed || typeof window === 'undefined' || typeof window.fetch !== 'function') return;
   installed = true;
   const original = window.fetch.bind(window);
-  window.fetch = ((...args: Parameters<typeof fetch>) =>
+  const wrapped = ((...args: Parameters<typeof fetch>) =>
     original(...args).catch((err: unknown) => { throw friendlyNetworkError(err); })) as typeof fetch;
+  try {
+    const desc = Object.getOwnPropertyDescriptor(window, 'fetch') || Object.getOwnPropertyDescriptor(Window.prototype, 'fetch');
+    if (!desc || desc.writable) {
+      window.fetch = wrapped;
+    } else if (desc.configurable) {
+      Object.defineProperty(window, 'fetch', {
+        value: wrapped,
+        writable: true,
+        configurable: true,
+        enumerable: desc.enumerable ?? true
+      });
+    }
+  } catch {
+    // Environnement où window.fetch est en lecture seule : on laisse fetch natif intact sans bloquer le démarrage.
+  }
 }

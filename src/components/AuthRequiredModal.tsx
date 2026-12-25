@@ -52,6 +52,28 @@ export const AuthRequiredModal: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [isGuest, loading, showOnboarding, showAuthModal, triggerAuthRequiredModal]);
 
+  useEffect(() => {
+    const handleViewRequest = (e: Event) => {
+      const detail = (e as CustomEvent<{ view?: 'providers' | 'email' | 'phone' }>).detail;
+      if (detail?.view && ['providers', 'email', 'phone'].includes(detail.view)) {
+        setAuthError(null);
+        setValidationError(null);
+        setPhoneConfirmation(null);
+        setAuthView(detail.view);
+      }
+    };
+    window.addEventListener('afrisos:auth-modal-view', handleViewRequest);
+    return () => window.removeEventListener('afrisos:auth-modal-view', handleViewRequest);
+  }, [setAuthError]);
+
+  useEffect(() => {
+    if (!showAuthModal) {
+      setAuthView('providers');
+      setValidationError(null);
+      setPhoneConfirmation(null);
+    }
+  }, [showAuthModal]);
+
   if (!showAuthModal) return null;
 
   const isGoogleDisabled = systemConfig && systemConfig.googleLoginEnabled === false;

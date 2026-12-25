@@ -239,8 +239,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   // Barre du haut pliable + recherche de lieux (départ / arrivée du trajet)
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
-  // Quand la barre du haut est pliée, tout le reste remonte et se colle à l'en-tête de l'application
-  const T16 = headerCollapsed ? 'top-10' : 'top-16';
+  // Quand la barre du haut est pliée, les contrôles remontent tout en haut à côté du bouton pour déplier
+  const T16 = headerCollapsed ? 'top-1.5' : 'top-16';
   const T20 = headerCollapsed ? 'top-14' : 'top-20';
   const [showPlaceSearch, setShowPlaceSearch] = useState(false);
   const [placeQuery, setPlaceQuery] = useState('');
@@ -1322,7 +1322,7 @@ export const MapView: React.FC<MapViewProps> = ({
           type="button"
           data-testid="map-header-expand"
           onClick={() => setHeaderCollapsed(false)}
-          className="absolute top-0 left-3 z-[400] min-h-[26px] min-w-[44px] px-2 rounded-b-xl bg-[#0A0A0A]/85 light:bg-[#FAF8F5]/95 border border-t-0 border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center cursor-pointer shadow-md"
+          className="absolute top-1.5 left-3 z-[420] min-h-[44px] min-w-[44px] px-2 rounded-2xl bg-[#0A0A0A]/90 light:bg-[#FAF8F5]/95 border border-[#D4AF37]/50 text-[#D4AF37] flex items-center justify-center cursor-pointer shadow-xl backdrop-blur-md"
           title="Déplier la barre"
         >
           <ChevronDown className="w-4 h-4" />
@@ -1508,7 +1508,7 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* BAROMÈTRE COMMUNAUTAIRE HYPERLOCAL ("Vibe du quartier") */}
-      <div className={`absolute ${T16} left-3 z-[420] ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
+      <div className={`absolute ${T16} ${headerCollapsed ? 'left-16 h-[44px] flex items-center max-w-[calc(100%-172px)]' : 'left-3'} z-[420] ${isCopilotOpen ? 'invisible pointer-events-none' : ''}`}>
         <NeighborhoodVibeWidget
           incidents={cityIncidents}
           userPosition={locationStatus === 'AVAILABLE' && coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number' ? { lat: coords.latitude, lng: coords.longitude } : null}
@@ -1530,7 +1530,7 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* ZONE COMMUNE DE NOTIFICATIONS SANS CHEVAUCHEMENT */}
-      <div className={`absolute ${T16} left-3 right-3 z-[410] pointer-events-none flex flex-col items-center gap-1.5`}>
+      <div className={`absolute ${headerCollapsed ? 'top-14' : T16} left-3 right-3 z-[410] pointer-events-none flex flex-col items-center gap-1.5`}>
         {gpsNotification && (
           <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#0A0A0A]/95 light:bg-[#FFFFFF]/95 border border-[#D4AF37]/50 light:border-[#D4AF37]/60 shadow-xl text-[11px] font-mono font-bold text-[#171513] dark:text-white flex items-center gap-2 backdrop-blur-md animate-in fade-in max-w-full">
             <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping shrink-0" />
