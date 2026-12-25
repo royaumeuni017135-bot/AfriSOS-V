@@ -31,7 +31,7 @@ const TRUST_DAILY_MAX_DELTA = 10;
 const TRUST_RECALC_INTERVAL_MS = 60 * 60 * 1000;
 const TRUST_RECALC_MAX_AUTHORS_PER_PASS = 200;
 
-export function registerTrustRoutes(app: any, deps: any) {
+export function registerTrustRoutes(app: express.Application, deps: any) {
   const { adminDb, FOUNDER_UID, authenticateFirebaseRequest, getFounderUids, consumeFirestoreRateLimit, isBackgroundJobsDisabled } = deps;
 const inMemoryTrustIncidents = new Map<string, Record<string, any>>();
 const inMemoryUserTrustStore = new Map<string, UserTrustRecord>();
