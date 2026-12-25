@@ -482,10 +482,25 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         message: "Indique la commune/ville et le quartier (entre 2 et 80 caractères).",
       });
     }
-    const todayInIvoryCoast = new Date().toISOString().slice(0, 10);
-    const validIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(lastSeenDate) &&
-      !Number.isNaN(Date.parse(lastSeenDate)) &&
-      new Date(lastSeenDate).toISOString().slice(0, 10) === lastSeenDate;
+    const ivoryCoastDateParts = new Intl.DateTimeFormat("en", {
+      timeZone: "Africa/Abidjan",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const ivoryCoastPart = (type: string) =>
+      ivoryCoastDateParts.find((part) => part.type === type)?.value || "";
+    const todayInIvoryCoast = `${ivoryCoastPart("year")}-${ivoryCoastPart("month")}-${ivoryCoastPart("day")}`;
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lastSeenDate);
+    const validIsoDate = Boolean(dateMatch) && (() => {
+      const year = Number(dateMatch![1]);
+      const month = Number(dateMatch![2]);
+      const day = Number(dateMatch![3]);
+      const parsed = new Date(Date.UTC(year, month - 1, day));
+      return parsed.getUTCFullYear() === year &&
+        parsed.getUTCMonth() === month - 1 &&
+        parsed.getUTCDate() === day;
+    })();
     if (!validIsoDate || lastSeenDate > todayInIvoryCoast) {
       return res.status(400).json({
         success: false,
