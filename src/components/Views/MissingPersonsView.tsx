@@ -834,7 +834,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0 hidden min-[390px]:inline" />
-                <span>Guide d&apos;urgence</span>
+                <span>Guide pratique</span>
               </button>
             </div>
 
@@ -1014,7 +1014,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 <div className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3">
                   <div className="flex items-center gap-2">
                     <BookOpen className="w-5 h-5 text-[#D4AF37] light:text-[#7A5900] shrink-0" />
-                    <h2 className="text-sm font-black">Que faire dans les premières heures ?</h2>
+                    <h2 className="text-sm font-black">Les premiers réflexes à adopter</h2>
                   </div>
                   <p className="text-[11px] leading-relaxed text-gray-300 light:text-[#4A4642]">
                     AfriSOS n&apos;est pas un service de police ni de secours. Ce guide rassemble seulement des rappels pratiques.
@@ -1063,6 +1063,23 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 </div>
 
                 <ScamWarning />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('public')}
+                    className="min-h-[44px] px-3 py-3 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-[#F7F4EC] text-xs font-bold"
+                  >
+                    Consulter les avis vérifiés
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="missing-guide-declare"
+                    onClick={handleOpenDeclareTab}
+                    className="min-h-[44px] px-3 py-3 rounded-xl bg-[#D4AF37] text-[#171513] text-xs font-black"
+                  >
+                    Déclarer une disparition
+                  </button>
+                </div>
               </div>
             )}
 
