@@ -1464,7 +1464,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         status: "FOUND",
         resolvedAt: nowIso,
         updatedAt: nowIso,
-        wallConsent: false,
+        wallConsent: req.body?.showOnWall === true,
         statusHistory: [...history, { from: "APPROVED", to: "FOUND", at: nowIso, actor: "REPORTER" }].slice(-20),
       });
       void notifyMissingFamily(db, missingId, "Fiche clôturée", "Le déclarant a indiqué que la personne a été retrouvée. Merci pour votre vigilance.");
