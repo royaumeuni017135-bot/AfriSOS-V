@@ -16,7 +16,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   PORTEFEUILLE: 'Portefeuille', VETEMENTS: 'Vêtements', AUTRE: 'Autre objet'
 };
 
-export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: string) => void }> = ({ onBack, onNotify }) => {
+export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: string) => void; defaultCity?: string }> = ({ onBack, onNotify, defaultCity = '' }) => {
   const { firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
@@ -32,7 +32,7 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
   const [tipMessage, setTipMessage] = useState('');
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ type: 'LOST' as LostFoundType, category: 'AUTRE', title: '', description: '', city: '', district: '' });
+  const [form, setForm] = useState({ type: 'LOST' as LostFoundType, category: 'AUTRE', title: '', description: '', city: defaultCity, district: '' });
 
   const getToken = useCallback(async () => {
     if (!firebaseUser) return null;
@@ -55,6 +55,7 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
   }, [isGuest, firebaseUser, getToken]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { if (defaultCity) setForm(current => current.city ? current : { ...current, city: defaultCity }); }, [defaultCity]);
   useEffect(() => {
     if (loading || (!items.length && !myItems.length)) return;
     let itemId = '';
@@ -89,7 +90,7 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de publier cette annonce.');
       setCreateOpen(false);
-      setForm({ type: 'LOST', category: 'AUTRE', title: '', description: '', city: '', district: '' });
+      setForm({ type: 'LOST', category: 'AUTRE', title: '', description: '', city: defaultCity, district: '' });
       onNotify?.(data.message || 'Annonce publiée.');
       await refresh();
       setTab('mine');
