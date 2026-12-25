@@ -18,7 +18,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
   app.get("/api/lost-found", async (req, res) => {
     const user = await auth(req);
     if (!user) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
-    const gate = await deps.assertModuleOperationalForCitizen(req, "lost_found", "Objets perdus et retrouvés", { defaultStatus: "HIDDEN" });
+    const gate = await deps.assertModuleOperationalForCitizen(req, "lost_found", "Objets perdus et retrouvés", { parentId: "drawer_discovery_services", parentDisplayName: "Découvertes et services", defaultStatus: "ACTIVE" });
     if (!gate.allowed) return res.status(gate.status || 403).json({ success: false, error: "MODULE_INACTIVE", message: gate.error || "Module indisponible." });
     const db = dbFor(req);
     if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
@@ -48,7 +48,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     const user = await auth(req);
     if (!user) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
     if (deps.rejectIfEmailUnverified(res, user)) return;
-    const gate = await deps.assertModuleOperationalForCitizen(req, "lost_found", "Objets perdus et retrouvés", { defaultStatus: "HIDDEN" });
+    const gate = await deps.assertModuleOperationalForCitizen(req, "lost_found", "Objets perdus et retrouvés", { parentId: "drawer_discovery_services", parentDisplayName: "Découvertes et services", defaultStatus: "ACTIVE" });
     if (!gate.allowed) return res.status(gate.status || 403).json({ success: false, error: "MODULE_INACTIVE", message: gate.error || "Module indisponible." });
     const db = dbFor(req);
     if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
