@@ -58,7 +58,7 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     id: 'drawer_discovery_services',
     name: 'Découvertes et services',
     shortDescription: 'Module parent de la section Découvertes et services du menu latéral.',
-    description: 'Contrôle parent de la section Découvertes et services (Fil Communautaire, Explorer la Métropole, Services & Dépannage, Intelligence Territoriale, Communications & Alertes). Sa désactivation fait disparaître intégralement cette section et son contenu chez tous les utilisateurs sans espace vide.',
+    description: 'Contrôle parent de la section Découvertes et services (Fil Communautaire, Explorer, Services & Dépannage, Personnes disparues, Objets perdus et retrouvés, Intelligence Territoriale, Communications & Alertes). Sa désactivation fait disparaître intégralement cette section et son contenu chez tous les utilisateurs sans espace vide.',
     category: 'services',
     status: 'ACTIVE',
     isCitizenVisible: true,
