@@ -573,7 +573,8 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     categoryLabel: 'Modération / Sécurité',
     colorHex: '#D4AF37',
     badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
-    priority: 13
+    priority: 13,
+    registryModuleId: 'lost_found'
   },
   {
     id: 'community-trust',
