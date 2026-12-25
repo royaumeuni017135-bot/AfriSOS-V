@@ -8543,7 +8543,9 @@ registerFounderNotifyRoutes(app, {
 });
 
 // ============================================================================
-// 7d. CONTACTS DE CONFIANCE VÉRIFIÉS (INVITATION & CONFIRMATION OPT-IN / OPconst trustedContactHandlers = registerTrustedContactRoutes(app, {
+// 7d. CONTACTS DE CONFIANCE VÉRIFIÉS (INVITATION & CONFIRMATION OPT-IN / OPT-OUT)
+// ============================================================================
+const trustedContactHandlers = registerTrustedContactRoutes(app, {
   adminDb,
   authenticateFirebaseRequest,
   rejectIfEmailUnverified,
@@ -8569,8 +8571,6 @@ export const maskPhoneNumberForContact = trustedContactHandlers.maskPhoneNumberF
 export const hashInviteToken = trustedContactHandlers.hashInviteToken;
 const decryptTrustedContactPhone = trustedContactHandlers.decryptTrustedContactPhone;
 
-", handleContactConfirm);
-app.get("/api/contacts/invite-info", handleContactConfirm);
 
 const SOS_RECIPIENT_DAILY_MAX_NOTIFICATIONS = 5;
 const SOS_RECIPIENT_DAILY_MAX_DISTINCT_SENDERS = 2;
