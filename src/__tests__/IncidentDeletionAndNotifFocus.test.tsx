@@ -391,8 +391,7 @@ describe('A & B — Resilience Signalements Supprimés & Focus Notifications', (
     };
     NotificationRepository.saveAll([notifItem]);
     render(<InboxView selectedCity={mockCity} onBack={vi.fn()} onNavigate={onNavigate} />);
-    fireEvent.click(screen.getByText('Avis de recherche dans ta commune').closest('div[class*="flex items-start"]')!);
-    fireEvent.click(screen.getByTestId('notif-open-context'));
+    fireEvent.click(screen.getByText('Avis de recherche dans ta commune'));
     expect(onNavigate).toHaveBeenCalledWith('missing-persons', { missingId: 'missing_123' });
   });
 
