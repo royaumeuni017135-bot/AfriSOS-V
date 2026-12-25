@@ -1230,6 +1230,15 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                         onOpenViewer={setViewerPhotoSrc}
                       />
 
+                      {item.statusHistory && item.statusHistory.length > 0 && (
+                        <details className="pt-2 border-t border-white/10 light:border-[#E5E0D5]">
+                          <summary className="cursor-pointer text-[11px] font-bold text-gray-300 light:text-[#57524D] flex items-center gap-1.5"><History className="w-3.5 h-3.5" /> Historique des statuts ({item.statusHistory.length})</summary>
+                          <ol className="mt-2 space-y-1 text-[10px] text-gray-400">
+                            {item.statusHistory.map((entry, index) => <li key={index}>{entry.from || '—'} → {entry.to || '—'} · {entry.at ? new Date(entry.at).toLocaleString('fr-FR') : 'Date inconnue'}</li>)}
+                          </ol>
+                        </details>
+                      )}
+
                       {item.tips && item.tips.length > 0 && (
                         <div className="space-y-1.5 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
                           <p className="text-[11px] font-bold text-[#E6C65A] light:text-[#6E5306]">
@@ -1246,7 +1255,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                         </div>
                       )}
 
-                      <div className="pt-2 flex justify-end">
+                      <div className="pt-2 flex flex-wrap justify-end gap-2">
+                        {item.status === 'APPROVED' && <button type="button" onClick={() => handleResolveFiche(item)} className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 light:text-emerald-800 text-xs font-bold">La personne a été retrouvée</button>}
                         <button
                           onClick={() => handleWithdrawFiche(item.id)}
                           className="px-3 py-1.5 rounded-xl bg-red-500/15 light:bg-red-100 border border-red-400/40 light:border-red-700/35 text-red-100 light:text-red-900 text-xs font-bold flex items-center gap-1.5 hover:bg-red-500/25 light:hover:bg-red-200"
@@ -1556,10 +1566,15 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               <li>Sexe : {GENDER_LABELS[detailItem.gender] || detailItem.gender}</li>
               <li>Lieu : {detailItem.city} — {detailItem.district}</li>
               <li>Vu(e) pour la dernière fois le : {detailItem.lastSeenDate} ({missingSinceLabel(detailItem.lastSeenDate)})</li>
+              <li className={getMissingFreshness(detailItem).tone}>{getMissingFreshness(detailItem).label}{detailItem.updatedAt ? ' · mis à jour le ' + new Date(detailItem.updatedAt).toLocaleDateString('fr-FR') : ''}</li>
               <li>{detailItem.policeReportFiled ? 'Plainte déposée' : 'Plainte non précisée'}</li>
             </ul>
             <ScamWarning />
             <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => handleToggleFollow(detailItem)} aria-pressed={followedIds.includes(detailItem.id)} className="min-h-[44px] px-3 rounded-xl border border-sky-400/30 text-sky-200 light:text-sky-800 text-xs font-bold">
+                {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
+              </button>
+              <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager</button>
               <button
                 type="button"
                 onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}
@@ -1594,6 +1609,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               placeholder="Commune / quartier où la personne a été aperçue"
               className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white"
             />
+            <label className="block text-[10px] text-gray-400">Date et heure approximatives de l'observation (facultatif)</label>
+            <input type="datetime-local" value={tipSeenAt} onChange={(e) => setTipSeenAt(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white" />
             <textarea
               required
               minLength={10}
