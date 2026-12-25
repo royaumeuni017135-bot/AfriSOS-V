@@ -19,7 +19,6 @@ import {
   Loader2,
   Lock,
   X,
-  ImageOff,
   BookOpen,
   Phone,
   RefreshCw,
@@ -872,38 +871,9 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </button>
         </section>
 
-        {/* Bandeau obligatoire Police / Secours */}
-        <div className="px-2.5 py-3 sm:p-3.5 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-700/30 text-red-100 light:text-red-900 space-y-2">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-red-400 light:text-red-800 shrink-0 mt-0.5" />
-            <p className="text-xs font-bold leading-relaxed">
-              AfriSOS ne remplace pas la police. En cas de disparition, préviens d&apos;abord les autorités.
-            </p>
-          </div>
-          <div className="flex flex-nowrap items-center justify-between gap-1 sm:gap-2 pt-1">
-            <a
-              href="tel:110"
-              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
-            >
-              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
-              <span>Police : <span className="font-mono">110 / 170</span></span>
-            </a>
-            <a
-              href="tel:180"
-              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
-            >
-              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
-              <span>Pompiers : <span className="font-mono">180</span></span>
-            </a>
-            <a
-              href="tel:112"
-              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
-            >
-              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
-              <span>Urgences : <span className="font-mono">112</span></span>
-            </a>
-          </div>
-        </div>
+        <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
+          En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · Urgences <a className="font-bold underline" href="tel:112">112</a>. AfriSOS ne remplace pas les secours.
+        </p>
 
         {!isGuest && firebaseUser && (
           <div className="flex justify-end">
@@ -1010,6 +980,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     onNotify={onNotify}
                   />
                 )}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <h2 className="text-[19px] sm:text-xl font-black text-[#171513] light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
+                  <button type="button" onClick={() => { setFilters(DEFAULT_MISSING_FILTERS); setCityFilter(''); }} className="shrink-0 px-3 py-2 rounded-full border border-[#D4AF37] bg-[#FFFCF4] text-[#171513] text-[10px] sm:text-xs font-bold">Voir tous les avis →</button>
+                </div>
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
 
                 <div className="flex items-center gap-2">
