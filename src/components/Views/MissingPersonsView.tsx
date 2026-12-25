@@ -967,9 +967,20 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     onNotify={onNotify}
                   />
                 )}
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div id="missing-persons-list" className="flex items-center justify-between gap-2 pt-1 scroll-mt-20">
                   <h2 className="text-[19px] sm:text-xl font-black text-[#171513] light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
-                  <button type="button" onClick={() => { setFilters(DEFAULT_MISSING_FILTERS); setCityFilter(''); }} className="shrink-0 px-3 py-2 rounded-full border border-[#D4AF37] bg-[#FFFCF4] text-[#171513] text-[10px] sm:text-xs font-bold">Voir tous les avis →</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('public');
+                      setFilters({ ...DEFAULT_MISSING_FILTERS });
+                      setCityFilter('');
+                      window.requestAnimationFrame(() => document.getElementById('missing-persons-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                    }}
+                    className="shrink-0 px-3 py-2 rounded-full border border-[#D4AF37] bg-[#FFFCF4] text-[#171513] text-[10px] sm:text-xs font-bold"
+                  >
+                    Voir tous les avis →
+                  </button>
                 </div>
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
 
