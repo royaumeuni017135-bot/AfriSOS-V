@@ -95,20 +95,20 @@ export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: (
   );
 };
 
-export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean }> = ({ cfg, getToken, simulate }) => {
+export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean; onCount?: (count: number) => void }> = ({ cfg, getToken, simulate, onCount }) => {
   const [items, setItems] = useState<Array<{ id: string; firstNameOrUnknown: string; city: string }>>([]);
   useEffect(() => {
-    if (simulate) { setItems([{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]); return; }
-    if (!cfg.wallEnabled) return;
+    if (simulate) { const examples = [{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]; setItems(examples); onCount?.(examples.length); return; }
+    if (!cfg.wallEnabled) { setItems([]); onCount?.(0); return; }
     (async () => {
       try {
         const t = await getToken(); if (!t) return;
         const r = await fetch('/api/missing-persons/wall', { headers: { Authorization: `Bearer ${t}` } });
         const d = await r.json().catch(() => ({}));
-        if (d?.success && Array.isArray(d.items)) setItems(d.items);
+        if (d?.success && Array.isArray(d.items)) { setItems(d.items); onCount?.(d.items.length); }
       } catch { /* silencieux */ }
     })();
-  }, [cfg.wallEnabled, getToken, simulate]);
+  }, [cfg.wallEnabled, getToken, simulate, onCount]);
   if (!cfg.wallEnabled || items.length === 0) return null;
   return (
     <div className={card}>
