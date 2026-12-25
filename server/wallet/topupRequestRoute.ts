@@ -8,7 +8,7 @@ export const TOPUP_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 heure
  * Partagée avec les routes d'abonnement Pro et de vérification.
  */
 export function normalizeTransactionReference(rawRef: any): string {
-  return String(rawRef || "").trim().toUpperCase().replace(/\\s+/g, "");
+  return String(rawRef || "").trim().toUpperCase().replace(/\s+/g, "");
 }
 
 export interface WalletTopupRequestDeps {
