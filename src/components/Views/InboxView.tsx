@@ -887,6 +887,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     if (
                       targetId ||
                       notif.metadata?.isAuthorReactionNotification ||
+                      notif.type === 'missing_person' ||
+                      notif.metadata?.view === 'missing_persons' ||
                       contentNotifTypes.includes(notif.type)
                     ) {
                       handleMarkAsRead(notif.id);
