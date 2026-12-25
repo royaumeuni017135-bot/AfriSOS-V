@@ -11,6 +11,10 @@ interface LostFoundDeps {
 const CATEGORIES = new Set(["TELEPHONE", "DOCUMENTS", "CLES", "SAC", "PORTEFEUILLE", "VETEMENTS", "AUTRE"]);
 const TYPES = new Set(["LOST", "FOUND"]);
 
+// Les annonces sont publiques : aucun numéro de téléphone ni e-mail dans le texte (on contacte via l'application).
+const CONTACT_PATTERN = /(\+?\d[\s.\-()]*){8,}|[^\s@]+@[^\s@]+\.[^\s@]+|\bhttps?:\/\/\S+|\bwww\.\S+/i;
+const containsContactInfo = (text: string) => CONTACT_PATTERN.test(String(text || ""));
+
 export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
   const auth = async (req: Request) => (req as any)._testAuthUser || await deps.authenticateFirebaseRequest(req);
   const dbFor = (req: Request) => (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : deps.getAdminDb();
@@ -63,6 +67,9 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     const district = String(body.district || "").trim().slice(0, 80);
     if (!TYPES.has(type) || !CATEGORIES.has(category) || title.length < 3 || description.length < 15 || city.length < 2 || district.length < 2) {
       return res.status(400).json({ success: false, error: "INVALID_ANNOUNCEMENT", message: "Complète le type, la catégorie, le titre, la description, la commune et le quartier." });
+    }
+    if (containsContactInfo(title) || containsContactInfo(description) || containsContactInfo(district)) {
+      return res.status(400).json({ success: false, error: "CONTACT_INFO_NOT_ALLOWED", message: "Retire les numéros de téléphone, e-mails et liens du texte : les personnes te répondront dans l'application." });
     }
     const rate = await deps.consumeFirestoreRateLimit({ scope: "lost_found_create", subject: user.uid, max: 5, windowMs: 24 * 60 * 60 * 1000 }, db);
     if (!rate.allowed) return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Tu as atteint la limite de 5 annonces par jour." });
