@@ -59,7 +59,9 @@ export const FounderFloatingAudioPlayer: React.FC<FounderFloatingAudioPlayerProp
   // Remarque : le statut 'HIDDEN' dans le Centre de Déploiement masque aux citoyens, pas au Fondateur.
   if (!isSuperFounder || !audioCtx) return null;
   const status = getModuleStatus ? getModuleStatus(FOUNDER_AUDIO_MODULE_ID) : 'ACTIVE';
-  if (status === 'INACTIVE' || !audioCtx.playlist.playerVisible) return null;
+  // Le mini-lecteur du header reste visible pour le Fondateur, même si le
+  // module audio est masqué dans le déploiement général.
+  if (variant !== 'header-under-profile' && (status === 'INACTIVE' || !audioCtx.playlist.playerVisible)) return null;
 
   const currentTrack = audioCtx.currentTrack;
   const isCompactHeader = variant === 'header-under-profile' || variant === 'page-corner';
