@@ -14,6 +14,7 @@ export interface QuickPageOption {
 
 export const QUICK_PAGE_OPTIONS: QuickPageOption[] = [
   { id: 'missing_persons', label: 'Personnes disparues', subtitle: 'Avis de recherche modérés', moduleId: 'missing_persons', target: 'missing-persons' },
+  { id: 'lost_found', label: 'Objets perdus', subtitle: 'Retrouver ou restituer un objet', moduleId: 'lost_found', target: 'lost-found' },
   { id: 'publications', label: 'Publications', subtitle: 'Fil des citoyens', moduleId: 'publications', target: 'publications' },
   { id: 'explore', label: 'Explorer', subtitle: 'Quartiers, fiches & consignes', moduleId: 'explore', target: 'explore' },
   { id: 'pro_dashboard', label: 'Espace Pro', subtitle: 'Équipe & flotte', moduleId: 'pro_dashboard', target: 'pro' },
