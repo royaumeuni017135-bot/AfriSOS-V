@@ -39,7 +39,7 @@ import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification, isFam
 interface InboxViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications', params?: any) => void;
+  onNavigate?: (target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications' | 'missing-persons', params?: any) => void;
 }
 
 export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
@@ -276,6 +276,10 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
     if (notif.metadata?.view === 'communications') {
       return { target: 'communications' };
+    }
+    // Les notifications du module Personnes disparues ouvrent directement la fiche concernée.
+    if (notif.type === 'missing_person' || notif.metadata?.view === 'missing_persons' || notif.metadata?.missingId) {
+      return { target: 'missing-persons', params: { missingId: String(notif.metadata?.missingId || '') } };
     }
     // Paiements, reçus, achats, jetons : la page Portefeuille
     if (
