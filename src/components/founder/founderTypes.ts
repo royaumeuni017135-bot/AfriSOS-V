@@ -36,6 +36,7 @@ export type FounderTab =
   | 'account-trash'
   | 'home-studio'
   | 'missing-persons'
+  | 'lost-found'
   | 'community-trust'
   | 'founder-publications'
   | 'audio-studio';
