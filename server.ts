@@ -76,14 +76,17 @@ import { registerAvatarCatalogRoutes } from "./server/avatars/avatarCatalog";
 import { registerAvatarTokenGrantRoutes } from "./server/avatars/avatarTokenGrant";
 import { registerAvatarPurchaseRoutes } from "./server/avatars/avatarPurchases";
 import { registerAvatarEquipRoutes } from "./server/avatars/avatarEquip";
+import { registerProactiveAndWatchedAlertsRoutes } from "./server/workers/proactiveAndWatchedAlerts";
 import { registerFounderBackfillRoutes } from "./server/identity/founderBackfillRoutes";
 import { createAuthEmailHandlers } from "./server/auth/authEmailRoutes";
 import { registerAuthEmailRoutes } from "./server/auth/authEmailRoutes";
+import { registerPasswordStepRoutes } from "./server/auth/passwordStepRoutes";
 import { registerAccountRoutes } from "./server/account/accountRoutes";
 import { registerServiceRequestRoutes } from "./server/services/serviceRequests";
 import { registerPhoneRoutes } from "./server/phone/phoneRoutes";
 import { registerFounderDeviceRoutes } from "./server/founder/founderDevices";
 import { registerFounderSettingsRoutes } from "./server/founder/founderSettings";
+import { registerFounderSmsStatusAndPlanRoutes } from "./server/founder/founderSmsStatusAndPlan";
 import { registerFounderNotifyRoutes } from "./server/founder/founderNotify";
 import { registerPushRoutes } from "./server/push/pushRoutes";
 import { registerScamAdminRoutes } from "./server/scam/scamAdminRoutes";
@@ -4789,114 +4792,16 @@ if (!isBackgroundJobsDisabled) {
   console.log("[Verification Purge Cron] Désactivé via DISABLE_BACKGROUND_JOBS=true.");
 }
 
-// Route d'administration pour déclencher manuellement l'évaluation proactive
-app.post("/api/admin/workers/trigger-proactive-alerts", async (req, res) => {
-  try {
-    const founderAuth = await verifyFounderAuth(req);
-    if (!founderAuth.authorized) {
-      res.status(403).json({ error: founderAuth.error || "403 Forbidden : Ce compte n'a pas les droits Fondateur." });
-      return;
-    }
-    const result = await evaluateProactiveAlerts(adminDb, vapidKeys);
-    res.json({ success: true, ...result });
-  } catch (err: any) {
-    res.status(500).json({ error: publicErrorMessage(err, "Erreur interne") });
-  }
-});
-
-// Route déclenchée lors de la création d'un nouvel incident pour notifier les utilisateurs ayant un lieu surveillé à <= 2 km
-app.post("/api/incidents/notify-watched-places", async (req, res) => {
-  try {
-    const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
-    if (!authUser || !authUser.uid) {
-      res.status(401).json({ success: false, error: "Authentification requise." });
-      return;
-    }
-    if (rejectIfEmailUnverified(res, authUser)) return;
-    const uid = authUser.uid;
-
-    // Rate limit : 10 requêtes par heure par uid
-    const nowMs = Date.now();
-    const windowMs = 60 * 60 * 1000;
-    let userLog = notifyWatchedRateLimitStore.get(uid) || [];
-    userLog = userLog.filter(t => nowMs - t < windowMs);
-    if (userLog.length >= 10) {
-      return res.status(429).json({ success: false, error: "Trop de requêtes. Veuillez patienter une heure." });
-    }
-    userLog.push(nowMs);
-    notifyWatchedRateLimitStore.set(uid, userLog);
-
-    if (!adminDb) {
-      res.json({ success: true, checkedPlaces: 0, notificationsCreated: 0, pushSent: 0 });
-      return;
-    }
-
-    const { incidentId } = req.body || {};
-    const targetId = String(incidentId || "").trim();
-    if (!targetId) {
-      res.status(400).json({ success: false, error: "Identifiant d'incident requis." });
-      return;
-    }
-
-    // L'incident doit EXISTER dans Firestore. Transaction pour watchedPlacesNotifiedAt
-    const result = await adminDb.runTransaction(async (transaction) => {
-      const docRef = adminDb!.collection("incidents").doc(targetId);
-      const snap = await transaction.get(docRef);
-      
-      if (!snap.exists) {
-        throw new Error("NOT_FOUND");
-      }
-      const incidentData = snap.data();
-      if (!incidentData) throw new Error("NOT_FOUND");
-
-      // Seul l'auteur de l'incident (authorId == uid) ou le fondateur peut déclencher la notification
-      const isAuthor = incidentData.authorId === uid;
-      const founderUids = await getFounderUids(authUser);
-      const isFounder = founderUids.has(uid);
-      
-      if (!isAuthor && !isFounder) {
-        throw new Error("FORBIDDEN");
-      }
-
-      // Une seule fois par incident
-      if (incidentData.watchedPlacesNotifiedAt) {
-        throw new Error("ALREADY_NOTIFIED");
-      }
-
-      transaction.update(docRef, { 
-        watchedPlacesNotifiedAt: FieldValue.serverTimestamp() 
-      });
-
-      return { id: snap.id, ...(incidentData as any) };
-    });
-
-    const notifyResult = await notifyWatchedPlacesForIncident(adminDb, vapidKeys, {
-      id: result.id,
-      type: result.type,
-      title: result.title,
-      description: result.description,
-      severity: result.severity,
-      lat: result.location?.lat ?? result.lat,
-      lng: result.location?.lng ?? result.lng,
-      location: result.location
-    });
-
-    res.json({ success: true, ...notifyResult });
-  } catch (err: any) {
-    if (err.message === "NOT_FOUND") {
-      return res.status(404).json({ success: false, error: "Incident introuvable." });
-    }
-    if (err.message === "FORBIDDEN") {
-      return res.status(403).json({ success: false, error: "Accès refusé." });
-    }
-    if (err.message === "ALREADY_NOTIFIED") {
-      return res.status(400).json({ success: false, error: "Notifications déjà envoyées pour cet incident." });
-    }
-    
-    console.warn("[Notify Watched Places Route Error]:", err?.message || err);
-    res.status(500).json({ success: false, error: publicErrorMessage(err, "Erreur interne") });
-  }
-});
+  registerProactiveAndWatchedAlertsRoutes(app, {
+    getAdminDb: () => adminDb,
+    verifyFounderAuth,
+    publicErrorMessage,
+    authenticateFirebaseRequest,
+    rejectIfEmailUnverified,
+    getFounderUids,
+    getVapidKeys: () => vapidKeys,
+    notifyWatchedRateLimitStore,
+  });
 
 // Rate Limiters pour la sécurité (Compteur en mémoire — remis à zéro au redémarrage du serveur)
 export const COPILOT_GUEST_DAILY_LIMIT = 5;
@@ -5739,13 +5644,10 @@ app.post("/api/media/optimize", requireAuthForUpload, uploadRateLimiter, async (
   }
 });
 
-// Liens sécurisés (justificatifs, reçus) : voir server/storage/signedUrlRoutes.ts
+// Liens sécurisés (pièces d'identité et justificatifs d'abonnement) : voir server/storage/signedUrlRoutes.ts
 registerSignedUrlRoutes(app, {
   getAdminDb: () => adminDb,
   verifyFounderAuth: (req: any) => verifyFounderAuth(req),
-  authenticateFirebaseRequest: (req: any) => authenticateFirebaseRequest(req),
-  assertModuleOperationalForCitizen: (...a: any[]) => (assertModuleOperationalForCitizen as any)(...a),
-  getFounderUids: (...a: any[]) => (getFounderUids as any)(...a),
   getR2Client: () => getR2Client(),
 });
 
@@ -8984,133 +8886,16 @@ async function authenticateFirebaseRequest(req: express.Request): Promise<{ uid:
   return null;
 }
 
-// Étape « mot de passe » après une connexion Google : le SERVEUR vérifie le mot de passe auprès de Firebase.
-app.post("/api/auth/password-step", async (req, res) => {
-  try {
-    const header = req.headers.authorization;
-    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
-    if (!token || !adminAuth) return res.status(401).json({ success: false, error: "Authentification requise." });
-    const decoded: any = await adminAuth.verifyIdToken(token, true);
-    const uid = String(decoded.uid);
-    const password = String(req.body?.password || "");
-    const hasProof = Boolean(req.body?.proofToken);
-    if ((!password && !hasProof) || password.length > 200) return res.status(400).json({ success: false, error: "Mot de passe manquant." });
-    try {
-      const rl = await consumeFirestoreRateLimit({ scope: "pw_step", subject: uid, max: 8, windowMs: 15 * 60 * 1000 } as any);
-      if (!rl.allowed) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
-    } catch {
-      return res.status(503).json({ success: false, error: "Vérification anti-abus indisponible." });
-    }
-    const rec = await adminAuth.getUser(uid);
-    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password");
-    const email = rec.email || "";
-    if (!hasPassword || !email) return res.status(400).json({ success: false, error: "Ce compte n'a pas de mot de passe." });
-    const proofToken = String(req.body?.proofToken || "");
-    if (proofToken) {
-      // Preuve fournie par l'appareil : l'application a elle-même connecté le compte avec e-mail + mot de passe (clé Firebase de l'app),
-      // le serveur vérifie la signature du jeton, le compte, la méthode « password » et la fraîcheur.
-      let proof: any;
-      try { proof = await adminAuth.verifyIdToken(proofToken); } catch { return res.status(403).json({ success: false, error: "Mot de passe incorrect." }); }
-      const freshMs = Date.now() - (Number(proof.auth_time) || 0) * 1000;
-      if (String(proof.uid) !== uid || proof.firebase?.sign_in_provider !== "password" || freshMs > 5 * 60 * 1000) {
-        return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
-      }
-    } else {
-      const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
-      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, returnSecureToken: false }),
-      });
-      if (!r.ok) {
-        const body: any = await r.json().catch(() => null);
-        const code = String(body?.error?.message || "");
-        console.error("[password-step] refus Firebase:", r.status, code);
-        if (/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND/.test(code)) return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
-        if (/TOO_MANY_ATTEMPTS/.test(code)) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
-        return res.status(502).json({ success: false, error: "Vérification momentanément indisponible, réessaie." });
-      }
-    }
-    const authTime = Number(decoded.auth_time) || 0;
-    passwordStepCache.set(uid, authTime);
-    passwordProviderCache.set(uid, { has: true, at: Date.now() });
-    if (adminDb) await adminDb.collection("authPasswordStep").doc(uid).set({ authTime, at: new Date().toISOString() });
-    return res.json({ success: true });
-  } catch (err: any) {
-    console.error("[password-step]", err?.message || err);
-    return res.status(500).json({ success: false, error: "Erreur serveur." });
-  }
-});
-
-
-// Choix de la personne : où le mot de passe est demandé (Google / numéro). Lecture : état + « mot de passe à confirmer sur cette session ».
-app.get("/api/auth/password-prefs", async (req, res) => {
-  try {
-    const header = req.headers.authorization;
-    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
-    if (!token || !adminAuth) return res.status(401).json({ success: false, error: "Authentification requise." });
-    const decoded: any = await adminAuth.verifyIdToken(token, true);
-    const uid = String(decoded.uid);
-    const rec = await adminAuth.getUser(uid);
-    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password") && Boolean(rec.email);
-    const prefs = await getPasswordPrefs(uid);
-    const provider = decoded.firebase?.sign_in_provider;
-    const required = hasPassword && (provider === "google.com" ? prefs.google : provider === "custom" ? prefs.phone : false);
-    const pending = required && !(await googleSessionPasswordStepOk(uid, Number(decoded.auth_time) || 0));
-    return res.json({ success: true, hasPassword, google: prefs.google, phone: prefs.phone, pending });
-  } catch (err: any) {
-    return res.status(401).json({ success: false, error: "Authentification requise." });
-  }
-});
-
-app.post("/api/auth/password-prefs", async (req, res) => {
-  try {
-    const header = req.headers.authorization;
-    const token = header && header.startsWith("Bearer ") ? header.substring(7).trim() : "";
-    if (!token || !adminAuth || !adminDb) return res.status(401).json({ success: false, error: "Authentification requise." });
-    const decoded: any = await adminAuth.verifyIdToken(token, true);
-    const uid = String(decoded.uid);
-    const rec = await adminAuth.getUser(uid);
-    const email = rec.email || "";
-    const hasPassword = (rec.providerData || []).some((p) => p?.providerId === "password") && Boolean(email);
-    if (!hasPassword) return res.status(400).json({ success: false, error: "Ajoute d'abord un mot de passe à ton compte." });
-    const wantGoogle = typeof req.body?.google === "boolean" ? req.body.google : undefined;
-    const wantPhone = typeof req.body?.phone === "boolean" ? req.body.phone : undefined;
-    if (wantGoogle === undefined && wantPhone === undefined) return res.status(400).json({ success: false, error: "Aucun changement demandé." });
-    const current = await getPasswordPrefs(uid);
-    const weakening = (wantGoogle === false && current.google) || (wantPhone === false && current.phone);
-    if (weakening) {
-      const password = String(req.body?.password || "");
-      if (!password || password.length > 200) return res.status(400).json({ success: false, error: "Mot de passe requis pour désactiver cette sécurité." });
-      try {
-        const rl = await consumeFirestoreRateLimit({ scope: "pw_prefs", subject: uid, max: 8, windowMs: 15 * 60 * 1000 } as any);
-        if (!rl.allowed) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
-      } catch {
-        return res.status(503).json({ success: false, error: "Vérification anti-abus indisponible." });
-      }
-      const apiKey = process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY || "AIzaSyDMxtj-gAHaDFd3lqzgrFKEV9q1K0TufA0";
-      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, returnSecureToken: false }),
-      });
-      if (!r.ok) {
-        const body: any = await r.json().catch(() => null);
-        const code = String(body?.error?.message || "");
-        if (/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND/.test(code)) return res.status(403).json({ success: false, error: "Mot de passe incorrect." });
-        if (/TOO_MANY_ATTEMPTS/.test(code)) return res.status(429).json({ success: false, error: "Trop de tentatives. Patiente quelques minutes." });
-        return res.status(502).json({ success: false, error: "Vérification momentanément indisponible, réessaie." });
-      }
-    }
-    const next = { google: wantGoogle ?? current.google, phone: wantPhone ?? current.phone };
-    await adminDb.collection("authPasswordPrefs").doc(uid).set({ ...next, updatedAt: new Date().toISOString() });
-    passwordPrefsCache.set(uid, { ...next, at: Date.now() });
-    return res.json({ success: true, google: next.google, phone: next.phone });
-  } catch (err: any) {
-    console.error("[password-prefs]", err?.message || err);
-    return res.status(500).json({ success: false, error: "Erreur serveur." });
-  }
-});
+  registerPasswordStepRoutes(app, {
+    getAdminDb: () => adminDb,
+    getAdminAuth: () => adminAuth,
+    consumeFirestoreRateLimit,
+    getPasswordPrefs,
+    googleSessionPasswordStepOk,
+    passwordStepCache,
+    passwordProviderCache,
+    passwordPrefsCache,
+  });
 
 // Alertes d'intrusion Fondateur : notification toujours, e-mail (max 1 / 10 min) et SMS (max 1 / 30 min) pour ne pas être inondé.
 async function sendFounderIntrusionAlerts(alert: { title: string; body: string; email: boolean; sms: boolean }): Promise<void> {
@@ -9297,60 +9082,15 @@ async function checkSmsPlanAlerts(): Promise<void> {
   }
 }
 
-app.get("/api/founder/sms-status", async (req, res) => {
-  const f = await verifyFounderAuth(req);
-  if (!f.authorized) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
-  try {
-    const now = new Date();
-    const mode = readSmsMode();
-    const since30 = new Date(now.getTime() - 30 * 86400000).toISOString();
-    const log = await readSmsLogSince(since30);
-    const sent = log.filter((e) => e.status === "envoyé");
-    const dayStart = now.toISOString().slice(0, 10);
-    const week = new Date(now.getTime() - 7 * 86400000).toISOString();
-    const byKind: Record<string, number> = {};
-    for (const e of sent) byKind[e.kind] = (byKind[e.kind] || 0) + 1;
-    const recent = log.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 15).map((e) => ({ at: e.at, kind: e.kind, status: e.status, reason: e.reason || null, code: e.code || null, to: e.to }));
-    const plan = await getSmsPlan(req.query.refresh === "1");
-    void checkSmsPlanAlerts();
-    return res.json({
-      success: true,
-      live: mode.live,
-      testOnly: mode.testOnlyList.length > 0,
-      dailyMax: mode.dailyMax,
-      sentToday: sent.filter((e) => String(e.at).startsWith(dayStart)).length,
-      sent7d: sent.filter((e) => String(e.at) >= week).length,
-      sent30d: sent.length,
-      byKind,
-      recent,
-      plan,
-      smsServerEnabled: await (async () => {
-        try { const c = await adminDb?.collection("publicConfig").doc("system").get(); return Boolean(c?.exists && c.data()?.smsServerEnabled); } catch { return false; }
-      })(),
-    });
-  } catch (e: any) {
-    console.error("[sms-status]", e?.message || e);
-    return res.status(500).json({ success: false, error: "Erreur serveur." });
-  }
-});
-
-// Interrupteur « SMS automatiques pour les citoyens » (SOS, invitations) : le Fondateur l'active/désactive ici.
-// (La connexion par téléphone et le compte Fondateur ne dépendent pas de cet interrupteur.)
-app.post("/api/founder/sms-server-enabled", async (req, res) => {
-  const f = await verifyFounderAuth(req);
-  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
-  if (typeof req.body?.enabled !== "boolean") return res.status(400).json({ success: false, error: "Valeur invalide." });
-  try {
-    await adminDb.collection("publicConfig").doc("system").set(
-      { smsServerEnabled: req.body.enabled, smsServerEnabledAt: new Date().toISOString() },
-      { merge: true }
-    );
-    return res.json({ success: true, smsServerEnabled: req.body.enabled });
-  } catch (e: any) {
-    console.error("[sms-server-enabled]", e?.message || e);
-    return res.status(500).json({ success: false, error: "Erreur serveur." });
-  }
-});
+  registerFounderSmsStatusAndPlanRoutes(app, {
+    getAdminDb: () => adminDb,
+    verifyFounderAuth,
+    readSmsMode,
+    readSmsLogSince,
+    getSmsPlan,
+    checkSmsPlanAlerts,
+    invalidateSmsPlanCache: () => { smsPlanCache = null; },
+  });
 
 // Réglages du Fondateur (interrupteurs, SEO, statut, journal) : voir server/founder/founderSettings.ts
 registerFounderSettingsRoutes(app, {
@@ -9369,19 +9109,6 @@ const { readFounderNotifPrefs } = registerFounderDeviceRoutes(app, {
   verifyFounderAuth: (req) => verifyFounderAuth(req),
 });
 
-// Plan de secours : si Orange refuse la lecture du solde, le Fondateur saisit son forfait à la main.
-app.post("/api/founder/sms-plan", async (req, res) => {
-  const f = await verifyFounderAuth(req);
-  if (!f.authorized || !adminDb) return res.status(401).json({ success: false, error: "Accès Fondateur requis." });
-  const units = Number(req.body?.units);
-  const expiresAt = String(req.body?.expiresAt || "");
-  if (!Number.isFinite(units) || units < 0 || units > 1000000 || !Number.isFinite(Date.parse(expiresAt))) {
-    return res.status(400).json({ success: false, error: "Nombre de SMS ou date invalide." });
-  }
-  await adminDb.collection("smsUsage").doc("manualPlan").set({ units: Math.floor(units), expiresAt: new Date(expiresAt).toISOString(), startedAt: new Date().toISOString() });
-  smsPlanCache = null;
-  return res.json({ success: true });
-});
 
 // Code d'entrée à usage unique du Fondateur (porte d'accès) : notification + e-mail, sans délai de répétition. Vrai si au moins un canal a livré.
 async function sendFounderLoginCode(code: string, founderUid?: string): Promise<boolean> {
