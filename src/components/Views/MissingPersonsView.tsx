@@ -25,8 +25,6 @@ import {
   History,
   FileText,
   Eye,
-  Megaphone,
-  Users
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -840,21 +838,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
-        {/* Bandeau titre illustré fidèle à la maquette */}
-        <section className="flex items-center gap-3 rounded-[22px] border border-[#E6CF83] bg-[#FFFCF4] px-3.5 py-3.5 text-[#171513] shadow-[0_4px_14px_rgba(90,65,10,0.06)]">
-          <div className="w-12 h-12 shrink-0 rounded-xl bg-[#FFF2C9] flex items-center justify-center text-[#B8870B]">
-            <Megaphone className="w-8 h-8" />
-          </div>
-          <span className="w-[3px] self-stretch rounded-full bg-[#D4AF37]" />
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[20px] sm:text-[23px] font-black leading-tight">Personnes disparues</h2>
-            <p className="text-[12px] sm:text-sm mt-1 leading-snug">Retrouvons ensemble nos proches.</p>
-          </div>
-          <div className="hidden sm:flex items-end justify-center w-[86px] h-14 text-[#E9DCA9]">
-            <Users className="w-[72px] h-[52px] stroke-[2.8]" />
-          </div>
-        </section>
-
         {/* Carte d'appel à la solidarité et accès direct à la déclaration */}
         <section className="rounded-[22px] border border-[#E8D18D] bg-[#FFF1C9] p-4 sm:p-5 text-[#171513] shadow-[0_5px_18px_rgba(90,65,10,0.07)]">
           <div className="flex items-start gap-3">
