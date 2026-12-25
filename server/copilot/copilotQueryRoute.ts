@@ -82,6 +82,8 @@ export interface CopilotQueryRouteDeps {
 
 export function registerCopilotQueryRoute(app: express.Express, deps: CopilotQueryRouteDeps): void {
   const {
+    getAdminDb,
+    getActiveEngineConfig,
     copilotRateLimiter,
     COPILOT_MAX_PROMPT_LENGTH,
     sanitizeSensitiveData,
