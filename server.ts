@@ -8274,6 +8274,7 @@ async function fetchCurrentWeather(city: string, lat?: number, lon?: number) {
 registerCopilotQueryRoute(app, {
   getAdminDb: () => adminDb,
   getActiveEngineConfig: () => activeEngineConfig,
+  authenticateFirebaseRequest,
   copilotRateLimiter,
   COPILOT_MAX_PROMPT_LENGTH,
   sanitizeSensitiveData,
