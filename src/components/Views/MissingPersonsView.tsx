@@ -965,8 +965,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 <section className="relative isolate overflow-hidden rounded-[1.8rem] border border-[#D4AF37]/30 light:border-[#D8C99E] bg-gradient-to-br from-[#171511] via-[#211D13] to-[#100F0C] light:from-[#FFFDF7] light:via-[#F8F2E4] light:to-[#F0E8D8] px-4 py-5 sm:px-6 sm:py-6 shadow-[0_18px_45px_rgba(0,0,0,0.18)]">
                   <div className="absolute -right-8 -top-10 w-36 h-36 rounded-full border border-[#D4AF37]/10" />
                   <div className="absolute -right-2 -bottom-14 w-32 h-32 rounded-full border border-[#D4AF37]/10" />
-                  <div className="relative flex flex-col sm:flex-row items-center sm:items-center gap-4 sm:gap-7">
-                    <div className="relative shrink-0 w-[124px] h-[124px] sm:w-36 sm:h-36" aria-hidden="true">
+                  <div className="relative flex items-center gap-3 sm:gap-7">
+                    <div className="relative shrink-0 w-[104px] h-[104px] sm:w-36 sm:h-36" aria-hidden="true">
                       <div className="absolute inset-1 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/[0.07]" />
                       <div className="absolute inset-3 rounded-full border border-dashed border-[#D4AF37]/35" />
                       <div className="absolute left-1 top-7 w-10 h-10 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 flex items-center justify-center text-[#E8CA70]">
@@ -983,11 +983,11 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                       </div>
                       <span className="absolute -right-1 bottom-3 min-w-5 h-5 px-1 rounded-full bg-[#F4D77F] text-[#29200A] text-[10px] font-black flex items-center justify-center border-2 border-[#211D13] light:border-[#F8F2E4]">1</span>
                     </div>
-                    <div className="min-w-0 w-full sm:flex-1 space-y-2 text-center sm:text-left">
+                    <div className="min-w-0 flex-1 space-y-1.5 text-left">
                       <span className="inline-flex items-center gap-2 text-[9px] sm:text-[10px] uppercase tracking-[0.22em] font-extrabold text-[#E2C66F] light:text-[#84651A]"><span className="w-5 h-px bg-current" /> LA VIGILANCE NOUS RASSEMBLE</span>
-                      <h2 className="text-xl sm:text-2xl font-black tracking-tight leading-tight text-white light:text-[#211D13]">Chaque regard peut compter.</h2>
-                      <p className="max-w-xl mx-auto sm:mx-0 text-xs sm:text-sm leading-relaxed text-white/75 light:text-[#625944]">Un avis de recherche peut concerner quelqu’un près de chez toi. Prends connaissance des informations vérifiées et transmets tout élément utile en toute confidentialité.</p>
-                      <div className="flex flex-wrap justify-center sm:justify-start gap-2 pt-1">
+                      <h2 className="text-base sm:text-2xl font-black tracking-tight leading-tight text-white light:text-[#211D13]">Chaque regard peut compter.</h2>
+                      <p className="max-w-xl text-[10px] sm:text-sm leading-relaxed text-white/75 light:text-[#625944]">Un avis de recherche peut concerner quelqu’un près de chez toi. Prends connaissance des informations vérifiées et transmets tout élément utile en toute confidentialité.</p>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/25 bg-[#D4AF37]/10 px-3 py-1.5 text-[10px] font-bold text-[#F1D98D] light:text-[#725817]"><span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" /> Avis vérifiés</span>
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 light:border-[#D8C99E] bg-white/5 light:bg-white/60 px-3 py-1.5 text-[10px] font-semibold text-white/75 light:text-[#625944]">Informations confidentielles</span>
                       </div>
