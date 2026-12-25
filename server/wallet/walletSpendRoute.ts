@@ -31,7 +31,7 @@ export function createWalletSpendHandler(deps: any) {
     createReceiptAndSend
   } = deps;
 
-  export async function handleWalletSpend(req: express.Request, res: express.Response) {
+  async function handleWalletSpend(req: express.Request, res: express.Response) {
     const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
     if (!authUser) {
       return res.status(401).json({ 
@@ -646,6 +646,7 @@ export function createWalletSpendHandler(deps: any) {
       });
     }
   }
+  return handleWalletSpend;
 }
 
 export function registerWalletSpendRoute(app: express.Application, deps: any) {
