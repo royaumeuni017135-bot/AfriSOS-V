@@ -681,9 +681,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const handleResolveFiche = async (item: MissingPersonPublicItem) => {
     if (isGuest || !firebaseUser) return;
     if (!window.confirm('Confirmer que la personne a été retrouvée ? La fiche sera clôturée et retirée des avis actifs.')) return;
+    const showOnWall = window.confirm('Autorises-tu aussi AfriSOS à publier cette bonne nouvelle sur le mur des personnes retrouvées ? Aucune coordonnée privée ne sera affichée.');
     try {
       const token = await getToken();
-      const response = await fetch('/api/missing-persons/' + encodeURIComponent(item.id) + '/resolve', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+      const response = await fetch('/api/missing-persons/' + encodeURIComponent(item.id) + '/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ showOnWall }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de clôturer cette fiche.');
       setDetailItem(null); setFeedbackMsg(data.message || 'Fiche clôturée.'); await fetchFiches();
