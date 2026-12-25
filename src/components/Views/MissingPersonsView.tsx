@@ -21,7 +21,11 @@ import {
   X,
   ImageOff,
   BookOpen,
-  Phone
+  Phone,
+  RefreshCw,
+  Bell,
+  Share2,
+  History
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -71,6 +75,7 @@ export interface MissingPersonPublicItem {
     rejectionReason: string;
   };
   tips?: MissingPersonTipItem[];
+  statusHistory?: Array<{ from?: string; to?: string; at?: string; actor?: string }>;
 }
 
 interface MissingPersonsViewProps {
@@ -93,6 +98,21 @@ export const GENDER_LABELS: Record<MissingPersonGender, string> = {
 };
 
 const MISSING_PERSON_PHOTO_ALT = 'Photo de la personne recherchée';
+
+const getLocalDateInputMax = (): string => {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+const getMissingFreshness = (item: MissingPersonPublicItem): { label: string; tone: string } => {
+  const reference = Date.parse(String(item.updatedAt || item.createdAt || ''));
+  if (!reference || Number.isNaN(reference)) return { label: 'Date non précisée', tone: 'text-gray-400' };
+  const ageDays = Math.max(0, Math.floor((Date.now() - reference) / 86400000));
+  if (ageDays <= 7) return { label: 'Information récente', tone: 'text-emerald-300 light:text-emerald-700' };
+  if (ageDays <= 30) return { label: 'À confirmer', tone: 'text-amber-300 light:text-amber-700' };
+  return { label: 'Information ancienne', tone: 'text-red-300 light:text-red-700' };
+};
 
 export const PrivateMissingPersonPhoto: React.FC<{
   missingId: string;
@@ -382,6 +402,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [items, setItems] = useState<MissingPersonPublicItem[]>([]);
   const [myItems, setMyItems] = useState<MissingPersonPublicItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [followedIds, setFollowedIds] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -406,6 +427,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [tipTarget, setTipTarget] = useState<MissingPersonPublicItem | null>(null);
   const [tipMessage, setTipMessage] = useState('');
   const [tipDistrict, setTipDistrict] = useState('');
+  const [tipSeenAt, setTipSeenAt] = useState('');
   const [sendingTip, setSendingTip] = useState(false);
 
   const [reportTarget, setReportTarget] = useState<MissingPersonPublicItem | null>(null);
@@ -434,6 +456,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     if (isGuest || !firebaseUser) {
       setItems([]);
       setMyItems([]);
+      setFollowedIds([]);
       return;
     }
     setLoading(true);
@@ -458,6 +481,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       } else {
         setItems(Array.isArray(data.items) ? data.items : []);
         setMyItems(Array.isArray(data.myItems) ? data.myItems : []);
+        setFollowedIds(Array.isArray(data.followedIds) ? data.followedIds.filter((id: unknown): id is string => typeof id === 'string') : []);
       }
     } catch {
       setErrorMsg('Erreur réseau lors du chargement des avis de recherche.');
@@ -551,6 +575,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     }
     if (!assertEmailVerifiedForAction()) return;
 
+    if (!lastSeenDate || lastSeenDate > getLocalDateInputMax()) {
+      setErrorMsg('La date de dernière apparition ne peut pas être postérieure à aujourd’hui.');
+      return;
+    }
     if (!certifiedAccurate) {
       setErrorMsg('Tu dois cocher la case certifiant que ces informations sont vraies.');
       return;
@@ -641,6 +669,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     setTipTarget(item);
     setTipMessage('');
     setTipDistrict('');
+    setTipSeenAt('');
   };
 
   const handleSendTip = async (e: React.FormEvent) => {
@@ -669,7 +698,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         },
         body: JSON.stringify({
           message: tipMessage,
-          seenDistrict: tipDistrict
+          seenDistrict: tipDistrict,
+          seenAt: tipSeenAt
         })
       });
       const data = await res.json().catch(() => ({}));
