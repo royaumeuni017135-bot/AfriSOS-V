@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 
 describe('Fondateur : interrupteur « SMS pour les citoyens »', () => {
   const ui = fs.readFileSync('src/components/founder/SmsCounter.tsx', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/founder/founderSmsStatusAndPlan.ts', 'utf8');
   it('le compteur SMS (en-tête fondateur) contient l\'interrupteur', () => {
     expect(ui.includes('data-testid="sms-citizens-toggle"')).toBe(true);
     expect(ui.includes("'/api/founder/sms-server-enabled'")).toBe(true);
