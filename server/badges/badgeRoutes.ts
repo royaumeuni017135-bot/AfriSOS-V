@@ -2,7 +2,7 @@ import type express from "express";
 import crypto from "crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 
-export function registerBadgeRoutes(app: any, deps: any) {
+export function registerBadgeRoutes(app: express.Application, deps: any) {
   const { adminDb, adminAuth, authenticateFirebaseRequest, FOUNDER_UID, SERVER_ALL_BADGES, FieldValue, getGeminiClient, ThinkingLevel } = deps;
 // ============================================================================
 // GESTION SOUVERAINE DES BADGES CITIYENS (Attribution & Célébration serveur)
