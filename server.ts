@@ -110,6 +110,7 @@ import { registerSignedUrlRoutes } from "./server/storage/signedUrlRoutes";
 import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
 import { registerWalletAdminRoutes } from "./server/wallet/walletAdminRoutes";
+import { createWalletSpendHandler } from "./server/wallet/walletSpendRoute";
 import { capBalance, exceedsBalanceCap } from "./server/wallet/balanceCap";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
@@ -3092,7 +3093,32 @@ export async function handleWalletSpend(req: express.Request, res: express.Respo
   }
 }
 
+const handleWalletSpend = createWalletSpendHandler({
+  authenticateFirebaseRequest,
+  adminDb,
+  assertModuleOperationalForCitizen,
+  isValidIdempotencyKey,
+  normalizeBillingPeriod,
+  SERVER_FAMILY_PLANS,
+  SERVER_BUSINESS_PLANS,
+  SERVER_SHOP_SERVICES,
+  SERVER_SENTINEL_PASS,
+  SERVER_INITIAL_SKILL_TREE,
+  SERVER_PHYSICAL_SAFETY_SKILL_IDS,
+  getCurrentRaphaelSkillsMode: () => currentRaphaelSkillsMode,
+  getCurrentRaphaelShopActive: () => currentRaphaelShopActive,
+  applyRaphaelShopGrid,
+  LAUNCH_DOC,
+  LAUNCH_OFFERS,
+  soldField,
+  planNetXof,
+  resolveFamilyPlan,
+  secureRandomCode,
+  FieldValue,
+  createReceiptAndSend
+});
 app.post("/api/wallet/spend", handleWalletSpend);
+export { handleWalletSpend };
 
 // ============================================================================
 // CERCLE FAMILIAL : routes serveur (module « family », masqué par défaut)
