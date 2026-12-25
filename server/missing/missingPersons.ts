@@ -482,7 +482,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
       });
     }
     const todayInIvoryCoast = new Date().toISOString().slice(0, 10);
-    const validIsoDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(lastSeenDate) &&
+    const validIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(lastSeenDate) &&
       !Number.isNaN(Date.parse(lastSeenDate)) &&
       new Date(lastSeenDate).toISOString().slice(0, 10) === lastSeenDate;
     if (!validIsoDate || lastSeenDate > todayInIvoryCoast) {
