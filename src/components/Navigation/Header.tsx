@@ -270,28 +270,25 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* LIGNE 2 : SLOGAN ÉLÉGANT EN BAS DE L'EN-TÊTE + MINI-PISTE AUDIO FONDATEUR SOUS LE CERCLE DE PROFIL */}
-        <div className="relative flex items-center justify-between gap-2 pt-0.5 pb-0.5 min-h-[26px]">
-          <div
-            className={`flex-1 min-w-0 flex items-center ${
-              canUseFounderAudio ? 'justify-start sm:justify-center' : 'justify-center'
-            } gap-2 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none`}
-          >
-            <span className="w-4 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
-            <span className="font-medium drop-shadow-2xs truncate">Alertes de ton quartier</span>
+        {/* SLOGAN CENTRÉ SUR L'AXE DE L'EN-TÊTE ; MINI-LECTEUR FONDATEUR ALIGNÉ SOUS LE PROFIL */}
+        <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-1 pt-0.5 pb-0.5 min-h-[28px]">
+          <span aria-hidden="true" />
+          <div className="min-w-0 flex items-center justify-center gap-1.5 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none text-center">
+            <span className="w-3 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
+            <span className="font-medium drop-shadow-2xs whitespace-nowrap">Alertes de ton quartier</span>
             <span className="text-[#FF3B30] font-normal not-italic shrink-0">•</span>
-            <span className="font-normal truncate">Sécurité &amp; Solidarité</span>
-            <span className="w-4 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
+            <span className="font-normal whitespace-nowrap">Sécurité &amp; Solidarité</span>
+            <span className="w-3 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
           </div>
-          {canUseFounderAudio && (
-            <div className="shrink-0 relative z-[45] flex items-center justify-end">
+          <div className="min-w-0 flex items-center justify-end">
+            {canUseFounderAudio && (
               <FounderFloatingAudioPlayer
                 isSuperFounder={true}
                 onOpenStudio={onOpenAudioStudio}
                 variant="header-under-profile"
               />
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
       </div>
