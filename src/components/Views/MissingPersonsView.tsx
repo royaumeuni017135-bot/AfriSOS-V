@@ -403,6 +403,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [followedIds, setFollowedIds] = useState<string[]>([]);
   const [foundCount, setFoundCount] = useState(0);
+  const [wallRefreshKey, setWallRefreshKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -493,6 +494,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   useEffect(() => {
     fetchFiches();
   }, [fetchFiches]);
+
+  const handleRefreshPage = () => { void fetchFiches(); setWallRefreshKey((value) => value + 1); };
 
   // Ouvre automatiquement la fiche ciblée par une notification après le chargement des avis.
   useEffect(() => {
@@ -853,7 +856,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
         {!isGuest && firebaseUser && (
           <div className="flex justify-end">
-            <button type="button" onClick={() => fetchFiches()} disabled={loading} aria-label="Actualiser les données de Personnes disparues" title="Actualiser uniquement cette page" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-white text-xs font-bold disabled:opacity-50">
+            <button type="button" onClick={handleRefreshPage} disabled={loading} aria-label="Actualiser les données de Personnes disparues" title="Actualiser uniquement cette page" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-white text-xs font-bold disabled:opacity-50">
               <RefreshCw className={loading ? 'w-3.5 h-3.5 animate-spin' : 'w-3.5 h-3.5'} /> Actualiser
             </button>
           </div>
@@ -1095,7 +1098,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               </div>
             )}
 
-            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} onCount={setFoundCount} />}
+            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} onCount={setFoundCount} refreshKey={wallRefreshKey} />}
 
             {/* ONGLET 3 : GUIDE D'URGENCE (premiers réflexes, numéros utiles & prévention arnaques) */}
             {activeTab === 'guide' && (
