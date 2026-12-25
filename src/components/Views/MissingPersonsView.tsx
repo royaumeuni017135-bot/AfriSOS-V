@@ -404,6 +404,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [myItems, setMyItems] = useState<MissingPersonPublicItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [followedIds, setFollowedIds] = useState<string[]>([]);
+  const [foundCount, setFoundCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -945,7 +946,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     <strong className="block text-lg font-black">{myItems.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Mes fiches</span>
                   </div>
                   <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
-                    <strong className="block text-lg font-black text-emerald-300">{myItems.filter(item => item.status === 'FOUND').length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]" >Mes retrouvées</span>
+                    <strong className="block text-lg font-black text-emerald-300">{foundCount}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Retrouvées</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1098,7 +1099,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               </div>
             )}
 
-            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} />}
+            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} onCount={setFoundCount} />}
 
             {/* ONGLET 3 : GUIDE D'URGENCE (premiers réflexes, numéros utiles & prévention arnaques) */}
             {activeTab === 'guide' && (
