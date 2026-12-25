@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { ArrowLeft, Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -18,6 +18,8 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: string) => void }> = ({ onBack, onNotify }) => {
   const { firebaseUser, isGuest, triggerAuthRequiredModal } = useAuth();
+  const onNotifyRef = useRef(onNotify);
+  onNotifyRef.current = onNotify;
   const [items, setItems] = useState<LostFoundItem[]>([]);
   const [myItems, setMyItems] = useState<LostFoundItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -48,7 +50,7 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
       if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de charger les annonces.');
       setItems(Array.isArray(data.items) ? data.items : []);
       setMyItems(Array.isArray(data.myItems) ? data.myItems : []);
-    } catch (error: any) { console.warn('[LostFoundView] refresh failed:', error?.message || error); }
+    } catch (error: any) { onNotifyRef.current?.(error?.message || 'Impossible de charger les annonces.'); }
     finally { setLoading(false); }
   }, [isGuest, firebaseUser, getToken]);
 
