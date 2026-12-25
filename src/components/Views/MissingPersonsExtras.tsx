@@ -95,7 +95,7 @@ export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: (
   );
 };
 
-export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean; onCount?: (count: number) => void }> = ({ cfg, getToken, simulate, onCount }) => {
+export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean; onCount?: (count: number) => void; refreshKey?: number }> = ({ cfg, getToken, simulate, onCount, refreshKey }) => {
   const [items, setItems] = useState<Array<{ id: string; firstNameOrUnknown: string; city: string }>>([]);
   useEffect(() => {
     if (simulate) { const examples = [{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]; setItems(examples); onCount?.(examples.length); return; }
@@ -108,7 +108,7 @@ export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Pr
         if (d?.success && Array.isArray(d.items)) { setItems(d.items); onCount?.(d.items.length); }
       } catch { /* silencieux */ }
     })();
-  }, [cfg.wallEnabled, getToken, simulate, onCount]);
+  }, [cfg.wallEnabled, getToken, simulate, onCount, refreshKey]);
   if (!cfg.wallEnabled || items.length === 0) return null;
   return (
     <div className={card}>
