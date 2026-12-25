@@ -27,6 +27,7 @@ import { HelpCircle,
   Megaphone,
   UserSearch,
   Music,
+  PackageSearch,
   LucideIcon
 } from 'lucide-react';
 import { FounderTab } from './founderTypes';
@@ -562,6 +563,17 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     colorHex: '#F59E0B',
     badgeClass: 'text-amber-600 dark:text-amber-400 border-amber-500/30 bg-amber-500/10',
     priority: 12
+  },
+  {
+    id: 'lost-found',
+    label: '📦 Objets perdus et retrouvés',
+    icon: PackageSearch,
+    desc: 'Consultation des annonces d’objets perdus et trouvés',
+    category: 'moderation',
+    categoryLabel: 'Modération / Sécurité',
+    colorHex: '#D4AF37',
+    badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
+    priority: 13
   },
   {
     id: 'community-trust',
