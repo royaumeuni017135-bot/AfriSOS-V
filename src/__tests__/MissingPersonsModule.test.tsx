@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('vite', () => ({
   createServer: vi.fn()
@@ -625,11 +625,13 @@ describe('Module Personnes disparues (missing_persons) — Sécurité, Verrouill
     };
 
     const { unmount } = render(<LeftDrawer {...baseProps} isSuperFounder={false} />);
+    fireEvent.click(screen.getByTestId('drawer-section-toggle-discovery'));
     expect(screen.queryByText('Personnes disparues')).toBeNull();
     unmount();
 
     mockRegistrySuperFounder = true;
     render(<LeftDrawer {...baseProps} isSuperFounder={true} />);
+    fireEvent.click(screen.getByTestId('drawer-section-toggle-discovery'));
     expect(screen.getByText('Personnes disparues')).toBeTruthy();
   });
 });
