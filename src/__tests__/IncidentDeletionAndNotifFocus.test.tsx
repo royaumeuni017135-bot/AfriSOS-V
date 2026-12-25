@@ -369,7 +369,7 @@ describe('A & B — Resilience Signalements Supprimés & Focus Notifications', (
 
     // Simuler le clic sur la notification dans la liste
     const notifTitle = screen.getByText('Information sur votre signalement');
-    fireEvent.click(notifTitle.closest('div[class*="flex items-start"]')!);
+    fireEvent.click(notifTitle);
 
     expect(onNavigate).toHaveBeenCalledWith('publication', expect.objectContaining({
       targetId: 'pub_target_99'
