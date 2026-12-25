@@ -2946,6 +2946,12 @@ function MainAppContent() {
                   changeView('family');
                 } else if (target === 'communications') {
                   changeView('communications');
+                } else if (target === 'missing-persons') {
+                  const missingId = String(params?.missingId || '').trim();
+                  try {
+                    if (missingId) sessionStorage.setItem('afrisos_missing_person_focus', missingId);
+                  } catch { /* sessionStorage indisponible */ }
+                  changeView('missing-persons');
                 }
               }}
             />
