@@ -73,6 +73,7 @@ vi.mock('../context/AuthContext', () => ({
 
 vi.mock('../context/ModuleRegistryContext', () => ({
   useSubFeature: () => ({ active: true }),
+  useFeatureBlocked: () => false,
   useModuleRegistry: () => ({
     modules: [],
     categories: [],
