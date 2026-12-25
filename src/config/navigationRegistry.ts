@@ -21,7 +21,8 @@ import {
   ShieldAlert,
   Smartphone,
   Map as MapIcon,
-  UserSearch
+  UserSearch,
+  PackageSearch
 } from 'lucide-react';
 
 export interface NavItemConfig {
@@ -124,6 +125,12 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         label: 'Personnes disparues',
         icon: UserSearch,
         moduleId: 'missing_persons'
+      },
+      {
+        id: 'lost_found',
+        label: 'Objets perdus et retrouvés',
+        icon: PackageSearch,
+        moduleId: 'lost_found'
       },
       {
         id: 'intelligence',
