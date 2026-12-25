@@ -962,34 +962,39 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
 
                 {/* Bandeau éditorial citoyen : illustration décorative, sans nouvelle action ni doublon du bouton Déclarer. */}
-                <section className="relative isolate overflow-hidden rounded-[1.8rem] border border-[#D4AF37]/30 light:border-[#D8C99E] bg-gradient-to-br from-[#171511] via-[#211D13] to-[#100F0C] light:from-[#FFFDF7] light:via-[#F8F2E4] light:to-[#F0E8D8] px-4 py-5 sm:px-6 sm:py-6 shadow-[0_18px_45px_rgba(0,0,0,0.18)]">
-                  <div className="absolute -right-8 -top-10 w-36 h-36 rounded-full border border-[#D4AF37]/10" />
-                  <div className="absolute -right-2 -bottom-14 w-32 h-32 rounded-full border border-[#D4AF37]/10" />
-                  <div className="relative flex items-center gap-3 sm:gap-7">
-                    <div className="relative shrink-0 w-[104px] h-[104px] sm:w-36 sm:h-36" aria-hidden="true">
-                      <div className="absolute inset-1 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/[0.07]" />
-                      <div className="absolute inset-3 rounded-full border border-dashed border-[#D4AF37]/35" />
-                      <div className="absolute left-1 top-7 w-10 h-10 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 flex items-center justify-center text-[#E8CA70]">
-                        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19c.7-3.1 3-4.8 6.5-4.8s5.8 1.7 6.5 4.8"/></svg>
-                      </div>
-                      <div className="absolute right-0 top-2 w-9 h-9 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 flex items-center justify-center text-[#E8CA70]">
-                        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19c.7-3.1 3-4.8 6.5-4.8s5.8 1.7 6.5 4.8"/></svg>
-                      </div>
-                      <div className="absolute right-2 bottom-1 w-11 h-11 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/55 flex items-center justify-center text-[#F0D47E]">
-                        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19c.7-3.1 3-4.8 6.5-4.8s5.8 1.7 6.5 4.8"/></svg>
-                      </div>
-                      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-[#D4AF37] text-[#171511] border-[3px] border-[#211D13] light:border-[#F8F2E4] flex items-center justify-center shadow-md">
-                        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.4 15.4 4.3 4.3"/></svg>
-                      </div>
-                      <span className="absolute -right-1 bottom-3 min-w-5 h-5 px-1 rounded-full bg-[#F4D77F] text-[#29200A] text-[10px] font-black flex items-center justify-center border-2 border-[#211D13] light:border-[#F8F2E4]">1</span>
+                <section className="relative isolate overflow-hidden rounded-[2rem] border border-[#D4AF37]/35 light:border-[#D8C99E] bg-gradient-to-br from-[#171511] via-[#211D13] to-[#100F0C] light:from-[#FFFDF7] light:via-[#F8F2E4] light:to-[#F0E8D8] px-5 py-7 sm:px-8 sm:py-9 min-h-[420px] sm:min-h-[430px] flex items-center shadow-[0_18px_45px_rgba(0,0,0,0.18)]">
+                  <div className="absolute -right-8 -top-10 w-44 h-44 rounded-full border border-[#D4AF37]/10" />
+                  <div className="absolute -right-2 -bottom-14 w-40 h-40 rounded-full border border-[#D4AF37]/10" />
+                  <div className="relative z-10 w-full flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-9">
+                    <div className="relative shrink-0 w-[176px] h-[176px] sm:w-[224px] sm:h-[224px]" aria-hidden="true">
+                      <div className="absolute inset-0 rounded-full bg-[#070707] border-[4px] border-[#D4AF37] shadow-[0_12px_30px_rgba(0,0,0,0.42)]" />
+                      <div className="absolute inset-[10px] rounded-full border border-[#D4AF37]/75" />
+                      <div className="absolute inset-[20px] rounded-full border border-dashed border-[#D4AF37]/50" />
+                      <svg viewBox="0 0 160 160" className="absolute inset-0 w-full h-full" fill="none">
+                        <circle cx="80" cy="80" r="72" stroke="#D4AF37" strokeWidth="1.5" opacity=".55" />
+                        <circle cx="80" cy="80" r="57" stroke="#D4AF37" strokeWidth="1" opacity=".35" strokeDasharray="3 5" />
+                        <g fill="#FFFFFF">
+                          <circle cx="48" cy="57" r="10.5" />
+                          <path d="M27 108c1-17 8-27 21-27s20 10 21 27v5H27z" />
+                          <circle cx="79" cy="47" r="13" />
+                          <path d="M53 111c1-21 10-33 26-33s25 12 26 33v5H53z" />
+                          <circle cx="111" cy="59" r="10.5" />
+                          <path d="M91 108c1-17 8-27 20-27 13 0 20 10 21 27v5H91z" />
+                        </g>
+                        <circle cx="105" cy="105" r="24" fill="#101010" stroke="#D4AF37" strokeWidth="7" />
+                        <circle cx="105" cy="105" r="16" stroke="#F8E6A5" strokeWidth="1.5" opacity=".8" />
+                        <path d="m122 122 22 22" stroke="#D4AF37" strokeWidth="11" strokeLinecap="round" />
+                        <path d="m122 122 22 22" stroke="#FFF3C4" strokeWidth="2" strokeLinecap="round" />
+                      </svg>
+                      <span className="absolute -right-1 bottom-5 min-w-7 h-7 px-1.5 rounded-full bg-[#F4D77F] text-[#29200A] text-xs font-black flex items-center justify-center border-2 border-[#211D13] light:border-[#F8F2E4] shadow-md">1</span>
                     </div>
-                    <div className="min-w-0 flex-1 space-y-1.5 text-left">
-                      <span className="inline-flex items-center gap-2 text-[9px] sm:text-[10px] uppercase tracking-[0.22em] font-extrabold text-[#E2C66F] light:text-[#84651A]"><span className="w-5 h-px bg-current" /> LA VIGILANCE NOUS RASSEMBLE</span>
-                      <h2 className="text-base sm:text-2xl font-black tracking-tight leading-tight text-white light:text-[#211D13]">Chaque regard peut compter.</h2>
-                      <p className="max-w-xl text-[10px] sm:text-sm leading-relaxed text-white/75 light:text-[#625944]">Un avis de recherche peut concerner quelqu’un près de chez toi. Prends connaissance des informations vérifiées et transmets tout élément utile en toute confidentialité.</p>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/25 bg-[#D4AF37]/10 px-3 py-1.5 text-[10px] font-bold text-[#F1D98D] light:text-[#725817]"><span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]" /> Avis vérifiés</span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 light:border-[#D8C99E] bg-white/5 light:bg-white/60 px-3 py-1.5 text-[10px] font-semibold text-white/75 light:text-[#625944]">Informations confidentielles</span>
+                    <div className="min-w-0 w-full sm:flex-1 sm:max-w-[430px] space-y-3 text-center sm:text-left">
+                      <span className="inline-flex items-center justify-center sm:justify-start gap-2 text-[10px] sm:text-xs uppercase tracking-[0.22em] font-extrabold text-[#E2C66F] light:text-[#84651A]"><span className="w-7 h-px bg-current" /> LA VIGILANCE NOUS RASSEMBLE</span>
+                      <h2 className="text-xl sm:text-[2rem] font-black tracking-tight leading-tight text-white light:text-[#211D13]">Chaque regard peut compter.</h2>
+                      <p className="text-sm sm:text-base leading-relaxed text-white/75 light:text-[#625944]">Un avis de recherche peut concerner quelqu’un près de chez toi. Prends connaissance des informations vérifiées et transmets tout élément utile en toute confidentialité.</p>
+                      <div className="flex flex-wrap justify-center sm:justify-start gap-2 pt-1">
+                        <span className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-2 text-xs font-bold text-[#F1D98D] light:text-[#725817]"><span className="w-2 h-2 rounded-full bg-[#D4AF37]" /> Avis vérifiés</span>
+                        <span className="inline-flex items-center rounded-full border border-white/10 light:border-[#D8C99E] bg-white/5 light:bg-white/60 px-4 py-2 text-xs font-semibold text-white/75 light:text-[#625944]">Informations confidentielles</span>
                       </div>
                     </div>
                   </div>
