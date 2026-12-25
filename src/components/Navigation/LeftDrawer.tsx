@@ -310,7 +310,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showPublications = showSectionDiscovery && checkDrawerVisible('publications') && barSlot !== 'publications';
   const showServices = showSectionDiscovery && checkDrawerVisible('services') && barSlot !== 'services';
   const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons') && barSlot !== 'missing_persons';
-  const showLostFound = drawerIsFounder || (showSectionDiscovery && checkDrawerVisible('lost_found'));
+  const showLostFound = effectiveIsSuperFounder || (showSectionDiscovery && isModuleVisible('lost_found', 'drawer'));
   const showCommunityTrust = showSectionDiscovery && checkDrawerVisible('community_trust');
 
   const showPro = showSectionMySpace && checkDrawerVisible('pro_dashboard');
