@@ -874,7 +874,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   </div>
                 </div>
 
-        {/* Compte connecté obligatoire pour lire les fiches */
+        {/* Compte connecté obligatoire pour lire les fiches */}
         {(isGuest || !firebaseUser) ? (
           <div className="p-6 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center space-y-3">
             <Lock className="w-8 h-8 text-amber-400 mx-auto" />
