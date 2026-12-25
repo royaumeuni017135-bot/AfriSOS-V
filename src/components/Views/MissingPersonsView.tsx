@@ -99,9 +99,15 @@ export const GENDER_LABELS: Record<MissingPersonGender, string> = {
 const MISSING_PERSON_PHOTO_ALT = 'Photo de la personne recherchée';
 
 const getLocalDateInputMax = (): string => {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  // La Côte d'Ivoire utilise UTC+0 : le calendrier et le serveur partagent la même date civile.
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone: 'Africa/Abidjan',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
 };
 
 const getMissingFreshness = (item: MissingPersonPublicItem): { label: string; tone: string } => {
