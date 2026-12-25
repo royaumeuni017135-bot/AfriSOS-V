@@ -31,6 +31,7 @@ import { registerSecurityPackRoutes } from '../../server/security/securityPack';
 import { registerAuthorNotificationRoutes } from '../../server/notifications/authorNotifications';
 import { registerWatcherNumberRoutes } from '../../server/watcher/watcherNumbers';
 import { createMissingPersons } from '../../server/missing/missingPersons';
+import { registerLostFoundRoutes } from '../../server/lostFound/lostFoundRoutes';
 import { registerScamCheckRoutes, registerScamReportRoute } from '../../server/scam/scamCitizenRoutes';
 import { registerSignedUrlRoutes } from '../../server/storage/signedUrlRoutes';
 import { createReceiptHelpers } from '../../server/receipts/receipts';
@@ -132,13 +133,22 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     expect(isAllowedPushEndpoint('https://evil.example.com/x')).toBe(false);
   });
 
+  it('objets perdus et retrouvés : déclare les routes citoyennes', () => {
+    const { app, routes } = fakeApp();
+    registerLostFoundRoutes(app, deps);
+    expect(Object.keys(routes)).toContain('get /api/lost-found');
+    expect(Object.keys(routes)).toContain('post /api/lost-found');
+    expect(Object.keys(routes)).toContain('post /api/lost-found/:id/tip');
+    expect(Object.keys(routes)).toContain('post /api/lost-found/:id/close');
+  });
+
   it('personnes disparues : branche ses routes et fournit ses fonctions', () => {
     const { app, routes: rt } = fakeApp() as any;
-    const routes = Object.keys(rt);
     const r: any = createMissingPersons(app, { ...deps, isBackgroundJobsDisabled: true } as any);
     for (const n of ['handleCreateMissingPerson', 'handleListMissingPersons', 'purgeExpiredMissingPersonPhotos', 'setMissingPersonR2TestHooks', 'runMissingPersonsWeeklyReminders']) {
       expect(typeof r[n]).toBe('function');
     }
+    const routes = Object.keys(rt);
     expect(routes).toContain('get /api/missing-persons/config');
     expect(routes).toContain('post /api/missing-persons/:id/tip');
     expect(routes).toContain('post /api/admin/missing-persons/:id/moderate');

@@ -21,7 +21,9 @@ import {
   X,
   ImageOff,
   BookOpen,
-  Phone
+  Phone,
+  RefreshCw,
+  History
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -47,6 +49,7 @@ export interface MissingPersonTipItem {
   id: string;
   message: string;
   seenDistrict?: string;
+  seenAt?: string;
   createdAt?: string | null;
 }
 
@@ -71,6 +74,7 @@ export interface MissingPersonPublicItem {
     rejectionReason: string;
   };
   tips?: MissingPersonTipItem[];
+  statusHistory?: Array<{ from?: string; to?: string; at?: string; actor?: string }>;
 }
 
 interface MissingPersonsViewProps {
@@ -95,6 +99,21 @@ export const GENDER_LABELS: Record<MissingPersonGender, string> = {
 };
 
 const MISSING_PERSON_PHOTO_ALT = 'Photo de la personne recherchée';
+
+const getLocalDateInputMax = (): string => {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+const getMissingFreshness = (item: MissingPersonPublicItem): { label: string; tone: string } => {
+  const reference = Date.parse(String(item.updatedAt || item.createdAt || ''));
+  if (!reference || Number.isNaN(reference)) return { label: 'Date non précisée', tone: 'text-gray-400' };
+  const ageDays = Math.max(0, Math.floor((Date.now() - reference) / 86400000));
+  if (ageDays <= 7) return { label: 'Information récente', tone: 'text-emerald-300 light:text-emerald-700' };
+  if (ageDays <= 30) return { label: 'À confirmer', tone: 'text-amber-300 light:text-amber-700' };
+  return { label: 'Information ancienne', tone: 'text-red-300 light:text-red-700' };
+};
 
 export const PrivateMissingPersonPhoto: React.FC<{
   missingId: string;
@@ -364,7 +383,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   // « Nouvelle fiche » s'ouvre en fenêtre au centre de l'écran, par-dessus la page
   const [declareOpen, setDeclareOpen] = useState(false);
   const [serverCfg, setCfg] = useState<MissingPersonsConfig>({
-    guideEnabled: false, posterEnabled: false, alertsEnabled: false, wallEnabled: false, remindersEnabled: false,
+    guideEnabled: false, posterEnabled: false, alertsEnabled: false, wallEnabled: true, remindersEnabled: false,
     guideSteps: [], guideNumbers: []
   });
   const [cityFilter, setCityFilter] = useState<string>('');
@@ -386,6 +405,9 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [items, setItems] = useState<MissingPersonPublicItem[]>([]);
   const [myItems, setMyItems] = useState<MissingPersonPublicItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [followedIds, setFollowedIds] = useState<string[]>([]);
+  const [foundCount, setFoundCount] = useState(0);
+  const [wallRefreshKey, setWallRefreshKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -410,6 +432,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [tipTarget, setTipTarget] = useState<MissingPersonPublicItem | null>(null);
   const [tipMessage, setTipMessage] = useState('');
   const [tipDistrict, setTipDistrict] = useState('');
+  const [tipSeenAt, setTipSeenAt] = useState('');
   const [sendingTip, setSendingTip] = useState(false);
 
   const [reportTarget, setReportTarget] = useState<MissingPersonPublicItem | null>(null);
@@ -438,6 +461,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     if (isGuest || !firebaseUser) {
       setItems([]);
       setMyItems([]);
+      setFollowedIds([]);
       return;
     }
     setLoading(true);
@@ -462,6 +486,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       } else {
         setItems(Array.isArray(data.items) ? data.items : []);
         setMyItems(Array.isArray(data.myItems) ? data.myItems : []);
+        setFollowedIds(Array.isArray(data.followedIds) ? data.followedIds.filter((id: unknown): id is string => typeof id === 'string') : []);
       }
     } catch {
       setErrorMsg('Erreur réseau lors du chargement des avis de recherche.');
@@ -473,6 +498,28 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   useEffect(() => {
     fetchFiches();
   }, [fetchFiches]);
+
+  const handleRefreshPage = () => { void fetchFiches(); setWallRefreshKey((value) => value + 1); };
+
+  // Ouvre automatiquement la fiche ciblée par une notification après le chargement des avis.
+  useEffect(() => {
+    if (!items.length && !myItems.length) return;
+    let missingId = '';
+    try {
+      missingId = sessionStorage.getItem('afrisos_missing_person_focus') || '';
+      if (missingId) sessionStorage.removeItem('afrisos_missing_person_focus');
+    } catch { /* sessionStorage indisponible */ }
+    if (!missingId) return;
+    const publicItem = items.find((item) => item.id === missingId);
+    const ownItem = myItems.find((item) => item.id === missingId);
+    const target = publicItem || ownItem;
+    if (target) {
+      setActiveTab(publicItem ? 'public' : 'mine');
+      setDetailItem(target);
+    } else {
+      onNotify?.('Cette fiche n’est plus disponible ou n’est pas accessible.');
+    }
+  }, [items, myItems, onNotify]);
 
   useEffect(() => {
     if (!initialMissingId) return;
@@ -547,6 +594,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     }
     if (!assertEmailVerifiedForAction()) return;
 
+    if (!lastSeenDate || lastSeenDate > getLocalDateInputMax()) {
+      setErrorMsg('La date de dernière apparition ne peut pas être postérieure à aujourd’hui.');
+      return;
+    }
     if (!certifiedAccurate) {
       setErrorMsg('Tu dois cocher la case certifiant que ces informations sont vraies.');
       return;
@@ -628,6 +679,43 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     }
   };
 
+  const handleToggleFollow = async (item: MissingPersonPublicItem) => {
+    if (isGuest || !firebaseUser) { triggerAuthRequiredModal('Connecte-toi pour suivre une fiche et recevoir ses mises à jour.'); return; }
+    if (!assertEmailVerifiedForAction()) return;
+    const following = !followedIds.includes(item.id);
+    try {
+      const token = await getToken();
+      if (!token) throw new Error('Connexion expirée.');
+      const response = await fetch('/api/missing-persons/' + encodeURIComponent(item.id) + '/follow', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ following }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de modifier le suivi.');
+      setFollowedIds(Array.isArray(data.followedIds) ? data.followedIds : (following ? [...followedIds, item.id] : followedIds.filter(id => id !== item.id)));
+      onNotify?.(following ? 'Tu suis maintenant cette fiche. Tu seras averti de ses changements.' : 'Tu ne suis plus cette fiche.');
+    } catch (error: any) { onNotify?.(error?.message || 'Erreur réseau pendant la modification du suivi.'); }
+  };
+
+  const handleResolveFiche = async (item: MissingPersonPublicItem) => {
+    if (isGuest || !firebaseUser) return;
+    if (!window.confirm('Confirmer que la personne a été retrouvée ? La fiche sera clôturée et retirée des avis actifs.')) return;
+    const showOnWall = window.confirm('Autorises-tu aussi AfriSOS à publier cette bonne nouvelle sur le mur des personnes retrouvées ? Aucune coordonnée privée ne sera affichée.');
+    try {
+      const token = await getToken();
+      const response = await fetch('/api/missing-persons/' + encodeURIComponent(item.id) + '/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ showOnWall }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de clôturer cette fiche.');
+      setDetailItem(null); setFeedbackMsg(data.message || 'Fiche clôturée.'); await fetchFiches();
+    } catch (error: any) { setErrorMsg(error?.message || 'Erreur réseau pendant la clôture.'); }
+  };
+
+  const handleShareMissing = async (item: MissingPersonPublicItem) => {
+    const shareText = ['AVIS DE RECHERCHE — AfriSOS', item.firstNameOrUnknown + ' • ' + item.approxAge, 'Zone : ' + item.city + ' — ' + item.district, 'Dernière apparition : ' + item.lastSeenDate, item.description, 'Si tu as une information, transmets-la dans AfriSOS. Ne partage aucune accusation ni information non vérifiée.'].join('\n');
+    try {
+      if (navigator.share) await navigator.share({ title: 'Avis de recherche AfriSOS', text: shareText });
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(shareText); onNotify?.('Résumé de la fiche copié pour partage.'); }
+      else onNotify?.('Le partage n’est pas disponible sur cet appareil.');
+    } catch (error: any) { if (error?.name !== 'AbortError') onNotify?.('Impossible de partager cette fiche.'); }
+  };
+
   const handleOpenTipModal = (item: MissingPersonPublicItem) => {
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Connecte-toi pour transmettre une information.');
@@ -637,6 +725,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     setTipTarget(item);
     setTipMessage('');
     setTipDistrict('');
+    setTipSeenAt('');
   };
 
   const handleSendTip = async (e: React.FormEvent) => {
@@ -665,7 +754,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         },
         body: JSON.stringify({
           message: tipMessage,
-          seenDistrict: tipDistrict
+          seenDistrict: tipDistrict,
+          seenAt: tipSeenAt
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -781,6 +871,26 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         </div>
 
+        {!isGuest && firebaseUser && (
+          <div className="flex justify-end">
+            <button type="button" onClick={handleRefreshPage} disabled={loading} aria-label="Actualiser les données de Personnes disparues" title="Actualiser uniquement cette page" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-white text-xs font-bold disabled:opacity-50">
+              <RefreshCw className={loading ? 'w-3.5 h-3.5 animate-spin' : 'w-3.5 h-3.5'} /> Actualiser
+            </button>
+          </div>
+        )}
+
+                <div className="grid grid-cols-3 gap-2" data-testid="missing-summary">
+                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
+                    <strong className="block text-lg font-black">{items.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Avis actifs</span>
+                  </div>
+                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
+                    <strong className="block text-lg font-black">{myItems.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Mes fiches</span>
+                  </div>
+                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
+                    <strong className="block text-lg font-black text-emerald-300">{foundCount}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Retrouvées</span>
+                  </div>
+                </div>
+
         {/* Compte connecté obligatoire pour lire les fiches */}
         {(isGuest || !firebaseUser) ? (
           <div className="p-6 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center space-y-3">
@@ -830,7 +940,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5 shrink-0 hidden min-[390px]:inline" />
-                <span>Guide d&apos;urgence</span>
+                <span>Guide pratique</span>
               </button>
             </div>
 
@@ -860,6 +970,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   />
                 )}
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
+
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
                     <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -958,6 +1069,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                         </p>
 
                         <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-400">
+                          <span className={getMissingFreshness(item).tone + ' font-semibold'}>{getMissingFreshness(item).label}</span>
+                          {item.updatedAt && <span>Mis à jour : {new Date(item.updatedAt).toLocaleDateString('fr-FR')}</span>}
                           <span className="inline-flex items-center gap-1">
                             <MapPin className="w-3.5 h-3.5 text-amber-400" />
                             {item.city} — {item.district}
@@ -972,7 +1085,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
                           <button
                             onClick={() => handleOpenTipModal(item)}
                             className="flex-1 py-2 px-3 rounded-xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/20 border border-[#D4AF37]/40 light:border-[#A98720]/50 text-[#E6C65A] light:text-[#5C4404] text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#D4AF37]/25"
@@ -1002,7 +1115,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               </div>
             )}
 
-            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} />}
+            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} onCount={setFoundCount} refreshKey={wallRefreshKey} />}
 
             {/* ONGLET 3 : GUIDE D'URGENCE (premiers réflexes, numéros utiles & prévention arnaques) */}
             {activeTab === 'guide' && (
@@ -1010,7 +1123,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 <div className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3">
                   <div className="flex items-center gap-2">
                     <BookOpen className="w-5 h-5 text-[#D4AF37] light:text-[#7A5900] shrink-0" />
-                    <h2 className="text-sm font-black">Que faire dans les premières heures ?</h2>
+                    <h2 className="text-sm font-black">Les premiers réflexes à adopter</h2>
                   </div>
                   <p className="text-[11px] leading-relaxed text-gray-300 light:text-[#4A4642]">
                     AfriSOS n&apos;est pas un service de police ni de secours. Ce guide rassemble seulement des rappels pratiques.
@@ -1059,6 +1172,15 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 </div>
 
                 <ScamWarning />
+                <div className="flex justify-start">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('public')}
+                    className="min-h-[44px] px-3 py-3 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-[#F7F4EC] text-xs font-bold"
+                  >
+                    Consulter les avis vérifiés
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1126,6 +1248,15 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                         onOpenViewer={setViewerPhotoSrc}
                       />
 
+                      {item.statusHistory && item.statusHistory.length > 0 && (
+                        <details className="pt-2 border-t border-white/10 light:border-[#E5E0D5]">
+                          <summary className="cursor-pointer text-[11px] font-bold text-gray-300 light:text-[#57524D] flex items-center gap-1.5"><History className="w-3.5 h-3.5" /> Historique des statuts ({item.statusHistory.length})</summary>
+                          <ol className="mt-2 space-y-1 text-[10px] text-gray-400">
+                            {item.statusHistory.map((entry, index) => <li key={index}>{entry.from || '—'} → {entry.to || '—'} · {entry.at ? new Date(entry.at).toLocaleString('fr-FR') : 'Date inconnue'}</li>)}
+                          </ol>
+                        </details>
+                      )}
+
                       {item.tips && item.tips.length > 0 && (
                         <div className="space-y-1.5 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
                           <p className="text-[11px] font-bold text-[#E6C65A] light:text-[#6E5306]">
@@ -1137,12 +1268,14 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                               {t.seenDistrict && (
                                 <p className="text-[10px] text-gray-400 light:text-[#57524D]">Lieu signalé : {t.seenDistrict}</p>
                               )}
+                              {t.seenAt && <p className="text-[10px] text-gray-400 light:text-[#57524D]">Observation : {new Date(t.seenAt).toLocaleString('fr-FR')}</p>}
                             </div>
                           ))}
                         </div>
                       )}
 
-                      <div className="pt-2 flex justify-end">
+                      <div className="pt-2 flex flex-wrap justify-end gap-2">
+                        {item.status === 'APPROVED' && <button type="button" onClick={() => handleResolveFiche(item)} className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 light:text-emerald-800 text-xs font-bold">La personne a été retrouvée</button>}
                         <button
                           onClick={() => handleWithdrawFiche(item.id)}
                           className="px-3 py-1.5 rounded-xl bg-red-500/15 light:bg-red-100 border border-red-400/40 light:border-red-700/35 text-red-100 light:text-red-900 text-xs font-bold flex items-center gap-1.5 hover:bg-red-500/25 light:hover:bg-red-200"
@@ -1319,6 +1452,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                       type="date"
                       required
                       value={lastSeenDate}
+                      max={getLocalDateInputMax()}
                       onChange={(e) => setLastSeenDate(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
                     />
@@ -1451,10 +1585,15 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               <li>Sexe : {GENDER_LABELS[detailItem.gender] || detailItem.gender}</li>
               <li>Lieu : {detailItem.city} — {detailItem.district}</li>
               <li>Vu(e) pour la dernière fois le : {detailItem.lastSeenDate} ({missingSinceLabel(detailItem.lastSeenDate)})</li>
+              <li className={getMissingFreshness(detailItem).tone}>{getMissingFreshness(detailItem).label}{detailItem.updatedAt ? ' · mis à jour le ' + new Date(detailItem.updatedAt).toLocaleDateString('fr-FR') : ''}</li>
               <li>{detailItem.policeReportFiled ? 'Plainte déposée' : 'Plainte non précisée'}</li>
             </ul>
             <ScamWarning />
             <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => handleToggleFollow(detailItem)} aria-pressed={followedIds.includes(detailItem.id)} className="min-h-[44px] px-3 rounded-xl border border-sky-400/30 text-sky-200 light:text-sky-800 text-xs font-bold">
+                {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
+              </button>
+              <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager</button>
               <button
                 type="button"
                 onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}
@@ -1489,6 +1628,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               placeholder="Commune / quartier où la personne a été aperçue"
               className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white"
             />
+            <label className="block text-[10px] text-gray-400">Date et heure approximatives de l'observation (facultatif)</label>
+            <input type="datetime-local" value={tipSeenAt} onChange={(e) => setTipSeenAt(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white" />
             <textarea
               required
               minLength={10}

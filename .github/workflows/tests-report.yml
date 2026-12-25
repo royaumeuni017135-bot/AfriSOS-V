@@ -2,6 +2,8 @@ name: Tests (rapport)
 
 # Lecture seule : lance les tests et liste ceux qui échouent. N'envoie rien à Firebase (projet factice en test).
 on:
+  push:
+    branches: [chatgpt-travail]
   workflow_dispatch:
 
 permissions:

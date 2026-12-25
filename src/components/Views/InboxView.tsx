@@ -47,6 +47,7 @@ export type NotificationContextTarget =
   | 'publication'
   | 'communications'
   | 'missing-persons'
+  | 'lost-found'
   | 'founder-missing'
   | 'founder-feedback'
   | 'founder-finance'
@@ -310,6 +311,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     }
     if (rawType === 'MISSING_PERSON_PENDING' || route === 'founder_missing') {
       return { target: 'founder-missing', params: { missingId: meta.missingId } };
+    }
+    if (notif.type === 'lost_found' || notif.metadata?.view === 'lost-found') {
+      return { target: 'lost-found', params: { itemId: String(notif.metadata?.itemId || '') } };
     }
     if (
       rawType === 'missing_person' ||
@@ -1025,6 +1029,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                     if (
                       targetId ||
                       notif.metadata?.isAuthorReactionNotification ||
+                      notif.type === 'missing_person' ||
+                      notif.metadata?.view === 'missing_persons' ||
                       contentNotifTypes.includes(notif.type)
                     ) {
                       handleMarkAsRead(notif.id);

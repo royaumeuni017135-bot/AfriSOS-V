@@ -212,6 +212,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
                   id: t.id,
                   message: String(td.message || ""),
                   seenDistrict: String(td.seenDistrict || ""),
+                  seenAt: String(td.seenAt || ""),
                   createdAt: td.createdAt || null,
                 };
               });
@@ -226,6 +227,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
                 relationship: String(privData.relationship || "FAMILLE"),
                 rejectionReason: String(privData.rejectionReason || ""),
               },
+              statusHistory: Array.isArray(raw.statusHistory) ? raw.statusHistory.slice(-20) : [],
               tips,
             });
           }
@@ -234,10 +236,15 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
 
       items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
       myItems.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      const followSnap = await db.collection("missingPersonFollows").doc(authUser.uid).get();
+      const followedIds = followSnap.exists && Array.isArray((followSnap.data() || {}).followedIds)
+        ? (followSnap.data() || {}).followedIds.filter((id: any) => typeof id === "string")
+        : [];
 
       return res.json({
         success: true,
         items,
+        followedIds,
         ...(includeMine ? { myItems } : {}),
       });
     } catch (err: any) {
@@ -475,11 +482,15 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         message: "Indique la commune/ville et le quartier (entre 2 et 80 caractères).",
       });
     }
-    if (!lastSeenDate || lastSeenDate.length > 40) {
+    const todayInIvoryCoast = new Date().toISOString().slice(0, 10);
+    const validIsoDate = /^\d{4}-\d{2}-\d{2}$/.test(lastSeenDate) &&
+      !Number.isNaN(Date.parse(lastSeenDate)) &&
+      new Date(lastSeenDate).toISOString().slice(0, 10) === lastSeenDate;
+    if (!validIsoDate || lastSeenDate > todayInIvoryCoast) {
       return res.status(400).json({
         success: false,
         error: "INVALID_LAST_SEEN_DATE",
-        message: "Indique la date à laquelle la personne a été vue pour la dernière fois.",
+        message: "La date de dernière apparition doit être valide et ne peut pas être dans le futur.",
       });
     }
     if (!MISSING_PERSON_RELATIONSHIPS.has(relationship)) {
@@ -668,6 +679,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
     const missingId = String(req.params.id || "").trim();
     const message = String(req.body?.message || "").trim();
     const seenDistrict = String(req.body?.seenDistrict || "").trim();
+    const seenAt = String(req.body?.seenAt || "").trim();
 
     if (!missingId) {
       return res.status(400).json({
@@ -745,6 +757,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
           senderUid: authUser.uid,
           message,
           seenDistrict,
+          seenAt: seenAt.slice(0, 40),
           createdAt: nowIso,
         });
       void notifyMissingFamily(db, missingId, "Une information a été reçue", "Quelqu'un a transmis une information sur ta fiche. L'équipe AfriSOS la vérifie avant tout contact.");
@@ -1168,10 +1181,13 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
       const resolvedAt =
         nextStatus === "FOUND" || nextStatus === "ARCHIVED" ? nowIso : null;
 
+      const previousStatus = String(pubData.status || "PENDING");
+      const previousHistory = Array.isArray(pubData.statusHistory) ? pubData.statusHistory : [];
       const docUpdates: Record<string, any> = {
         status: nextStatus,
         updatedAt: nowIso,
         resolvedAt,
+        statusHistory: [...previousHistory, { from: previousStatus, to: nextStatus, at: nowIso, actor: "MODERATION" }].slice(-20),
       };
       // « Retrouvés grâce à la communauté » : uniquement avec l'accord de la famille, décidé par le Fondateur
       if (action === "MARK_FOUND") docUpdates.wallConsent = req.body?.showOnWall === true;
@@ -1195,6 +1211,9 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         void notifyMissingFamily(db, missingId, "Ta fiche n'a pas été publiée", `Raison : ${String(reason || "non précisée").slice(0, 200)}. Tu peux déclarer à nouveau en corrigeant les éléments.`);
       } else if (action === "MARK_FOUND") {
         void notifyMissingFamily(db, missingId, "Heureuse nouvelle", "Ta fiche est marquée comme retrouvée. Nous sommes heureux pour toi et ta famille.");
+      }
+      if (previousStatus !== nextStatus) {
+        void notifyMissingFollowers(db, missingId, nextStatus).catch(() => {});
       }
 
       await db.collection("adminAuditLogs").add({
@@ -1227,7 +1246,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
     guideEnabled: false,
     posterEnabled: false,
     alertsEnabled: false,
-    wallEnabled: false,
+    wallEnabled: true,
     remindersEnabled: false,
     familyNotifsEnabled: false,
     guideSteps: [
@@ -1248,7 +1267,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         guideEnabled: d.guideEnabled === true,
         posterEnabled: d.posterEnabled === true,
         alertsEnabled: d.alertsEnabled === true,
-        wallEnabled: d.wallEnabled === true,
+        wallEnabled: d.wallEnabled !== false,
         remindersEnabled: d.remindersEnabled === true,
         familyNotifsEnabled: d.familyNotifsEnabled === true,
         guideSteps: Array.isArray(d.guideSteps) && d.guideSteps.length > 0
@@ -1305,6 +1324,30 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
     return sent;
   }
 
+
+  // Notifie uniquement les citoyens qui suivent explicitement cette fiche.
+  async function notifyMissingFollowers(db: any, missingId: string, status: string): Promise<void> {
+    try {
+      const followers = await db.collection("missingPersonFollows")
+        .where("followedIds", "array-contains", missingId).limit(300).get();
+      const nowIso = new Date().toISOString();
+      const statusLabel = status === "FOUND" ? "marquée comme retrouvée" : status === "ARCHIVED" ? "archivée" : status === "APPROVED" ? "mise à jour et publiée" : "mise à jour";
+      for (const follower of followers.docs) {
+        const notifId = `notif_missing_follow_${missingId}_${Date.now()}`.slice(0, 140);
+        await db.collection("users").doc(follower.id).collection("notifications").doc(notifId).set({
+          id: notifId,
+          title: "Une fiche que tu suis a changé",
+          message: `Cette fiche a été ${statusLabel}. Consulte sa dernière mise à jour.`,
+          type: "missing_person",
+          read: false,
+          createdAt: nowIso,
+          metadata: { view: "missing_persons", missingId },
+        });
+      }
+    } catch (err) {
+      console.warn("[MISSING_PERSONS] notification abonnés non envoyée:", err);
+    }
+  }
 
   // Notification (facultative) à la famille qui a déclaré la fiche : validation, refus, information reçue, retrouvé
   async function notifyMissingFamily(db: any, missingId: string, title: string, message: string): Promise<void> {
@@ -1364,6 +1407,80 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
       runMissingPersonsWeeklyReminders(deps.getAdminDb()).catch(() => {});
     }, 6 * 60 * 60 * 1000);
   }
+
+  // Suivi individuel des fiches : aucune donnée personnelle du suiveur n'est exposée aux autres citoyens.
+  app.post("/api/missing-persons/:id/follow", async (req, res) => {
+    const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+    if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+    if (rejectIfEmailUnverified(res, authUser)) return;
+    const missingId = String(req.params.id || "").trim();
+    const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : deps.getAdminDb();
+    if (!missingId) return res.status(400).json({ success: false, error: "INVALID_ID" });
+    if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
+    try {
+      const target = await db.collection("missingPersons").doc(missingId).get();
+      if (!target.exists || (target.data() || {}).status !== "APPROVED") {
+        return res.status(404).json({ success: false, error: "NOT_FOUND", message: "Cette fiche n'est plus disponible." });
+      }
+      const ref = db.collection("missingPersonFollows").doc(authUser.uid);
+      const snap = await ref.get();
+      const ids: string[] = snap.exists && Array.isArray((snap.data() || {}).followedIds) ? (snap.data() || {}).followedIds : [];
+      const following = req.body?.following === true;
+      const nextIds = following
+        ? Array.from(new Set([...ids, missingId])).slice(-300)
+        : ids.filter((id: string) => id !== missingId);
+      await ref.set({ followedIds: nextIds, updatedAt: new Date().toISOString() }, { merge: true });
+      return res.json({ success: true, following, followedIds: nextIds });
+    } catch (err) {
+      console.error("[MISSING_PERSONS] follow error:", err);
+      return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Impossible de modifier le suivi." });
+    }
+  });
+
+  // Le déclarant peut clôturer sa fiche lorsqu'il confirme que la personne a été retrouvée.
+  app.post("/api/missing-persons/:id/resolve", async (req, res) => {
+    const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+    if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+    if (rejectIfEmailUnverified(res, authUser)) return;
+    const missingId = String(req.params.id || "").trim();
+    const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : deps.getAdminDb();
+    if (!missingId) return res.status(400).json({ success: false, error: "INVALID_ID" });
+    if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
+    try {
+      const docRef = db.collection("missingPersons").doc(missingId);
+      const snap = await docRef.get();
+      if (!snap.exists) return res.status(404).json({ success: false, error: "NOT_FOUND" });
+      const priv = await docRef.collection("private").doc("data").get();
+      if (!priv.exists || String((priv.data() || {}).reporterUid || "") !== authUser.uid) {
+        return res.status(403).json({ success: false, error: "FORBIDDEN", message: "Seul le déclarant peut clôturer cette fiche." });
+      }
+      const pub = snap.data() || {};
+      if (pub.status !== "APPROVED") {
+        return res.status(400).json({ success: false, error: "NOT_ACTIVE", message: "Seule une fiche publiée peut être clôturée." });
+      }
+      const nowIso = new Date().toISOString();
+      const history = Array.isArray(pub.statusHistory) ? pub.statusHistory : [];
+      await docRef.update({
+        status: "FOUND",
+        resolvedAt: nowIso,
+        updatedAt: nowIso,
+        wallConsent: req.body?.showOnWall === true,
+        statusHistory: [...history, { from: "APPROVED", to: "FOUND", at: nowIso, actor: "REPORTER" }].slice(-20),
+      });
+      void notifyMissingFamily(db, missingId, "Fiche clôturée", "Le déclarant a indiqué que la personne a été retrouvée. Merci pour votre vigilance.");
+      void notifyMissingFollowers(db, missingId, "FOUND");
+      await db.collection("adminAuditLogs").add({
+        action: "MISSING_PERSON_RESOLVED_BY_REPORTER",
+        targetId: missingId,
+        actorUid: authUser.uid,
+        createdAt: nowIso,
+      });
+      return res.json({ success: true, status: "FOUND", message: "La fiche a été clôturée. Merci de nous avoir informés." });
+    } catch (err) {
+      console.error("[MISSING_PERSONS] resolve error:", err);
+      return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Impossible de clôturer cette fiche." });
+    }
+  });
 
   app.get("/api/missing-persons/config", async (req, res) => {
     const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
@@ -1463,5 +1580,5 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
   app.get("/api/admin/missing-persons", handleFounderListMissingPersons);
   app.post("/api/admin/missing-persons/:id/moderate", handleFounderModerateMissingPerson);
 
-  return { deleteMissingPersonPhotosFromR2, handleCreateMissingPerson, handleFounderListMissingPersons, handleFounderModerateMissingPerson, handleGetMissingPersonPhotoUrl, handleListMissingPersons, handleReportMissingPerson, handleSubmitMissingPersonTip, handleWithdrawMissingPerson, notifyCommuneSubscribersOfMissingPerson, notifyMissingFamily, purgeExpiredMissingPersonPhotos, runMissingPersonsWeeklyReminders, sanitizeMissingPersonPublicDoc, setMissingPersonR2TestHooks };
+  return { deleteMissingPersonPhotosFromR2, handleCreateMissingPerson, handleFounderListMissingPersons, handleFounderModerateMissingPerson, handleGetMissingPersonPhotoUrl, handleListMissingPersons, handleReportMissingPerson, handleSubmitMissingPersonTip, handleWithdrawMissingPerson, notifyCommuneSubscribersOfMissingPerson, notifyMissingFamily, notifyMissingFollowers, purgeExpiredMissingPersonPhotos, runMissingPersonsWeeklyReminders, sanitizeMissingPersonPublicDoc, setMissingPersonR2TestHooks };
 }
