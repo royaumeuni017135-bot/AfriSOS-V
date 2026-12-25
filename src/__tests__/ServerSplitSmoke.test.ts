@@ -114,7 +114,7 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
     const sp: any = createSaspayDeps({ ...deps, verifyRecaptchaToken: noop, getEntitlementOffer: noop, grantEntitlement: noop, resolveAdminRole: noop, computeServerAuthorTrustSnapshot: noop, getEffectivePricing: noop });
     expect(typeof sp.rawBodyParser).toBe('function');
     expect(typeof sp.resolveOffer).toBe('function');
-    expect(typeof sp.grantPurchase).toBe('function');
+    expect(typeof sp.fulfillOffer).toBe('function');
   });
 
   it('appareils fondateur : fournit la lecture des préférences', () => {

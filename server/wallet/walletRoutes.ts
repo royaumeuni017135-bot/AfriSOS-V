@@ -345,6 +345,8 @@ export function registerWalletRoutes(app: express.Express, deps: WalletRoutesDep
         }
 
         price = Math.round(price);
+        // Garde : un identifiant comme « constructor » donnerait un prix NaN (achat sans crédit).
+        if (!Number.isFinite(price) || price < 0) throw new Error("Prix invalide.");
         // Paiement direct Mobile Money : le prix payé (frais inclus) est fixé par le serveur, jamais par le client.
         const priceOverride = Number((req as any)._priceOverrideXof);
         if (Number.isInteger(priceOverride) && priceOverride > 0) price = priceOverride;

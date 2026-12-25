@@ -2836,7 +2836,7 @@ describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', (
       ['registerCommerceRoutes', './server/wallet/commerceRoutes'],
     ]) {
       expect(sv).toContain(`${fn}(`);
-      expect(sv).toContain(`${file}";`);
+      expect(sv).toMatch(new RegExp(`\\b${fn}\\b[^;]*from "${file.replace(/[.\/]/g, '\\$&')}";`));
     }
   });
 });
