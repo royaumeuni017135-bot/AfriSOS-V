@@ -14,7 +14,6 @@ describe('Confidentialité des documents privés R2', () => {
       vi.stubEnv('CLOUDFLARE_R2_BUCKET_NAME', 'afrisos-media');
 
       const requestedBuckets: string[] = [];
-      let proofObjectKey = 'subscriptions/proofs/citizen-1/payment.jpg';
       const routes: Record<string, (req: any, res: any) => Promise<any>> = {};
       const app: any = {
         get(path: string, handler: (req: any, res: any) => Promise<any>) {
@@ -23,7 +22,7 @@ describe('Confidentialité des documents privés R2', () => {
       };
 
       const deps: any = {
-        getAdminDb: () => adminDb,
+        getAdminDb: () => null,
         verifyFounderAuth: async () => ({ authorized: true }),
         getR2Client: () => ({
           send: async (command: any) => {
