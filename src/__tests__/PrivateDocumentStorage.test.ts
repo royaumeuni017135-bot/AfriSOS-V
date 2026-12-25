@@ -22,26 +22,9 @@ describe('Confidentialité des documents privés R2', () => {
         },
       };
 
-      const adminDb = {
-        collection: () => ({
-          doc: () => ({
-            get: async () => ({
-              exists: true,
-              data: () => ({
-                userId: 'citizen-1',
-                proofObjectKey,
-              }),
-            }),
-          }),
-        }),
-      };
-
       const deps: any = {
         getAdminDb: () => adminDb,
         verifyFounderAuth: async () => ({ authorized: true }),
-        authenticateFirebaseRequest: async () => ({ uid: 'citizen-1' }),
-        assertModuleOperationalForCitizen: async () => ({ allowed: true }),
-        getFounderUids: async () => new Set(),
         getR2Client: () => ({
           send: async (command: any) => {
             requestedBuckets.push(command.input.Bucket);
@@ -102,7 +85,7 @@ describe('Confidentialité des documents privés R2', () => {
       },
     };
     const deps: any = {
-      getAdminDb: () => adminDb,
+      getAdminDb: () => null,
       verifyFounderAuth: async () => ({ authorized: true }),
       getR2Client: () => ({ send: async () => ({}) }),
     };
