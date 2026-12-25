@@ -5739,13 +5739,10 @@ app.post("/api/media/optimize", requireAuthForUpload, uploadRateLimiter, async (
   }
 });
 
-// Liens sécurisés (justificatifs, reçus) : voir server/storage/signedUrlRoutes.ts
+// Liens sécurisés (pièces d'identité et justificatifs d'abonnement) : voir server/storage/signedUrlRoutes.ts
 registerSignedUrlRoutes(app, {
   getAdminDb: () => adminDb,
   verifyFounderAuth: (req: any) => verifyFounderAuth(req),
-  authenticateFirebaseRequest: (req: any) => authenticateFirebaseRequest(req),
-  assertModuleOperationalForCitizen: (...a: any[]) => (assertModuleOperationalForCitizen as any)(...a),
-  getFounderUids: (...a: any[]) => (getFounderUids as any)(...a),
   getR2Client: () => getR2Client(),
 });
 
