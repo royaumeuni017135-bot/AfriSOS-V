@@ -879,15 +879,22 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         )}
 
-                <div className="grid grid-cols-3 gap-2" data-testid="missing-summary">
-                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
-                    <strong className="block text-lg font-black">{items.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Avis actifs</span>
+                <div className="grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
+                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
+                    <FileText className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
+                    <strong className="block text-lg leading-5 font-black">{items.length}</strong><span className="text-[9px] leading-3 font-medium">Avis actifs</span>
                   </div>
-                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
-                    <strong className="block text-lg font-black">{myItems.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Mes fiches</span>
+                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
+                    <CheckCircle2 className="w-5 h-5 mx-auto mb-1 text-emerald-600" />
+                    <strong className="block text-lg leading-5 font-black text-emerald-700">{foundCount}</strong><span className="text-[9px] leading-3 font-medium">Retrouvées</span>
                   </div>
-                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
-                    <strong className="block text-lg font-black text-emerald-300">{foundCount}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Retrouvées</span>
+                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
+                    <UserSearch className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
+                    <strong className="block text-lg leading-5 font-black">{followedIds.length}</strong><span className="text-[9px] leading-3 font-medium">Suivies</span>
+                  </div>
+                  <div className="p-2.5 text-center">
+                    <MapPin className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
+                    <strong className="block text-[13px] leading-5 font-black truncate">{cityFilter || defaultCity || 'Abidjan'}</strong><span className="text-[9px] leading-3 font-medium">Zone active</span>
                   </div>
                 </div>
 
@@ -1038,76 +1045,46 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     {shownItems.map((item) => (
                       <div
                         key={item.id}
-                        className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3"
+                        className="p-3.5 sm:p-4 rounded-[22px] bg-white light:bg-white text-[#171513] border border-[#E8E3D9] shadow-[0_5px_18px_rgba(35,25,5,0.07)] space-y-3"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <span className="inline-block text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 light:bg-amber-100 text-amber-100 light:text-[#6B4200] border border-amber-400/40 light:border-amber-700/40 mb-1">
-                              {CATEGORY_LABELS[item.category] || item.category}
-                            </span>
-                            <h3 className="text-base font-black">
-                              {item.firstNameOrUnknown} • {item.approxAge}
-                            </h3>
-                            <p className="text-xs text-gray-400 light:text-[#57524D]">
-                              Sexe : {GENDER_LABELS[item.gender] || item.gender}
-                            </p>
+                        <div className="grid grid-cols-[104px_minmax(0,1fr)] sm:grid-cols-[132px_minmax(0,1fr)] gap-3">
+                          <div className="relative">
+                            <div className="aspect-square rounded-[16px] overflow-hidden bg-[#EAE5D9] border border-[#E5DED0]">
+                              <MissingPersonPhotoGallery
+                                missingId={item.id}
+                                photoKeys={item.photoKeys}
+                                getToken={getToken}
+                                onOpenViewer={setViewerPhotoSrc}
+                              />
+                            </div>
+                            <span className="absolute top-0 right-0 rounded-bl-xl bg-[#171513] text-white px-1.5 py-1 text-[8px] font-black">AFRISOS</span>
                           </div>
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 light:bg-emerald-100 text-emerald-100 light:text-[#0F5132] border border-emerald-400/40 light:border-emerald-700/35">
-                            VÉRIFIÉ
-                          </span>
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="flex items-start justify-between gap-1">
+                              <div className="min-w-0">
+                                <h3 className="text-[15px] sm:text-base font-black leading-tight truncate">{item.firstNameOrUnknown}</h3>
+                                <p className="text-[10px] text-[#6B6661]">{CATEGORY_LABELS[item.category] || item.category} · {GENDER_LABELS[item.gender] || item.gender}</p>
+                              </div>
+                              <button type="button" onClick={() => handleShareMissing(item)} className="shrink-0 px-2.5 py-2 rounded-full border border-[#E7E1D5] bg-[#FAF8F2] text-[10px] font-bold">Partager</button>
+                            </div>
+                            <div className="space-y-1 text-[11px] sm:text-xs text-[#34302B]">
+                              <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 shrink-0" />{item.city}, {item.district}</span>
+                              <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 shrink-0" />Disparu(e) le {new Date(item.lastSeenDate).toLocaleDateString('fr-FR')}</span>
+                            </div>
+                            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                              item.status === 'FOUND' ? 'bg-emerald-100 text-emerald-800' : 'bg-[#FFF0C5] text-[#805B00]'
+                            }`}>
+                              {item.status === 'FOUND' ? <CheckCircle2 className="w-3 h-3" /> : <span className="w-2 h-2 rounded-full bg-[#C18B00]" />}
+                              {item.status === 'FOUND' ? 'Retrouvée' : 'Recherche en cours'}
+                            </span>
+                          </div>
                         </div>
-
-                        <MissingPersonPhotoGallery
-                          missingId={item.id}
-                          photoKeys={item.photoKeys}
-                          getToken={getToken}
-                          onOpenViewer={setViewerPhotoSrc}
-                        />
-
-                        <p className="text-xs text-gray-200 light:text-[#171513] leading-relaxed">
-                          {item.description}
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-400">
-                          <span className={getMissingFreshness(item).tone + ' font-semibold'}>{getMissingFreshness(item).label}</span>
-                          {item.updatedAt && <span>Mis à jour : {new Date(item.updatedAt).toLocaleDateString('fr-FR')}</span>}
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                            {item.city} — {item.district}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                            Vu(e) le : {item.lastSeenDate}
-                          </span>
-                          <span className="font-bold text-red-300 light:text-red-800">{missingSinceLabel(item.lastSeenDate)}</span>
-                          {item.policeReportFiled && (
-                            <span className="px-2 py-0.5 rounded bg-sky-500/15 light:bg-sky-100 text-sky-100 light:text-sky-950 border border-sky-400/40 light:border-sky-700/35 text-[10px] font-bold">Plainte déposée</span>
-                          )}
+                        <div className="flex items-center justify-between gap-2 border-t border-[#EEE8DC] pt-2">
+                          <button onClick={() => setDetailItem(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><Eye className="w-4 h-4" />Consulter la fiche</button>
+                          <span className="w-px h-7 bg-[#D8B64C]" />
+                          <button onClick={() => handleOpenTipModal(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><MapPin className="w-4 h-4" />J&apos;ai une information</button>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
-                          <button
-                            onClick={() => handleOpenTipModal(item)}
-                            className="flex-1 py-2 px-3 rounded-xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/20 border border-[#D4AF37]/40 light:border-[#A98720]/50 text-[#E6C65A] light:text-[#5C4404] text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#D4AF37]/25"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            Je l&apos;ai vu(e) / j&apos;ai une info
-                          </button>
-                          <button
-                            onClick={() => setDetailItem(item)}
-                            className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold min-h-[36px]"
-                          >
-                            Voir la fiche
-                          </button>
-                          <button
-                            onClick={() => handleOpenReportModal(item)}
-                            className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-gray-400 hover:text-red-400 text-xs font-bold flex items-center gap-1"
-                          >
-                            <Flag className="w-3.5 h-3.5" />
-                            Signaler cette fiche
-                          </button>
-                          {cfg.posterEnabled && <PosterButton item={item} getToken={getToken} />}
-                        </div>
+                        {item.policeReportFiled && <p className="text-[9px] text-[#5F6D79]">Plainte déposée</p>}
                       </div>
                     ))}
                   </div>
