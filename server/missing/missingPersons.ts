@@ -1245,7 +1245,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
     guideEnabled: false,
     posterEnabled: false,
     alertsEnabled: false,
-    wallEnabled: false,
+    wallEnabled: true,
     remindersEnabled: false,
     familyNotifsEnabled: false,
     guideSteps: [
@@ -1266,7 +1266,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         guideEnabled: d.guideEnabled === true,
         posterEnabled: d.posterEnabled === true,
         alertsEnabled: d.alertsEnabled === true,
-        wallEnabled: d.wallEnabled === true,
+        wallEnabled: d.wallEnabled !== false,
         remindersEnabled: d.remindersEnabled === true,
         familyNotifsEnabled: d.familyNotifsEnabled === true,
         guideSteps: Array.isArray(d.guideSteps) && d.guideSteps.length > 0
