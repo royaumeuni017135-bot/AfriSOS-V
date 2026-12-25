@@ -829,7 +829,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       <PageHeader
         title="Personnes disparues"
         subtitle="Entraide citoyenne vérifiée • Sans adresse précise ni GPS"
-        icon={UserSearch}
         onBack={onBack}
         className="mx-0"
         rightAction={
@@ -848,13 +847,14 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             </div>
             <span className="text-[#B8870B] text-3xl leading-none">›</span>
           </div>
-          <button type="button" onClick={handleOpenDeclareTab} aria-label="Signaler une disparition" className="mt-4 w-full min-h-[58px] rounded-full border-[3px] border-[#D4AF37] bg-[#111111] text-white grid grid-cols-[1fr_auto_1fr] items-center px-4 shadow-[0_4px_10px_rgba(0,0,0,0.18)] active:scale-[0.99]">
-            <span />
-            <span className="inline-flex items-center justify-center gap-3 text-white text-[15px] sm:text-lg font-black whitespace-nowrap">
-              <span className="w-8 h-8 rounded-full bg-white text-[#171513] flex items-center justify-center text-[25px] leading-none font-medium">+</span>
-              <span className="text-white">Signaler une disparition</span>
-            </span>
-            <span />
+          <button
+            type="button"
+            onClick={handleOpenDeclareTab}
+            aria-label="Signaler une disparition"
+            className="mt-4 w-full min-h-[54px] rounded-full border-2 border-[#D4AF37] bg-[#171513] text-white flex items-center justify-center gap-2.5 px-3 shadow-[0_4px_12px_rgba(0,0,0,0.16)] active:scale-[0.99]"
+          >
+            <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] flex items-center justify-center text-[22px] leading-none font-bold shrink-0">+</span>
+            <span className="text-white text-[14px] sm:text-base font-extrabold leading-tight">Signaler une disparition</span>
           </button>
         </section>
 
