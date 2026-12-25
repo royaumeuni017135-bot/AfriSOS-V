@@ -16,7 +16,7 @@ export interface EngineAdminRouteDependencies {
   verifyFounderAuth: (req: any) => Promise<any>;
   getGeminiClient: () => any;
   setGeminiClient: (client: any) => void;
-  encryptSecretText: (value: string) => string;
+  encryptSecretText: (value: string) => { iv: string; authTag: string; data: string } | null;
   decryptSecretText: (value: string) => string;
   Type: any;
 }
