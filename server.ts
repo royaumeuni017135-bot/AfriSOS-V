@@ -1,6 +1,7 @@
 import { createWalletTopupRequestHandler, normalizeTransactionReference } from "./server/wallet/topupRequestRoute";
 import { registerTrustedContactRoutes } from "./server/contacts/trustedContactRoutes";
 import { registerTrustRoutes } from "./server/trust/trustRoutes";
+export type { UserTrustRecord } from "./server/trust/trustRoutes";
 import { registerBadgeRoutes } from "./server/badges/badgeRoutes";
 import { registerSosSmsAlertRoutes } from "./server/sos/sosSmsAlertRoutes";
 import { registerEngineAdminRoutes } from "./server/engine/adminEngineRoutes";
