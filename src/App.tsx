@@ -117,7 +117,7 @@ import { CountryRegistryProvider } from './context/CountryRegistryContext';
 import { HeaderSyncProvider } from './context/HeaderSyncContext';
 
 import { useKeyboardInset } from './hooks/useKeyboardInset';
-import { useFounderModeActive } from './hooks/useFounderMode';
+import { useFounderModeActive, useIsRealFounder } from './hooks/useFounderMode';
 import { KeyboardDebugOverlay } from './components/common/KeyboardDebugOverlay';
 import { UnverifiedEmailBanner } from './components/UnverifiedEmailBanner';
 import { lazyView } from './utils/lazyView';
@@ -299,6 +299,8 @@ function MainAppContent() {
   );
   // Entrée du Trône : retirée de l'application des utilisateurs quand la séparation est active (Production). Le Mode Fondateur et ses privilèges restent.
   const canEnterThrone = isSuperFounder && !isFounderSeparatedOffHost();
+  const isRealFounder = useIsRealFounder();
+  const isAudioFounder = Boolean(isRealFounder || isSuperFounder);
 
   // Clic sur une notification de retour Fondateur : les écouteurs de démarrage (sans dépendances)
   // lisent ces références pour avoir TOUJOURS la valeur à jour, et non celle du premier rendu
@@ -1916,8 +1918,19 @@ function MainAppContent() {
     : undefined;
   const wallpaperBackdrop = equippedWallpaperScene ? <AppWallpaper sceneKey={equippedWallpaperScene} /> : undefined;
 
+  const showMainHeader = Boolean(
+    !isFounderActiveInPc &&
+    !sentinelAsPage &&
+    (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
+      activeTab === 'home' ||
+      activeTab === 'map' ||
+      activeTab === 'sentinel' ||
+      activeTab === 'alerts' ||
+      secondaryView === 'sentinel'
+    ))
+  );
+
   return (
-    <FounderAudioProvider isSuperFounder={isSuperFounder}>
     <div
       data-testid="app-root-frame"
       className="h-[100vh] h-[100dvh] max-h-[100dvh] afrisos-dvh afrisos-ios-dvh w-full transition-colors font-sans bg-[#030303] light:bg-[#ECE8DF] text-[var(--afri-text)] flex flex-col items-center justify-start overflow-hidden relative"
@@ -2026,14 +2039,6 @@ function MainAppContent() {
 
       {/* Offline Status Indicator */}
       <OfflineBanner />
-
-      {/* Mini-lecteur audio rapide (strictement réservé au Fondateur, hors tableau de bord Fondateur) */}
-      {isSuperFounder && secondaryView !== 'founder' && !isFounderRoute && (
-        <FounderFloatingAudioPlayer
-          isSuperFounder={isSuperFounder}
-          onOpenStudio={() => openFounderDashboard('audio-studio')}
-        />
-      )}
 
       {/* PWA Direct Installation Banner */}
       <PwaInstallBanner 
@@ -2225,14 +2230,7 @@ function MainAppContent() {
           )
         }
         header={
-          !isFounderActiveInPc && !sentinelAsPage &&
-          (slotEmbedded || (secondaryView === 'none' || secondaryView === 'sentinel') && (
-            activeTab === 'home' ||
-            activeTab === 'map' ||
-            activeTab === 'sentinel' ||
-            activeTab === 'alerts' ||
-            secondaryView === 'sentinel'
-          )) ? (
+          showMainHeader ? (
           <>
             <Header
               selectedCity={selectedCity}
@@ -2249,6 +2247,7 @@ function MainAppContent() {
               onOpenIntelligence={() => changeView('intelligence')}
               onOpenFounderDashboard={canEnterThrone ? openFounderDashboard : undefined}
               onOpenFounderApp={canEnterThrone ? openFounderApp : undefined}
+              onOpenAudioStudio={canEnterThrone ? () => openFounderDashboard('audio-studio') : undefined}
               isSuperFounder={isSuperFounder}
               onOpenSettings={() => {
                 changeView('settings');
@@ -2983,6 +2982,17 @@ function MainAppContent() {
         </EmbeddedPageContext.Provider>
       </AndroidPageLayout>
 
+      {/* Contrôle audio rapide du Fondateur sur les pages sans en-tête principal (Profil, Paramètres, vues secondaires) */}
+      {!showMainHeader && isAudioFounder && !isFounderRoute && secondaryView !== 'founder' && splashDone && !isFounderActiveInPc && (
+        <div className="fixed top-[max(2.85rem,calc(env(safe-area-inset-top,0px)+2.5rem))] right-3 z-[65]">
+          <FounderFloatingAudioPlayer
+            isSuperFounder={true}
+            onOpenStudio={canEnterThrone ? () => openFounderDashboard('audio-studio') : undefined}
+            variant="page-corner"
+          />
+        </div>
+      )}
+
       {/* Global Modals */}
       <SettingsModal
         isOpen={isSettingsOpen}
@@ -3152,9 +3162,13 @@ function MainAppContent() {
       {/* Pop-up global de félicitations pour les badges civiques nouvellement débloqués */}
       <BadgeCelebrationModal />
     </div>
-    </FounderAudioProvider>
   );
 }
+
+const AppFounderAudioWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const isRealFounder = useIsRealFounder();
+  return <FounderAudioProvider isSuperFounder={isRealFounder}>{children}</FounderAudioProvider>;
+};
 
 export default function App() {
   // Mode discret : écran noir ouvert par le raccourci « Notes » (/?discreet=1), sans le reste de l'application
@@ -3175,13 +3189,15 @@ export default function App() {
   return (
     <AuthProvider>
       <ModuleRegistryProvider>
-        <CountryRegistryProvider>
-          <HeaderSyncProvider>
-            <KeyboardDebugOverlay />
-            <ShakeSosWatcher />
-            <MainAppContent />
-          </HeaderSyncProvider>
-        </CountryRegistryProvider>
+        <AppFounderAudioWrapper>
+          <CountryRegistryProvider>
+            <HeaderSyncProvider>
+              <KeyboardDebugOverlay />
+              <ShakeSosWatcher />
+              <MainAppContent />
+            </HeaderSyncProvider>
+          </CountryRegistryProvider>
+        </AppFounderAudioWrapper>
       </ModuleRegistryProvider>
     </AuthProvider>
   );

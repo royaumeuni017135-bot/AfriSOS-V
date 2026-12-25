@@ -7,7 +7,10 @@ import {
   createDefaultPlaylist,
   getPlayableTracks,
   getLocalAudioBlobUrl,
-  isValidAudioUrl
+  invalidateLocalAudioBlobUrl,
+  isValidAudioUrl,
+  resolveGithubAudioUrl,
+  getTrackResolvedUrl
 } from '../services/FounderAudioService';
 
 interface FounderAudioContextValue {
@@ -22,9 +25,10 @@ interface FounderAudioContextValue {
   volume: number;
   isMuted: boolean;
   audioError: string | null;
-  playTrack: (trackId: string) => Promise<void>;
+  playTrack: (trackId: string, trackOverride?: FounderAudioTrack) => Promise<void>;
   togglePlay: () => Promise<void>;
   pause: () => void;
+  stop: () => void;
   nextTrack: () => Promise<void>;
   prevTrack: () => Promise<void>;
   seek: (seconds: number) => void;
@@ -38,6 +42,19 @@ interface FounderAudioContextValue {
 const FounderAudioContext = createContext<FounderAudioContextValue | null>(null);
 
 export const useFounderAudio = (): FounderAudioContextValue | null => useContext(FounderAudioContext);
+
+/**
+ * Garantit qu'un lecteur audio Fondateur existe même quand le Tableau de bord Fondateur
+ * est monté en dehors du wrapper principal (route autonome / adresse Fondateur dédiée).
+ * S'il existe déjà un fournisseur parent, on le réutilise pour ne pas couper la lecture.
+ */
+export const EnsureFounderAudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const existing = useContext(FounderAudioContext);
+  if (existing) {
+    return <>{children}</>;
+  }
+  return <FounderAudioProvider isSuperFounder={true}>{children}</FounderAudioProvider>;
+};
 
 export const FounderAudioProvider: React.FC<{
   isSuperFounder: boolean;
@@ -54,6 +71,7 @@ export const FounderAudioProvider: React.FC<{
   const [audioError, setAudioError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const loadedSrcRef = useRef<string>('');
   const playlistRef = useRef<FounderAudioPlaylist>(playlist);
   playlistRef.current = playlist;
 
@@ -73,38 +91,60 @@ export const FounderAudioProvider: React.FC<{
     return playableTracks.find((t) => t.id === currentTrackId) || playableTracks[0] || null;
   }, [currentTrackId, playableTracks]);
 
-  const resolveSrc = useCallback(async (track: FounderAudioTrack): Promise<string | null> => {
+  const resolveSrc = useCallback(async (track: FounderAudioTrack, forceFreshBlob = false): Promise<string | null> => {
+    if (track.sourceType === 'github' && track.githubPath) {
+      const ghUrl = resolveGithubAudioUrl(track.githubPath, track.githubRepo);
+      if (ghUrl && isValidAudioUrl(ghUrl)) {
+        return ghUrl;
+      }
+    }
     if (track.audioUrl && isValidAudioUrl(track.audioUrl)) {
       return track.audioUrl;
     }
     if (track.localBlobId) {
-      return getLocalAudioBlobUrl(track.localBlobId);
+      if (forceFreshBlob) {
+        invalidateLocalAudioBlobUrl(track.localBlobId);
+      }
+      return getLocalAudioBlobUrl(track.localBlobId, track.mimeType);
     }
     return null;
   }, []);
 
   const loadAndPlay = useCallback(
-    async (track: FounderAudioTrack) => {
+    async (track: FounderAudioTrack, retryFreshBlob = false) => {
       const audio = audioRef.current;
       if (!audio) return;
       setAudioError(null);
-      const src = await resolveSrc(track);
+      const src = await resolveSrc(track, retryFreshBlob);
       if (!src) {
-        setAudioError(`Source audio introuvable pour « ${track.title || 'Sans titre'} ».`);
+        setAudioError(`Source audio introuvable pour « ${track.title || track.fileName || 'Sans titre'} ». Re-téléverse le fichier.`);
         setIsPlaying(false);
         return;
       }
       setCurrentTrackId(track.id);
-      if (audio.src !== src) {
+      if (loadedSrcRef.current !== src) {
+        loadedSrcRef.current = src;
         audio.src = src;
+        audio.currentTime = 0;
+        setCurrentTime(0);
+        setDuration(0);
         audio.load();
       }
       audio.volume = isMuted ? 0 : volume;
       try {
         await audio.play();
         setIsPlaying(true);
-      } catch {
-        setAudioError('Lecture impossible (format ou lien bloqué par le navigateur).');
+        setAudioError(null);
+      } catch (err: any) {
+        if (!retryFreshBlob && track.localBlobId && !track.audioUrl) {
+          loadedSrcRef.current = '';
+          return loadAndPlay(track, true);
+        }
+        const msg =
+          err?.name === 'NotAllowedError'
+            ? 'Appuie encore une fois sur Lecture pour autoriser le son.'
+            : 'Lecture impossible (format ou fichier bloqué par le navigateur).';
+        setAudioError(msg);
         setIsPlaying(false);
       }
     },
@@ -112,10 +152,21 @@ export const FounderAudioProvider: React.FC<{
   );
 
   const playTrack = useCallback(
-    async (trackId: string) => {
+    async (trackId: string, trackOverride?: FounderAudioTrack) => {
+      const overrideResolvedUrl = trackOverride ? getTrackResolvedUrl(trackOverride) : '';
+      if (
+        trackOverride &&
+        ((overrideResolvedUrl && isValidAudioUrl(overrideResolvedUrl)) || Boolean(trackOverride.localBlobId))
+      ) {
+        await loadAndPlay(trackOverride);
+        return;
+      }
       const tracks = getPlayableTracks(playlistRef.current);
       const found = tracks.find((t) => t.id === trackId);
-      if (!found) return;
+      if (!found) {
+        setAudioError('Piste introuvable ou vide. Ajoute un lien, un chemin GitHub ou téléverse un fichier.');
+        return;
+      }
       await loadAndPlay(found);
     },
     [loadAndPlay]
@@ -124,6 +175,20 @@ export const FounderAudioProvider: React.FC<{
   const pause = useCallback(() => {
     const audio = audioRef.current;
     if (audio) audio.pause();
+    setIsPlaying(false);
+  }, []);
+
+  const stop = useCallback(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    setCurrentTime(0);
     setIsPlaying(false);
   }, []);
 
@@ -141,7 +206,7 @@ export const FounderAudioProvider: React.FC<{
       return;
     }
     const target = tracks.find((t) => t.id === currentTrackId) || tracks[0];
-    if (audio.src && currentTrackId === target.id && audio.paused && audio.currentTime > 0) {
+    if (loadedSrcRef.current && currentTrackId === target.id && audio.paused && audio.currentTime > 0) {
       try {
         await audio.play();
         setIsPlaying(true);
@@ -149,6 +214,7 @@ export const FounderAudioProvider: React.FC<{
         return;
       } catch {
         // Recharger la source
+        loadedSrcRef.current = '';
       }
     }
     await loadAndPlay(target);
@@ -277,38 +343,65 @@ export const FounderAudioProvider: React.FC<{
     };
   }, [currentTrackId, isSuperFounder, nextTrack]);
 
-  if (!isSuperFounder) {
-    return <>{children}</>;
-  }
+  const contextValue = useMemo<FounderAudioContextValue | null>(
+    () =>
+      isSuperFounder
+        ? {
+            enabled: true,
+            playlist,
+            playableTracks,
+            currentTrack,
+            currentTrackId,
+            isPlaying,
+            currentTime,
+            duration,
+            volume,
+            isMuted,
+            audioError,
+            playTrack,
+            togglePlay,
+            pause,
+            stop,
+            nextTrack,
+            prevTrack,
+            seek,
+            setVolume,
+            toggleMute,
+            setLoopMode,
+            toggleShuffle,
+            savePlaylist
+          }
+        : null,
+    [
+      isSuperFounder,
+      playlist,
+      playableTracks,
+      currentTrack,
+      currentTrackId,
+      isPlaying,
+      currentTime,
+      duration,
+      volume,
+      isMuted,
+      audioError,
+      playTrack,
+      togglePlay,
+      pause,
+      stop,
+      nextTrack,
+      prevTrack,
+      seek,
+      setVolume,
+      toggleMute,
+      setLoopMode,
+      toggleShuffle,
+      savePlaylist
+    ]
+  );
 
   return (
-    <FounderAudioContext.Provider
-      value={{
-        enabled: true,
-        playlist,
-        playableTracks,
-        currentTrack,
-        currentTrackId,
-        isPlaying,
-        currentTime,
-        duration,
-        volume,
-        isMuted,
-        audioError,
-        playTrack,
-        togglePlay,
-        pause,
-        nextTrack,
-        prevTrack,
-        seek,
-        setVolume,
-        toggleMute,
-        setLoopMode,
-        toggleShuffle,
-        savePlaylist
-      }}
-    >
-      <audio ref={audioRef} preload="metadata" className="hidden" />
+    <FounderAudioContext.Provider value={contextValue}>
+      {isSuperFounder && <audio ref={audioRef} preload="metadata" className="hidden" />}
       {children}
     </FounderAudioContext.Provider>
   );

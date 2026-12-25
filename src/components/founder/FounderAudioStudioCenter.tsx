@@ -17,8 +17,7 @@ import {
   Power,
   Link2,
   Upload,
-  Mic,
-  Square,
+  GitBranch,
   ArrowUp,
   ArrowDown,
   Save,
@@ -39,7 +38,9 @@ import {
   formatAudioTime,
   uploadFounderAudioAsset,
   deleteLocalAudioBlob,
-  isValidAudioUrl
+  isValidAudioUrl,
+  resolveGithubAudioUrl,
+  getTrackResolvedUrl
 } from '../../services/FounderAudioService';
 
 interface FounderAudioStudioCenterProps {
@@ -72,14 +73,10 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
   const [saving, setSaving] = useState(false);
   const [togglingModule, setTogglingModule] = useState(false);
   const [uploadingTrackId, setUploadingTrackId] = useState<string | null>(null);
-  const [recordingTrackId, setRecordingTrackId] = useState<string | null>(null);
-  const [recordSeconds, setRecordSeconds] = useState(0);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'warn'; text: string } | null>(null);
 
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const recordChunksRef = useRef<Blob[]>([]);
-  const recordTimerRef = useRef<number | null>(null);
-  const recordStreamRef = useRef<MediaStream | null>(null);
+  const draftRef = useRef<FounderAudioPlaylist>(draft);
+  draftRef.current = draft;
 
   // Sync initial / external playlist updates into draft
   useEffect(() => {
@@ -87,15 +84,6 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
       setDraft((prev) => (prev.updatedAt === audioCtx.playlist.updatedAt ? prev : audioCtx.playlist));
     }
   }, [audioCtx?.playlist]);
-
-  useEffect(() => {
-    return () => {
-      if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
-      if (recordStreamRef.current) {
-        recordStreamRef.current.getTracks().forEach((t) => t.stop());
-      }
-    };
-  }, []);
 
   const notify = (text: string, type: 'ok' | 'warn' = 'ok') => {
     setFeedback({ type, text });
@@ -225,18 +213,34 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
     setUploadingTrackId(trackId);
     try {
       const uploaded = await uploadFounderAudioAsset(file, file.name, file.type || 'audio/mpeg');
-      updateTrack(trackId, {
-        sourceType: 'upload',
-        audioUrl: uploaded.audioUrl,
-        localBlobId: uploaded.localBlobId,
-        fileName: uploaded.fileName,
-        mimeType: uploaded.mimeType,
-        title: draft.tracks.find((t) => t.id === trackId)?.title || file.name.replace(/\.[^.]+$/, '')
-      });
+      const currentDraft = draftRef.current;
+      const nextTracks = currentDraft.tracks.map((t) =>
+        t.id === trackId
+          ? {
+              ...t,
+              sourceType: 'upload' as FounderAudioSourceType,
+              audioUrl: uploaded.audioUrl,
+              localBlobId: uploaded.localBlobId,
+              fileName: uploaded.fileName,
+              mimeType: uploaded.mimeType,
+              title: t.title || file.name.replace(/\.[^.]+$/, '')
+            }
+          : t
+      );
+      const updatedPlaylist: FounderAudioPlaylist = {
+        ...currentDraft,
+        tracks: nextTracks,
+        updatedAt: new Date().toISOString()
+      };
+      draftRef.current = updatedPlaylist;
+      setDraft(updatedPlaylist);
+      if (audioCtx) {
+        await audioCtx.savePlaylist(updatedPlaylist);
+      }
       notify(
         uploaded.storage === 'r2'
-          ? 'Fichier audio téléversé avec succès. Pense à cliquer sur Enregistrer.'
-          : 'Audio enregistré localement sur cet appareil. Pense à cliquer sur Enregistrer.'
+          ? 'Fichier audio téléversé et prêt à écouter !'
+          : 'Audio chargé et prêt à écouter sur cet appareil !'
       );
     } catch {
       notify('Impossible de charger ce fichier audio.', 'warn');
@@ -245,71 +249,17 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
     }
   };
 
-  const stopRecording = () => {
-    if (recordTimerRef.current) {
-      window.clearInterval(recordTimerRef.current);
-      recordTimerRef.current = null;
-    }
-    const rec = recorderRef.current;
-    if (rec && rec.state !== 'inactive') {
-      rec.stop();
-    }
-  };
-
-  const startRecording = async (trackId: string) => {
-    if (recordingTrackId) {
-      stopRecording();
-      return;
-    }
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      notify("L'enregistrement micro n'est pas disponible sur ce navigateur.", 'warn');
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      recordStreamRef.current = stream;
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      recordChunksRef.current = [];
-      recorderRef.current = recorder;
-      setRecordSeconds(0);
-      setRecordingTrackId(trackId);
-
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) recordChunksRef.current.push(e.data);
-      };
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        recordStreamRef.current = null;
-        const blob = new Blob(recordChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        setRecordingTrackId(null);
-        if (blob.size === 0) return;
-        setUploadingTrackId(trackId);
-        try {
-          const fileName = `enregistrement-${Date.now()}.webm`;
-          const saved = await uploadFounderAudioAsset(blob, fileName, blob.type || 'audio/webm');
-          updateTrack(trackId, {
-            sourceType: 'recording',
-            audioUrl: saved.audioUrl,
-            localBlobId: saved.localBlobId,
-            fileName: saved.fileName,
-            mimeType: saved.mimeType,
-            durationSec: recordSeconds
-          });
-          notify('Enregistrement ajouté à la piste. Pense à cliquer sur Enregistrer.');
-        } finally {
-          setUploadingTrackId(null);
-        }
-      };
-
-      recorder.start();
-      recordTimerRef.current = window.setInterval(() => {
-        setRecordSeconds((s) => s + 1);
-      }, 1000);
-    } catch {
-      notify('Autorisation micro refusée ou micro introuvable.', 'warn');
-      setRecordingTrackId(null);
-    }
+  const handleGithubFieldChange = (track: FounderAudioTrack, nextPath: string, nextRepo?: string) => {
+    const resolved = resolveGithubAudioUrl(nextPath, nextRepo ?? track.githubRepo);
+    const derivedName = nextPath.trim().split('/').pop()?.replace(/\.[^.?#]+$/, '') || '';
+    updateTrack(track.id, {
+      sourceType: 'github',
+      githubPath: nextPath,
+      githubRepo: nextRepo !== undefined ? nextRepo : track.githubRepo,
+      audioUrl: resolved,
+      localBlobId: undefined,
+      title: track.title || derivedName
+    });
   };
 
   const handleSaveAll = async () => {
@@ -338,9 +288,11 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
   };
 
   const sortedTracks = sortTracksByRank(draft.tracks);
-  const playableTracks = sortedTracks.filter(
-    (t) => !t.hidden && (Boolean(t.audioUrl && isValidAudioUrl(t.audioUrl)) || Boolean(t.localBlobId))
-  );
+  const playableTracks = sortedTracks.filter((t) => {
+    if (t.hidden) return false;
+    const url = getTrackResolvedUrl(t);
+    return (Boolean(url) && isValidAudioUrl(url)) || Boolean(t.localBlobId);
+  });
   const activeTrack = audioCtx?.currentTrack;
 
   return (
@@ -423,6 +375,34 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
             Enregistrer la liste
           </button>
         </div>
+
+        {(!draft.playerVisible || moduleStatus === 'INACTIVE') && (
+          <div className="p-2.5 rounded-xl text-xs font-bold flex flex-wrap items-center justify-between gap-2 border bg-amber-500/15 light:bg-amber-100 border-amber-400/50 text-amber-100 light:text-[#6B4E00]">
+            <span>
+              Le petit bouton « Piste » dans l&apos;en-tête de l&apos;application est actuellement{' '}
+              {moduleStatus === 'INACTIVE' ? 'désactivé' : 'masqué'}.
+            </span>
+            <button
+              type="button"
+              disabled={togglingModule}
+              onClick={async () => {
+                setTogglingModule(true);
+                try {
+                  await updateModule(FOUNDER_AUDIO_MODULE_ID, { status: 'ACTIVE', isCitizenVisible: false });
+                  const next = { ...draft, playerVisible: true, updatedAt: new Date().toISOString() };
+                  setDraft(next);
+                  if (audioCtx) await audioCtx.savePlaylist(next);
+                  notify('Bouton « Piste » réaffiché sous le profil dans l’en-tête !');
+                } finally {
+                  setTogglingModule(false);
+                }
+              }}
+              className="px-3 py-1 rounded-lg bg-[#D4AF37] text-black text-[11px] font-black cursor-pointer"
+            >
+              Afficher dans l&apos;en-tête
+            </button>
+          </div>
+        )}
 
         {feedback && (
           <div
@@ -581,7 +561,7 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => audioCtx?.playTrack(t.id)}
+                  onClick={() => audioCtx?.playTrack(t.id, t)}
                   className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-xs font-bold border transition-colors cursor-pointer ${
                     isCurrent
                       ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#D4AF37] light:text-[#5C4404]'
@@ -621,8 +601,8 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
 
         <div className="grid grid-cols-1 gap-3">
           {sortedTracks.map((track, index) => {
-            const hasSource = Boolean(track.audioUrl && isValidAudioUrl(track.audioUrl)) || Boolean(track.localBlobId);
-            const isRecordingThis = recordingTrackId === track.id;
+            const resolvedUrl = getTrackResolvedUrl(track);
+            const hasSource = (Boolean(resolvedUrl) && isValidAudioUrl(resolvedUrl)) || Boolean(track.localBlobId);
             const isUploadingThis = uploadingTrackId === track.id;
 
             return (
@@ -674,7 +654,7 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
                     {hasSource && !track.hidden && (
                       <button
                         type="button"
-                        onClick={() => audioCtx?.playTrack(track.id)}
+                        onClick={() => audioCtx?.playTrack(track.id, track)}
                         className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#D4AF37] light:text-[#5C4404] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Play className="w-3 h-3" /> Écouter
@@ -727,14 +707,14 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
                   </div>
                 </div>
 
-                {/* 3 possibilités de source : Lien URL | Téléverser | Enregistrer (Micro) */}
+                {/* 3 possibilités de source : Lien URL | Téléverser | Chemin GitHub */}
                 <div className="space-y-2">
                   <div className="grid grid-cols-3 gap-1.5">
                     {(
                       [
                         { id: 'url', label: 'Lien URL', icon: Link2 },
                         { id: 'upload', label: 'Téléverser', icon: Upload },
-                        { id: 'recording', label: 'Enregistrer', icon: Mic }
+                        { id: 'github', label: 'Chemin GitHub', icon: GitBranch }
                       ] as Array<{ id: FounderAudioSourceType; label: string; icon: React.ComponentType<{ className?: string }> }>
                     ).map((opt) => {
                       const Icon = opt.icon;
@@ -787,26 +767,26 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
                     </div>
                   )}
 
-                  {track.sourceType === 'recording' && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => (isRecordingThis ? stopRecording() : startRecording(track.id))}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-black inline-flex items-center gap-1.5 cursor-pointer border ${
-                          isRecordingThis
-                            ? 'bg-red-500 text-white border-red-400 animate-pulse'
-                            : 'bg-white/10 light:bg-[#F7F4EC] text-white light:text-[#171513] border-white/20 light:border-[#E5E0D5]'
-                        }`}
-                      >
-                        {isRecordingThis ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                        {isRecordingThis
-                          ? `Arrêter (${formatAudioTime(recordSeconds)})`
-                          : 'Démarrer l’enregistrement'}
-                      </button>
-                      {track.fileName && track.sourceType === 'recording' && !isRecordingThis && (
-                        <span className="text-[11px] text-emerald-300 light:text-[#0F5132]">
-                          Prêt : {track.fileName}
-                        </span>
+                  {track.sourceType === 'github' && (
+                    <div className="space-y-2">
+                      <input
+                        type="text"
+                        value={track.githubPath || ''}
+                        onChange={(e) => handleGithubFieldChange(track, e.target.value)}
+                        placeholder="Ex : public/audio/musique.mp3 ou https://github.com/compte/depot/blob/main/audio.mp3"
+                        className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/15 light:border-[#E5E0D5] text-xs text-white light:text-[#171513]"
+                      />
+                      <input
+                        type="text"
+                        value={track.githubRepo || ''}
+                        onChange={(e) => handleGithubFieldChange(track, track.githubPath || '', e.target.value)}
+                        placeholder="Dépôt GitHub (optionnel) : utilisateur/depot ou utilisateur/depot@branche"
+                        className="w-full px-3 py-1.5 rounded-xl bg-black/30 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-[11px] text-gray-200 light:text-[#171513]"
+                      />
+                      {resolvedUrl && (
+                        <p className="text-[10px] text-emerald-300 light:text-[#0F5132] truncate">
+                          Source GitHub prête : {resolvedUrl}
+                        </p>
                       )}
                     </div>
                   )}
