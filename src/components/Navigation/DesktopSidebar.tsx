@@ -41,6 +41,7 @@ interface DesktopSidebarProps {
   onOpenFamily?: () => void;
   onOpenServices?: () => void;
   onOpenMissingPersons?: () => void;
+  onOpenLostFound?: () => void;
   onOpenMap?: () => void;
   onOpenCopilot?: () => void;
   onOpenSettings: () => void;
@@ -76,6 +77,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onOpenFamily,
   onOpenServices,
   onOpenMissingPersons,
+  onOpenLostFound,
   onOpenMap,
   onOpenCopilot,
   onOpenSettings,
@@ -159,6 +161,9 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
         } else {
           onNavigateSecondary('services');
         }
+        break;
+      case 'lost_found':
+        if (onOpenLostFound) { onOpenLostFound(); } else { onNavigateSecondary('lost-found'); }
         break;
       case 'missing_persons':
         if (onOpenMissingPersons) {
