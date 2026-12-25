@@ -114,11 +114,11 @@ describe('Morceaux sortis de server.ts : démarrage et routes', () => {
 
   it('personnes disparues : branche ses routes et fournit ses fonctions', () => {
     const { app, routes: rt } = fakeApp() as any;
-    const routes = Object.keys(rt);
     const r: any = createMissingPersons(app, { ...deps, isBackgroundJobsDisabled: true } as any);
     for (const n of ['handleCreateMissingPerson', 'handleListMissingPersons', 'purgeExpiredMissingPersonPhotos', 'setMissingPersonR2TestHooks', 'runMissingPersonsWeeklyReminders']) {
       expect(typeof r[n]).toBe('function');
     }
+    const routes = Object.keys(rt);
     expect(routes).toContain('get /api/missing-persons/config');
     expect(routes).toContain('post /api/missing-persons/:id/tip');
     expect(routes).toContain('post /api/admin/missing-persons/:id/moderate');
