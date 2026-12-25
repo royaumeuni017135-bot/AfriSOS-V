@@ -961,6 +961,36 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 )}
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
 
+                {/* Bandeau éditorial citoyen : illustration décorative, sans nouvelle action ni doublon du bouton Déclarer. */}
+                <section className="relative overflow-hidden rounded-[1.6rem] border border-[#D4AF37]/25 light:border-[#D8C99E] bg-gradient-to-br from-[#171511] via-[#211D13] to-[#11100D] light:from-[#FFFDF7] light:via-[#F8F2E4] light:to-[#F2EBDD] p-4 sm:p-5 shadow-lg shadow-black/10">
+                  <div className="absolute -right-8 -top-10 w-36 h-36 rounded-full border border-[#D4AF37]/10" />
+                  <div className="absolute -right-2 -bottom-14 w-32 h-32 rounded-full border border-[#D4AF37]/10" />
+                  <div className="relative flex items-center gap-3 sm:gap-5">
+                    <div className="relative shrink-0 w-[104px] h-[104px] sm:w-28 sm:h-28" aria-hidden="true">
+                      <div className="absolute inset-1 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/[0.07]" />
+                      <div className="absolute inset-3 rounded-full border border-dashed border-[#D4AF37]/35" />
+                      <div className="absolute left-1 top-7 w-10 h-10 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 flex items-center justify-center text-[#E8CA70]">
+                        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19c.7-3.1 3-4.8 6.5-4.8s5.8 1.7 6.5 4.8"/></svg>
+                      </div>
+                      <div className="absolute right-0 top-2 w-9 h-9 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/45 flex items-center justify-center text-[#E8CA70]">
+                        <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19c.7-3.1 3-4.8 6.5-4.8s5.8 1.7 6.5 4.8"/></svg>
+                      </div>
+                      <div className="absolute right-2 bottom-1 w-11 h-11 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/55 flex items-center justify-center text-[#F0D47E]">
+                        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 19c.7-3.1 3-4.8 6.5-4.8s5.8 1.7 6.5 4.8"/></svg>
+                      </div>
+                      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-[#D4AF37] text-[#171511] border-[3px] border-[#211D13] light:border-[#F8F2E4] flex items-center justify-center shadow-md">
+                        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.8" cy="10.8" r="6.2"/><path d="m15.4 15.4 4.3 4.3"/></svg>
+                      </div>
+                      <span className="absolute -right-1 bottom-3 min-w-5 h-5 px-1 rounded-full bg-[#F4D77F] text-[#29200A] text-[10px] font-black flex items-center justify-center border-2 border-[#211D13] light:border-[#F8F2E4]">1</span>
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] font-bold text-[#D9B957] light:text-[#84651A]">La vigilance nous rassemble</span>
+                      <h2 className="text-base sm:text-lg font-black leading-snug text-white light:text-[#211D13]">Chaque regard peut compter.</h2>
+                      <p className="text-[11px] sm:text-xs leading-relaxed text-white/70 light:text-[#625944]">Consulte les avis vérifiés et transmets une information utile si tu reconnais une personne recherchée.</p>
+                    </div>
+                  </div>
+                </section>
+
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1">
                     <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1007,11 +1037,22 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     <Loader2 className="w-4 h-4 animate-spin" /> Chargement des avis vérifiés...
                   </div>
                 ) : shownItems.length === 0 ? (
-                  <div className="p-8 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400 space-y-3">
-                    <p>
+                  <div className="relative overflow-hidden p-6 sm:p-8 rounded-[1.5rem] bg-white/[0.04] light:bg-white border border-[#D4AF37]/20 light:border-[#E5E0D5] text-center space-y-3 shadow-sm">
+                    <div className="relative mx-auto w-28 h-24 flex items-center justify-center" aria-hidden="true">
+                      <div className="absolute w-20 h-20 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/[0.06]" />
+                      <div className="absolute w-14 h-14 rounded-full border border-dashed border-[#D4AF37]/45" />
+                      <div className="relative w-11 h-11 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]">
+                        <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.2 4.2M8 10.5h5M10.5 8v5"/></svg>
+                      </div>
+                      <span className="absolute right-3 top-1 w-7 h-7 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]">
+                        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 3v18M3 12h18"/></svg>
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-black text-white light:text-[#211D13]">{hasActiveFilter ? 'Aucun résultat pour le moment' : 'La recherche continue ensemble'}</h3>
+                    <p className="max-w-sm mx-auto text-xs leading-relaxed text-gray-400 light:text-[#6B6661]">
                       {hasActiveFilter
-                        ? 'Aucune fiche ne correspond à ta recherche. Essaie un autre mot ou enlève un filtre.'
-                        : 'Aucun avis de recherche actif pour le moment. C\'est plutôt une bonne nouvelle.'}
+                        ? 'Aucune fiche ne correspond à ces critères. Modifie ta recherche ou retire un filtre.'
+                        : 'Aucun avis actif à afficher pour le moment. Les nouveaux avis vérifiés apparaîtront ici.'}
                     </p>
                     {hasActiveFilter && (
                       <button
