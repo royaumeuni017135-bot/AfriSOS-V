@@ -39,7 +39,7 @@ import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification, isFam
 interface InboxViewProps {
   selectedCity: CityPreset;
   onBack: () => void;
-  onNavigate?: (target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications' | 'missing-persons', params?: any) => void;
+  onNavigate?: (target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications' | 'missing-persons' | 'lost-found', params?: any) => void;
 }
 
 export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNavigate }) => {
@@ -252,7 +252,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
   };
 
   /** Où mène « Ouvrir Contexte » pour cette notification ? null = nulle part de logique (le bouton est alors caché). */
-  const resolveContext = (notif: NotificationItem): { target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications'; params?: any } | null => {
+  const resolveContext = (notif: NotificationItem): { target: 'wallet' | 'sos' | 'alerts' | 'map' | 'trip-protection' | 'family' | 'publication' | 'communications' | 'missing-persons' | 'lost-found'; params?: any } | null => {
     const titleUpper = (notif.title || '').toUpperCase();
     const msgUpper = (notif.message || '').toUpperCase();
     const targetPubOrIncidentId =
@@ -280,6 +280,9 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     // Les notifications du module Personnes disparues ouvrent directement la fiche concernée.
     if (notif.type === 'missing_person' || notif.metadata?.view === 'missing_persons' || notif.metadata?.missingId) {
       return { target: 'missing-persons', params: { missingId: String(notif.metadata?.missingId || '') } };
+    }
+    if (notif.type === 'lost_found' || notif.metadata?.view === 'lost-found') {
+      return { target: 'lost-found', params: { itemId: String(notif.metadata?.itemId || '') } };
     }
     // Paiements, reçus, achats, jetons : la page Portefeuille
     if (
