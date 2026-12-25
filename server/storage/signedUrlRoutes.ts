@@ -176,13 +176,15 @@ export function registerSignedUrlRoutes(app: Express, deps: SignedUrlDeps) {
         return res.status(404).json({ error: "Aucun reçu n'est associé à cette demande" });
       }
 
-      // Direct return for legacy https:// or data: URLs
-      if (objectKey.startsWith("http://") || objectKey.startsWith("https://") || objectKey.startsWith("data:")) {
-        return res.json({ success: true, signedUrl: objectKey });
-      }
-
-      if (!objectKey.startsWith("wallet/proofs/")) {
-        return res.status(400).json({ error: "Format de clé de reçu invalide" });
+      // Les reçus doivent être des objets privés R2. Ne jamais renvoyer directement
+      // une URL historique publique ou une data URL depuis cet endpoint.
+      const expectedOwnerPrefix = `wallet/proofs/${topupData.userId}/`;
+      if (
+        typeof topupData.userId !== "string" ||
+        !objectKey.startsWith("wallet/proofs/") ||
+        (!isFounder && !objectKey.startsWith(expectedOwnerPrefix))
+      ) {
+        return res.status(400).json({ error: "Format de clé de reçu privé invalide" });
       }
 
       const s3 = deps.getR2Client();
