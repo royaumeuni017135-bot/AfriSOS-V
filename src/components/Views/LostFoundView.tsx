@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
 import { CITY_PRESETS } from '../../data/locations';
@@ -47,9 +47,9 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
       if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de charger les annonces.');
       setItems(Array.isArray(data.items) ? data.items : []);
       setMyItems(Array.isArray(data.myItems) ? data.myItems : []);
-    } catch (error: any) { onNotify?.(error?.message || 'Erreur réseau.'); }
+    } catch (error: any) { console.warn('[LostFoundView] refresh failed:', error?.message || error); }
     finally { setLoading(false); }
-  }, [isGuest, firebaseUser, getToken, onNotify]);
+  }, [isGuest, firebaseUser, getToken]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
