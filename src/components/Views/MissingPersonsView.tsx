@@ -81,6 +81,8 @@ interface MissingPersonsViewProps {
   onBack: () => void;
   defaultCity?: string;
   onNotify?: (msg: string) => void;
+  initialMissingId?: string | null;
+  onInitialMissingHandled?: () => void;
 }
 
 export const CATEGORY_LABELS: Record<MissingPersonCategory, string> = {
@@ -99,15 +101,9 @@ export const GENDER_LABELS: Record<MissingPersonGender, string> = {
 const MISSING_PERSON_PHOTO_ALT = 'Photo de la personne recherchée';
 
 const getLocalDateInputMax = (): string => {
-  // La Côte d'Ivoire utilise UTC+0 : le calendrier et le serveur partagent la même date civile.
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone: 'Africa/Abidjan',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).formatToParts(new Date());
-  const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
-  return `${part('year')}-${part('month')}-${part('day')}`;
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
 const getMissingFreshness = (item: MissingPersonPublicItem): { label: string; tone: string } => {
@@ -359,7 +355,7 @@ const MissingPersonPhotoViewer: React.FC<{
       aria-label="Aperçu photo — toucher en dehors de la photo pour revenir"
       data-testid="missing-photo-viewer"
       onClick={closeViewerOnly}
-      className="fixed inset-0 z-[9999] bg-black/95 flex items-center justify-center p-4 select-none cursor-pointer"
+      className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-lg flex items-center justify-center p-4 select-none cursor-pointer"
       style={{ touchAction: 'none' }}
     >
       <img
@@ -378,7 +374,9 @@ const MissingPersonPhotoViewer: React.FC<{
 export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   onBack,
   defaultCity = '',
-  onNotify
+  onNotify,
+  initialMissingId = null,
+  onInitialMissingHandled
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal, user } = useAuth();
   const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'guide'>('public');
@@ -522,6 +520,18 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       onNotify?.('Cette fiche n’est plus disponible ou n’est pas accessible.');
     }
   }, [items, myItems, onNotify]);
+
+  useEffect(() => {
+    if (!initialMissingId) return;
+    const matchPublic = items.find((it) => it.id === initialMissingId);
+    const matchMine = myItems.find((it) => it.id === initialMissingId);
+    const match = matchPublic || matchMine;
+    if (match) {
+      if (!matchPublic && matchMine) setActiveTab('mine');
+      setDetailItem(match);
+      onInitialMissingHandled?.();
+    }
+  }, [initialMissingId, items, myItems, onInitialMissingHandled]);
 
   useEffect(() => {
     if (isGuest || !firebaseUser) return;
@@ -961,54 +971,15 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 )}
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
 
-                {/* Bandeau éditorial citoyen : illustration décorative, sans nouvelle action ni doublon du bouton Déclarer. */}
-                <section className="relative isolate overflow-hidden rounded-[2rem] border border-[#D4AF37]/35 light:border-[#D8C99E] bg-gradient-to-br from-[#171511] via-[#211D13] to-[#100F0C] light:from-[#FFFDF7] light:via-[#F8F2E4] light:to-[#F0E8D8] px-5 py-7 sm:px-8 sm:py-9 min-h-[420px] sm:min-h-[430px] flex items-center shadow-[0_18px_45px_rgba(0,0,0,0.18)]">
-                  <div className="absolute -right-8 -top-10 w-44 h-44 rounded-full border border-[#D4AF37]/10" />
-                  <div className="absolute -right-2 -bottom-14 w-40 h-40 rounded-full border border-[#D4AF37]/10" />
-                  <div className="relative z-10 w-full flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-9">
-                    <div className="relative shrink-0 w-[176px] h-[176px] sm:w-[224px] sm:h-[224px]" aria-hidden="true">
-                      <div className="absolute inset-0 rounded-full bg-[#070707] border-[4px] border-[#D4AF37] shadow-[0_12px_30px_rgba(0,0,0,0.42)]" />
-                      <div className="absolute inset-[10px] rounded-full border border-[#D4AF37]/75" />
-                      <div className="absolute inset-[20px] rounded-full border border-dashed border-[#D4AF37]/50" />
-                      <svg viewBox="0 0 160 160" className="absolute inset-0 w-full h-full" fill="none">
-                        <circle cx="80" cy="80" r="72" stroke="#D4AF37" strokeWidth="1.5" opacity=".55" />
-                        <circle cx="80" cy="80" r="57" stroke="#D4AF37" strokeWidth="1" opacity=".35" strokeDasharray="3 5" />
-                        <g fill="#FFFFFF">
-                          <circle cx="48" cy="57" r="10.5" />
-                          <path d="M27 108c1-17 8-27 21-27s20 10 21 27v5H27z" />
-                          <circle cx="79" cy="47" r="13" />
-                          <path d="M53 111c1-21 10-33 26-33s25 12 26 33v5H53z" />
-                          <circle cx="111" cy="59" r="10.5" />
-                          <path d="M91 108c1-17 8-27 20-27 13 0 20 10 21 27v5H91z" />
-                        </g>
-                        <circle cx="105" cy="105" r="24" fill="#101010" stroke="#D4AF37" strokeWidth="7" />
-                        <circle cx="105" cy="105" r="16" stroke="#F8E6A5" strokeWidth="1.5" opacity=".8" />
-                        <path d="m122 122 22 22" stroke="#D4AF37" strokeWidth="11" strokeLinecap="round" />
-                        <path d="m122 122 22 22" stroke="#FFF3C4" strokeWidth="2" strokeLinecap="round" />
-                      </svg>
-                      <span className="absolute -right-1 bottom-5 min-w-7 h-7 px-1.5 rounded-full bg-[#F4D77F] text-[#29200A] text-xs font-black flex items-center justify-center border-2 border-[#211D13] light:border-[#F8F2E4] shadow-md">1</span>
-                    </div>
-                    <div className="min-w-0 w-full sm:flex-1 sm:max-w-[430px] space-y-3 text-center sm:text-left">
-                      <span className="inline-flex items-center justify-center sm:justify-start gap-2 text-[10px] sm:text-xs uppercase tracking-[0.22em] font-extrabold text-[#E2C66F] light:text-[#84651A]"><span className="w-7 h-px bg-current" /> LA VIGILANCE NOUS RASSEMBLE</span>
-                      <h2 className="text-xl sm:text-[2rem] font-black tracking-tight leading-tight text-white light:text-[#211D13]">Chaque regard peut compter.</h2>
-                      <p className="text-sm sm:text-base leading-relaxed text-white/75 light:text-[#625944]">Un avis de recherche peut concerner quelqu’un près de chez toi. Prends connaissance des informations vérifiées et transmets tout élément utile en toute confidentialité.</p>
-                      <div className="flex flex-wrap justify-center sm:justify-start gap-2 pt-1">
-                        <span className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-2 text-xs font-bold text-[#F1D98D] light:text-[#725817]"><span className="w-2 h-2 rounded-full bg-[#D4AF37]" /> Avis vérifiés</span>
-                        <span className="inline-flex items-center rounded-full border border-white/10 light:border-[#D8C99E] bg-white/5 light:bg-white/60 px-4 py-2 text-xs font-semibold text-white/75 light:text-[#625944]">Informations confidentielles</span>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-
-                <div className="flex items-center gap-2 rounded-2xl border border-white/10 light:border-[#E8E0D0] bg-white/[0.025] light:bg-white/70 p-2">
+                <div className="flex items-center gap-2">
                   <div className="relative flex-1">
-                    <MapPin className="w-4 h-4 text-[#D4AF37] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={cityFilter}
                       onChange={(e) => setCityFilter(e.target.value)}
                       placeholder="Filtrer par commune ou ville (ex: Cocody, Yopougon...)"
-                      className="w-full pl-9 pr-3 py-3 rounded-xl bg-[#11100D]/70 light:bg-[#FFFEFA] border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] placeholder:text-white/35 light:placeholder:text-[#9A9285] focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/35"
+                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513]"
                     />
                   </div>
                 </div>
@@ -1018,7 +989,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     aria-label="Catégorie"
                     value={filters.category}
                     onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}
-                    className="px-3 py-2.5 rounded-xl bg-[#171511] light:bg-[#FFFEFA] border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] min-h-[42px] focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/35"
+                    className="px-3 py-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] min-h-[40px]"
                   >
                     <option value="">Toutes les catégories</option>
                     {Object.entries(CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -1037,7 +1008,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     value={filters.query}
                     onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
                     placeholder="Mot de la description (vêtement, signe…)"
-                    className="flex-1 min-w-[160px] px-3 py-2.5 rounded-xl bg-[#171511] light:bg-[#FFFEFA] border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] min-h-[42px] placeholder:text-white/35 light:placeholder:text-[#9A9285] focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/35"
+                    className="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-xs text-white light:text-[#171513] min-h-[40px]"
                   />
                 </div>
 
@@ -1046,22 +1017,11 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     <Loader2 className="w-4 h-4 animate-spin" /> Chargement des avis vérifiés...
                   </div>
                 ) : shownItems.length === 0 ? (
-                  <div className="relative overflow-hidden p-7 sm:p-10 rounded-[1.8rem] bg-gradient-to-br from-[#1B1915] to-[#11100D] light:from-[#FFFEFA] light:to-[#F7F1E5] border border-[#D4AF37]/25 light:border-[#E5E0D5] text-center space-y-4 shadow-[0_14px_38px_rgba(0,0,0,0.14)]">
-                    <div className="relative mx-auto w-28 h-24 flex items-center justify-center" aria-hidden="true">
-                      <div className="absolute w-20 h-20 rounded-full border border-[#D4AF37]/35 bg-[#D4AF37]/[0.06]" />
-                      <div className="absolute w-14 h-14 rounded-full border border-dashed border-[#D4AF37]/45" />
-                      <div className="relative w-11 h-11 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]">
-                        <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.2 4.2M8 10.5h5M10.5 8v5"/></svg>
-                      </div>
-                      <span className="absolute right-3 top-1 w-7 h-7 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]">
-                        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M12 3v18M3 12h18"/></svg>
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-black text-white light:text-[#211D13]">{hasActiveFilter ? 'Aucun résultat pour le moment' : 'La recherche continue ensemble'}</h3>
-                    <p className="max-w-sm mx-auto text-xs leading-relaxed text-gray-400 light:text-[#6B6661]">
+                  <div className="p-8 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400 space-y-3">
+                    <p>
                       {hasActiveFilter
-                        ? 'Aucune fiche ne correspond à ces critères. Modifie ta recherche ou retire un filtre.'
-                        : 'Aucun avis actif à afficher pour le moment. Les nouveaux avis vérifiés apparaîtront ici.'}
+                        ? 'Aucune fiche ne correspond à ta recherche. Essaie un autre mot ou enlève un filtre.'
+                        : 'Aucun avis de recherche actif pour le moment. C\'est plutôt une bonne nouvelle.'}
                     </p>
                     {hasActiveFilter && (
                       <button
@@ -1078,7 +1038,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     {shownItems.map((item) => (
                       <div
                         key={item.id}
-                        className="group relative overflow-hidden p-4 sm:p-5 rounded-[1.5rem] bg-gradient-to-br from-[#1A1916] to-[#11100E] light:from-[#FFFEFA] light:to-[#F8F4EB] border border-[#D4AF37]/20 light:border-[#E5E0D5] shadow-[0_10px_28px_rgba(0,0,0,0.12)] space-y-4 transition-all duration-200 hover:border-[#D4AF37]/45 hover:-translate-y-0.5"
+                        className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
@@ -1600,7 +1560,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
       {/* Modale "J'ai une information" */}
       {detailItem && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setDetailItem(null)}>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-lg flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => setDetailItem(null)}>
           <div
             role="dialog"
             aria-label="Fiche détaillée"
@@ -1648,7 +1608,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       )}
 
       {tipTarget && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-lg flex items-center justify-center p-4">
           <form
             onSubmit={handleSendTip}
             className="w-full max-w-md p-5 rounded-2xl bg-[#141414] border border-white/15 space-y-3"
@@ -1702,7 +1662,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
       {/* Modale "Signaler cette fiche" */}
       {reportTarget && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-lg flex items-center justify-center p-4">
           <form
             onSubmit={handleSendReport}
             className="w-full max-w-md p-5 rounded-2xl bg-[#141414] border border-white/15 space-y-3"
