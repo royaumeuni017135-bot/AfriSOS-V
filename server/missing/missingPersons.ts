@@ -1428,6 +1428,10 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
     const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
     if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
     if (rejectIfEmailUnverified(res, authUser)) return;
+    const modCheck = await assertModuleOperationalForCitizen(req, "missing_persons", "Personnes disparues", { defaultStatus: "HIDDEN" });
+    if (!modCheck.allowed) {
+      return res.status(modCheck.status || 403).json({ success: false, error: "MODULE_INACTIVE", message: modCheck.error || "Module indisponible." });
+    }
     const missingId = String(req.params.id || "").trim();
     const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : deps.getAdminDb();
     if (!missingId) return res.status(400).json({ success: false, error: "INVALID_ID" });
@@ -1457,6 +1461,10 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
     const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
     if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
     if (rejectIfEmailUnverified(res, authUser)) return;
+    const modCheck = await assertModuleOperationalForCitizen(req, "missing_persons", "Personnes disparues", { defaultStatus: "HIDDEN" });
+    if (!modCheck.allowed) {
+      return res.status(modCheck.status || 403).json({ success: false, error: "MODULE_INACTIVE", message: modCheck.error || "Module indisponible." });
+    }
     const missingId = String(req.params.id || "").trim();
     const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : deps.getAdminDb();
     if (!missingId) return res.status(400).json({ success: false, error: "INVALID_ID" });
@@ -1479,7 +1487,8 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         status: "FOUND",
         resolvedAt: nowIso,
         updatedAt: nowIso,
-        wallConsent: req.body?.showOnWall === true,
+        // Le mur promet « l'accord de la famille » : seul un déclarant de la famille peut le donner.
+        wallConsent: req.body?.showOnWall === true && String((priv.data() || {}).relationship || "FAMILLE") === "FAMILLE",
         statusHistory: [...history, { from: "APPROVED", to: "FOUND", at: nowIso, actor: "REPORTER" }].slice(-20),
       });
       void notifyMissingFamily(db, missingId, "Fiche clôturée", "Le déclarant a indiqué que la personne a été retrouvée. Merci pour votre vigilance.");
@@ -1567,6 +1576,8 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
   app.get("/api/missing-persons/wall", async (req, res) => {
     const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
     if (!authUser) return res.status(401).json({ success: false, error: "UNAUTHORIZED" });
+    const wallMod = await assertModuleOperationalForCitizen(req, "missing_persons", "Personnes disparues", { defaultStatus: "HIDDEN" });
+    if (!wallMod.allowed) return res.json({ success: true, enabled: false, count: 0, items: [] });
     const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : deps.getAdminDb();
     if (!db) return res.json({ success: true, enabled: false, count: 0, items: [] });
     const cfg = await readMissingPersonsConfig(db);
