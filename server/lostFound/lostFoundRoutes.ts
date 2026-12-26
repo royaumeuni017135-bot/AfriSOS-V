@@ -29,7 +29,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
       ]);
       const toItem = (doc: any) => {
         const d = doc.data() || {};
-        return { id: doc.id, type: String(d.type || "LOST"), category: String(d.category || "AUTRE"), title: String(d.title || ""), description: String(d.description || ""), city: String(d.city || ""), district: String(d.district || ""), photoUrls: Array.isArray(d.photoUrls) ? d.photoUrls.slice(0, 3) : [], createdAt: d.createdAt || null, updatedAt: d.updatedAt || null, status: String(d.status || "OPEN") };
+        return { id: doc.id, type: String(d.type || "LOST"), category: String(d.category || "AUTRE"), title: String(d.title || ""), description: String(d.description || ""), city: String(d.city || ""), district: String(d.district || ""), eventDate: String(d.eventDate || ""), placeHint: String(d.placeHint || ""), photoUrls: Array.isArray(d.photoUrls) ? d.photoUrls.slice(0, 3) : [], createdAt: d.createdAt || null, updatedAt: d.updatedAt || null, status: String(d.status || "OPEN") };
       };
       const items: any[] = publicSnap.docs.map(toItem);
       const myItems: any[] = [];
@@ -61,6 +61,9 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     const description = String(body.description || "").trim().slice(0, 700);
     const city = String(body.city || "").trim().slice(0, 80);
     const district = String(body.district || "").trim().slice(0, 80);
+    const eventDate = String(body.eventDate || "").trim().slice(0, 10);
+    const placeHint = String(body.placeHint || "").trim().slice(0, 100);
+    if (eventDate && (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || eventDate > new Date().toISOString().slice(0, 10))) return res.status(400).json({ success: false, error: "INVALID_EVENT_DATE", message: "La date doit être valide et ne pas être dans le futur." });
     const rawPhotoUrls = Array.isArray(body.photoUrls) ? body.photoUrls.slice(0, 3) : [];
     const photoUrls = type === "FOUND" ? rawPhotoUrls.filter((value: unknown) => {
       if (typeof value !== "string" || value.length > 2048) return false;
@@ -74,7 +77,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     if (!rate.allowed) return res.status(429).json({ success: false, error: "RATE_LIMITED", message: "Tu as atteint la limite de 5 annonces par jour." });
     try {
       const now = new Date().toISOString();
-      const ref = await db.collection("lostFound").add({ type, category, title, description, city, district, photoUrls, ownerUid: user.uid, status: "OPEN", createdAt: now, updatedAt: now });
+      const ref = await db.collection("lostFound").add({ type, category, title, description, city, district, eventDate, placeHint, photoUrls, ownerUid: user.uid, status: "OPEN", createdAt: now, updatedAt: now });
       await db.collection("adminAuditLogs").add({ action: "LOST_FOUND_CREATED", targetId: ref.id, actorUid: user.uid, createdAt: now });
       return res.status(201).json({ success: true, id: ref.id, message: "Annonce publiée. Ne publie aucune coordonnée personnelle." });
     } catch (error) {
