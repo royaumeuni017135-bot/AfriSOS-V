@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X, ImagePlus, Trash2 } from 'lucide-react';
+import { Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X, ImagePlus, Trash2, Flag, Handshake } from 'lucide-react';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { PageHeader } from '../Navigation/PageHeader';
 import { InfoBubble } from '../ui/InfoBubble';
@@ -13,6 +13,8 @@ type LostFoundItem = {
   city: string; district: string; createdAt: string | null; updatedAt: string | null;
   status: string; photoUrls?: string[]; tips?: Array<{ id: string; message: string; createdAt?: string | null }>;
   eventDate?: string; placeHint?: string;
+  meetupPlace?: string; returnFeedback?: 'OK' | 'PROBLEM' | null; returnedAt?: string | null;
+  reportsCount?: number; reports?: Array<{ reason: string; reporterUid: string; createdAt: string }>;
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -34,6 +36,11 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
   const [createOpen, setCreateOpen] = useState(false);
   const [tipTarget, setTipTarget] = useState<LostFoundItem | null>(null);
   const [tipMessage, setTipMessage] = useState('');
+  const [returnTarget, setReturnTarget] = useState<LostFoundItem | null>(null);
+  const [returnPlace, setReturnPlace] = useState('');
+  const [returnFeedback, setReturnFeedback] = useState<'OK' | 'PROBLEM'>('OK');
+  const [reportTarget, setReportTarget] = useState<LostFoundItem | null>(null);
+  const [reportReason, setReportReason] = useState('');
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
@@ -158,6 +165,45 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
     } catch (error: any) { onNotify?.(error?.message || 'Erreur réseau.'); }
   };
 
+  const submitReturn = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!returnTarget) return;
+    setBusy(true);
+    try {
+      const token = await getToken();
+      const response = await fetch('/api/lost-found/' + encodeURIComponent(returnTarget.id) + '/return', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ meetupPlace: returnPlace, feedback: returnFeedback })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || "Impossible d'enregistrer la restitution.");
+      setReturnTarget(null); setReturnPlace(''); setReturnFeedback('OK');
+      onNotify?.(data.message || 'Objet marqué comme restitué.');
+      await refresh();
+    } catch (error: any) { onNotify?.(error?.message || 'Erreur réseau.'); }
+    finally { setBusy(false); }
+  };
+
+  const submitReport = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!reportTarget) return;
+    setBusy(true);
+    try {
+      const token = await getToken();
+      const response = await fetch('/api/lost-found/' + encodeURIComponent(reportTarget.id) + '/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ reason: reportReason })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error(data.message || "Impossible de transmettre ce signalement.");
+      setReportTarget(null); setReportReason('');
+      onNotify?.(data.message || 'Signalement transmis au Fondateur.');
+    } catch (error: any) { onNotify?.(error?.message || 'Erreur réseau.'); }
+    finally { setBusy(false); }
+  };
+
   const shareItem = async (item: LostFoundItem) => {
     const text = ['AfriSOS — ' + (item.type === 'LOST' ? 'Objet perdu' : 'Objet trouvé'), item.title, CATEGORY_LABELS[item.category] || item.category, item.city + ' — ' + item.district, item.eventDate ? 'Date : ' + item.eventDate : '', item.placeHint ? 'Repère public : ' + item.placeHint : '', item.description, 'Réponds dans AfriSOS. Ne publie pas de numéro ou d’adresse personnelle.'].join('\n');
     try {
@@ -171,6 +217,8 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
     const lostCount = founderItems.filter(item => item.type === 'LOST').length;
     const foundCount = founderItems.filter(item => item.type === 'FOUND').length;
     const openCount = founderItems.filter(item => item.status === 'OPEN').length;
+    const returnedCount = founderItems.filter(item => item.status === 'RETURNED').length;
+    const reportedCount = founderItems.filter(item => (item.reportsCount || 0) > 0 || (item.reports?.length || 0) > 0).length;
     const founderVisibleItems = founderItems.filter(item =>
       (typeFilter === 'ALL' || item.type === typeFilter) &&
       (!cityFilter || item.city.toLowerCase().includes(cityFilter.toLowerCase())) &&
@@ -207,15 +255,15 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
 
         <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           {[
-            { label: 'Déclarations visibles', value: founderItems.length, icon: PackageSearch },
-            { label: 'Objets perdus', value: lostCount, icon: PackageSearch },
-            { label: 'Objets trouvés', value: foundCount, icon: PackageCheck },
-            { label: 'Dossiers actifs', value: openCount, icon: Clock }
+            { label: 'Dossiers actifs', value: openCount, icon: Clock },
+            { label: 'Objets restitués', value: returnedCount, icon: Handshake },
+            { label: 'Signalements', value: reportedCount, icon: Flag },
+            { label: 'Total (perdus / trouvés)', value: `${lostCount} / ${foundCount}`, icon: PackageSearch }
           ].map(stat => (
             <div key={stat.label} className="rounded-2xl border border-[#E5E0D5] bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#0C0F17]">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[#777067] dark:text-gray-400">{stat.label}</span>
-                <stat.icon className="h-4 w-4 text-[#A47D18] dark:text-[#D4AF37]" />
+                <stat.icon className={'h-4 w-4 ' + (stat.label === 'Signalements' && reportedCount > 0 ? 'text-rose-500' : 'text-[#A47D18] dark:text-[#D4AF37]')} />
               </div>
               <div className="text-2xl font-black tabular-nums">{stat.value}</div>
             </div>
@@ -258,7 +306,8 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex flex-wrap items-center gap-2">
                     <span className="text-[9px] font-black uppercase tracking-wider text-[#8A6A12] dark:text-[#D4AF37]">{item.type === 'LOST' ? 'Objet perdu' : 'Objet trouvé'} · {CATEGORY_LABELS[item.category] || item.category}</span>
-                    <span className={`rounded-full px-2 py-1 text-[9px] font-black ${item.status === 'OPEN' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300'}`}>{item.status === 'OPEN' ? 'ACTIF' : 'CLÔTURÉ'}</span>
+                    <span className={`rounded-full px-2 py-1 text-[9px] font-black ${item.status === 'OPEN' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : item.status === 'RETURNED' ? 'bg-teal-500/10 text-teal-700 dark:text-teal-400' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300'}`}>{item.status === 'OPEN' ? 'ACTIF' : item.status === 'RETURNED' ? 'RESTITUÉ' : 'CLÔTURÉ'}</span>
+                    {!!item.reportsCount && <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[9px] font-black text-rose-700 dark:text-rose-400"><Flag className="h-3 w-3" />{item.reportsCount} signalement{item.reportsCount > 1 ? 's' : ''}</span>}
                   </div>
                   <h2 className="text-sm font-black">{item.title}</h2>
                   <p className="mt-1 text-xs leading-relaxed text-[#625B51] dark:text-gray-300">{item.description}</p>
@@ -269,9 +318,15 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
                     <span>Déclaré le {item.createdAt ? new Date(item.createdAt).toLocaleDateString('fr-FR') : 'date inconnue'}</span>
                   </div>
                   {item.photoUrls?.length ? <div className="mt-3 grid max-w-md grid-cols-3 gap-2">{item.photoUrls.slice(0, 3).map((url, index) => <img key={url + index} src={url} alt={`Photo ${index + 1} de ${item.title}`} loading="lazy" className="aspect-square w-full rounded-xl border border-[#E5E0D5] object-cover dark:border-white/10" />)}</div> : null}
+                  {item.status === 'RETURNED' && <div className={`mt-3 rounded-xl p-3 text-xs ${item.returnFeedback === 'PROBLEM' ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'bg-teal-500/10 text-teal-700 dark:text-teal-300'}`}>
+                    <Handshake className="mr-1 inline h-3.5 w-3.5" />Remis en main propre — {item.meetupPlace || 'lieu non précisé'}{item.returnedAt ? ` · ${new Date(item.returnedAt).toLocaleDateString('fr-FR')}` : ''}
+                    {item.returnFeedback === 'PROBLEM' && <span className="ml-1 font-bold">(souci signalé par le déclarant)</span>}
+                  </div>}
+                  {item.reports?.length ? <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3"><p className="mb-2 text-[10px] font-black uppercase tracking-wide text-rose-700 dark:text-rose-400">Signalements · {item.reports.length}</p>{item.reports.map((r, i) => <p key={i} className="border-t border-rose-500/20 py-2 text-xs first:border-t-0">{r.reason}</p>)}</div> : null}
                   {item.tips?.length ? <div className="mt-3 rounded-xl bg-[#FAF7F0] p-3 dark:bg-black/20"><p className="mb-2 text-[10px] font-black uppercase tracking-wide">Échanges privés · {item.tips.length}</p>{item.tips.map(tip => <p key={tip.id} className="border-t border-[#E5E0D5] py-2 text-xs dark:border-white/10">{tip.message}</p>)}</div> : null}
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-[#EEE9DF] pt-3 dark:border-white/10">
-                    {item.status === 'OPEN' && <button type="button" onClick={() => void closeAnnouncement(item)} className="rounded-lg border border-emerald-600/30 bg-emerald-500/10 px-3 py-2 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">Clôturer le dossier</button>}
+                    {item.status === 'OPEN' && <button type="button" onClick={() => { setReturnTarget(item); setReturnPlace(''); setReturnFeedback('OK'); }} className="rounded-lg border border-teal-600/30 bg-teal-500/10 px-3 py-2 text-[10px] font-bold text-teal-800 dark:text-teal-300"><Handshake className="mr-1 inline h-3 w-3" />Objet restitué</button>}
+                    {item.status === 'OPEN' && <button type="button" onClick={() => void closeAnnouncement(item)} className="rounded-lg border border-[#D8D2C5] px-3 py-2 text-[10px] font-bold text-[#625B51] dark:border-white/15 dark:text-gray-300">Clôturer sans suite</button>}
                     <button type="button" onClick={() => void shareItem(item)} className="rounded-lg border border-[#D8D2C5] px-3 py-2 text-[10px] font-bold text-[#625B51] dark:border-white/15 dark:text-gray-300"><Share2 className="mr-1 inline h-3 w-3" />Partager</button>
                   </div>
                 </div>
@@ -329,11 +384,11 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
             <div className="flex items-start gap-2"><div className="w-10 h-10 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] flex items-center justify-center shrink-0">{item.type === 'LOST' ? <PackageSearch className="w-5 h-5" /> : <PackageCheck className="w-5 h-5" />}</div><div className="flex-1 min-w-0"><div className="text-[10px] font-bold uppercase text-[#D4AF37]">{item.type === 'LOST' ? 'Objet perdu' : 'Objet trouvé'} · {CATEGORY_LABELS[item.category] || item.category}</div><h2 className="text-sm font-black">{item.title}</h2></div></div>
             <p className="text-xs leading-relaxed text-gray-300 light:text-[#4A4642]">{item.description}</p>{item.photoUrls?.length ? <div className="grid grid-cols-3 gap-2">{item.photoUrls.slice(0, 3).map((url, index) => <img key={url + index} src={url} alt="Photo de l’objet" loading="lazy" className="w-full aspect-square object-cover rounded-xl border border-white/10 light:border-[#E5E0D5]" />)}</div> : null}
             <div className="flex flex-wrap gap-3 text-[10px] text-gray-400"><span className="inline-flex items-center gap-1"><MapPin className="w-3 h-3" />{item.city} — {item.district}</span><span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" />{item.createdAt ? new Date(item.createdAt).toLocaleDateString('fr-FR') : 'Date inconnue'}</span></div>
-            <div className="flex gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]"><button type="button" onClick={() => setTipTarget(item)} className="flex-1 rounded-xl bg-[#D4AF37] text-black py-2.5 text-xs font-black inline-flex justify-center items-center gap-1.5"><MessageCircle className="w-3.5 h-3.5" />{item.type === 'FOUND' ? "J’ai des éléments pour l’identifier" : "Transmettre une information"}</button><button type="button" onClick={() => void shareItem(item)} aria-label="Partager l’annonce" className="px-3 rounded-xl border border-white/15 light:border-[#E5E0D5]"><Share2 className="w-4 h-4" /></button></div>
+            <div className="flex gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]"><button type="button" onClick={() => setTipTarget(item)} className="flex-1 rounded-xl bg-[#D4AF37] text-black py-2.5 text-xs font-black inline-flex justify-center items-center gap-1.5"><MessageCircle className="w-3.5 h-3.5" />{item.type === 'FOUND' ? "J’ai des éléments pour l’identifier" : "Transmettre une information"}</button><button type="button" onClick={() => void shareItem(item)} aria-label="Partager l’annonce" className="px-3 rounded-xl border border-white/15 light:border-[#E5E0D5]"><Share2 className="w-4 h-4" /></button><button type="button" onClick={() => { setReportTarget(item); setReportReason(''); }} aria-label="Signaler cette annonce" title="Signaler un problème" className="px-3 rounded-xl border border-white/15 light:border-[#E5E0D5] text-rose-500"><Flag className="w-4 h-4" /></button></div>
           </article>)}
         </div>}
 
-        {tab === 'mine' && <div className="space-y-3">{myItems.length === 0 ? <div className="p-8 rounded-2xl border border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400">Tu n’as pas encore publié d’annonce.</div> : myItems.map(item => <article key={item.id} className="p-4 rounded-2xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white space-y-2"><div className="flex justify-between gap-2"><div><span className="text-[10px] font-bold text-[#D4AF37]">{item.type === 'LOST' ? 'OBJET PERDU' : 'OBJET TROUVÉ'}</span><h3 className="text-sm font-black">{item.title}</h3></div><span className="text-[10px] font-bold">{item.status === 'OPEN' ? 'ACTIVE' : 'CLÔTURÉE'}</span></div><p className="text-xs">{item.city} — {item.district}</p>{item.photoUrls?.length ? <div className="grid grid-cols-3 gap-2">{item.photoUrls.slice(0, 3).map((url, index) => <img key={url + index} src={url} alt="Photo de l’objet" loading="lazy" className="w-full aspect-square object-cover rounded-lg" />)}</div> : null}{item.tips?.length ? <div className="space-y-2"><p className="text-[11px] font-bold">{item.type === 'FOUND' ? 'Demandes de vérification reçues' : 'Informations reçues'} ({item.tips.length})</p>{item.tips.map(t => <div key={t.id} className="p-2 rounded-lg bg-black/10 text-xs">{t.message}</div>)}</div> : null}{item.status === 'OPEN' && <button type="button" onClick={() => void closeAnnouncement(item)} className="px-3 py-2 rounded-xl border border-emerald-500/40 text-emerald-300 light:text-emerald-800 text-xs font-bold">Clôturer l’annonce</button>}</article>)}</div>}
+        {tab === 'mine' && <div className="space-y-3">{myItems.length === 0 ? <div className="p-8 rounded-2xl border border-white/10 light:border-[#E5E0D5] text-center text-xs text-gray-400">Tu n’as pas encore publié d’annonce.</div> : myItems.map(item => <article key={item.id} className="p-4 rounded-2xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white space-y-2"><div className="flex justify-between gap-2"><div><span className="text-[10px] font-bold text-[#D4AF37]">{item.type === 'LOST' ? 'OBJET PERDU' : 'OBJET TROUVÉ'}</span><h3 className="text-sm font-black">{item.title}</h3></div><span className={'text-[10px] font-bold ' + (item.status === 'RETURNED' ? 'text-teal-500' : '')}>{item.status === 'OPEN' ? 'ACTIVE' : item.status === 'RETURNED' ? 'RESTITUÉE' : 'CLÔTURÉE'}</span></div><p className="text-xs">{item.city} — {item.district}</p>{item.photoUrls?.length ? <div className="grid grid-cols-3 gap-2">{item.photoUrls.slice(0, 3).map((url, index) => <img key={url + index} src={url} alt="Photo de l’objet" loading="lazy" className="w-full aspect-square object-cover rounded-lg" />)}</div> : null}{item.status === 'RETURNED' && <div className="p-2 rounded-lg bg-teal-500/10 text-teal-700 light:text-teal-800 text-xs"><Handshake className="mr-1 inline w-3.5 h-3.5" />Remis à {item.meetupPlace || 'lieu non précisé'}</div>}{item.reports?.length ? <div className="p-2 rounded-lg bg-rose-500/10 text-rose-700 text-xs">Un citoyen a signalé un problème sur cette annonce. Le Fondateur a été informé.</div> : null}{item.tips?.length ? <div className="space-y-2"><p className="text-[11px] font-bold">{item.type === 'FOUND' ? 'Demandes de vérification reçues' : 'Informations reçues'} ({item.tips.length})</p>{item.tips.map(t => <div key={t.id} className="p-2 rounded-lg bg-black/10 text-xs">{t.message}</div>)}</div> : null}{item.status === 'OPEN' && <div className="flex flex-wrap gap-2"><button type="button" onClick={() => { setReturnTarget(item); setReturnPlace(''); setReturnFeedback('OK'); }} className="px-3 py-2 rounded-xl border border-teal-500/40 text-teal-600 light:text-teal-800 text-xs font-bold inline-flex items-center gap-1"><Handshake className="w-3.5 h-3.5" />Objet restitué</button><button type="button" onClick={() => void closeAnnouncement(item)} className="px-3 py-2 rounded-xl border border-emerald-500/40 text-emerald-300 light:text-emerald-800 text-xs font-bold">Clôturer sans suite</button></div>}</article>)}</div>}
 
         <button type="button" onClick={() => { if (isGuest || !firebaseUser) { triggerAuthRequiredModal('Connecte-toi pour publier une annonce.'); return; } if (!assertEmailVerifiedForAction()) return; setCreateOpen(true); }} className="fixed right-4 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] z-30 w-14 h-14 rounded-full bg-amber-500 text-black shadow-xl flex items-center justify-center border-2 border-amber-300/70" aria-label="Publier une annonce"><Plus className="w-6 h-6" /></button>
       </div>
@@ -358,6 +413,26 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
       </form></div>}
 
       {tipTarget && <div className="fixed inset-0 z-[9001] bg-black/75 flex items-center justify-center p-3"><form onSubmit={sendTip} className="w-full max-w-md rounded-2xl bg-[#141414] p-4 text-white space-y-3 border border-white/15"><div className="flex justify-between items-center"><h2 className="text-sm font-black">{tipTarget.type === 'FOUND' ? "Vérifier la propriété de l’objet" : "Transmettre une information"} · {tipTarget.title}</h2><button type="button" onClick={() => setTipTarget(null)} aria-label="Fermer"><X className="w-5 h-5" /></button></div><p className="text-[11px] text-gray-400">{tipTarget.type === 'FOUND' ? "La réponse sera transmise en privé au déclarant. Décris des caractéristiques précises que seul le véritable propriétaire peut connaître. Ne transmets aucun code, document personnel ou argent." : "Ton message sera transmis en privé au déclarant. N’envoie pas de code, de pièce d’identité ou d’argent."}</p><textarea required minLength={10} maxLength={500} rows={4} value={tipMessage} onChange={e => setTipMessage(e.target.value)} placeholder={tipTarget.type === 'FOUND' ? "Décris les détails permettant de vérifier que l’objet t’appartient…" : "Explique ce que tu sais…"} className="w-full p-3 rounded-xl bg-black/40 border border-white/10 text-xs" /><button type="submit" disabled={busy} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-black text-xs">{busy ? 'Envoi…' : 'Envoyer en privé'}</button></form></div>}
+
+      {returnTarget && <div className="fixed inset-0 z-[9001] bg-black/75 flex items-center justify-center p-3"><form onSubmit={submitReturn} className="w-full max-w-md rounded-2xl bg-[#141414] p-4 text-white space-y-3 border border-white/15">
+        <div className="flex justify-between items-center"><h2 className="text-sm font-black inline-flex items-center gap-1.5"><Handshake className="w-4 h-4 text-teal-400" />Objet restitué · {returnTarget.title}</h2><button type="button" onClick={() => setReturnTarget(null)} aria-label="Fermer"><X className="w-5 h-5" /></button></div>
+        <p className="text-[11px] text-gray-400">Remets toujours l’objet dans un lieu public, jamais à domicile : devant une pharmacie, une église, une mosquée, un commissariat… Ne demande ni code, ni pièce d’identité, ni argent.</p>
+        <label className="block text-[10px] text-gray-400">Lieu public où l’objet a été remis</label>
+        <input required minLength={3} maxLength={100} value={returnPlace} onChange={e => setReturnPlace(e.target.value)} placeholder="Ex. devant la pharmacie du Plateau…" className="w-full p-3 rounded-xl bg-black/40 border border-white/10 text-xs" />
+        <label className="block text-[10px] text-gray-400">Comment ça s’est passé ?</label>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setReturnFeedback('OK')} className={'flex-1 py-2.5 rounded-xl text-xs font-black border ' + (returnFeedback === 'OK' ? 'bg-teal-500 text-black border-teal-500' : 'border-white/15 text-gray-300')}>Tout s’est bien passé</button>
+          <button type="button" onClick={() => setReturnFeedback('PROBLEM')} className={'flex-1 py-2.5 rounded-xl text-xs font-black border ' + (returnFeedback === 'PROBLEM' ? 'bg-rose-500 text-black border-rose-500' : 'border-white/15 text-gray-300')}>Il y a eu un souci</button>
+        </div>
+        <button type="submit" disabled={busy} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-black text-xs disabled:opacity-50">{busy ? 'Enregistrement…' : 'Confirmer la restitution'}</button>
+      </form></div>}
+
+      {reportTarget && <div className="fixed inset-0 z-[9001] bg-black/75 flex items-center justify-center p-3"><form onSubmit={submitReport} className="w-full max-w-md rounded-2xl bg-[#141414] p-4 text-white space-y-3 border border-white/15">
+        <div className="flex justify-between items-center"><h2 className="text-sm font-black inline-flex items-center gap-1.5"><Flag className="w-4 h-4 text-rose-400" />Signaler · {reportTarget.title}</h2><button type="button" onClick={() => setReportTarget(null)} aria-label="Fermer"><X className="w-5 h-5" /></button></div>
+        <p className="text-[11px] text-gray-400">Ton signalement est transmis en privé au Fondateur (annonce suspecte, litige, objet non restitué, demande d’argent…).</p>
+        <textarea required minLength={5} maxLength={400} rows={4} value={reportReason} onChange={e => setReportReason(e.target.value)} placeholder="Explique le problème…" className="w-full p-3 rounded-xl bg-black/40 border border-white/10 text-xs" />
+        <button type="submit" disabled={busy} className="w-full py-3 rounded-xl bg-rose-500 text-black font-black text-xs disabled:opacity-50">{busy ? 'Envoi…' : 'Envoyer au Fondateur'}</button>
+      </form></div>}
     </div>
   );
 };
