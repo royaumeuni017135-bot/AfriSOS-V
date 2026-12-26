@@ -178,7 +178,7 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
           </button>
         }
       />
-      <div className="max-w-3xl mx-auto p-4 space-y-4">
+      <div className="max-w-[720px] mx-auto p-4 space-y-4">
 
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-100 light:text-amber-900">
           Ne publie jamais de numéro de téléphone, code secret, pièce d’identité, adresse exacte ou détail permettant de détourner un objet. Les réponses sont transmises en privé.
