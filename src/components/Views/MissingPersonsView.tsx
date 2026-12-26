@@ -32,7 +32,7 @@ import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { CITY_PRESETS } from '../../data/locations';
 import { missingSinceLabel } from '../../utils/missingPosterCanvas';
-import { CommuneAlertCard, FoundWall, PosterButton, ScamWarning, MissingPersonsConfig } from './MissingPersonsExtras';
+import { CommuneAlertCard, FoundWall, PosterButton, ScamWarning, WitnessSafetyTip, MissingPersonsConfig } from './MissingPersonsExtras';
 import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { MissingPersonsTestBar, TestVerdict } from '../founder/MissingPersonsTestBar';
 import { FounderSandboxService } from '../../utils/founderSandbox';
@@ -1618,6 +1618,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             <p className="text-[11px] text-gray-400">
               Ton message sera transmis en privé au déclarant et au Fondateur. Tes coordonnées personnelles ne sont jamais affichées publiquement.
             </p>
+            <WitnessSafetyTip />
             <ScamWarning />
             <input
               type="text"
