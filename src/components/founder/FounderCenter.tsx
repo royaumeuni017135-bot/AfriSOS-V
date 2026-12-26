@@ -891,7 +891,7 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
           <MissingPersonsManager onNotify={(msg) => triggerQuickAction(msg)} />
         </ViewScrollContainer>
         <ViewScrollContainer viewKey="founder-lost-found" isActive={activeTab === 'lost-found'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
-          <LostFoundView onBack={() => setActiveTab('overview')} onNotify={(msg) => triggerQuickAction(msg)} />
+          <LostFoundView isFounderView onNotify={(msg) => triggerQuickAction(msg)} />
         </ViewScrollContainer>
         <ViewScrollContainer viewKey="founder-community-trust" isActive={activeTab === 'community-trust'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
           <CommunityTrustCenter />
