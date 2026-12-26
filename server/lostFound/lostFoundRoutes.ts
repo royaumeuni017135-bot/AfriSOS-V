@@ -63,12 +63,12 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     const district = String(body.district || "").trim().slice(0, 80);
     const eventDate = String(body.eventDate || "").trim().slice(0, 10);
     const placeHint = String(body.placeHint || "").trim().slice(0, 100);
-    if (eventDate && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(eventDate) || eventDate > new Date().toISOString().slice(0, 10))) return res.status(400).json({ success: false, error: "INVALID_EVENT_DATE", message: "La date doit être valide et ne pas être dans le futur." });
+    if (eventDate && (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || eventDate > new Date().toISOString().slice(0, 10))) return res.status(400).json({ success: false, error: "INVALID_EVENT_DATE", message: "La date doit être valide et ne pas être dans le futur." });
     const rawPhotoUrls = Array.isArray(body.photoUrls) ? body.photoUrls.slice(0, 3) : [];
     const photoUrls = rawPhotoUrls.filter((value: unknown) => {
       if (typeof value !== "string" || value.length > 2048) return false;
       try { const url = new URL(value); return url.protocol === "https:" && url.hostname.endsWith(".r2.dev"); } catch { return false; }
-    }) : [];
+    });
     if (rawPhotoUrls.length !== photoUrls.length) return res.status(400).json({ success: false, error: "INVALID_PHOTOS", message: "Les photos doivent provenir du stockage sécurisé AfriSOS." });
     if (!TYPES.has(type) || !CATEGORIES.has(category) || title.length < 3 || description.length < 15 || city.length < 2 || district.length < 2) {
       return res.status(400).json({ success: false, error: "INVALID_ANNOUNCEMENT", message: "Complète le type, la catégorie, le titre, la description, la commune et le quartier." });
