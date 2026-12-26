@@ -2166,7 +2166,7 @@ function MainAppContent() {
               onOpenFamily={() => changeView('family')}
               onOpenServices={() => changeView('services')}
               onOpenMissingPersons={() => changeView('missing-persons')}
-              onOpenLostFound={() => changeView('lost-found')}
+              onOpenLostFound={isSuperFounder ? () => changeView('lost-found') : undefined}
               onOpenCopilot={() => changeView('copilot')}
               onOpenSettings={() => changeView('settings')}
               onOpenHelp={() => changeView('help')}
@@ -3121,7 +3121,7 @@ function MainAppContent() {
         onOpenFamily={() => openViewFromDrawer('family')}
         onOpenServices={() => openViewFromDrawer('services')}
         onOpenMissingPersons={() => openViewFromDrawer('missing-persons')}
-        onOpenLostFound={() => openViewFromDrawer('lost-found')}
+        onOpenLostFound={isSuperFounder ? () => openViewFromDrawer('lost-found') : undefined}
         onOpenCommunityTrust={() => openViewFromDrawer('community-trust')}
         onOpenCopilot={() => openViewFromDrawer('copilot')}
         onOpenDailySummary={() => setIsDailySummaryOpen(true)}
