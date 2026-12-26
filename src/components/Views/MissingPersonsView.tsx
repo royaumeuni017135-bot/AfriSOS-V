@@ -853,12 +853,12 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Carte d'appel à la solidarité et accès direct à la déclaration (bandeau compact) */}
-        <section className="w-full max-w-[560px] mx-auto rounded-2xl border border-[#E8D18D] bg-[#FFF1C9] px-3.5 py-2.5 text-[#171513] shadow-[0_3px_12px_rgba(90,65,10,0.06)]">
+        <section className="w-full max-w-[560px] mx-auto rounded-2xl border-2 border-amber-300/70 bg-amber-500 px-3.5 py-2.5 text-black shadow-[0_3px_12px_rgba(90,65,10,0.15)]">
           <div className="flex items-center gap-2.5">
-            <span className="w-7 h-7 rounded-full bg-[#B8870B] text-white shrink-0 flex items-center justify-center text-sm font-black">!</span>
+            <span className="w-7 h-7 rounded-full bg-black/15 text-black shrink-0 flex items-center justify-center text-sm font-black">!</span>
             <div className="min-w-0 flex-1">
               <h3 className="text-[13px] sm:text-sm font-black leading-tight">Une personne a disparu ?</h3>
-              <p className="text-[10.5px] sm:text-[11px] leading-snug text-[#5B4A1E]">Publiez un avis pour permettre à la communauté de vous aider.</p>
+              <p className="text-[10.5px] sm:text-[11px] leading-snug text-black/70">Publiez un avis pour permettre à la communauté de vous aider.</p>
             </div>
             <InfoBubble variant="icon" title="À quoi sert cette page ?" long testId="missing-page-help" className="shrink-0">
               <p>Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, et de transmettre des informations utiles au déclarant en privé.</p>
