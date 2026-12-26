@@ -117,6 +117,16 @@ const getLocalDateInputMax = (): string => {
   return `${part('year')}-${part('month')}-${part('day')}`;
 };
 
+const getLocalDateTimeInputMax = (): string => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Abidjan',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
+};
+
 const getMissingFreshness = (item: MissingPersonPublicItem): { label: string; tone: string } => {
   const reference = Date.parse(String(item.updatedAt || item.createdAt || ''));
   if (!reference || Number.isNaN(reference)) return { label: 'Date non précisée', tone: 'text-gray-400' };
@@ -411,7 +421,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [wallRefreshKey, setWallRefreshKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
-  const [showPageHelp, setShowPageHelp] = useState(false);
 
   // Formulaire de déclaration
   const [firstNameOrUnknown, setFirstNameOrUnknown] = useState('');
@@ -733,6 +742,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const handleSendTip = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tipTarget) return;
+    if (tipSeenAt && tipSeenAt > getLocalDateTimeInputMax()) {
+      setErrorMsg('La date et l\'heure de l\'observation ne peuvent pas être dans le futur.');
+      return;
+    }
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Connecte-toi pour transmettre une information.');
       return;
@@ -839,29 +852,24 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
-        {/* Carte d'appel à la solidarité et accès direct à la déclaration */}
-        <section className="w-full max-w-[560px] mx-auto rounded-[20px] border border-[#E8D18D] bg-[#FFF1C9] p-3.5 sm:p-4 text-[#171513] shadow-[0_5px_18px_rgba(90,65,10,0.07)]">
-          <div className="flex items-start gap-3">
-            <span className="w-9 h-9 rounded-full bg-[#B8870B] text-white shrink-0 flex items-center justify-center text-lg font-black">!</span>
+        {/* Carte d'appel à la solidarité et accès direct à la déclaration (bandeau compact) */}
+        <section className="w-full max-w-[560px] mx-auto rounded-2xl border border-[#E8D18D] bg-[#FFF1C9] px-3.5 py-2.5 text-[#171513] shadow-[0_3px_12px_rgba(90,65,10,0.06)]">
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-full bg-[#B8870B] text-white shrink-0 flex items-center justify-center text-sm font-black">!</span>
             <div className="min-w-0 flex-1">
-              <h3 className="text-[17px] sm:text-[19px] font-black leading-tight">Une personne a disparu ?</h3>
-              <p className="mt-1 text-[12px] sm:text-sm leading-snug">Publiez un avis pour permettre à la communauté de vous aider.</p>
+              <h3 className="text-[13px] sm:text-sm font-black leading-tight">Une personne a disparu ?</h3>
+              <p className="text-[10.5px] sm:text-[11px] leading-snug text-[#5B4A1E]">Publiez un avis pour permettre à la communauté de vous aider.</p>
             </div>
-          </div>
-          <div className="mt-3 flex justify-end">
-            <button type="button" onClick={() => setShowPageHelp(true)} aria-label="Comment fonctionne cette page ?" title="Comment ça fonctionne ?" className="w-9 h-9 rounded-full border border-[#B8870B] bg-white/70 text-[#6B4E00] flex items-center justify-center font-black text-lg shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B8870B]">?</button>
+            <InfoBubble variant="icon" title="À quoi sert cette page ?" long testId="missing-page-help" className="shrink-0">
+              <p>Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, et de transmettre des informations utiles au déclarant en privé.</p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>Les déclarations sont vérifiées avant leur diffusion publique.</li>
+                <li>Une information doit être précise, sincère et respectueuse de la vie privée.</li>
+                <li>Préviens aussi les autorités compétentes sans attendre : AfriSOS ne remplace pas les secours.</li>
+              </ul>
+            </InfoBubble>
           </div>
         </section>
-        {showPageHelp && (
-          <div className="fixed inset-0 z-[9100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowPageHelp(false)}>
-            <section role="dialog" aria-modal="true" aria-labelledby="missing-page-help-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl bg-[#FFF9E9] text-[#171513] border border-[#D4AF37] p-5 shadow-2xl space-y-3">
-              <div className="flex items-center justify-between gap-3"><h3 id="missing-page-help-title" className="font-black text-base">À quoi sert cette page ?</h3><button type="button" onClick={() => setShowPageHelp(false)} aria-label="Fermer" className="w-8 h-8 rounded-full bg-black/5 font-bold text-lg">×</button></div>
-              <p className="text-sm leading-relaxed">Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, et de transmettre des informations utiles au déclarant en privé.</p>
-              <ul className="list-disc pl-5 text-xs leading-relaxed space-y-1"><li>Les déclarations sont vérifiées avant leur diffusion publique.</li><li>Une information doit être précise, sincère et respectueuse de la vie privée.</li><li>Préviens aussi les autorités compétentes sans attendre : AfriSOS ne remplace pas les secours.</li></ul>
-              <button type="button" onClick={() => { setShowPageHelp(false); handleOpenDeclareTab(); }} className="w-full rounded-xl bg-[#171513] text-white border border-[#D4AF37] py-3 text-xs font-black">Créer un avis de recherche</button>
-            </section>
-          </div>
-        )}
 
         <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
           En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · Urgences <a className="font-bold underline" href="tel:112">112</a>. AfriSOS ne remplace pas les secours.
@@ -875,7 +883,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         )}
 
-                <div className="w-full max-w-[540px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
+                <div className="w-full max-w-[380px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
                   <div className="px-2 py-1.5 text-center border-r border-[#E7D69B]">
                     <FileText className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
                     <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[8px] leading-3 font-medium">Avis actifs</span>
@@ -1620,7 +1628,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white"
             />
             <label className="block text-[10px] text-gray-400">Date et heure approximatives de l'observation (facultatif)</label>
-            <input type="datetime-local" value={tipSeenAt} onChange={(e) => setTipSeenAt(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white" />
+            <input type="datetime-local" value={tipSeenAt} max={getLocalDateTimeInputMax()} onChange={(e) => setTipSeenAt(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white" />
             <textarea
               required
               minLength={10}

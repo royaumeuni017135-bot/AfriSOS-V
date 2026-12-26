@@ -12,6 +12,7 @@ type LostFoundItem = {
   id: string; type: LostFoundType; category: string; title: string; description: string;
   city: string; district: string; createdAt: string | null; updatedAt: string | null;
   status: string; photoUrls?: string[]; tips?: Array<{ id: string; message: string; createdAt?: string | null }>;
+  eventDate?: string; placeHint?: string;
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
