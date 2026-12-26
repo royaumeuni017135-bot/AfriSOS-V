@@ -126,34 +126,90 @@ export const PosterButton: React.FC<{
   getToken: () => Promise<string | null>;
 }> = ({ item, getToken }) => {
   const [busy, setBusy] = useState(false);
-  const make = useCallback(async () => {
-    setBusy(true);
+  const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
+
+  const buildPoster = useCallback(async () => {
+    let photo: ImageBitmap | null = null;
     try {
-      let photo: ImageBitmap | null = null;
-      try {
-        const t = await getToken();
-        const key = item.photoKeys?.[0];
-        if (t && key) {
-          const q = new URLSearchParams({ id: item.id, key });
-          const r = await fetch(`/api/missing-persons/photo-signed-url?${q}`, { headers: { Authorization: `Bearer ${t}` } });
-          const d = await r.json();
-          if (d?.signedUrl) { const img = await fetch(d.signedUrl); photo = await createImageBitmap(await img.blob()); }
+      const token = await getToken();
+      const key = item.photoKeys?.[0];
+      if (token && key) {
+        const query = new URLSearchParams({ id: item.id, key });
+        const response = await fetch(`/api/missing-persons/photo-signed-url?${query}`, { headers: { Authorization: `Bearer ${token}` } });
+        const data = await response.json().catch(() => ({}));
+        if (data?.signedUrl) {
+          const imageResponse = await fetch(data.signedUrl);
+          if (imageResponse.ok) photo = await createImageBitmap(await imageResponse.blob());
         }
-      } catch { photo = null; }
-      const canvas = document.createElement('canvas');
-      drawMissingPoster(canvas, { name: item.firstNameOrUnknown, age: item.approxAge, city: item.city, district: item.district, lastSeenDate: item.lastSeenDate, description: item.description, photo });
-      const blob: Blob | null = await new Promise(res => canvas.toBlob(b => res(b), 'image/png'));
-      if (!blob) return;
-      const file = new File([blob], 'avis-de-recherche.png', { type: 'image/png' });
-      const nav: any = navigator;
-      if (nav.canShare && nav.canShare({ files: [file] })) { await nav.share({ files: [file], text: 'Avis de recherche — AfriSOS' }).catch(() => {}); }
-      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'avis-de-recherche.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-    } finally { setBusy(false); }
+      }
+    } catch { photo = null; }
+
+    const canvas = document.createElement('canvas');
+    drawMissingPoster(canvas, {
+      name: item.firstNameOrUnknown,
+      age: item.approxAge,
+      city: item.city,
+      district: item.district,
+      lastSeenDate: item.lastSeenDate,
+      description: item.description,
+      photo
+    });
+    if (photo && typeof photo.close === 'function') photo.close();
+    const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error("Impossible de générer l'affiche.");
+    setPosterBlob(blob);
+    setPosterUrl(URL.createObjectURL(blob));
   }, [item, getToken]);
+
+  const openPreview = async () => {
+    setBusy(true);
+    try { await buildPoster(); }
+    catch { /* le navigateur conserve le retour visuel du bouton */ }
+    finally { setBusy(false); }
+  };
+
+  const sharePoster = async () => {
+    if (!posterBlob) return;
+    const file = new File([posterBlob], 'avis-de-recherche-afrisos.png', { type: 'image/png' });
+    const nav: any = navigator;
+    if (nav.canShare && nav.canShare({ files: [file] })) {
+      await nav.share({ files: [file], text: 'Avis de recherche — AfriSOS' }).catch(() => {});
+    } else {
+      const url = URL.createObjectURL(posterBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'avis-de-recherche-afrisos.png';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+  };
+
+  useEffect(() => () => { if (posterUrl) URL.revokeObjectURL(posterUrl); }, [posterUrl]);
+
   return (
-    <button onClick={make} disabled={busy} className="py-2 px-3 rounded-xl bg-white/5 light:bg-[#F7F4EC] border border-white/10 light:border-[#E5E0D5] text-gray-200 light:text-[#171513] text-xs font-bold flex items-center gap-1 disabled:opacity-50">
-      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />} Affiche
-    </button>
+    <>
+      <button type="button" onClick={openPreview} disabled={busy} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-[#D8B64C] bg-[#FFF9E9] text-[#5C4404] text-[11px] font-black disabled:opacity-50">
+        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BookOpen className="w-3.5 h-3.5" />}
+        {busy ? 'Préparation…' : "Voir l'affiche complète"}
+      </button>
+      {posterUrl && (
+        <div className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5" onClick={() => setPosterUrl(null)}>
+          <section role="dialog" aria-modal="true" aria-label="Affiche complète de recherche" onClick={event => event.stopPropagation()} className="w-full max-w-sm max-h-[92vh] rounded-2xl bg-[#FAF7F0] p-3 flex flex-col gap-3 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 text-[#171513]">
+              <h3 className="font-black text-sm">Affiche de recherche</h3>
+              <button type="button" onClick={() => setPosterUrl(null)} aria-label="Fermer l'affiche" className="w-9 h-9 rounded-full bg-black/5 text-lg font-bold">×</button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-[#E5DED0] bg-white">
+              <img src={posterUrl} alt={`Affiche de recherche pour ${item.firstNameOrUnknown}`} className="w-full h-auto object-contain" />
+            </div>
+            <button type="button" onClick={sharePoster} className="w-full min-h-[46px] rounded-full bg-[#111111] border-2 border-[#D4AF37] text-white text-sm font-black">
+              <span className="inline-flex items-center justify-center gap-2"><Share2 className="w-4 h-4" />Partager / télécharger l'affiche</span>
+            </button>
+          </section>
+        </div>
+      )}
+    </>
   );
 };
 

@@ -19,11 +19,12 @@ import {
   Loader2,
   Lock,
   X,
-  ImageOff,
   BookOpen,
   Phone,
   RefreshCw,
-  History
+  History,
+  FileText,
+  Eye,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -99,6 +100,15 @@ export const GENDER_LABELS: Record<MissingPersonGender, string> = {
 };
 
 const MISSING_PERSON_PHOTO_ALT = 'Photo de la personne recherchée';
+const MissingPersonSilhouette: React.FC = () => (
+  <div className="w-full h-full min-h-[88px] bg-[#EAE5D9] flex items-end justify-center overflow-hidden" aria-label="Silhouette de la personne recherchée">
+    <svg viewBox="0 0 120 120" className="w-[88%] h-[88%]" role="img" aria-hidden="true">
+      <circle cx="60" cy="38" r="22" fill="#777875" />
+      <path d="M18 116c2-28 18-45 42-45s40 17 42 45" fill="#777875" />
+    </svg>
+  </div>
+);
+
 
 const getLocalDateInputMax = (): string => {
   const now = new Date();
@@ -163,13 +173,8 @@ export const PrivateMissingPersonPhoto: React.FC<{
 
   if (failed) {
     return (
-      <div
-        role="img"
-        aria-label={alt || MISSING_PERSON_PHOTO_ALT}
-        className={`flex flex-col items-center justify-center gap-1.5 bg-[#1F1F23] light:bg-[#EAE5D9] text-gray-400 light:text-[#57524D] text-xs font-medium ${className || ''}`}
-      >
-        <ImageOff className="w-5 h-5 opacity-80" />
-        <span>Photo indisponible</span>
+      <div role="img" aria-label={alt || MISSING_PERSON_PHOTO_ALT} className={`overflow-hidden ${className || ''}`}>
+        <MissingPersonSilhouette />
       </div>
     );
   }
@@ -217,13 +222,8 @@ const MissingPersonPhotoGallery: React.FC<{
 
   if (keys.length === 0) {
     return (
-      <div
-        role="img"
-        aria-label={MISSING_PERSON_PHOTO_ALT}
-        className="w-full aspect-[4/3] rounded-xl bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5] flex flex-col items-center justify-center gap-1.5 text-gray-400 light:text-[#57524D] text-xs font-medium"
-      >
-        <ImageOff className="w-6 h-6 opacity-80" />
-        <span>Aucune photo disponible</span>
+      <div role="img" aria-label={MISSING_PERSON_PHOTO_ALT} className="w-full aspect-square rounded-xl overflow-hidden border border-[#E5DED0]">
+        <MissingPersonSilhouette />
       </div>
     );
   }
@@ -232,7 +232,7 @@ const MissingPersonPhotoGallery: React.FC<{
 
   return (
     <div className="w-full space-y-2">
-      <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5]">
+      <div className="w-full aspect-square rounded-xl overflow-hidden bg-[#1F1F23] light:bg-[#EAE5D9] border border-white/10 light:border-[#E5E0D5]">
         <PrivateMissingPersonPhoto
           missingId={missingId}
           photoKey={primaryKey}
@@ -829,7 +829,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       <PageHeader
         title="Personnes disparues"
         subtitle="Entraide citoyenne vérifiée • Sans adresse précise ni GPS"
-        icon={UserSearch}
         onBack={onBack}
         className="mx-0"
         rightAction={
@@ -838,38 +837,30 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
-        {/* Bandeau obligatoire Police / Secours */}
-        <div className="px-2.5 py-3 sm:p-3.5 rounded-2xl bg-red-500/10 light:bg-red-50 border border-red-500/30 light:border-red-700/30 text-red-100 light:text-red-900 space-y-2">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-red-400 light:text-red-800 shrink-0 mt-0.5" />
-            <p className="text-xs font-bold leading-relaxed">
-              AfriSOS ne remplace pas la police. En cas de disparition, préviens d&apos;abord les autorités.
-            </p>
+        {/* Carte d'appel à la solidarité et accès direct à la déclaration */}
+        <section className="rounded-[22px] border border-[#E8D18D] bg-[#FFF1C9] p-4 sm:p-5 text-[#171513] shadow-[0_5px_18px_rgba(90,65,10,0.07)]">
+          <div className="flex items-start gap-3">
+            <span className="w-10 h-10 rounded-full bg-[#B8870B] text-white shrink-0 flex items-center justify-center text-xl font-black">i</span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-[18px] sm:text-[21px] font-black leading-tight">Une personne a disparu ?</h3>
+              <p className="mt-1 text-[13px] sm:text-base leading-snug">Publiez un avis pour permettre à la communauté de vous aider.</p>
+            </div>
+            <span className="text-[#B8870B] text-3xl leading-none">›</span>
           </div>
-          <div className="flex flex-nowrap items-center justify-between gap-1 sm:gap-2 pt-1">
-            <a
-              href="tel:110"
-              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
-            >
-              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
-              <span>Police : <span className="font-mono">110 / 170</span></span>
-            </a>
-            <a
-              href="tel:180"
-              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
-            >
-              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
-              <span>Pompiers : <span className="font-mono">180</span></span>
-            </a>
-            <a
-              href="tel:112"
-              className="flex-auto min-w-0 inline-flex items-center justify-center gap-0.5 min-[390px]:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-[8.5px] min-[380px]:text-[9.5px] min-[410px]:text-[10.5px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap text-red-200 light:text-red-900"
-            >
-              <PhoneCall className="w-2.5 h-2.5 min-[390px]:w-3 min-[390px]:h-3 shrink-0" />
-              <span>Urgences : <span className="font-mono">112</span></span>
-            </a>
-          </div>
-        </div>
+          <button
+            type="button"
+            onClick={handleOpenDeclareTab}
+            aria-label="Signaler une disparition"
+            className="mt-4 w-full min-h-[54px] rounded-full border-2 border-[#D4AF37] bg-[#171513] text-white flex items-center justify-center gap-2.5 px-3 shadow-[0_4px_12px_rgba(0,0,0,0.16)] active:scale-[0.99]"
+          >
+            <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] flex items-center justify-center text-[22px] leading-none font-bold shrink-0">+</span>
+            <span className="text-white text-[14px] sm:text-base font-extrabold leading-tight">Signaler une disparition</span>
+          </button>
+        </section>
+
+        <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
+          En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · Urgences <a className="font-bold underline" href="tel:112">112</a>. AfriSOS ne remplace pas les secours.
+        </p>
 
         {!isGuest && firebaseUser && (
           <div className="flex justify-end">
@@ -879,15 +870,22 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         )}
 
-                <div className="grid grid-cols-3 gap-2" data-testid="missing-summary">
-                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
-                    <strong className="block text-lg font-black">{items.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Avis actifs</span>
+                <div className="grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
+                  <div className="px-2 py-1.5 text-center border-r border-[#E7D69B]">
+                    <FileText className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
+                    <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[8px] leading-3 font-medium">Avis actifs</span>
                   </div>
-                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
-                    <strong className="block text-lg font-black">{myItems.length}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Mes fiches</span>
+                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
+                    <CheckCircle2 className="w-4 h-4 mx-auto mb-0.5 text-emerald-600" />
+                    <strong className="block text-base leading-4 font-black text-emerald-700">{foundCount}</strong><span className="text-[9px] leading-3 font-medium">Retrouvées</span>
                   </div>
-                  <div className="rounded-xl border border-white/10 light:border-[#E5E0D5] bg-white/5 light:bg-white p-2 text-center">
-                    <strong className="block text-lg font-black text-emerald-300">{foundCount}</strong><span className="text-[9px] text-gray-400 light:text-[#6B6661]">Retrouvées</span>
+                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
+                    <UserSearch className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
+                    <strong className="block text-lg leading-5 font-black">{followedIds.length}</strong><span className="text-[9px] leading-3 font-medium">Suivies</span>
+                  </div>
+                  <div className="px-2 py-1.5 text-center">
+                    <MapPin className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
+                    <strong className="block text-[12px] leading-4 font-black truncate">{cityFilter || defaultCity || 'Zone principale'}</strong><span className="text-[9px] leading-3 font-medium">Zone active</span>
                   </div>
                 </div>
 
@@ -969,6 +967,21 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     onNotify={onNotify}
                   />
                 )}
+                <div id="missing-persons-list" className="flex items-center justify-between gap-2 pt-1 scroll-mt-20">
+                  <h2 className="text-[19px] sm:text-xl font-black text-[#171513] light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('public');
+                      setFilters({ ...DEFAULT_MISSING_FILTERS });
+                      setCityFilter('');
+                      window.requestAnimationFrame(() => document.getElementById('missing-persons-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                    }}
+                    className="shrink-0 px-3 py-2 rounded-full border border-[#D4AF37] bg-[#FFFCF4] text-[#171513] text-[10px] sm:text-xs font-bold"
+                  >
+                    Voir tous les avis →
+                  </button>
+                </div>
                 <CommuneAlertCard cfg={cfg} getToken={getToken} onNotify={onNotify} simulate={isTestMode} />
 
                 <div className="flex items-center gap-2">
@@ -1038,76 +1051,49 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     {shownItems.map((item) => (
                       <div
                         key={item.id}
-                        className="p-4 rounded-2xl bg-white/5 light:bg-white border border-white/10 light:border-[#E5E0D5] space-y-3"
+                        className="p-3.5 sm:p-4 rounded-[22px] bg-white light:bg-white text-[#171513] border border-[#E8E3D9] shadow-[0_5px_18px_rgba(35,25,5,0.07)] space-y-3"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <span className="inline-block text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 light:bg-amber-100 text-amber-100 light:text-[#6B4200] border border-amber-400/40 light:border-amber-700/40 mb-1">
-                              {CATEGORY_LABELS[item.category] || item.category}
-                            </span>
-                            <h3 className="text-base font-black">
-                              {item.firstNameOrUnknown} • {item.approxAge}
-                            </h3>
-                            <p className="text-xs text-gray-400 light:text-[#57524D]">
-                              Sexe : {GENDER_LABELS[item.gender] || item.gender}
-                            </p>
+                        <div className="grid grid-cols-[104px_minmax(0,1fr)] sm:grid-cols-[132px_minmax(0,1fr)] gap-3">
+                          <div className="relative">
+                            <div className="aspect-square rounded-[16px] overflow-hidden bg-[#EAE5D9] border border-[#E5DED0]">
+                              <MissingPersonPhotoGallery
+                                missingId={item.id}
+                                photoKeys={item.photoKeys}
+                                getToken={getToken}
+                                onOpenViewer={setViewerPhotoSrc}
+                              />
+                            </div>
+                            <span className="absolute top-0 right-0 rounded-bl-xl bg-[#171513] text-white px-1.5 py-1 text-[8px] font-black">AFRISOS</span>
                           </div>
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 light:bg-emerald-100 text-emerald-100 light:text-[#0F5132] border border-emerald-400/40 light:border-emerald-700/35">
-                            VÉRIFIÉ
-                          </span>
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="flex items-start justify-between gap-1">
+                              <div className="min-w-0">
+                                <h3 className="text-[15px] sm:text-base font-black leading-tight truncate">{item.firstNameOrUnknown}</h3>
+                                <p className="text-[10px] text-[#6B6661]">{CATEGORY_LABELS[item.category] || item.category} · {GENDER_LABELS[item.gender] || item.gender}</p>
+                              </div>
+                              <button type="button" onClick={() => handleShareMissing(item)} className="shrink-0 px-2.5 py-2 rounded-full border border-[#E7E1D5] bg-[#FAF8F2] text-[10px] font-bold">Partager</button>
+                            </div>
+                            <div className="space-y-1 text-[11px] sm:text-xs text-[#34302B]">
+                              <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 shrink-0" />{item.city}, {item.district}</span>
+                              <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 shrink-0" />Disparu(e) le {new Date(item.lastSeenDate).toLocaleDateString('fr-FR')}</span>
+                            </div>
+                            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                              item.status === 'FOUND' ? 'bg-emerald-100 text-emerald-800' : 'bg-[#FFF0C5] text-[#805B00]'
+                            }`}>
+                              {item.status === 'FOUND' ? <CheckCircle2 className="w-3 h-3" /> : <span className="w-2 h-2 rounded-full bg-[#C18B00]" />}
+                              {item.status === 'FOUND' ? 'Retrouvée' : 'Recherche en cours'}
+                            </span>
+                          </div>
                         </div>
-
-                        <MissingPersonPhotoGallery
-                          missingId={item.id}
-                          photoKeys={item.photoKeys}
-                          getToken={getToken}
-                          onOpenViewer={setViewerPhotoSrc}
-                        />
-
-                        <p className="text-xs text-gray-200 light:text-[#171513] leading-relaxed">
-                          {item.description}
-                        </p>
-
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-400">
-                          <span className={getMissingFreshness(item).tone + ' font-semibold'}>{getMissingFreshness(item).label}</span>
-                          {item.updatedAt && <span>Mis à jour : {new Date(item.updatedAt).toLocaleDateString('fr-FR')}</span>}
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                            {item.city} — {item.district}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                            Vu(e) le : {item.lastSeenDate}
-                          </span>
-                          <span className="font-bold text-red-300 light:text-red-800">{missingSinceLabel(item.lastSeenDate)}</span>
-                          {item.policeReportFiled && (
-                            <span className="px-2 py-0.5 rounded bg-sky-500/15 light:bg-sky-100 text-sky-100 light:text-sky-950 border border-sky-400/40 light:border-sky-700/35 text-[10px] font-bold">Plainte déposée</span>
-                          )}
+                        <div className="flex items-center justify-between gap-2 border-t border-[#EEE8DC] pt-2">
+                          <button onClick={() => setDetailItem(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><Eye className="w-4 h-4" />Consulter la fiche</button>
+                          <span className="w-px h-7 bg-[#D8B64C]" />
+                          <button onClick={() => handleOpenTipModal(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><MapPin className="w-4 h-4" />J&apos;ai une information</button>
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 light:border-[#E5E0D5]">
-                          <button
-                            onClick={() => handleOpenTipModal(item)}
-                            className="flex-1 py-2 px-3 rounded-xl bg-[#D4AF37]/15 light:bg-[#D4AF37]/20 border border-[#D4AF37]/40 light:border-[#A98720]/50 text-[#E6C65A] light:text-[#5C4404] text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-[#D4AF37]/25"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            Je l&apos;ai vu(e) / j&apos;ai une info
-                          </button>
-                          <button
-                            onClick={() => setDetailItem(item)}
-                            className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-bold min-h-[36px]"
-                          >
-                            Voir la fiche
-                          </button>
-                          <button
-                            onClick={() => handleOpenReportModal(item)}
-                            className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-gray-400 hover:text-red-400 text-xs font-bold flex items-center gap-1"
-                          >
-                            <Flag className="w-3.5 h-3.5" />
-                            Signaler cette fiche
-                          </button>
+                        <div className="flex justify-end pt-1">
                           {cfg.posterEnabled && <PosterButton item={item} getToken={getToken} />}
                         </div>
+                        {item.policeReportFiled && <p className="text-[9px] text-[#5F6D79]">Plainte déposée</p>}
                       </div>
                     ))}
                   </div>

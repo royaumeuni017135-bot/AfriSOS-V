@@ -51,7 +51,19 @@ export function drawMissingPoster(canvas: HTMLCanvasElement, d: PosterData): voi
     ctx.restore();
     ctx.strokeStyle = '#B91C1C'; ctx.lineWidth = 8; ctx.strokeRect((W - pw) / 2, y, pw, ph);
     y += ph + 60;
-  } else { y += 40; }
+  } else {
+    const pw = 560, ph = 560, px = (W - pw) / 2;
+    ctx.fillStyle = '#EAE5D9'; ctx.fillRect(px, y, pw, ph);
+    ctx.fillStyle = '#777875';
+    ctx.beginPath(); ctx.arc(W / 2, y + 190, 92, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(px + 55, y + ph);
+    ctx.bezierCurveTo(px + 75, y + 365, px + 165, y + 300, W / 2, y + 300);
+    ctx.bezierCurveTo(px + 395, y + 300, px + 485, y + 365, px + 505, y + ph);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#D4AF37'; ctx.lineWidth = 8; ctx.strokeRect(px, y, pw, ph);
+    y += ph + 60;
+  }
   ctx.fillStyle = '#111111'; ctx.font = '900 64px sans-serif';
   ctx.fillText(`${d.name}${d.age ? ' — ' + d.age : ''}`.slice(0, 40), W / 2, y); y += 56;
   ctx.fillStyle = '#B91C1C'; ctx.font = 'bold 38px sans-serif';
