@@ -111,9 +111,9 @@ const MissingPersonSilhouette: React.FC = () => (
 
 
 const getLocalDateInputMax = (): string => {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Abidjan', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
 };
 
 const getMissingFreshness = (item: MissingPersonPublicItem): { label: string; tone: string } => {
@@ -410,6 +410,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [wallRefreshKey, setWallRefreshKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [showPageHelp, setShowPageHelp] = useState(false);
 
   // Formulaire de déclaration
   const [firstNameOrUnknown, setFirstNameOrUnknown] = useState('');
@@ -838,24 +839,28 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Carte d'appel à la solidarité et accès direct à la déclaration */}
-        <section className="rounded-[22px] border border-[#E8D18D] bg-[#FFF1C9] p-4 sm:p-5 text-[#171513] shadow-[0_5px_18px_rgba(90,65,10,0.07)]">
+        <section className="w-full max-w-[560px] mx-auto rounded-[20px] border border-[#E8D18D] bg-[#FFF1C9] p-3.5 sm:p-4 text-[#171513] shadow-[0_5px_18px_rgba(90,65,10,0.07)]">
           <div className="flex items-start gap-3">
-            <span className="w-10 h-10 rounded-full bg-[#B8870B] text-white shrink-0 flex items-center justify-center text-xl font-black">i</span>
+            <span className="w-9 h-9 rounded-full bg-[#B8870B] text-white shrink-0 flex items-center justify-center text-lg font-black">!</span>
             <div className="min-w-0 flex-1">
-              <h3 className="text-[18px] sm:text-[21px] font-black leading-tight">Une personne a disparu ?</h3>
-              <p className="mt-1 text-[13px] sm:text-base leading-snug">Publiez un avis pour permettre à la communauté de vous aider.</p>
+              <h3 className="text-[17px] sm:text-[19px] font-black leading-tight">Une personne a disparu ?</h3>
+              <p className="mt-1 text-[12px] sm:text-sm leading-snug">Publiez un avis pour permettre à la communauté de vous aider.</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleOpenDeclareTab}
-            aria-label="Signaler une disparition"
-            className="mt-4 w-full min-h-[54px] rounded-full border-2 border-[#D4AF37] bg-[#171513] text-white flex items-center justify-center gap-2.5 px-3 shadow-[0_4px_12px_rgba(0,0,0,0.16)] active:scale-[0.99]"
-          >
-            <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] flex items-center justify-center text-[22px] leading-none font-bold shrink-0">+</span>
-            <span className="text-white text-[14px] sm:text-base font-extrabold leading-tight">Signaler une disparition</span>
-          </button>
+          <div className="mt-3 flex justify-end">
+            <button type="button" onClick={() => setShowPageHelp(true)} aria-label="Comment fonctionne cette page ?" title="Comment ça fonctionne ?" className="w-9 h-9 rounded-full border border-[#B8870B] bg-white/70 text-[#6B4E00] flex items-center justify-center font-black text-lg shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B8870B]">?</button>
+          </div>
         </section>
+        {showPageHelp && (
+          <div className="fixed inset-0 z-[9100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowPageHelp(false)}>
+            <section role="dialog" aria-modal="true" aria-labelledby="missing-page-help-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl bg-[#FFF9E9] text-[#171513] border border-[#D4AF37] p-5 shadow-2xl space-y-3">
+              <div className="flex items-center justify-between gap-3"><h3 id="missing-page-help-title" className="font-black text-base">À quoi sert cette page ?</h3><button type="button" onClick={() => setShowPageHelp(false)} aria-label="Fermer" className="w-8 h-8 rounded-full bg-black/5 font-bold text-lg">×</button></div>
+              <p className="text-sm leading-relaxed">Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, et de transmettre des informations utiles au déclarant en privé.</p>
+              <ul className="list-disc pl-5 text-xs leading-relaxed space-y-1"><li>Les déclarations sont vérifiées avant leur diffusion publique.</li><li>Une information doit être précise, sincère et respectueuse de la vie privée.</li><li>Préviens aussi les autorités compétentes sans attendre : AfriSOS ne remplace pas les secours.</li></ul>
+              <button type="button" onClick={() => { setShowPageHelp(false); handleOpenDeclareTab(); }} className="w-full rounded-xl bg-[#171513] text-white border border-[#D4AF37] py-3 text-xs font-black">Créer un avis de recherche</button>
+            </section>
+          </div>
+        )}
 
         <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
           En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · Urgences <a className="font-bold underline" href="tel:112">112</a>. AfriSOS ne remplace pas les secours.
@@ -869,7 +874,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         )}
 
-                <div className="w-full max-w-[620px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
+                <div className="w-full max-w-[540px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
                   <div className="px-2 py-1.5 text-center border-r border-[#E7D69B]">
                     <FileText className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
                     <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[8px] leading-3 font-medium">Avis actifs</span>
