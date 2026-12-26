@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { PageHeader } from '../Navigation/PageHeader';
+import { InfoBubble } from '../ui/InfoBubble';
 import {
   UserSearch,
   PhoneCall,
