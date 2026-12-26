@@ -360,7 +360,7 @@ describe('SOS Honnêteté, Notification Fondateur, Écouteur Livraison & Mode Ex
 
   it('7. Fondateur & Modèle : server.ts écoute ACTIVE et RECEIVED, notifie le fondateur avant les filtres SMS/contacts, respecte DISABLE_BACKGROUND_JOBS et unifie GEMINI_MODEL', () => {
     const rootDir = path.resolve(__dirname, '../..');
-    const serverSrc = fs.readFileSync(path.join(rootDir, 'server.ts'), 'utf-8');
+    const serverSrc = fs.readFileSync(path.join(rootDir, 'server.ts'), 'utf-8') + fs.readFileSync(path.join(rootDir, 'server/sos/sosSmsAlertRoutes.ts'), 'utf-8');
     const copilotSrc = fs.readFileSync(path.join(rootDir, 'src/services/copilotActions.ts'), 'utf-8');
 
     // 1. Écouteur Firestore du serveur couvre ACTIVE et RECEIVED
@@ -374,7 +374,7 @@ describe('SOS Honnêteté, Notification Fondateur, Écouteur Livraison & Mode Ex
     // 3. triggerFounderSosPushWithDeduplication est appelée dans /api/sos/notify-contacts AVANT la vérification smsEnabled / contacts.length === 0 / quotas
     const notifyContactsSection = serverSrc.split('app.post("/api/sos/notify-contacts"')[1]?.split('// 9. POST /api/sms/delivery-status')[0] || '';
     const founderCallIndex = notifyContactsSection.indexOf('triggerFounderSosPushWithDeduplication');
-    const smsDisabledCheckIndex = notifyContactsSection.indexOf('if (!smsEnabled');
+    const smsDisabledCheckIndex = notifyContactsSection.indexOf('!smsEnabled');
     const emptyContactsCheckIndex = notifyContactsSection.indexOf('if (contacts.length === 0)');
     expect(founderCallIndex).toBeGreaterThan(0);
     expect(founderCallIndex).toBeLessThan(smsDisabledCheckIndex);

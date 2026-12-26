@@ -32,7 +32,7 @@ const TRUST_RECALC_INTERVAL_MS = 60 * 60 * 1000;
 const TRUST_RECALC_MAX_AUTHORS_PER_PASS = 200;
 
 export function registerTrustRoutes(app: express.Application, deps: any) {
-  const { adminDb, FOUNDER_UID, authenticateFirebaseRequest, getFounderUids, consumeFirestoreRateLimit, isBackgroundJobsDisabled } = deps;
+  const { FOUNDER_UID, authenticateFirebaseRequest, getFounderUids, consumeFirestoreRateLimit, isBackgroundJobsDisabled } = deps;
 const inMemoryTrustIncidents = new Map<string, Record<string, any>>();
 const inMemoryUserTrustStore = new Map<string, UserTrustRecord>();
 
@@ -87,7 +87,7 @@ async function computeUserTrust(
   const nowIso = new Date(nowMs).toISOString();
   const todayDateKey = nowIso.slice(0, 10); // YYYY-MM-DD (UTC)
   const windowStartMs = nowMs - TRUST_WINDOW_MS;
-  const targetDb = options?.db !== undefined ? options.db : adminDb;
+  const targetDb = options?.db !== undefined ? options.db : deps.getAdminDb();
   const shouldPersist = options?.persist !== false;
 
   // 1. Récupération des signalements de l'auteur
@@ -310,7 +310,7 @@ async function runUserTrustPeriodicRecalculation(options?: {
     return { processedAuthors: 0, skipped: true };
   }
 
-  const targetDb = options?.db !== undefined ? options.db : adminDb;
+  const targetDb = options?.db !== undefined ? options.db : deps.getAdminDb();
   if (!targetDb && inMemoryTrustIncidents.size === 0) {
     return { processedAuthors: 0, skipped: true };
   }
@@ -415,8 +415,8 @@ async function handleGetMyTrust(req: express.Request, res: express.Response) {
 
     if (inMemoryUserTrustStore.has(uid)) {
       record = inMemoryUserTrustStore.get(uid) || null;
-    } else if (adminDb && !process.env.VITEST) {
-      const snap = await adminDb.collection("userTrust").doc(uid).get();
+    } else if (deps.getAdminDb() && !process.env.VITEST) {
+      const snap = await deps.getAdminDb().collection("userTrust").doc(uid).get();
       if (snap.exists) {
         record = snap.data() as UserTrustRecord;
       }
@@ -463,12 +463,12 @@ app.get("/api/trust/public/:uid", async (req, res) => {
     if (targetUid === FOUNDER_UID) {
       return res.json({ exists: true, founder: true, reliability: 99, communityPct: 99, confirmedCount: null, contestedCount: null, reportsCount: null });
     }
-    if (!adminDb) return res.json({ exists: false });
+    if (!deps.getAdminDb()) return res.json({ exists: false });
     try {
       const rl = await consumeFirestoreRateLimit({ scope: "trust_public", subject: authUser.uid, max: 120, windowMs: 60 * 60 * 1000 } as any);
       if (!rl.allowed) return res.status(429).json({ error: "Trop de demandes." });
     } catch { /* anti-abus indisponible : on continue sans bloquer la lecture */ }
-    const snap = await adminDb.collection("userTrust").doc(targetUid).get();
+    const snap = await deps.getAdminDb().collection("userTrust").doc(targetUid).get();
     if (!snap.exists) return res.json({ exists: false });
     const r = snap.data() as UserTrustRecord;
     const reports = typeof r.reportsCount === "number" ? r.reportsCount : null;
@@ -522,8 +522,8 @@ async function handleGetAdminUserTrust(req: express.Request, res: express.Respon
     let record: UserTrustRecord | null = null;
     if (inMemoryUserTrustStore.has(targetUid)) {
       record = inMemoryUserTrustStore.get(targetUid) || null;
-    } else if (adminDb && !process.env.VITEST) {
-      const snap = await adminDb.collection("userTrust").doc(targetUid).get();
+    } else if (deps.getAdminDb() && !process.env.VITEST) {
+      const snap = await deps.getAdminDb().collection("userTrust").doc(targetUid).get();
       if (snap.exists) {
         record = snap.data() as UserTrustRecord;
       }
@@ -594,8 +594,8 @@ async function handleMarkIncidentFalse(req: express.Request, res: express.Respon
     let found = false;
 
     // Mise à jour Firestore Admin SDK si disponible
-    if (adminDb && !process.env.VITEST) {
-      const incRef = adminDb.collection("incidents").doc(incidentId);
+    if (deps.getAdminDb() && !process.env.VITEST) {
+      const incRef = deps.getAdminDb().collection("incidents").doc(incidentId);
       const incSnap = await incRef.get();
       if (!incSnap.exists) {
         res.status(404).json({ error: "Signalement introuvable." });
@@ -628,7 +628,7 @@ async function handleMarkIncidentFalse(req: express.Request, res: express.Respon
       });
     }
 
-    if (!found && process.env.VITEST && !adminDb) {
+    if (!found && process.env.VITEST && !deps.getAdminDb()) {
       res.status(404).json({ error: "Signalement introuvable." });
       return;
     }

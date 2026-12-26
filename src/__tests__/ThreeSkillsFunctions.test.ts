@@ -4,7 +4,8 @@ import { INITIAL_SKILL_TREE } from '../types/raphaelProgress';
 
 const server = fs.readFileSync('server.ts', 'utf8');
 const copilotRoute = fs.readFileSync('server/copilot/copilotQueryRoute.ts', 'utf8');
-const source = `${server}\n${copilotRoute}`;
+const engineRoutes = fs.readFileSync('server/engine/adminEngineRoutes.ts', 'utf8');
+const source = `${server}\n${copilotRoute}\n${engineRoutes}`;
 
 describe('Les 3 compétences ont une vraie fonction', () => {
   it('Carte de chaleur : outil getZoneHeat déclaré, branché et exécuté', () => {

@@ -3,7 +3,7 @@ import crypto from "crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 
 export function registerBadgeRoutes(app: express.Application, deps: any) {
-  const { adminDb, adminAuth, authenticateFirebaseRequest, FOUNDER_UID, SERVER_ALL_BADGES, FieldValue, getGeminiClient, ThinkingLevel } = deps;
+  const { adminAuth, authenticateFirebaseRequest, FOUNDER_UID, SERVER_ALL_BADGES, FieldValue, getGeminiClient, ThinkingLevel } = deps;
 // ============================================================================
 // GESTION SOUVERAINE DES BADGES CITIYENS (Attribution & Célébration serveur)
 // ============================================================================
@@ -83,8 +83,8 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
 
     if (isVitest && inMemoryBadgeUsers.has(uid)) {
       userData = inMemoryBadgeUsers.get(uid);
-    } else if (adminDb) {
-      userRef = adminDb.collection("users").doc(uid);
+    } else if (deps.getAdminDb()) {
+      userRef = deps.getAdminDb().collection("users").doc(uid);
       const snap = await userRef.get();
       if (snap.exists) {
         userData = snap.data();
@@ -126,9 +126,9 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
     if (!isVitest) {
       // ----------------- MODE PRODUCTION (Admin SDK uniquement) -----------------
 
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
-          const trustSnap = await adminDb.collection("userTrust").doc(uid).get();
+          const trustSnap = await deps.getAdminDb().collection("userTrust").doc(uid).get();
           const tv = trustSnap.exists ? trustSnap.data()?.score : null;
           if (typeof tv === "number") trustScore = tv;
         } catch (trustErr: any) {
@@ -137,12 +137,12 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
       }
 
       // A. Signalements réels (incidents où authorId == uid)
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
           // Seuls les signalements non rejetés comptent : sans ce filtre, créer 25 faux
           // signalements suffirait à débloquer un badge « validés ». Filtrage en mémoire
           // (pas d'index composite requis), borné à 500 documents.
-          const incSnap = await adminDb.collection("incidents")
+          const incSnap = await deps.getAdminDb().collection("incidents")
             .where("authorId", "==", uid)
             .select("confidenceStatus")
             .limit(500)
@@ -158,9 +158,9 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
       }
 
       // B. Confirmations réelles (incidents où confirmerIds contient uid et authorId != uid)
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
-          const confSnap = await adminDb.collection("incidents")
+          const confSnap = await deps.getAdminDb().collection("incidents")
             .where("confirmerIds", "array-contains", uid)
             .get();
           // Ne compter que les confirmations sur les signalements d'autres citoyens (authorId != uid)
@@ -187,9 +187,9 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
       }
 
       // D. Publications citoyennes réelles (publications où authorId == uid)
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
-          const pubSnap = await adminDb.collection("publications").where("authorId", "==", uid).count().get();
+          const pubSnap = await deps.getAdminDb().collection("publications").where("authorId", "==", uid).count().get();
           publicationsCount = pubSnap.data().count;
         } catch (e) {
           console.warn("[POST /api/badges/check] Erreur count publications:", e);
@@ -197,9 +197,9 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
       }
 
       // E. Signalements d'arnaques validés (scamReports où reporterId == uid et status == 'VALIDATED')
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
-          const scamSnap = await adminDb.collection("scamReports")
+          const scamSnap = await deps.getAdminDb().collection("scamReports")
             .where("reporterId", "==", uid)
             .where("status", "==", "VALIDATED")
             .count().get();
@@ -210,9 +210,9 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
       }
 
       // F. Demandes de service / entraide (serviceRequests où userId == uid)
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
-          const srvSnap = await adminDb.collection("serviceRequests").where("userId", "==", uid).count().get();
+          const srvSnap = await deps.getAdminDb().collection("serviceRequests").where("userId", "==", uid).count().get();
           serviceRequestsCount = srvSnap.data().count;
         } catch (e) {
           console.warn("[POST /api/badges/check] Erreur count serviceRequests:", e);
@@ -220,9 +220,9 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
       }
 
       // G. Partages de position en direct (sharedLocations où userId == uid)
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
-          const locSnap = await adminDb.collection("sharedLocations").where("userId", "==", uid).count().get();
+          const locSnap = await deps.getAdminDb().collection("sharedLocations").where("userId", "==", uid).count().get();
           sharedLocationsCount = locSnap.data().count;
         } catch (e) {
           console.warn("[POST /api/badges/check] Erreur count sharedLocations:", e);
@@ -231,9 +231,9 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
 
       // H. Progression Raphaël : SEUL `level` est protégé par firestore.rules
       // conditionsProgress n'étant pas protégé par les règles Firestore, raphaelCheckins n'est PAS lu.
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
-          const raphSnap = await adminDb.collection("users").doc(uid).collection("raphaelProgress").doc("state").get();
+          const raphSnap = await deps.getAdminDb().collection("users").doc(uid).collection("raphaelProgress").doc("state").get();
           if (raphSnap.exists) {
             const rData = raphSnap.data() as any;
             if (typeof rData?.level === "number") {
@@ -246,9 +246,9 @@ async function handleCheckBadges(req: express.Request, res: express.Response): P
       }
 
       // I. Distinctions du Fondateur : collection serveur sécurisée badgeGrants/{uid} UNIQUEMENT
-      if (adminDb) {
+      if (deps.getAdminDb()) {
         try {
-          const grantSnap = await adminDb.collection("badgeGrants").doc(uid).get();
+          const grantSnap = await deps.getAdminDb().collection("badgeGrants").doc(uid).get();
           if (grantSnap.exists) {
             const gData = grantSnap.data() as any;
             if (Array.isArray(gData?.grantedBadgeIds)) {
@@ -465,8 +465,8 @@ async function handleCelebrateBadge(req: express.Request, res: express.Response)
 
     if (isVitest && inMemoryBadgeUsers.has(uid)) {
       userData = inMemoryBadgeUsers.get(uid);
-    } else if (adminDb) {
-      userRef = adminDb.collection("users").doc(uid);
+    } else if (deps.getAdminDb()) {
+      userRef = deps.getAdminDb().collection("users").doc(uid);
       const snap = await userRef.get();
       if (snap.exists) userData = snap.data();
     }
@@ -554,8 +554,8 @@ async function handleAdminGrantBadge(req: express.Request, res: express.Response
     let targetRef: any = null;
     if (isVitest && inMemoryBadgeUsers.has(targetUid)) {
       targetUserData = inMemoryBadgeUsers.get(targetUid);
-    } else if (adminDb) {
-      targetRef = adminDb.collection("users").doc(targetUid);
+    } else if (deps.getAdminDb()) {
+      targetRef = deps.getAdminDb().collection("users").doc(targetUid);
       const snap = await targetRef.get();
       if (snap.exists) targetUserData = snap.data();
     }
@@ -589,8 +589,8 @@ async function handleAdminGrantBadge(req: express.Request, res: express.Response
     }
 
     // 1. Écriture dans la collection serveur sécurisée badgeGrants/{targetUid}
-    if (adminDb && !isVitest) {
-      await adminDb.collection("badgeGrants").doc(targetUid).set({
+    if (deps.getAdminDb() && !isVitest) {
+      await deps.getAdminDb().collection("badgeGrants").doc(targetUid).set({
         grantedBadgeIds: FieldValue.arrayUnion(badgeId),
         updatedAt: FieldValue.serverTimestamp(),
         grantedBy: authUser.uid

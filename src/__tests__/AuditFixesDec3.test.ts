@@ -7,7 +7,7 @@ const read = (p: string): string => fs.readFileSync(path.resolve(__dirname, '../
 
 describe('Audit du 3 décembre : corrections', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/badges/badgeRoutes.ts', 'utf8');
   const modal = fs.readFileSync('src/components/SecurityPackModal.tsx', 'utf8');
 
   it('un commentaire ne peut pas être créé déjà épinglé ou déjà aimé (hors fondateur)', () => {

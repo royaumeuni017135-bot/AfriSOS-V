@@ -967,7 +967,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   />
                 )}
                 <div id="missing-persons-list" className="flex items-center justify-between gap-2 pt-1 scroll-mt-20">
-                  <h2 className="text-[19px] sm:text-xl font-black text-[#171513] light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
+                  <h2 className="text-[19px] sm:text-xl font-black text-white light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
                   <button
                     type="button"
                     onClick={() => {
@@ -1579,6 +1579,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
               </button>
               <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager</button>
+              <button type="button" onClick={() => { const it = detailItem; setDetailItem(null); handleOpenReportModal(it); }} aria-label="Signaler cette fiche" className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold inline-flex items-center gap-1.5"><Flag className="w-3.5 h-3.5" />Signaler</button>
               <button
                 type="button"
                 onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}

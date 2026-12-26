@@ -6,7 +6,7 @@ import crypto from "crypto";
  * restent inchangés; les dépendances sont injectées depuis le serveur principal.
  */
 export function registerSosSmsAlertRoutes(app: express.Express, deps: Record<string, any>) {
-  const { authenticateFirebaseRequest, adminDb, triggerFounderSosPushWithDeduplication, isFounderSender, getOrangeAuth, smsBlockedReason, decryptTrustedContactPhone, hashPhoneNumberForContact, reserveSosRecipientNotificationSlot, notifyVerifiedAfriSosContactsInAppAndPush, userMessageFor, isBackgroundJobsDisabled, evaluateFirestoreRateLimitWindow, Timestamp, FieldValue, OrangeSmsProvider, HttpSmsProvider, EmptySmsProvider, buildSosSmsPositionText, cleanSmsText, sendSmsGuarded, normalizePhoneNumber, maskPhoneNumberForContact, getFounderUids, buildSmsProvider, publicErrorMessage } = deps;
+  const { authenticateFirebaseRequest, triggerFounderSosPushWithDeduplication, isFounderSender, getOrangeAuth, smsBlockedReason, decryptTrustedContactPhone, hashPhoneNumberForContact, reserveSosRecipientNotificationSlot, notifyVerifiedAfriSosContactsInAppAndPush, userMessageFor, isBackgroundJobsDisabled, evaluateFirestoreRateLimitWindow, Timestamp, FieldValue, OrangeSmsProvider, HttpSmsProvider, EmptySmsProvider, buildSosSmsPositionText, cleanSmsText, sendSmsGuarded, normalizePhoneNumber, maskPhoneNumberForContact, getFounderUids, buildSmsProvider, publicErrorMessage } = deps;
 
 // 8. POST /api/sos/notify-contacts (Phase B Full Server-Side Envoi)
 let handleSosNotifyContacts: (req: express.Request, res: express.Response) => Promise<void>;
@@ -26,13 +26,13 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
   }
 
   try {
-    if (!adminDb) {
+    if (!deps.getAdminDb()) {
       res.status(500).json({ error: "Base de données non disponible." });
       return;
     }
 
     // 1. Fetch the SOS Alert to verify ownership
-    const sosDocRef = adminDb.collection("sosAlerts").doc(sosId);
+    const sosDocRef = deps.getAdminDb().collection("sosAlerts").doc(sosId);
     const sosSnap = await sosDocRef.get();
     if (!sosSnap.exists) {
       res.status(404).json({ error: "Alerte SOS introuvable." });
@@ -65,7 +65,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const apiKeyEnv = process.env.SMS_API_KEY;
     const senderIdEnv = process.env.SMS_SENDER_ID;
 
-    const configDocRef = adminDb.collection("publicConfig").doc("system");
+    const configDocRef = deps.getAdminDb().collection("publicConfig").doc("system");
     const configSnap = await configDocRef.get();
     const configData = configSnap.exists ? configSnap.data() : {};
     const smsEnabled = Boolean(configData?.smsServerEnabled) || isFounderSender(authUser);
@@ -77,7 +77,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       : Boolean(apiUrlEnv && apiKeyEnv && senderIdEnv);
     // Garde SMS (SMS_LIVE, plafond du jour, pause « solde insuffisant ») : si aucun SMS ne peut partir,
     // on prévient quand même dans l'application, et on le dit honnêtement à la personne.
-    const smsGuardBlock = await smsBlockedReason({ db: adminDb }, "SOS");
+    const smsGuardBlock = await smsBlockedReason({ db: deps.getAdminDb() }, "SOS");
     // Mode « manuel » choisi par la personne : pas de SMS serveur, mais l'alerte et les notifications dans l'application restent actives.
     const manualSmsMode = req.body?.skipSms === true;
     if (manualSmsMode || !smsEnabled || !providerEnv || !smsProviderReady || smsGuardBlock) {
@@ -89,7 +89,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       const dayEndDisabledMs = Date.parse(`${utcDateDisabled}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
       const nowDisabledIso = nowDisabled.toISOString();
 
-      const trustedSnapDisabled = await adminDb
+      const trustedSnapDisabled = await deps.getAdminDb()
         .collection("users")
         .doc(authUser.uid)
         .collection("trustedContacts")
@@ -153,8 +153,8 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
       isSecurityPackEntitlementActive: isPackEntActive
     } = await import("../../src/config/securityPacks");
     const [entitlementSnap, secSettingsSnap] = await Promise.all([
-      adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
-      adminDb.collection("securitySettings").doc("main").get().catch(() => null)
+      deps.getAdminDb().collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
+      deps.getAdminDb().collection("securitySettings").doc("main").get().catch(() => null)
     ]);
 
     const { effective } = computeEffectiveSecurityLimits({
@@ -168,7 +168,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
 
     // 6. Load ONLY server-side VERIFIED trusted contacts from users/{uid}/trustedContacts
     // Client-supplied contacts in req.body are completely ignored. OPTED_OUT and PENDING are never notified.
-    const trustedSnap = await adminDb
+    const trustedSnap = await deps.getAdminDb()
       .collection("users")
       .doc(authUser.uid)
       .collection("trustedContacts")
@@ -214,7 +214,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     // - Vérifie et incrémente le compteur quotidien sosNotifyCounters/{uid}_{YYYY-MM-DD} + rateLimits avec TTL
     // - Vérifie et incrémente le compteur mensuel global publicConfig/system.smsMonthlyCount
     // - Si la lecture ou la transaction échoue, l'envoi SMS est REFUSÉ (fail-closed).
-    if (typeof adminDb.runTransaction !== "function") {
+    if (typeof deps.getAdminDb().runTransaction !== "function") {
       res.status(503).json({ error: "Transactions indisponibles. Envoi SMS refusé par sécurité (fail-closed)." });
       return;
     }
@@ -223,9 +223,9 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     const utcDateStr = getUtcDateString(nowDate);
     const reservedAtIso = nowDate.toISOString();
     const dayEndMs = Date.parse(`${utcDateStr}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
-    const counterDocRef = adminDb.collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`);
-    const rateLimitDocRef = adminDb.collection("rateLimits").doc(`sos_notify_${authUser.uid}_${utcDateStr}`);
-    const packEntRef = adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack");
+    const counterDocRef = deps.getAdminDb().collection("sosNotifyCounters").doc(`${authUser.uid}_${utcDateStr}`);
+    const rateLimitDocRef = deps.getAdminDb().collection("rateLimits").doc(`sos_notify_${authUser.uid}_${utcDateStr}`);
+    const packEntRef = deps.getAdminDb().collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack");
 
     let reservedMonthlyCount = 0;
     let effectiveMonthlyLimit = 1000;
@@ -233,7 +233,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     let packSmsAllowed: number | null = null;
 
     try {
-      await adminDb.runTransaction(async (t) => {
+      await deps.getAdminDb().runTransaction(async (t) => {
         const [freshSosSnap, freshConfigSnap, counterSnap, rateSnap, packEntSnap] = await Promise.all([
           t.get(sosDocRef),
           t.get(configDocRef),
@@ -480,7 +480,7 @@ app.post("/api/sos/notify-contacts", (handleSosNotifyContacts = async (req: expr
     }).catch(() => {});
 
     // 12. Log in deploymentAuditLogs
-    await adminDb.collection("deploymentAuditLogs").add({
+    await deps.getAdminDb().collection("deploymentAuditLogs").add({
       timestamp: notifiedAt,
       who: authUser.email || authUser.uid || "unknown",
       action: "SMS_NOTIFY_CONTACTS",
@@ -554,13 +554,13 @@ const handleSmsDeliveryStatus = async (req: express.Request, res: express.Respon
   }
 
   try {
-    if (!adminDb) {
+    if (!deps.getAdminDb()) {
       res.status(500).json({ error: "Base de donnees non disponible." });
       return;
     }
 
     // Find the SOS Alert containing this message ID in serverSmsNotifiedIds array
-    const qSnap = await adminDb.collection("sosAlerts")
+    const qSnap = await deps.getAdminDb().collection("sosAlerts")
       .where("serverSmsNotifiedIds", "array-contains", providerMessageId)
       .limit(1)
       .get();
@@ -616,7 +616,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
   const fail = (status: number, message: string) => res.status(status).json({ success: false, fallback: true, message });
   let stage = "debut";
   try {
-    if (!adminDb) return fail(500, "Base de données non disponible.");
+    if (!deps.getAdminDb()) return fail(500, "Base de données non disponible.");
     const contactId = typeof req.body?.contactId === "string" ? req.body.contactId.slice(0, 64) : "";
     const sosId = typeof req.body?.sosId === "string" ? req.body.sosId.slice(0, 128) : "";
     if (!contactId) return fail(400, "Contact manquant.");
@@ -626,7 +626,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
     const apiUrlEnv = process.env.SMS_API_URL;
     const apiKeyEnv = process.env.SMS_API_KEY;
     const senderIdEnv = process.env.SMS_SENDER_ID;
-    const configDocRef = adminDb.collection("publicConfig").doc("system");
+    const configDocRef = deps.getAdminDb().collection("publicConfig").doc("system");
     const configSnap = await configDocRef.get();
     const configData: any = configSnap.exists ? configSnap.data() : {};
     const smsEnabled = Boolean(configData?.smsServerEnabled) || isFounderSender(authUser);
@@ -637,11 +637,11 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       return fail(200, "L'envoi automatique n'est pas disponible. Ouverture de ton SMS.");
     }
     stage = "garde-sms";
-    const guardBlock = await smsBlockedReason({ db: adminDb }, "SOS");
+    const guardBlock = await smsBlockedReason({ db: deps.getAdminDb() }, "SOS");
     if (guardBlock) return fail(200, `${userMessageFor("échec", guardBlock)} Ouverture de ton SMS.`);
 
     stage = "contact";
-    const contactSnap = await adminDb.collection("users").doc(authUser.uid).collection("trustedContacts").doc(contactId).get();
+    const contactSnap = await deps.getAdminDb().collection("users").doc(authUser.uid).collection("trustedContacts").doc(contactId).get();
     const contact: any = contactSnap.exists ? contactSnap.data() : null;
     if (!contact || contact.status !== "VERIFIED") {
       return fail(200, "Ce proche n'est pas encore vérifié. Ouverture de ton SMS.");
@@ -656,7 +656,7 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
     // Texte : on reprend la position du SOS actif s'il appartient bien à la personne.
     let sosData: any = null;
     if (sosId) {
-      const sosSnap = await adminDb.collection("sosAlerts").doc(sosId).get();
+      const sosSnap = await deps.getAdminDb().collection("sosAlerts").doc(sosId).get();
       const d: any = sosSnap.exists ? sosSnap.data() : null;
       if (d && d.userId === authUser.uid) sosData = d;
     }
@@ -665,8 +665,8 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
     // Plafond quotidien (même compteur que le SOS) + plafond mensuel, réservés AVANT l'envoi (fail-closed).
     const { computeEffectiveSecurityLimits, getUtcDateString } = await import("../../src/config/securityPacks");
     const [entitlementSnap, secSettingsSnap] = await Promise.all([
-      adminDb.collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
-      adminDb.collection("securitySettings").doc("main").get().catch(() => null)
+      deps.getAdminDb().collection("users").doc(authUser.uid).collection("entitlements").doc("securityPack").get().catch(() => null),
+      deps.getAdminDb().collection("securitySettings").doc("main").get().catch(() => null)
     ]);
     const { effective } = computeEffectiveSecurityLimits({
       entitlement: entitlementSnap && entitlementSnap.exists ? (entitlementSnap.data() as any) : null,
@@ -674,13 +674,13 @@ app.post("/api/sos/send-contact-sms", async (req, res) => {
       envDailyLimit: process.env.SOS_NOTIFY_DAILY_LIMIT
     });
     const perContactDailyMax = isFounderSender(authUser) ? 30 : Math.max(1, Number(effective.dailySosSmsLimit) || 3);
-    if (typeof adminDb.runTransaction !== "function") return fail(503, "Envoi refusé par sécurité.");
+    if (typeof deps.getAdminDb().runTransaction !== "function") return fail(503, "Envoi refusé par sécurité.");
     const now = new Date();
     const dateStr = getUtcDateString(now);
     const dayEndMs = Date.parse(`${dateStr}T23:59:59.999Z`) + 24 * 60 * 60 * 1000;
-    const quotaRef = adminDb.collection("sosContactSmsCounters").doc(`${authUser.uid}_${contactId}_${dateStr}`);
+    const quotaRef = deps.getAdminDb().collection("sosContactSmsCounters").doc(`${authUser.uid}_${contactId}_${dateStr}`);
     try {
-      await adminDb.runTransaction(async (t: any) => {
+      await deps.getAdminDb().runTransaction(async (t: any) => {
         const [q, cfg] = await Promise.all([t.get(quotaRef), t.get(configDocRef)]);
         const used = q.exists ? Number(q.data()?.count || 0) : 0;
         if (used >= perContactDailyMax) throw new Error("DAILY_LIMIT_REACHED");
@@ -733,7 +733,7 @@ app.post("/api/sos/test-sms-founder", async (req, res) => {
   }
 
   try {
-    if (!adminDb) {
+    if (!deps.getAdminDb()) {
       res.status(500).json({ error: "Base de donnees non disponible." });
       return;
     }
@@ -746,7 +746,7 @@ app.post("/api/sos/test-sms-founder", async (req, res) => {
     }
 
     // Get Founder's registered phone
-    const userSnap = await adminDb.collection("users").doc(authUser.uid).get();
+    const userSnap = await deps.getAdminDb().collection("users").doc(authUser.uid).get();
     const userData = userSnap.data();
     const founderPhone = userData?.phone;
 
@@ -762,7 +762,7 @@ app.post("/api/sos/test-sms-founder", async (req, res) => {
     const guarded = await sendSmsGuarded("TEST", smsProvider, cleanPhone, textToSend);
     const result = { id: guarded.id || "", status: guarded.status };
 
-    await adminDb.collection("deploymentAuditLogs").add({
+    await deps.getAdminDb().collection("deploymentAuditLogs").add({
       timestamp: new Date().toISOString(),
       who: authUser.email,
       action: "SMS_TEST_FOUNDER",

@@ -9,7 +9,6 @@ type TrustedContactsDeps = Record<string, any>;
  */
 export function registerTrustedContactRoutes(app: any, deps: TrustedContactsDeps) {
   const {
-    adminDb,
     authenticateFirebaseRequest,
     rejectIfEmailUnverified,
     encryptSecretText,
@@ -99,13 +98,13 @@ const handleContactsList = async (req: express.Request, res: express.Response) =
     return;
   }
 
-  if (!adminDb) {
+  if (!deps.getAdminDb()) {
     res.status(503).json({ error: "Service de base de données indisponible." });
     return;
   }
 
   try {
-    const snap = await adminDb
+    const snap = await deps.getAdminDb()
       .collection("users")
       .doc(authUser.uid)
       .collection("trustedContacts")
@@ -135,13 +134,13 @@ const handleContactsSync = async (req: express.Request, res: express.Response) =
   }
   if (rejectIfEmailUnverified(res, authUser)) return;
 
-  if (!adminDb) {
+  if (!deps.getAdminDb()) {
     res.status(503).json({ error: "Service de base de données indisponible." });
     return;
   }
 
   const uid = authUser.uid;
-  const contactsCol = adminDb.collection("users").doc(uid).collection("trustedContacts");
+  const contactsCol = deps.getAdminDb().collection("users").doc(uid).collection("trustedContacts");
   const rawContacts = Array.isArray(req.body?.contacts) ? req.body.contacts.slice(0, 10) : [];
   const rawDeletedIds = Array.isArray(req.body?.deletedIds) ? req.body.deletedIds.slice(0, 20) : [];
   const rawDeletedPhones = Array.isArray(req.body?.deletedPhones) ? req.body.deletedPhones.slice(0, 20) : [];
@@ -253,7 +252,7 @@ const handleContactDelete = async (req: express.Request, res: express.Response) 
   }
   if (rejectIfEmailUnverified(res, authUser)) return;
 
-  if (!adminDb) {
+  if (!deps.getAdminDb()) {
     res.status(503).json({ error: "Service de base de données indisponible." });
     return;
   }
@@ -271,7 +270,7 @@ const handleContactDelete = async (req: express.Request, res: express.Response) 
   }
 
   try {
-    const contactsCol = adminDb.collection("users").doc(authUser.uid).collection("trustedContacts");
+    const contactsCol = deps.getAdminDb().collection("users").doc(authUser.uid).collection("trustedContacts");
     if (rawId) {
       const ref = contactsCol.doc(rawId);
       if (typeof ref.delete === "function") {
@@ -331,7 +330,7 @@ const handleContactInvite = async (req: express.Request, res: express.Response) 
     return;
   }
 
-  if (!adminDb || typeof adminDb.runTransaction !== "function") {
+  if (!deps.getAdminDb() || typeof deps.getAdminDb().runTransaction !== "function") {
     res.status(503).json({ error: "Service de base de données indisponible (fail-closed)." });
     return;
   }
@@ -355,17 +354,17 @@ const handleContactInvite = async (req: express.Request, res: express.Response) 
   const invitePath = `/c/${rawToken}`;
   const inviteUrl = `${baseUrl}${invitePath}`;
 
-  const userRef = adminDb.collection("users").doc(uid);
+  const userRef = deps.getAdminDb().collection("users").doc(uid);
   const contactRef = userRef.collection("trustedContacts").doc(contactId);
-  const inviteDocRef = adminDb.collection("trustedContactInvites").doc(tokenHash);
-  const rateLimitRef = adminDb.collection("rateLimits").doc(`contact_invite_${uid}_${dayBucket}`);
-  const configDocRef = adminDb.collection("publicConfig").doc("system");
+  const inviteDocRef = deps.getAdminDb().collection("trustedContactInvites").doc(tokenHash);
+  const rateLimitRef = deps.getAdminDb().collection("rateLimits").doc(`contact_invite_${uid}_${dayBucket}`);
+  const configDocRef = deps.getAdminDb().collection("publicConfig").doc("system");
 
   let inviterDisplayName = "Un proche";
   let alreadyVerified = false;
 
   try {
-    await adminDb.runTransaction(async (t) => {
+    await deps.getAdminDb().runTransaction(async (t) => {
       // 1. READ PHASE (Fail-closed)
       const [userSnap, contactSnap, rateSnap, configSnap] = await Promise.all([
         t.get(userRef),
@@ -588,7 +587,7 @@ const handleContactInvite = async (req: express.Request, res: express.Response) 
 app.post("/api/contacts/invite", handleContactInvite);
 
 const handleContactConfirm = async (req: express.Request, res: express.Response) => {
-  if (!adminDb || typeof adminDb.runTransaction !== "function") {
+  if (!deps.getAdminDb() || typeof deps.getAdminDb().runTransaction !== "function") {
     res.status(503).json({ error: "Service de base de données indisponible." });
     return;
   }
@@ -644,7 +643,7 @@ const handleContactConfirm = async (req: express.Request, res: express.Response)
   }
 
   const tokenHash = hashInviteToken(rawToken);
-  const inviteDocRef = adminDb.collection("trustedContactInvites").doc(tokenHash);
+  const inviteDocRef = deps.getAdminDb().collection("trustedContactInvites").doc(tokenHash);
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
@@ -664,8 +663,8 @@ const handleContactConfirm = async (req: express.Request, res: express.Response)
         return;
       }
       const [userSnap, contactSnap] = await Promise.all([
-        adminDb.collection("users").doc(uid).get(),
-        adminDb.collection("users").doc(uid).collection("trustedContacts").doc(contactId).get()
+        deps.getAdminDb().collection("users").doc(uid).get(),
+        deps.getAdminDb().collection("users").doc(uid).collection("trustedContacts").doc(contactId).get()
       ]);
       const userData = userSnap.exists ? userSnap.data() || {} : {};
       const contactData = contactSnap.exists ? contactSnap.data() || {} : {};
@@ -720,7 +719,7 @@ const handleContactConfirm = async (req: express.Request, res: express.Response)
   let inviterName = "Un proche";
 
   try {
-    await adminDb.runTransaction(async (t) => {
+    await deps.getAdminDb().runTransaction(async (t) => {
       const inviteSnap = await t.get(inviteDocRef);
       if (!inviteSnap.exists) {
         throw new Error("TOKEN_NOT_FOUND");
@@ -737,7 +736,7 @@ const handleContactConfirm = async (req: express.Request, res: express.Response)
         inviterName = String(inviteData.inviterName);
       }
 
-      const contactRef = adminDb!.collection("users").doc(uid).collection("trustedContacts").doc(contactId);
+      const contactRef = deps.getAdminDb()!.collection("users").doc(uid).collection("trustedContacts").doc(contactId);
       const contactSnap = await t.get(contactRef);
       const contactData = contactSnap.exists ? contactSnap.data() || {} : {};
       const currentContactStatus = contactData.status;

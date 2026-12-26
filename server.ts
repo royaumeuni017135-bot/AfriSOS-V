@@ -6256,7 +6256,7 @@ registerFounderNotifyRoutes(app, {
 // 7d. CONTACTS DE CONFIANCE VÉRIFIÉS (INVITATION & CONFIRMATION OPT-IN / OPT-OUT)
 // ============================================================================
 const trustedContactHandlers = registerTrustedContactRoutes(app, {
-  adminDb,
+  getAdminDb: () => adminDb,
   authenticateFirebaseRequest,
   rejectIfEmailUnverified,
   encryptSecretText,
@@ -6576,7 +6576,7 @@ async function notifyVerifiedAfriSosContactsInAppAndPush(
 
 const sosSmsHandlers = registerSosSmsAlertRoutes(app, {
   authenticateFirebaseRequest,
-  adminDb,
+  getAdminDb: () => adminDb,
   triggerFounderSosPushWithDeduplication,
   isFounderSender,
   getOrangeAuth,
@@ -6606,9 +6606,9 @@ export const handleSosNotifyContacts = sosSmsHandlers.handleSosNotifyContacts;
 export const handleSmsDeliveryStatus = sosSmsHandlers.handleSmsDeliveryStatus;
 
 // Confiance citoyenne et badges : modules dédiés.
-const trustHandlers = registerTrustRoutes(app, { adminDb, FOUNDER_UID, authenticateFirebaseRequest, getFounderUids, consumeFirestoreRateLimit, isBackgroundJobsDisabled });
+const trustHandlers = registerTrustRoutes(app, { getAdminDb: () => adminDb, FOUNDER_UID, authenticateFirebaseRequest, getFounderUids, consumeFirestoreRateLimit, isBackgroundJobsDisabled });
 export const { resetInMemoryUserTrustStore, seedInMemoryTrustIncident, seedInMemoryUserTrustRecord, getInMemoryUserTrustRecord, getInMemoryTrustIncident, computeUserTrust, runUserTrustPeriodicRecalculation, handleGetMyTrust, handleGetAdminUserTrust, handleMarkIncidentFalse } = trustHandlers;
-const badgeHandlers = registerBadgeRoutes(app, { adminDb, adminAuth, authenticateFirebaseRequest, FOUNDER_UID, SERVER_ALL_BADGES, FieldValue, getGeminiClient, ThinkingLevel });
+const badgeHandlers = registerBadgeRoutes(app, { getAdminDb: () => adminDb, adminAuth, authenticateFirebaseRequest, FOUNDER_UID, SERVER_ALL_BADGES, FieldValue, getGeminiClient, ThinkingLevel });
 export const { inMemoryBadgeUsers, generateBadgeCongrats, badgesCheckRateLimiter, handleCheckBadges, handleCelebrateBadge, handleAdminGrantBadge } = badgeHandlers;
 
 export function handleAssetLinksJson(_req: express.Request, res: express.Response): void {
