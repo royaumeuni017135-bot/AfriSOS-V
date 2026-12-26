@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { PageHeader } from '../Navigation/PageHeader';
+import { InfoBubble } from '../ui/InfoBubble';
 import {
   UserSearch,
   PhoneCall,
@@ -410,7 +411,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [wallRefreshKey, setWallRefreshKey] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
-  const [showPageHelp, setShowPageHelp] = useState(false);
 
   // Formulaire de déclaration
   const [firstNameOrUnknown, setFirstNameOrUnknown] = useState('');
@@ -848,19 +848,17 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             </div>
           </div>
           <div className="mt-3 flex justify-end">
-            <button type="button" onClick={() => setShowPageHelp(true)} aria-label="Comment fonctionne cette page ?" title="Comment ça fonctionne ?" className="w-9 h-9 rounded-full border border-[#B8870B] bg-white/70 text-[#6B4E00] flex items-center justify-center font-black text-lg shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B8870B]">?</button>
+            <InfoBubble title="À quoi sert cette page ?" variant="icon" testId="missing-page-help">
+              <p>Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, puis de transmettre des informations utiles au déclarant en privé.</p>
+              <ul className="list-disc pl-4 space-y-1">
+                <li>Les déclarations sont vérifiées avant leur diffusion publique.</li>
+                <li>Partage uniquement des informations précises et respectueuses de la vie privée.</li>
+                <li>Préviens aussi les autorités compétentes sans attendre : AfriSOS ne remplace pas les secours.</li>
+              </ul>
+              <button type="button" onClick={handleOpenDeclareTab} className="mt-2 w-full rounded-xl bg-[#171513] text-white border border-[#D4AF37] py-2.5 text-xs font-black">Créer un avis de recherche</button>
+            </InfoBubble>
           </div>
         </section>
-        {showPageHelp && (
-          <div className="fixed inset-0 z-[9100] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowPageHelp(false)}>
-            <section role="dialog" aria-modal="true" aria-labelledby="missing-page-help-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl bg-[#FFF9E9] text-[#171513] border border-[#D4AF37] p-5 shadow-2xl space-y-3">
-              <div className="flex items-center justify-between gap-3"><h3 id="missing-page-help-title" className="font-black text-base">À quoi sert cette page ?</h3><button type="button" onClick={() => setShowPageHelp(false)} aria-label="Fermer" className="w-8 h-8 rounded-full bg-black/5 font-bold text-lg">×</button></div>
-              <p className="text-sm leading-relaxed">Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, et de transmettre des informations utiles au déclarant en privé.</p>
-              <ul className="list-disc pl-5 text-xs leading-relaxed space-y-1"><li>Les déclarations sont vérifiées avant leur diffusion publique.</li><li>Une information doit être précise, sincère et respectueuse de la vie privée.</li><li>Préviens aussi les autorités compétentes sans attendre : AfriSOS ne remplace pas les secours.</li></ul>
-              <button type="button" onClick={() => { setShowPageHelp(false); handleOpenDeclareTab(); }} className="w-full rounded-xl bg-[#171513] text-white border border-[#D4AF37] py-3 text-xs font-black">Créer un avis de recherche</button>
-            </section>
-          </div>
-        )}
 
         <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
           En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · Urgences <a className="font-bold underline" href="tel:112">112</a>. AfriSOS ne remplace pas les secours.
