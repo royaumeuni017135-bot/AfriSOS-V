@@ -299,7 +299,7 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
         title="Objets perdus et retrouvés"
         subtitle="L’entraide de proximité, quartier par quartier."
         icon={PackageSearch}
-        onBack={onBack}
+        onBack={onBack || (() => {})}
         className="mx-0 mt-0 rounded-none mb-0"
         rightAction={
           <button type="button" onClick={() => void refresh()} disabled={loading} aria-label="Actualiser les annonces" className="w-10 h-10 rounded-xl border border-white/15 light:border-[#E5E0D5] flex items-center justify-center disabled:opacity-50">
