@@ -104,7 +104,7 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
     finally { setBusy(false); }
   };
 
-  const handleFoundPhotos = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleObjectPhotos = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []).filter(file => file.type.startsWith('image/'));
     event.target.value = '';
     if (!files.length) return;
@@ -225,7 +225,7 @@ export const LostFoundView: React.FC<{ onBack: () => void; onNotify?: (message: 
           <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2 text-[11px] font-bold"><span>Photos de l’objet <span className="font-normal text-gray-400">(facultatif)</span></span><InfoBubble title="Conseils pour les photos" variant="icon"><p>Ajoute jusqu’à 3 photos nettes de l’objet. Évite les documents d’identité, coordonnées, codes, numéros de série et détails distinctifs qui permettront de vérifier le propriétaire en privé.</p></InfoBubble></div><span className="text-[10px] text-gray-400 tabular-nums">{photoUrls.length}/3</span></div>
           <label className="flex items-center justify-center gap-2 w-full min-h-[48px] rounded-xl border border-dashed border-[#D4AF37]/60 bg-white/5 light:bg-[#FAF7F0] text-xs font-bold cursor-pointer">
             <ImagePlus className="w-4 h-4 text-[#D4AF37]" />{uploadingPhotos ? 'Envoi des photos…' : photoUrls.length ? 'Ajouter d’autres photos' : 'Ajouter jusqu’à 3 photos'}
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploadingPhotos || photoUrls.length >= 3} onChange={handleFoundPhotos} className="sr-only" />
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploadingPhotos || photoUrls.length >= 3} onChange={handleObjectPhotos} className="sr-only" />
           </label>
           {photoUrls.length > 0 && <div className="grid grid-cols-3 gap-2">{photoUrls.map((url, index) => <div key={url} className="relative"><img src={url} alt={'Photo de l’objet ' + (index + 1)} className="w-full aspect-square object-cover rounded-lg border border-white/10" /><button type="button" onClick={() => setPhotoUrls(current => current.filter((_, i) => i !== index))} aria-label="Retirer cette photo" className="absolute top-1 right-1 w-7 h-7 rounded-full bg-black/80 text-white flex items-center justify-center"><Trash2 className="w-3.5 h-3.5" /></button></div>)}</div>}
           <p className="text-[10px] leading-relaxed text-amber-300 light:text-amber-800">Ne photographie pas de document personnel, code, numéro de série ou détail secret. Pour un objet trouvé, garde un signe distinctif privé afin de vérifier le propriétaire.</p>
