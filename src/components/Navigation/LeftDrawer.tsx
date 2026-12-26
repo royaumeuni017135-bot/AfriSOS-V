@@ -310,7 +310,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
   const showPublications = showSectionDiscovery && checkDrawerVisible('publications') && barSlot !== 'publications';
   const showServices = showSectionDiscovery && checkDrawerVisible('services') && barSlot !== 'services';
   const showMissingPersons = showSectionDiscovery && checkDrawerVisible('missing_persons') && barSlot !== 'missing_persons';
-  const showLostFound = showSectionDiscovery && checkDrawerVisible('lost_found');
+  const showLostFound = effectiveIsSuperFounder || (showSectionDiscovery && isModuleVisible('lost_found', 'drawer'));
   const showCommunityTrust = showSectionDiscovery && checkDrawerVisible('community_trust');
 
   const showPro = showSectionMySpace && checkDrawerVisible('pro_dashboard');
@@ -800,7 +800,7 @@ export const LeftDrawer: React.FC<LeftDrawerProps> = ({
           )}
 
           {/* C. SECTION 2: DÉCOUVERTE & SERVICES */}
-          {showSectionDiscovery && (showExplore || showPublications || showServices || showMissingPersons || showLostFound || showIntelligence || showInbox || ((isScamHunterActive || effectiveIsSuperFounder) && Boolean(onOpenScamReport))) && (
+          {((showSectionDiscovery && (showExplore || showPublications || showServices || showMissingPersons || showIntelligence || showInbox || ((isScamHunterActive || effectiveIsSuperFounder) && Boolean(onOpenScamReport)))) || showLostFound) && (
             <div className="space-y-1.5">
               <div className="relative flex items-center justify-between px-1">
                 <button type="button" data-testid="drawer-section-toggle-discovery" aria-expanded={openSections.discovery} onClick={() => toggleSection('discovery')} className="w-full min-h-[44px] px-3 rounded-xl flex flex-row-reverse items-center justify-between gap-2 text-left text-xs font-mono font-bold uppercase tracking-wider text-[#8a6d12] dark:text-[#D4AF37] light:text-[#7A5B00] bg-transparent border border-[#D4AF37]/30 active:bg-[#D4AF37]/10 transition-colors">

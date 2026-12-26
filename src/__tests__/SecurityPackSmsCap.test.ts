@@ -42,7 +42,7 @@ describe('Plafond total de SMS par pack', () => {
 });
 
 describe('Serveur : le plafond est réservé avant l\'envoi et rendu en cas d\'échec', () => {
-  const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8');
+  const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8') + readFileSync(resolve(__dirname, '../../server/sos/sosSmsAlertRoutes.ts'), 'utf-8');
   it('réserve dans la transaction et limite les envois', () => {
     expect(server).toContain('packSmsAllowed = Math.min(contacts.length, packRemaining)');
     expect(server).toContain('allowedContactsForSms.slice(0, packSmsAllowed)');

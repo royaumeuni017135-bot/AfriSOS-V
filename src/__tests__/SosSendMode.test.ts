@@ -20,7 +20,7 @@ describe('Réglage envoi SMS SOS (auto / manuel)', () => {
     expect(c).toMatch(/HelpCircle/);
   });
   it('serveur : route sécurisée par proche vérifié, garde SMS, plafonds, repli', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/sos/sosSmsAlertRoutes.ts');
     const i = s.indexOf('app.post("/api/sos/send-contact-sms"');
     expect(i).toBeGreaterThan(0);
     const r = s.slice(i, i + 9000);
@@ -60,7 +60,7 @@ describe('Réglage SOS : fenêtre au premier plan + diagnostic serveur', () => {
     expect(c).toMatch(/z-\[10050\]/);
   });
   it('la route indique l\'étape en cas d\'erreur et rend la place réservée si aucun SMS ne part', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/sos/sosSmsAlertRoutes.ts');
     expect(s).toMatch(/Erreur serveur \(étape : \$\{stage\}\)/);
     expect(s).toMatch(/FieldValue\.increment\(-1\)[\s\S]{0,200}smsMonthlyCount: FieldValue\.increment\(-1\)/);
   });
@@ -68,7 +68,7 @@ describe('Réglage SOS : fenêtre au premier plan + diagnostic serveur', () => {
 
 describe('Économie de lectures Firestore', () => {
   it('le nettoyage des e-mails publics ne se relance qu\'une fois par semaine et seulement si tout a été lu', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/sos/sosSmsAlertRoutes.ts');
     const i = s.indexOf('async function scrubEmailsFromPublicDocs');
     const blk = s.slice(i, i + 3500);
     expect(blk).toMatch(/serverState"\)\.doc\("emailScrub"\)/);
@@ -86,7 +86,7 @@ describe('Compteur SMS Fondateur et plafonds de test', () => {
     expect(read('src/components/founder/SmsCounter.tsx')).toMatch(/inline = false/);
   });
   it('le Fondateur n\'est pas bloqué par la limite de 3 SOS/jour pour tester ; le message ne promet pas la réception', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/sos/sosSmsAlertRoutes.ts');
     expect(s).toMatch(/isFounderSender\(authUser\) \? Math\.max\(Number\(effective\.dailySosSmsLimit\) \|\| 0, 30\)/);
     expect(s).toMatch(/SMS remis à l'opérateur/);
   });

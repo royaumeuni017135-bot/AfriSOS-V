@@ -845,7 +845,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               <h3 className="text-[18px] sm:text-[21px] font-black leading-tight">Une personne a disparu ?</h3>
               <p className="mt-1 text-[13px] sm:text-base leading-snug">Publiez un avis pour permettre à la communauté de vous aider.</p>
             </div>
-            <span className="text-[#B8870B] text-3xl leading-none">›</span>
           </div>
           <button
             type="button"
@@ -870,7 +869,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         )}
 
-                <div className="grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
+                <div className="w-full max-w-[620px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
                   <div className="px-2 py-1.5 text-center border-r border-[#E7D69B]">
                     <FileText className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
                     <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[8px] leading-3 font-medium">Avis actifs</span>
@@ -968,7 +967,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   />
                 )}
                 <div id="missing-persons-list" className="flex items-center justify-between gap-2 pt-1 scroll-mt-20">
-                  <h2 className="text-[19px] sm:text-xl font-black text-[#171513] light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
+                  <h2 className="text-[19px] sm:text-xl font-black text-white light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
                   <button
                     type="button"
                     onClick={() => {
@@ -1580,6 +1579,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
               </button>
               <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager</button>
+              <button type="button" onClick={() => { const it = detailItem; setDetailItem(null); handleOpenReportModal(it); }} aria-label="Signaler cette fiche" className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold inline-flex items-center gap-1.5"><Flag className="w-3.5 h-3.5" />Signaler</button>
               <button
                 type="button"
                 onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}
