@@ -80,6 +80,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const [showFounderMenu, setShowFounderMenu] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isCircleCollapsed, setIsCircleCollapsed] = useState(false);
+  // Vrai juste après l'ouverture depuis le cercle : la barre se déploie vers la droite depuis le bord gauche.
+  const [barReveal, setBarReveal] = useState(false);
+  const revealBar = () => {
+    setBarReveal(true);
+    window.setTimeout(() => setBarReveal(false), 450);
+  };
   const [dragOffsetX, setDragOffsetX] = useState(0);
   const [isDraggingBar, setIsDraggingBar] = useState(false);
   const gestureRef = useRef<{
@@ -302,6 +308,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         setIsCircleCollapsed(true);
       } else if (g.source === 'circle' && dx >= 52) {
         setShowFounderMenu(false);
+        revealBar();
         setIsCircleCollapsed(false);
         setIsCollapsed(false);
       }
@@ -389,7 +396,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           className="ml-4 pointer-events-auto flex items-center gap-1 select-none animate-in fade-in zoom-in-75 slide-in-from-left-4 duration-300"
           style={{
             touchAction: 'pan-y',
-            transform: `translateX(${dragOffsetX}px) scale(${1 + circleDragProgress * 0.05})`,
+            transform: `scale(${1 + circleDragProgress * 0.05})`,
             transition: isDraggingBar
               ? 'none'
               : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
@@ -413,6 +420,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             data-testid="bottom-nav-circle-expand"
             onClick={() => {
               setShowFounderMenu(false);
+              revealBar();
               setIsCircleCollapsed(false);
               setIsCollapsed(false);
             }}
@@ -430,7 +438,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         className={
           isFixedMode
             ? 'w-full flex flex-col items-center'
-            : 'ml-3 sm:ml-5 w-auto max-w-[calc(100vw-5.5rem)] flex flex-col items-center select-none'
+            : `ml-3 sm:ml-5 w-auto max-w-[calc(100vw-5.5rem)] flex flex-col items-center select-none ${barReveal ? 'animate-in fade-in slide-in-from-left-4 duration-300' : ''}`
         }
         onPointerDown={!isFixedMode && !isCollapsed ? handleFloatingPointerDown('bar') : undefined}
         onPointerMove={!isFixedMode && !isCollapsed ? handleFloatingPointerMove : undefined}
