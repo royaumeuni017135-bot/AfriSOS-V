@@ -1717,9 +1717,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         />
       )}
       {isFounderUser && !declareOpen && !viewerPhotoSrc && (
-        <div className="fixed right-4 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px+56px+8px)] z-30">
-          <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
-        </div>
+        <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
       )}
       {!declareOpen && !viewerPhotoSrc && (
         <button
