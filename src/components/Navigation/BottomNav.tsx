@@ -332,14 +332,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       data-testid="bottom-nav"
       className={`fixed bottom-0 left-0 right-0 z-20 flex flex-col ${isFixedMode ? 'items-center' : 'items-start'} ${
         !isFixedMode && isCircleCollapsed ? 'pointer-events-none' : ''
-      } transition-all duration-300 desktop:hidden ${
+      } ${isFixedMode ? 'transition-all duration-300' : 'transition-none'} desktop:hidden ${
         isCollapsed
           ? 'pb-[max(0.75rem,var(--safe-bottom,0px))]'
           : isCircleCollapsed
           ? 'pb-[calc(var(--safe-bottom,0px)+31px)]'
           : isFixedMode
           ? 'pb-0'
-          : 'pb-[max(0.35rem,var(--safe-bottom,0px))]'
+          : 'pb-[calc(var(--safe-bottom,0px)+28px)]'
       }`}
       data-nav-mode={navMode}
       data-nav-collapsed={!isFixedMode && isCircleCollapsed ? 'circle' : !isFixedMode && isCollapsed ? 'arrow' : 'false'}
