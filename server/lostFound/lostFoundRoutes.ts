@@ -11,6 +11,11 @@ interface LostFoundDeps {
 const CATEGORIES = new Set(["TELEPHONE", "DOCUMENTS", "CLES", "SAC", "PORTEFEUILLE", "VETEMENTS", "AUTRE"]);
 const TYPES = new Set(["LOST", "FOUND"]);
 
+// Les annonces sont publiques : aucun numéro de téléphone, e-mail ni lien dans les textes (on contacte via l'application).
+const CONTACT_PATTERN = /(\+?\d[\s.\-()]*){8,}|[^\s@]+@[^\s@]+\.[^\s@]+|\bhttps?:\/\/\S+|\bwww\.\S+/i;
+const containsContactInfo = (text: string) => CONTACT_PATTERN.test(String(text || ""));
+const CONTACT_REFUSED = { success: false, error: "CONTACT_INFO_NOT_ALLOWED", message: "Retire les numéros de téléphone, e-mails et liens du texte : les personnes te répondront dans l'application." };
+
 export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
   const auth = async (req: Request) => (req as any)._testAuthUser || await deps.authenticateFirebaseRequest(req);
   const dbFor = (req: Request) => (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : deps.getAdminDb();
@@ -44,7 +49,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
       for (const doc of ownSnap.docs) {
         const tips = await doc.ref.collection("tips").get();
         const reports = Array.isArray((doc.data() || {}).reports) ? (doc.data() || {}).reports : [];
-        myItems.push({ ...toItem(doc), tips: tips.docs.map((t: any) => ({ id: t.id, message: String((t.data() || {}).message || ""), createdAt: (t.data() || {}).createdAt || null })), reports });
+        myItems.push({ ...toItem(doc), tips: tips.docs.map((t: any) => ({ id: t.id, message: String((t.data() || {}).message || ""), createdAt: (t.data() || {}).createdAt || null })), reports: reports.map((entry: any) => ({ reason: String(entry?.reason || ""), createdAt: entry?.createdAt || null })) });
       }
       items.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
       myItems.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
@@ -73,6 +78,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     const eventDate = String(body.eventDate || "").trim().slice(0, 10);
     const placeHint = String(body.placeHint || "").trim().slice(0, 100);
     if (eventDate && (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || eventDate > new Date().toISOString().slice(0, 10))) return res.status(400).json({ success: false, error: "INVALID_EVENT_DATE", message: "La date doit être valide et ne pas être dans le futur." });
+    if ([title, description, district, placeHint].some(containsContactInfo)) return res.status(400).json(CONTACT_REFUSED);
     const rawPhotoUrls = Array.isArray(body.photoUrls) ? body.photoUrls.slice(0, 3) : [];
     const photoUrls = type === "FOUND" ? rawPhotoUrls.filter((value: unknown) => {
       if (typeof value !== "string" || value.length > 2048) return false;
@@ -166,6 +172,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     const id = String(req.params.id || "").trim();
     const meetupPlace = String(req.body?.meetupPlace || "").trim().slice(0, 100);
     const feedback = String(req.body?.feedback || "").toUpperCase();
+    if (containsContactInfo(meetupPlace)) return res.status(400).json(CONTACT_REFUSED);
     if (!meetupPlace || meetupPlace.length < 3) return res.status(400).json({ success: false, error: "INVALID_PLACE", message: "Indique un lieu public où l'objet a été remis (ex. devant une pharmacie, un commissariat, une église)." });
     if (feedback !== "OK" && feedback !== "PROBLEM") return res.status(400).json({ success: false, error: "INVALID_FEEDBACK", message: "Précise si la remise s'est bien passée." });
     try {
@@ -207,6 +214,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
       if (data.ownerUid === user.uid) return res.status(400).json({ success: false, error: "SELF_REPORT", message: "Tu ne peux pas signaler ta propre annonce." });
       const now = new Date().toISOString();
       const existingReports = Array.isArray(data.reports) ? data.reports : [];
+      if (existingReports.some((entry: any) => entry && entry.reporterUid === user.uid)) return res.status(409).json({ success: false, error: "ALREADY_REPORTED", message: "Tu as déjà signalé cette annonce." });
       const reports = [...existingReports, { reason, reporterUid: user.uid, createdAt: now }].slice(-20);
       await ref.update({ reports, updatedAt: now });
       await db.collection("adminAuditLogs").add({ action: "LOST_FOUND_REPORTED", targetId: id, actorUid: user.uid, createdAt: now });
