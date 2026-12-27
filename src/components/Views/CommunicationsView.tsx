@@ -10,6 +10,7 @@ import {
   Info 
 } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import { subscribeToContactSettings, AppContactSettings } from '../../services/contactConfigService';
 import { CommunicationsService, SentinelInviteService } from '../../services/communityService';
 import { useAuth } from '../../context/AuthContext';
@@ -87,12 +88,15 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
     return () => { cancelled = true; };
   }, []);
 
+  const [liveReloadKey, setLiveReloadKey] = React.useState(0);
   React.useEffect(() => {
     const unsub = subscribeToContactSettings((data) => {
       setContactSettings(data);
     });
     return () => unsub();
-  }, []);
+  }, [liveReloadKey]);
+
+  const { ref: pullRef, indicator: pullIndicator, refreshing: pullBusy, refreshNow } = usePullToRefresh(() => { setLiveReloadKey(k => k + 1); });
 
   const categories = [
     { id: 'alert', label: 'Alertes importantes', icon: <ShieldAlert className="w-4 h-4" />, color: 'text-red-500' },
@@ -118,13 +122,15 @@ export const CommunicationsView: React.FC<CommunicationsViewProps> = ({
   };
 
   return (
-    <div className="h-full w-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans">
+    <div ref={pullRef} className="h-full w-full flex flex-col overflow-hidden bg-[#050505] light:bg-[#FBF9F4] text-white light:text-[#171513] font-sans">
+      {pullIndicator}
       {/* Header Partagé */}
       <PageHeader
         title="Communication & Alertes"
         subtitle="Les informations officielles & annonces importantes"
         icon={Megaphone}
         onBack={onBack}
+        rightAction={<RefreshRoundButton onClick={() => void refreshNow()} spinning={pullBusy} />}
         className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-10"
       />
 
