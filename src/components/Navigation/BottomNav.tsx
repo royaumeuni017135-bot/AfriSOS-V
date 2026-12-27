@@ -79,6 +79,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const isSovereignSignalEnabled = systemConfig?.sovereignSignalEnabled !== false;
   const [showFounderMenu, setShowFounderMenu] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  // Comme sur les réseaux sociaux : la barre s'efface quand on fait défiler vers le bas, et revient dès qu'on remonte.
+  const [scrollHidden, setScrollHidden] = useState(false);
   const [isCircleCollapsed, setIsCircleCollapsed] = useState(false);
   // Vrai juste après l'ouverture depuis le cercle : la barre se déploie vers la droite depuis le bord gauche.
   const [barReveal, setBarReveal] = useState(false);
@@ -123,9 +125,29 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     return () => unsubStyle();
   }, []);
 
+  useEffect(() => {
+    const lastTop = new WeakMap<EventTarget, number>();
+    const onScroll = (e: Event) => {
+      const t = e.target as any;
+      const isDoc = t === document || t === document.documentElement || t === document.body;
+      const el: HTMLElement | null = isDoc ? null : (t as HTMLElement);
+      // On ne suit que le grand défilement de la page (pas les petites listes horizontales ou les zones de texte)
+      if (el && (el.clientHeight < window.innerHeight * 0.4 || el.scrollHeight - el.clientHeight < 120)) return;
+      const top = el ? el.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
+      const key: EventTarget = el || document;
+      const prev = lastTop.get(key) ?? top;
+      const delta = top - prev;
+      if (top <= 24) { setScrollHidden(false); lastTop.set(key, top); return; }
+      if (delta > 10) { setScrollHidden(true); lastTop.set(key, top); }
+      else if (delta < -10) { setScrollHidden(false); lastTop.set(key, top); }
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true } as any);
+  }, []);
+
   const activeNavConfig = overrideNavConfig || studioNavConfig;
-  // Par défaut pour tous les comptes, la barre est flottante à gauche (SOS à droite, au même niveau) ; 'fixed' seulement si l'utilisateur le choisit dans les Paramètres
-  const effectiveMode = overrideNavConfig?.mode || userNavStyle || 'floating';
+  // Par défaut, la barre est collée au bas de l'écran ; 'floating' seulement si l'utilisateur le choisit dans les Paramètres
+  const effectiveMode = overrideNavConfig?.mode || userNavStyle || 'fixed';
   const navMode = effectiveMode === 'floating' ? 'floating' : 'fixed';
   const isFixedMode = navMode === 'fixed';
   // Seule la barre flottante est pliable et dépliable ; lorsqu'elle est collée au bas (fixed), aucun bouton de pliage n'est affiché
@@ -349,6 +371,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           : 'pb-[max(0.35rem,var(--safe-bottom,0px))]'
       }`}
       data-nav-mode={navMode}
+      data-nav-scroll-hidden={scrollHidden && !showFounderMenu && !isPopupBlockingNav ? 'true' : 'false'}
+      style={scrollHidden && !showFounderMenu && !isPopupBlockingNav ? { transform: 'translateY(110%)', transition: 'transform 250ms ease', pointerEvents: 'none' } : { transform: 'translateY(0)', transition: 'transform 250ms ease' }}
       data-nav-collapsed={!isFixedMode && isCircleCollapsed ? 'circle' : !isFixedMode && isCollapsed ? 'arrow' : 'false'}
     >
       {/* Menu popup Founder partagé (si géré localement) */}
