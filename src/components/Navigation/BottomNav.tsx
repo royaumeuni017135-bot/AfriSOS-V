@@ -336,7 +336,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         isCollapsed
           ? 'pb-[max(0.75rem,var(--safe-bottom,0px))]'
           : isCircleCollapsed
-          ? 'pb-[calc(max(0.35rem,var(--safe-bottom,0px))+3px)]'
+          ? 'pb-[calc(var(--safe-bottom,0px)+31px)]'
           : isFixedMode
           ? 'pb-0'
           : 'pb-[max(0.35rem,var(--safe-bottom,0px))]'
