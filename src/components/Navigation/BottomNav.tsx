@@ -336,10 +336,10 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         isCollapsed
           ? 'pb-[max(0.75rem,var(--safe-bottom,0px))]'
           : isCircleCollapsed
-          ? 'pb-[calc(var(--safe-bottom,0px)+31px)]'
+          ? 'pb-[calc(max(0.35rem,var(--safe-bottom,0px))+3px)]'
           : isFixedMode
           ? 'pb-0'
-          : 'pb-[calc(var(--safe-bottom,0px)+28px)]'
+          : 'pb-[max(0.35rem,var(--safe-bottom,0px))]'
       }`}
       data-nav-mode={navMode}
       data-nav-collapsed={!isFixedMode && isCircleCollapsed ? 'circle' : !isFixedMode && isCollapsed ? 'arrow' : 'false'}
