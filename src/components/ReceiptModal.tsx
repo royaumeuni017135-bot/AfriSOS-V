@@ -15,8 +15,11 @@ export const ReceiptModal: React.FC<Props> = ({ receipt, customerName, onClose }
   if (!receipt) return null;
   const date = receipt.at ? new Date(receipt.at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) : '';
   const print = () => {
-    const w = window.open('', '_blank');
-    if (w) { w.document.write(buildReceiptHtml(receipt, customerName)); w.document.close(); }
+    // Vraie page (adresse temporaire) et non une page vide : l'affichage s'adapte alors à l'écran du téléphone.
+    const url = URL.createObjectURL(new Blob([buildReceiptHtml(receipt, customerName)], { type: 'text/html;charset=utf-8' }));
+    const w = window.open(url, '_blank');
+    if (!w) window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
   };
   return (
     <div
@@ -31,12 +34,18 @@ export const ReceiptModal: React.FC<Props> = ({ receipt, customerName, onClose }
         onClick={(e) => e.stopPropagation()}
         className="relative w-full max-w-sm max-h-[92vh] overflow-y-auto rounded-3xl bg-white text-[#171513] shadow-[0_20px_60px_rgba(0,0,0,0.5)]"
       >
-        <div className="rounded-t-3xl bg-[#171513] px-5 py-4 text-center">
-          <p className="text-[11px] font-black uppercase tracking-[0.2em]" style={{ color: '#D4AF37' }}>AfriSOS</p>
-          <h2 className="mt-1 text-lg font-black" style={{ color: '#FFFFFF' }}>Reçu de paiement</h2>
+        <div className="rounded-t-3xl px-5 py-4 text-center" style={{ backgroundColor: '#D4AF37' }}>
+          <div className="text-[11px] font-black uppercase tracking-[0.2em]" style={{ color: '#171513' }}>AfriSOS</div>
+          <div className="mt-1 text-lg font-black" style={{ color: '#171513' }}>Reçu de paiement</div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Fermer" className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/15" style={{ color: '#FFFFFF' }}>
-          <X className="h-4 w-4" />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fermer"
+          className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full"
+          style={{ backgroundColor: '#171513', border: '2px solid #FFFFFF' }}
+        >
+          <X className="h-5 w-5" color="#FFFFFF" strokeWidth={3} />
         </button>
 
         <div className="space-y-4 px-5 py-5">

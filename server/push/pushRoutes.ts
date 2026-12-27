@@ -415,6 +415,35 @@ export function registerPushRoutes(app: Express, deps: PushRoutesDeps) {
     }
   });
 
+  // 5b. Mes appareils : chaque utilisateur voit les appareils qui reçoivent SES notifications (jamais ceux d'un autre).
+  app.get("/api/notifications/my-devices", async (req, res) => {
+    const adminDb = deps.getAdminDb();
+    const authUser = await deps.authenticateFirebaseRequest(req);
+    if (!authUser) {
+      res.status(401).json({ error: "Authentification requise." });
+      return;
+    }
+    try {
+      const list: any[] = [];
+      if (adminDb) {
+        const snap = await adminDb.collection("users").doc(authUser.uid).collection("push_tokens").get();
+        snap.forEach((doc: any) => {
+          const d = doc.data() || {};
+          list.push({
+            id: doc.id,
+            updatedAt: String(d.updatedAt || ""),
+            userAgent: String(d.userAgent || "").slice(0, 300),
+          });
+        });
+      }
+      list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      res.json({ success: true, devices: list });
+    } catch (err: any) {
+      console.error("[My Devices API Error]:", err);
+      res.status(500).json({ error: "Erreur lors de la récupération de vos appareils." });
+    }
+  });
+
   // 6. Reset / Wipe all Devices for Founder
   app.post("/api/notifications/reset-devices", async (req, res) => {
     const adminDb = deps.getAdminDb();
