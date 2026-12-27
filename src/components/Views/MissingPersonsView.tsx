@@ -434,6 +434,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [district, setDistrict] = useState('');
   const [lastSeenDate, setLastSeenDate] = useState('');
   const [relationship, setRelationship] = useState<MissingPersonRelationship>('FAMILLE');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactIsWhatsapp, setContactIsWhatsapp] = useState(true);
   const [policeReportNumber, setPoliceReportNumber] = useState('');
   const [certifiedAccurate, setCertifiedAccurate] = useState(false);
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
@@ -656,6 +658,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           lastSeenDate,
           relationship,
           policeReportNumber,
+          contactPhone: contactPhone.trim(),
+          contactIsWhatsapp: contactPhone.trim() ? contactIsWhatsapp : false,
           certifiedAccurate,
           photoKeys
         })
@@ -670,6 +674,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         setDistrict('');
         setLastSeenDate('');
         setPoliceReportNumber('');
+        setContactPhone('');
         setCertifiedAccurate(false);
         setPhotoKeys([]);
         setFeedbackMsg(data.message || 'Déclaration enregistrée (en attente de vérification).');
@@ -1483,6 +1488,29 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                       <option value="TEMOIN">Témoin / Secours citoyen</option>
                     </select>
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                    Ton numéro de contact (facultatif mais conseillé)
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={20}
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="Ex : +225 07 00 00 00 00"
+                    data-testid="missing-contact-phone"
+                    className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                  />
+                  <label className="mt-2 flex items-center gap-2 text-[11px] font-semibold text-gray-300 light:text-[#171513]">
+                    <input type="checkbox" checked={contactIsWhatsapp} onChange={(e) => setContactIsWhatsapp(e.target.checked)} className="h-4 w-4" />
+                    Ce numéro est sur WhatsApp
+                  </label>
+                  <p className="mt-1 text-[10px] leading-relaxed text-gray-400 light:text-[#6B6661]">
+                    WhatsApp est conseillé : l’équipe AfriSOS pourra te joindre vite si on a une information sur ta fiche. Ce numéro n’est jamais affiché au public : seule l’équipe AfriSOS le voit.
+                  </p>
                 </div>
 
                 <div>
