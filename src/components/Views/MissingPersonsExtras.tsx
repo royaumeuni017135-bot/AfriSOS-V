@@ -135,13 +135,9 @@ export const PosterButton: React.FC<{
       const token = await getToken();
       const key = item.photoKeys?.[0];
       if (token && key) {
-        const query = new URLSearchParams({ id: item.id, key });
+        const query = new URLSearchParams({ id: item.id, key, inline: '1' });
         const response = await fetch(`/api/missing-persons/photo-signed-url?${query}`, { headers: { Authorization: `Bearer ${token}` } });
-        const data = await response.json().catch(() => ({}));
-        if (data?.signedUrl) {
-          const imageResponse = await fetch(data.signedUrl);
-          if (imageResponse.ok) photo = await createImageBitmap(await imageResponse.blob());
-        }
+        if (response.ok) photo = await createImageBitmap(await response.blob());
       }
     } catch { photo = null; }
 
@@ -203,8 +199,8 @@ export const PosterButton: React.FC<{
             <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-[#E5DED0] bg-white">
               <img src={posterUrl} alt={`Affiche de recherche pour ${item.firstNameOrUnknown}`} className="w-full h-auto object-contain" />
             </div>
-            <button type="button" onClick={sharePoster} className="w-full min-h-[46px] rounded-full bg-[#111111] border-2 border-[#D4AF37] text-white text-sm font-black">
-              <span className="inline-flex items-center justify-center gap-2"><Share2 className="w-4 h-4" />Partager / télécharger l'affiche</span>
+            <button type="button" onClick={sharePoster} className="w-full min-h-[46px] rounded-full bg-[#111111] border-2 border-[#D4AF37] text-sm font-black" style={{ color: '#FFFFFF' }}>
+              <span className="inline-flex items-center justify-center gap-2" style={{ color: '#FFFFFF' }}><Share2 className="w-4 h-4" />Partager / télécharger l'affiche</span>
             </button>
           </section>
         </div>

@@ -348,6 +348,20 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         "afrisos-private";
       const expiresInSec = 300; // Lien signé de courte durée (5 minutes)
 
+      // Mode « inline » : le serveur renvoie lui-même l'image (même contrôle d'accès). Sert à dessiner l'affiche
+      // sans blocage CORS du stockage. Taille limitée.
+      if (String(req.query.inline || "") === "1" && !customMissingPersonR2Hooks?.getSignedReadUrl) {
+        const s3Inline = getR2Client();
+        if (!s3Inline) return res.status(503).json({ success: false, error: "STORAGE_UNAVAILABLE", message: "Stockage privé indisponible." });
+        const obj: any = await s3Inline.send(new GetObjectCommand({ Bucket: privateBucket, Key: rawKey }));
+        const bytes: Uint8Array = await obj.Body.transformToByteArray();
+        if (bytes.byteLength > 8 * 1024 * 1024) return res.status(413).json({ success: false, error: "PHOTO_TOO_LARGE", message: "Photo trop lourde." });
+        const type = String(obj.ContentType || "image/jpeg");
+        res.setHeader("Content-Type", /^image\/(jpeg|png|webp)$/.test(type) ? type : "image/jpeg");
+        res.setHeader("Cache-Control", "private, no-store");
+        return res.end(Buffer.from(bytes));
+      }
+
       if (customMissingPersonR2Hooks?.getSignedReadUrl) {
         const signedUrl = await customMissingPersonR2Hooks.getSignedReadUrl(
           privateBucket,
