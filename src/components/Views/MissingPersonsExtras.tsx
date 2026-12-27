@@ -187,7 +187,7 @@ export const PosterButton: React.FC<{
     <>
       <button type="button" onClick={openPreview} disabled={busy} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-[#D8B64C] bg-[#FFF9E9] text-[#5C4404] text-[11px] font-black disabled:opacity-50">
         {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BookOpen className="w-3.5 h-3.5" />}
-        {busy ? 'Préparation…' : "Voir l'affiche complète"}
+        {busy ? 'Préparation…' : "Partager l'affiche"}
       </button>
       {posterUrl && (
         <div className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5" onClick={() => setPosterUrl(null)}>

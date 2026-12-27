@@ -1085,7 +1085,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                                 <h3 className="text-[15px] sm:text-base font-black leading-tight truncate">{item.firstNameOrUnknown}</h3>
                                 <p className="text-[10px] text-[#6B6661]">{CATEGORY_LABELS[item.category] || item.category} · {GENDER_LABELS[item.gender] || item.gender}</p>
                               </div>
-                              <button type="button" onClick={() => handleShareMissing(item)} className="shrink-0 px-2.5 py-2 rounded-full border border-[#E7E1D5] bg-[#FAF8F2] text-[10px] font-bold">Partager</button>
                             </div>
                             <div className="space-y-1 text-[11px] sm:text-xs text-[#34302B]">
                               <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 shrink-0" />{item.city}, {item.district}</span>
@@ -1100,7 +1099,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                           </div>
                         </div>
                         <div className="flex items-center justify-between gap-2 border-t border-[#EEE8DC] pt-2">
-                          <button onClick={() => setDetailItem(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><Eye className="w-4 h-4" />Consulter la fiche</button>
+                          <button onClick={() => setDetailItem(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><Eye className="w-4 h-4" />Fiche complète</button>
+                          <button type="button" onClick={() => handleShareMissing(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold">Partager la fiche</button>
                           <span className="w-px h-7 bg-[#D8B64C]" />
                           <button onClick={() => handleOpenTipModal(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><MapPin className="w-4 h-4" />J&apos;ai une information</button>
                         </div>
@@ -1593,7 +1593,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               <button type="button" onClick={() => handleToggleFollow(detailItem)} aria-pressed={followedIds.includes(detailItem.id)} className="min-h-[44px] px-3 rounded-xl border border-sky-400/30 text-sky-200 light:text-sky-800 text-xs font-bold">
                 {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
               </button>
-              <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager</button>
+              <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager la fiche</button>
               <button
                 type="button"
                 onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}
