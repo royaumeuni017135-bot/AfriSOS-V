@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { PageHeader } from '../Navigation/PageHeader';
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import { InfoBubble } from '../ui/InfoBubble';
 import {
   UserSearch,
@@ -111,6 +112,7 @@ const MissingPersonSilhouette: React.FC = () => (
 );
 
 
+// Date du jour à Abidjan (UTC+0), comme le serveur : identique quel que soit le fuseau du téléphone.
 const getLocalDateInputMax = (): string => {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Abidjan', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
@@ -432,6 +434,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const [district, setDistrict] = useState('');
   const [lastSeenDate, setLastSeenDate] = useState('');
   const [relationship, setRelationship] = useState<MissingPersonRelationship>('FAMILLE');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactIsWhatsapp, setContactIsWhatsapp] = useState(true);
   const [policeReportNumber, setPoliceReportNumber] = useState('');
   const [certifiedAccurate, setCertifiedAccurate] = useState(false);
   const [photoKeys, setPhotoKeys] = useState<string[]>([]);
@@ -509,6 +513,21 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   useEffect(() => {
     fetchFiches();
   }, [fetchFiches]);
+
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(fetchFiches);
+  // Le bandeau d'appel reste visible en haut, à petite distance de l'en-tête (mesurée, pour tous les écrans).
+  const [stickyTop, setStickyTop] = useState(0);
+  useEffect(() => {
+    const measure = () => {
+      const header = (pullRef.current as HTMLElement | null)?.querySelector('header');
+      // Si l'en-tête de la page est visible et collant, on se place juste dessous ; sinon l'en-tête de l'application est déjà au-dessus du défilement.
+      const headerHeight = header && (header as HTMLElement).offsetHeight > 0 ? Math.round(header.getBoundingClientRect().height) : 0;
+      setStickyTop(headerHeight);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [pullRef]);
 
   const handleRefreshPage = () => { void fetchFiches(); setWallRefreshKey((value) => value + 1); };
 
@@ -639,6 +658,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           lastSeenDate,
           relationship,
           policeReportNumber,
+          contactPhone: contactPhone.trim(),
+          contactIsWhatsapp: contactPhone.trim() ? contactIsWhatsapp : false,
           certifiedAccurate,
           photoKeys
         })
@@ -653,6 +674,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         setDistrict('');
         setLastSeenDate('');
         setPoliceReportNumber('');
+        setContactPhone('');
         setCertifiedAccurate(false);
         setPhotoKeys([]);
         setFeedbackMsg(data.message || 'Déclaration enregistrée (en attente de vérification).');
@@ -839,26 +861,27 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+    <div ref={pullRef} className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+      {pullIndicator}
       {/* En-tête (identique aux autres pages) */}
       <PageHeader
         title="Personnes disparues"
         subtitle="Entraide citoyenne vérifiée • Sans adresse précise ni GPS"
         onBack={onBack}
         className="mx-0"
-        rightAction={
-          <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
-        }
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Carte d'appel à la solidarité et accès direct à la déclaration (bandeau compact) */}
-        <section className="w-full max-w-[560px] mx-auto rounded-2xl border-2 border-amber-300/70 bg-amber-500 px-3.5 py-2.5 text-black shadow-[0_3px_12px_rgba(90,65,10,0.15)]">
+        {/* Bande fixe : fond plein de la page pour qu'on ne voie jamais défiler le contenu dans l'espace au-dessus du bandeau */}
+        <div className="sticky z-30 -mx-4 px-4 pt-2 pb-2 -mt-4 bg-[#0A0A0A] light:bg-[#FAF7F0]" style={{ top: stickyTop }}>
+        <div className="w-full max-w-[560px] mx-auto flex items-center gap-2">
+        <section className="min-w-0 flex-1 rounded-2xl border border-[#EFE6CF] bg-white px-3.5 py-2 text-[#171513] shadow-[0_4px_14px_rgba(0,0,0,0.14)]">
           <div className="flex items-center gap-2.5">
-            <span className="w-7 h-7 rounded-full bg-black/15 text-black shrink-0 flex items-center justify-center text-sm font-black">!</span>
+            <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] shrink-0 flex items-center justify-center text-sm font-black">!</span>
             <div className="min-w-0 flex-1">
-              <h3 className="text-[13px] sm:text-sm font-black leading-tight">Une personne a disparu ?</h3>
-              <p className="text-[10.5px] sm:text-[11px] leading-snug text-black/70">Publiez un avis pour permettre à la communauté de vous aider.</p>
+              <h3 className="text-[13px] sm:text-sm font-black leading-tight text-[#171513]">Une personne a disparu ?</h3>
+              <p className="text-[10.5px] sm:text-[11px] leading-snug text-[#5B5750]">Publiez un avis pour permettre à la communauté de vous aider.</p>
             </div>
             <InfoBubble variant="icon" title="À quoi sert cette page ?" long testId="missing-page-help" className="shrink-0">
               <p>Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, et de transmettre des informations utiles au déclarant en privé.</p>
@@ -870,34 +893,30 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             </InfoBubble>
           </div>
         </section>
+        {!isGuest && firebaseUser && <RefreshRoundButton onClick={handleRefreshPage} spinning={loading} label="Actualiser" />}
+        </div>
+        </div>
 
         <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
-          En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · Urgences <a className="font-bold underline" href="tel:112">112</a>. AfriSOS ne remplace pas les secours.
+          En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:111">111</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · SAMU <a className="font-bold underline" href="tel:185">185</a>. AfriSOS ne remplace pas les secours.
         </p>
 
-        {!isGuest && firebaseUser && (
-          <div className="flex justify-end">
-            <button type="button" onClick={handleRefreshPage} disabled={loading} aria-label="Actualiser les données de Personnes disparues" title="Actualiser uniquement cette page" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-white text-xs font-bold disabled:opacity-50">
-              <RefreshCw className={loading ? 'w-3.5 h-3.5 animate-spin' : 'w-3.5 h-3.5'} /> Actualiser
-            </button>
-          </div>
-        )}
 
                 <div className="w-full max-w-[380px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
-                  <div className="px-2 py-1.5 text-center border-r border-[#E7D69B]">
-                    <FileText className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
-                    <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[8px] leading-3 font-medium">Avis actifs</span>
+                  <div className="px-2 py-1 text-center border-r border-[#E7D69B]">
+                    <FileText className="w-3.5 h-3.5 mx-auto text-[#171513]" />
+                    <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[9px] leading-3 font-medium">Avis actifs</span>
                   </div>
-                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
-                    <CheckCircle2 className="w-4 h-4 mx-auto mb-0.5 text-emerald-600" />
+                  <div className="px-2 py-1 text-center border-r border-[#E7D69B]">
+                    <CheckCircle2 className="w-3.5 h-3.5 mx-auto text-emerald-600" />
                     <strong className="block text-base leading-4 font-black text-emerald-700">{foundCount}</strong><span className="text-[9px] leading-3 font-medium">Retrouvées</span>
                   </div>
-                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
-                    <UserSearch className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
-                    <strong className="block text-lg leading-5 font-black">{followedIds.length}</strong><span className="text-[9px] leading-3 font-medium">Suivies</span>
+                  <div className="px-2 py-1 text-center border-r border-[#E7D69B]">
+                    <UserSearch className="w-3.5 h-3.5 mx-auto text-[#171513]" />
+                    <strong className="block text-base leading-4 font-black">{followedIds.length}</strong><span className="text-[9px] leading-3 font-medium">Suivies</span>
                   </div>
-                  <div className="px-2 py-1.5 text-center">
-                    <MapPin className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
+                  <div className="px-2 py-1 text-center">
+                    <MapPin className="w-3.5 h-3.5 mx-auto text-[#171513]" />
                     <strong className="block text-[12px] leading-4 font-black truncate">{cityFilter || defaultCity || 'Zone principale'}</strong><span className="text-[9px] leading-3 font-medium">Zone active</span>
                   </div>
                 </div>
@@ -1084,7 +1103,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                                 <h3 className="text-[15px] sm:text-base font-black leading-tight truncate">{item.firstNameOrUnknown}</h3>
                                 <p className="text-[10px] text-[#6B6661]">{CATEGORY_LABELS[item.category] || item.category} · {GENDER_LABELS[item.gender] || item.gender}</p>
                               </div>
-                              <button type="button" onClick={() => handleShareMissing(item)} className="shrink-0 px-2.5 py-2 rounded-full border border-[#E7E1D5] bg-[#FAF8F2] text-[10px] font-bold">Partager</button>
                             </div>
                             <div className="space-y-1 text-[11px] sm:text-xs text-[#34302B]">
                               <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 shrink-0" />{item.city}, {item.district}</span>
@@ -1099,7 +1117,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                           </div>
                         </div>
                         <div className="flex items-center justify-between gap-2 border-t border-[#EEE8DC] pt-2">
-                          <button onClick={() => setDetailItem(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><Eye className="w-4 h-4" />Consulter la fiche</button>
+                          <button onClick={() => setDetailItem(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><Eye className="w-4 h-4" />Fiche complète</button>
                           <span className="w-px h-7 bg-[#D8B64C]" />
                           <button onClick={() => handleOpenTipModal(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><MapPin className="w-4 h-4" />J&apos;ai une information</button>
                         </div>
@@ -1152,10 +1170,11 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     {[
                       { label: 'Police', number: '110' },
                       { label: 'Police / Secours', number: '170' },
+                      { label: 'Police', number: '111' },
                       { label: 'Pompiers', number: '180' },
-                      { label: 'Urgences', number: '112' },
+                      { label: 'SAMU (urgences médicales)', number: '185' },
                       ...cfg.guideNumbers.filter(
-                        (n) => !['110', '170', '180', '112'].includes(n.number.replace(/\s/g, ''))
+                        (n) => !['110', '111', '170', '180', '185'].includes(n.number.replace(/\s/g, ''))
                       )
                     ].map((entry, idx) => (
                       <a
@@ -1473,6 +1492,29 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
                 <div>
                   <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
+                    Ton numéro de contact (facultatif mais conseillé)
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    maxLength={20}
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="Ex : +225 07 00 00 00 00"
+                    data-testid="missing-contact-phone"
+                    className="w-full px-3 py-2 rounded-xl bg-black/40 light:bg-[#FAF7F0] border border-white/10 light:border-[#E5E0D5] text-xs"
+                  />
+                  <label className="mt-2 flex items-center gap-2 text-[11px] font-semibold text-gray-300 light:text-[#171513]">
+                    <input type="checkbox" checked={contactIsWhatsapp} onChange={(e) => setContactIsWhatsapp(e.target.checked)} className="h-4 w-4" />
+                    Ce numéro est sur WhatsApp
+                  </label>
+                  <p className="mt-1 text-[10px] leading-relaxed text-gray-400 light:text-[#6B6661]">
+                    WhatsApp est conseillé : l’équipe AfriSOS pourra te joindre vite si on a une information sur ta fiche. Ce numéro n’est jamais affiché au public : seule l’équipe AfriSOS le voit.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-300 light:text-[#171513] mb-1">
                     Numéro de plainte / main courante (facultatif — visible uniquement par le Fondateur)
                   </label>
                   <input
@@ -1592,7 +1634,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               <button type="button" onClick={() => handleToggleFollow(detailItem)} aria-pressed={followedIds.includes(detailItem.id)} className="min-h-[44px] px-3 rounded-xl border border-sky-400/30 text-sky-200 light:text-sky-800 text-xs font-bold">
                 {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
               </button>
-              <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager</button>
+              <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager la fiche</button>
               <button
                 type="button"
                 onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}
@@ -1704,6 +1746,9 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           src={viewerPhotoSrc}
           onClose={() => setViewerPhotoSrc(null)}
         />
+      )}
+      {isFounderUser && !declareOpen && !viewerPhotoSrc && (
+        <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
       )}
       {!declareOpen && !viewerPhotoSrc && (
         <button

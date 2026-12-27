@@ -1,3 +1,4 @@
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Bell, 
@@ -123,6 +124,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     setAudits(AlertRepository.getAudits());
   };
 
+  const [liveReloadKey, setLiveReloadKey] = useState(0);
   useEffect(() => {
     loadAlertData();
 
@@ -136,7 +138,9 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, []);
+  }, [liveReloadKey]);
+
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(() => { setLiveReloadKey(k => k + 1); });
 
   // Request browser geolocation for proximity calculations
   useEffect(() => {
@@ -501,7 +505,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   };
 
   return (
-    <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+var(--safe-bottom,0px)+24px)] space-y-4 animate-in fade-in duration-200 font-sans">
+    <div ref={pullRef} className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+var(--safe-bottom,0px)+24px)] space-y-4 animate-in fade-in duration-200 font-sans">
+      {pullIndicator}
       
       {/* Alert Detail View Overlay (Modal / Fullsheet) */}
       {selectedAlert && (

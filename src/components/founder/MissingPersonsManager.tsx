@@ -28,6 +28,8 @@ export interface FounderMissingPersonItem extends MissingPersonPublicItem {
     reporterUid: string;
     relationship: string;
     policeReportNumber: string;
+    contactPhone?: string;
+    contactIsWhatsapp?: boolean;
     moderationNotes: string;
     rejectionReason: string;
     certifiedAccurate: boolean;
@@ -65,6 +67,30 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
   const [rejectReason, setRejectReason] = useState<string>('');
   const [notesById, setNotesById] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [replyById, setReplyById] = useState<Record<string, string>>({});
+  const [replyBusyId, setReplyBusyId] = useState<string | null>(null);
+
+  const sendMessageToReporter = async (id: string) => {
+    const message = (replyById[id] || '').trim();
+    if (message.length < 3) { setFeedback({ type: 'error', message: 'Écris au moins 3 caractères.' }); return; }
+    setReplyBusyId(id);
+    setFeedback(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/admin/missing-persons/${encodeURIComponent(id)}/message`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ message })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) setFeedback({ type: 'error', message: data.message || 'Envoi impossible.' });
+      else { setFeedback({ type: 'success', message: 'Message envoyé au déclarant.' }); setReplyById((m) => ({ ...m, [id]: '' })); }
+    } catch {
+      setFeedback({ type: 'error', message: 'Connexion impossible.' });
+    } finally {
+      setReplyBusyId(null);
+    }
+  };
   const [showFeatureSettings, setShowFeatureSettings] = useState(false);
 
   const getToken = useCallback(async (): Promise<string | null> => {
@@ -407,6 +433,33 @@ export const MissingPersonsManager: React.FC<MissingPersonsManagerProps> = ({ on
                   ))}
                 </div>
               )}
+
+              {/* Contact du déclarant : numéro privé + message dans l'application */}
+              <div className="p-3 rounded-xl bg-white/5 border border-white/10 text-xs space-y-2" data-testid="missing-founder-contact">
+                <p className="font-bold text-[#D4AF37] flex items-center gap-1.5"><MessageSquare className="w-3.5 h-3.5" /> Contacter le déclarant</p>
+                {item.privateData?.contactPhone ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono">{item.privateData.contactPhone}</span>
+                    <a href={`tel:${item.privateData.contactPhone}`} className="px-2.5 py-1 rounded-lg border border-white/15 font-bold">Appeler</a>
+                    {item.privateData.contactIsWhatsapp && (
+                      <a href={`https://wa.me/${item.privateData.contactPhone.replace(/[^\d]/g, '')}`} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">WhatsApp</a>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-gray-400">Aucun numéro renseigné : seul le message dans l’application est possible.</p>
+                )}
+                <textarea
+                  value={replyById[item.id] || ''}
+                  onChange={(e) => setReplyById((m) => ({ ...m, [item.id]: e.target.value }))}
+                  maxLength={600}
+                  rows={2}
+                  placeholder="Écrire un message au déclarant (reçu dans son application)…"
+                  className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-xs"
+                />
+                <button type="button" disabled={replyBusyId === item.id} onClick={() => void sendMessageToReporter(item.id)} className="px-3 py-2 rounded-xl bg-[#D4AF37] text-black font-black disabled:opacity-60">
+                  {replyBusyId === item.id ? 'Envoi…' : 'Envoyer le message'}
+                </button>
+              </div>
 
               {/* Signalements d'abus */}
               {item.reports && item.reports.length > 0 && (

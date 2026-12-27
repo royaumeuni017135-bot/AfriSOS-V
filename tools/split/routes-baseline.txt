@@ -163,6 +163,7 @@ app.post("/api/admin/family/trial-settings"
 app.post("/api/admin/gamification/config"
 app.post("/api/admin/gamification/missions"
 app.post("/api/admin/incidents/:id/mark-false"
+app.post("/api/admin/missing-persons/:id/message"
 app.post("/api/admin/missing-persons/:id/moderate"
 app.post("/api/admin/missing-persons/config"
 app.post("/api/admin/outage/delete"
@@ -307,6 +308,8 @@ app.post("/api/identity/ensure-public-pseudo"
 app.post("/api/incidents/notify-watched-places"
 app.post("/api/lost-found"
 app.post("/api/lost-found/:id/close"
+app.post("/api/lost-found/:id/report"
+app.post("/api/lost-found/:id/return"
 app.post("/api/lost-found/:id/tip"
 app.post("/api/media/optimize"
 app.post("/api/missing-persons"
@@ -430,6 +433,7 @@ app.use(
 app.use("/api"
 app.use("/api/admin/engine/*"
 app.use('/api'
+app.use((req
 app.use((req
 app.use((req
 app.use((req

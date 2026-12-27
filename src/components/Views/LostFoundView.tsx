@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X, ImagePlus, Trash2, Flag, Handshake } from 'lucide-react';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { PageHeader } from '../Navigation/PageHeader';
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import { InfoBubble } from '../ui/InfoBubble';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -14,7 +15,7 @@ type LostFoundItem = {
   status: string; photoUrls?: string[]; tips?: Array<{ id: string; message: string; createdAt?: string | null }>;
   eventDate?: string; placeHint?: string;
   meetupPlace?: string; returnFeedback?: 'OK' | 'PROBLEM' | null; returnedAt?: string | null;
-  reportsCount?: number; reports?: Array<{ reason: string; reporterUid: string; createdAt: string }>;
+  reportsCount?: number; reports?: Array<{ reason: string; createdAt: string }>;
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -58,16 +59,17 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
     try {
       const token = await getToken();
       if (!token) throw new Error('Connexion requise.');
-      const response = await fetch('/api/lost-found', { headers: { Authorization: 'Bearer ' + token } });
+      const response = await fetch(isFounderView ? '/api/lost-found?scope=founder' : '/api/lost-found', { headers: { Authorization: 'Bearer ' + token } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de charger les annonces.');
       setItems(Array.isArray(data.items) ? data.items : []);
       setMyItems(Array.isArray(data.myItems) ? data.myItems : []);
     } catch (error: any) { onNotifyRef.current?.(error?.message || 'Impossible de charger les annonces.'); }
     finally { setLoading(false); }
-  }, [isGuest, firebaseUser, getToken]);
+  }, [isGuest, firebaseUser, getToken, isFounderView]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(refresh);
   useEffect(() => { if (defaultCity) setForm(current => current.city ? current : { ...current, city: defaultCity }); }, [defaultCity]);
   useEffect(() => {
     if (loading || (!items.length && !myItems.length)) return;
@@ -226,7 +228,8 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
     );
 
     return (
-      <div className="w-full max-w-none space-y-5 pb-10 text-[#171513] dark:text-white" data-testid="founder-lost-found-center">
+      <div ref={pullRef} className="w-full max-w-none space-y-5 pb-10 text-[#171513] dark:text-white" data-testid="founder-lost-found-center">
+        {pullIndicator}
         <section className="relative overflow-hidden rounded-3xl border border-[#D4AF37]/30 bg-white dark:bg-[#0C0F17] p-5 sm:p-6 shadow-xl">
           <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-[#D4AF37]/10 blur-2xl" />
           <div className="relative z-10 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -340,8 +343,7 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
           <div className="grid grid-cols-2 gap-2"><label className="text-[11px] font-bold">Type<select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as LostFoundType }))} className="mt-1 w-full rounded-xl border border-white/15 bg-black/20 p-2"><option value="LOST">Objet perdu</option><option value="FOUND">Objet trouvé</option></select></label><label className="text-[11px] font-bold">Catégorie<select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} className="mt-1 w-full rounded-xl border border-white/15 bg-black/20 p-2">{Object.entries(CATEGORY_LABELS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label></div>
           <label className="block text-[11px] font-bold">Titre<input required minLength={3} maxLength={80} value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} className="mt-1 w-full rounded-xl border border-white/15 bg-black/20 p-2.5 text-xs" /></label>
           <label className="block text-[11px] font-bold">Description<textarea required minLength={15} maxLength={700} rows={4} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} className="mt-1 w-full rounded-xl border border-white/15 bg-black/20 p-2.5 text-xs" /></label>
-          <div className="grid grid-cols-2 gap-2"><label className="text-[11px] font-bold">Date<input type="date" max={new Date().toISOString().slice(0, 10)} value={form.eventDate} onChange={e => setForm(f => ({ ...f, eventDate: e.target.value }))} className="mt-1 w-full rounded-xl border border-white/15 bg-black/20 p-2 text-xs" /></label><label className="text-[11px] font-bold">Repère public<input maxLength={100} value={form.placeHint} onChange={e => setForm(f => ({ ...f, placeHint: e.target.value }))} className="mt-1 w-full rounded-xl border border-white/15 bg-black/20 p-2 text-xs" /></label></div>
-          <div className="space-y-2 rounded-xl border border-white/10 p-3"><div className="flex items-center justify-between"><span className="text-[11px] font-bold">Photos · {photoUrls.length}/3</span><InfoBubble title="Photos de l’objet" variant="icon"><p>Jusqu’à trois photos non sensibles. Conserve les détails distinctifs privés pour vérifier le propriétaire.</p></InfoBubble></div><div className="grid grid-cols-3 gap-2">{[0,1,2].map(index => photoUrls[index] ? <div key={index} className="relative"><img src={photoUrls[index]} alt={`Photo ${index + 1}`} className="aspect-square w-full rounded-lg object-cover" /><button type="button" onClick={() => setPhotoUrls(current => current.filter((_,i) => i !== index))} className="absolute right-1 top-1 rounded-full bg-black/80 p-1" aria-label="Retirer la photo"><Trash2 className="h-3.5 w-3.5" /></button></div> : <label key={index} className="flex aspect-square cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D4AF37]/50 text-[10px] text-gray-400">Photo {index + 1}<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploadingPhotos || photoUrls.length >= 3} onChange={handleFoundPhotos} className="sr-only" /></label>)}</div>{uploadingPhotos && <p className="text-[10px] text-[#D4AF37]">Envoi en cours…</p>}</div>
+          {form.type === 'FOUND' && <div className="space-y-2 rounded-xl border border-white/10 p-3"><div className="flex items-center justify-between"><span className="text-[11px] font-bold">Photos · {photoUrls.length}/3</span><InfoBubble title="Photos de l’objet" variant="icon"><p>Jusqu’à trois photos non sensibles. Conserve les détails distinctifs privés pour vérifier le propriétaire.</p></InfoBubble></div><div className="grid grid-cols-3 gap-2">{[0,1,2].map(index => photoUrls[index] ? <div key={index} className="relative"><img src={photoUrls[index]} alt={`Photo ${index + 1}`} className="aspect-square w-full rounded-lg object-cover" /><button type="button" onClick={() => setPhotoUrls(current => current.filter((_,i) => i !== index))} className="absolute right-1 top-1 rounded-full bg-black/80 p-1" aria-label="Retirer la photo"><Trash2 className="h-3.5 w-3.5" /></button></div> : <label key={index} className="flex aspect-square cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D4AF37]/50 text-[10px] text-gray-400">Photo {index + 1}<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploadingPhotos || photoUrls.length >= 3} onChange={handleFoundPhotos} className="sr-only" /></label>)}</div>{uploadingPhotos && <p className="text-[10px] text-[#D4AF37]">Envoi en cours…</p>}</div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2"><label className="text-[11px] font-bold">Date de perte / découverte (facultatif)<input type="date" max={new Date().toISOString().slice(0, 10)} value={form.eventDate || ''} onChange={e => setForm(f => ({ ...f, eventDate: e.target.value }))} className="mt-1 w-full p-2.5 rounded-xl bg-black/20 light:bg-[#FAF7F0] border border-white/15 light:border-[#E5E0D5] text-xs" /></label><label className="text-[11px] font-bold">Repère public (facultatif)<input maxLength={100} value={form.placeHint || ''} onChange={e => setForm(f => ({ ...f, placeHint: e.target.value }))} placeholder="Ex. près du marché" className="mt-1 w-full p-2.5 rounded-xl bg-black/20 light:bg-[#FAF7F0] border border-white/15 light:border-[#E5E0D5] text-xs" /></label></div><div className="grid grid-cols-2 gap-2"><label className="text-[11px] font-bold">Commune / ville<select required value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value, district: '' }))} className="mt-1 w-full rounded-xl border border-white/15 bg-black/20 p-2 text-xs"><option value="">Choisir</option>{CITY_PRESETS.map(city => <option key={city.id} value={city.name}>{city.name}</option>)}</select></label><label className="text-[11px] font-bold">Quartier<input required minLength={2} maxLength={80} value={form.district} onChange={e => setForm(f => ({ ...f, district: e.target.value }))} className="mt-1 w-full rounded-xl border border-white/15 bg-black/20 p-2 text-xs" /></label></div>
           <div className="flex gap-2 pt-1"><button type="button" onClick={() => setCreateOpen(false)} className="flex-1 rounded-xl border border-white/15 py-3 text-xs font-bold">Annuler</button><button type="submit" disabled={busy || uploadingPhotos} className="flex-1 rounded-xl bg-[#D4AF37] py-3 text-xs font-black text-black disabled:opacity-50">{busy ? 'Enregistrement…' : 'Enregistrer la déclaration'}</button></div>
         </form></div>}
@@ -350,7 +352,8 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
   }
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+    <div ref={pullRef} className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+      {pullIndicator}
       <PageHeader
         title="Objets perdus et retrouvés"
         subtitle="L’entraide de proximité, quartier par quartier."
@@ -358,9 +361,19 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
         onBack={onBack || (() => {})}
         className="mx-0 mt-0 rounded-none mb-0"
         rightAction={
+          <div className="flex items-center gap-2">
+          <InfoBubble variant="icon" title="À quoi sert cette page ?" long testId="lost-found-page-help">
+            <p>Cette page sert à publier un objet que tu as perdu ou trouvé, et à retrouver son propriétaire ou ton objet grâce à ton quartier.</p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>Les annonces sont publiques : aucun numéro de téléphone, e-mail ni lien n’est accepté. Les échanges se font dans l’application.</li>
+              <li>Pour un objet trouvé, tu peux ajouter jusqu’à 3 photos.</li>
+              <li>AfriSOS facilite la mise en relation mais ne garantit pas que l’objet sera retrouvé.</li>
+            </ul>
+          </InfoBubble>
           <button type="button" onClick={() => void refresh()} disabled={loading} aria-label="Actualiser les annonces" className="w-10 h-10 rounded-xl border border-white/15 light:border-[#E5E0D5] flex items-center justify-center disabled:opacity-50">
             <RefreshCw className={loading ? 'w-4 h-4 animate-spin' : 'w-4 h-4'} />
           </button>
+          </div>
         }
       />
       <div className="max-w-[720px] mx-auto p-4 space-y-4">
@@ -368,6 +381,27 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-100 light:text-amber-900">
           Ne publie jamais de numéro de téléphone, code secret, pièce d’identité, adresse exacte ou détail permettant de détourner un objet. Les réponses sont transmises en privé.
         </div>
+
+        <InfoBubble variant="pill" label="Guide pratique" title="Guide pratique : objets perdus et trouvés" long testId="lost-found-guide">
+          <p className="font-bold">J’ai perdu un objet</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>Publie une annonce « Perdu » avec un titre clair, une description, la commune et le quartier. La date et le repère sont facultatifs.</li>
+            <li>Garde pour toi un détail que seul le propriétaire connaît (numéro de série, marque cachée) pour vérifier une réponse.</li>
+            <li>Pour un document officiel, une carte bancaire ou un téléphone : préviens aussi les autorités, ta banque ou ton opérateur.</li>
+          </ul>
+          <p className="font-bold">J’ai trouvé un objet</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>Publie une annonce « Trouvé » avec jusqu’à 3 photos, sans montrer de numéro de série, de code ni de document personnel.</li>
+            <li>Si l’objet semble précieux ou officiel, tu peux aussi le remettre à la police ou à la gendarmerie.</li>
+          </ul>
+          <p className="font-bold">Pour se remettre l’objet</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>Échange dans l’application et fixe un lieu public, de jour, de préférence avec une autre personne.</li>
+            <li>Ne verse jamais d’argent à l’avance. Signale toute annonce suspecte avec le bouton « Signaler un problème ».</li>
+            <li>Quand c’est réglé, confirme la restitution de l’objet, ou clôture l’annonce sans suite.</li>
+          </ul>
+          <p>AfriSOS n’est pas un service de police : nous ne pouvons pas garantir qu’un objet sera retrouvé.</p>
+        </InfoBubble>
 
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setTab('browse')} className={'rounded-xl py-2.5 text-xs font-bold border ' + (tab === 'browse' ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-white/5 border-white/10 light:bg-white light:border-[#E5E0D5]')}>Annonces ({items.length})</button>
@@ -407,6 +441,7 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
           {photoUrls.length > 0 && <div className="grid grid-cols-3 gap-2">{photoUrls.map((url, index) => <div key={url} className="relative"><img src={url} alt={`Photo ajoutée ${index + 1}`} className="w-full aspect-square object-cover rounded-lg" /><button type="button" onClick={() => setPhotoUrls(current => current.filter((_, i) => i !== index))} aria-label="Retirer cette photo" className="absolute top-1 right-1 w-7 h-7 rounded-full bg-black/80 text-white flex items-center justify-center"><Trash2 className="w-3.5 h-3.5" /></button></div>)}</div>}
           <p className="text-[10px] text-amber-300 light:text-amber-800">Évite de montrer les numéros de série, codes, documents personnels ou détails secrets qui serviront à vérifier le propriétaire.</p>
         </div>}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2"><label className="text-[11px] font-bold">Date de perte / découverte (facultatif)<input type="date" max={new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Abidjan' }).format(new Date())} value={form.eventDate || ''} onChange={e => setForm(f => ({ ...f, eventDate: e.target.value }))} className="mt-1 w-full p-2.5 rounded-xl bg-black/20 light:bg-[#FAF7F0] border border-white/15 light:border-[#E5E0D5] text-xs" /></label><label className="text-[11px] font-bold">Repère public (facultatif)<input maxLength={100} value={form.placeHint || ''} onChange={e => setForm(f => ({ ...f, placeHint: e.target.value }))} placeholder="Ex. près du marché" className="mt-1 w-full p-2.5 rounded-xl bg-black/20 light:bg-[#FAF7F0] border border-white/15 light:border-[#E5E0D5] text-xs" /></label></div>
         <div className="grid grid-cols-2 gap-2"><label className="text-[11px] font-bold">Commune / ville<select required value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value, district: '' }))} className="mt-1 w-full p-2 rounded-xl bg-black/20 light:bg-[#FAF7F0] border border-white/15 light:border-[#E5E0D5] text-xs"><option value="">Choisir</option>{CITY_PRESETS.map(city => <option key={city.id} value={city.name}>{city.name}</option>)}</select></label><label className="text-[11px] font-bold">Quartier<input required minLength={2} maxLength={80} value={form.district} onChange={e => setForm(f => ({ ...f, district: e.target.value }))} placeholder="Quartier uniquement" className="mt-1 w-full p-2 rounded-xl bg-black/20 light:bg-[#FAF7F0] border border-white/15 light:border-[#E5E0D5] text-xs" /></label></div>
         <p className="text-[10px] text-amber-300 light:text-amber-800">Les coordonnées personnelles ne seront jamais affichées. Les réponses arrivent dans tes annonces.</p>
         <button type="submit" disabled={busy} className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-black text-xs disabled:opacity-50">{busy ? 'Publication…' : 'Publier'}</button>

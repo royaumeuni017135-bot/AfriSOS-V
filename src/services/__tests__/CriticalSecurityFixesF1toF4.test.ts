@@ -4,7 +4,8 @@ import path from 'path';
 
 describe('Corrections des 4 failles critiques (F1 à F4)', () => {
   const firestoreRules = fs.readFileSync(path.resolve(__dirname, '../../../firestore.rules'), 'utf-8');
-  const serverCode = fs.readFileSync(path.resolve(__dirname, '../../../server.ts'), 'utf-8');
+  const serverCode = fs.readFileSync(path.resolve(__dirname, '../../../server.ts'), 'utf-8')
+    + fs.readFileSync(path.resolve(__dirname, '../../../server/storage/storageRoutes.ts'), 'utf-8');
 
   it('F1 : notifications/update vérifie request.resource.data.userId == resource.data.userId', () => {
     const notifMatch = firestoreRules.match(/match\s+\/notifications\/\{notifId\}\s*\{[\s\S]*?\}/);

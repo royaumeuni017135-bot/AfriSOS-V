@@ -1,3 +1,4 @@
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Bell, 
@@ -166,6 +167,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     };
   }, []);
 
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(async () => {
+    await NotificationService.syncCitizenNotifications();
+    setNotifications(NotificationRepository.getAll());
+    setTrashed(NotificationRepository.getTrashed());
+    setNowMs(Date.now());
+  });
+
   // Filter logic
   const baseList = activeFilter === 'trash' ? trashed : notifications;
   const filteredNotifs = baseList.filter(n => {
@@ -312,7 +320,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     if (rawType === 'MISSING_PERSON_PENDING' || route === 'founder_missing') {
       return { target: 'founder-missing', params: { missingId: meta.missingId } };
     }
-    if (notif.type === 'lost_found' || notif.metadata?.view === 'lost-found') {
+    if ((notif.type as string) === 'lost_found' || notif.metadata?.view === 'lost-found') {
       return { target: 'lost-found', params: { itemId: String(notif.metadata?.itemId || '') } };
     }
     if (
@@ -753,9 +761,11 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   return (
     <div
+      ref={pullRef}
       id="notification_center_main"
       className="h-full max-h-[calc(100dvh-112px)] min-h-0 w-full flex flex-col font-sans bg-[var(--afri-bg)] text-[var(--afri-text)] overflow-hidden"
     >
+      {pullIndicator}
       
       {/* Scrollable Content with generous bottom padding (navbar height + safety margin) */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 pt-4 pb-28 space-y-5">
@@ -829,18 +839,6 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         <div className="space-y-3 text-left">
           <div className="flex items-center justify-between px-1 text-xs">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                data-testid="inbox-family-button"
-                onClick={() => setActiveFilter(activeFilter === 'family' ? 'all' : 'family')}
-                aria-pressed={activeFilter === 'family'}
-                title="Notifications du Cercle familial"
-                className={`min-h-[44px] px-3 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${activeFilter === 'family' ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C6D14]'}`}
-              >
-                <span aria-hidden="true">👨‍👩‍👧</span>
-                <span>Famille</span>
-                {familyUnread > 0 && <span className="px-1.5 rounded-full bg-rose-500 text-white text-xs">{familyUnread}</span>}
-              </button>
               <span className="text-gray-300 light:text-[#171513] font-bold text-xs">
                 {filteredNotifs.length} notification{filteredNotifs.length > 1 ? 's' : ''}
               </span>
@@ -888,6 +886,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               { id: 'all', label: 'Toutes', icon: '🌐', count: notifications.filter(n => (isFounderViewer || !isCodeNotification(n)) && !isFamilyNotification(n)).length },
               { id: 'places', label: 'Mes Lieux', icon: '📍', count: placesFilterCount },
               { id: 'security', label: 'Sécurité & Urgences', icon: '🚨', count: securityFilterCount },
+              { id: 'family', label: 'Famille', icon: '👨‍👩‍👧', count: notifications.filter(n => isFamilyNotification(n)).length },
               // Catégories légères : affichées seulement quand elles contiennent quelque chose
               ...EXTRA_NOTIF_CATEGORIES
                 .filter(c => !c.founderOnly || isFounderViewer)
@@ -900,6 +899,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                 <button
                   key={pill.id}
                   type="button"
+                  data-testid={pill.id === 'family' ? 'inbox-family-button' : undefined}
+                  aria-pressed={isActive}
                   onClick={() => setActiveFilter(pill.id as any)}
                   className={`px-3.5 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer flex items-center gap-2 ${
                     isActive
