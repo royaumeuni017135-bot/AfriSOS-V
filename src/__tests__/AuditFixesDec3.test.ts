@@ -2645,9 +2645,9 @@ describe('Nettoyage : fichiers jamais utilisés retirés', () => {
   });
 });
 
-describe('Barre du bas flottante par défaut, SOS à côté', () => {
-  it('le style par défaut est flottant et SOS suit la barre', () => {
-    expect(read('src/services/NavigationConfigService.ts')).toContain("DEFAULT_NAV_BAR_STYLE: NavBarStyle = 'floating'");
+describe('Barre du bas collée par défaut (flottante au choix), SOS à côté', () => {
+  it('le style par défaut est collé au bas et SOS suit la barre', () => {
+    expect(read('src/services/NavigationConfigService.ts')).toContain("DEFAULT_NAV_BAR_STYLE: NavBarStyle = 'fixed'");
     expect(read('src/components/Navigation/BottomNav.tsx')).toContain('--afrisos-sos-shift');
     expect(read('src/components/Views/HomeView.tsx')).toContain('var(--afrisos-sos-shift,0px)');
   });

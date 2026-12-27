@@ -7,7 +7,7 @@ export type NavBarStyle = 'fixed' | 'floating';
 export const NAV_CONFIG_STORAGE_KEY = 'afrisos_appconfig_navigation_v2';
 export const NAV_STYLE_STORAGE_KEY = 'afrisos_appconfig_navigation_style_v2';
 export const DEFAULT_NAV_BAR_POSITION: NavBarPosition = 'bottom';
-export const DEFAULT_NAV_BAR_STYLE: NavBarStyle = 'floating';
+export const DEFAULT_NAV_BAR_STYLE: NavBarStyle = 'fixed';
 
 export function normalizeNavBarPosition(raw: unknown): NavBarPosition {
   if (raw === 'bottom') return 'bottom';
