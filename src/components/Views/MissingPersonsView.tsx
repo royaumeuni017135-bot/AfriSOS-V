@@ -1113,7 +1113,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                         </div>
                         <div className="flex items-center justify-between gap-2 border-t border-[#EEE8DC] pt-2">
                           <button onClick={() => setDetailItem(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><Eye className="w-4 h-4" />Fiche complète</button>
-                          <button type="button" onClick={() => handleShareMissing(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold">Partager la fiche</button>
                           <span className="w-px h-7 bg-[#D8B64C]" />
                           <button onClick={() => handleOpenTipModal(item)} className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold"><MapPin className="w-4 h-4" />J&apos;ai une information</button>
                         </div>
