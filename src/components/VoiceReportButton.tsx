@@ -164,7 +164,7 @@ export const VoiceReportButton: React.FC<VoiceReportButtonProps> = ({
       {/* BULLE D'ÉTAT DYNAMIQUE "TALKIE-WALKIE" */}
       {isListening && (
         <div className="absolute right-14 bottom-0 z-50 flex flex-col items-end pointer-events-none animate-in fade-in zoom-in-95 duration-150">
-          <div className="bg-[#0A0D14]/95 dark:bg-[#0A0D14]/95 light:bg-[#FAF7F0]/95 backdrop-blur-md border border-red-500/60 light:border-red-400 p-2.5 rounded-2xl shadow-[0_10px_30px_rgba(239,68,68,0.35)] min-w-[200px] max-w-[260px] text-right space-y-1">
+          <div className="bg-[#0A0D14]/95 dark:bg-[#0A0D14]/95 light:bg-[#FAF7F0]/95 backdrop-blur-lg border border-red-500/60 light:border-red-400 p-2.5 rounded-2xl shadow-[0_10px_30px_rgba(239,68,68,0.35)] min-w-[200px] max-w-[260px] text-right space-y-1">
             <div className="flex items-center justify-end gap-1.5 text-xs font-bold text-red-500 light:text-red-600">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
               <span>Je vous écoute… {secondsLeft} s</span>

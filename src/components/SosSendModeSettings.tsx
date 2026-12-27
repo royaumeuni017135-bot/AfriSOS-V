@@ -46,7 +46,7 @@ export default function SosSendModeSettings({ onChange }: Props) {
 
       {open && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/60"
+          className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/60 backdrop-blur-lg"
           role="dialog"
           aria-modal="true"
           aria-label="Envoi des SMS d'alerte"

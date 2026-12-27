@@ -75,7 +75,7 @@ describe('SEO : adresses', () => {
 
 describe('SEO : index.html et server.ts', () => {
   const html = fs.readFileSync('index.html', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/routes/seoAndHostRoutes.ts', 'utf8');
   it('index.html a canonical, Open Graph, Twitter, JSON-LD et lang fr', () => {
     expect(html.includes('<html lang="fr"')).toBe(true);
     expect(html.includes('rel="canonical" href="https://afrisos.online/"')).toBe(true);

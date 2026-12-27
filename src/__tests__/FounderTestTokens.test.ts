@@ -4,7 +4,7 @@ import { readFileSync } from 'fs';
 const read = (p: string) => readFileSync(p, 'utf8');
 
 describe('Jetons de test Fondateur : verrous de sécurité', () => {
-  const server = read('server.ts');
+  const server = read('server.ts') + read('server/wheel/wheelRoutes.ts');
   const i = server.indexOf('JETONS DE TEST (Fondateur Suprême uniquement)');
   const block = server.slice(i, server.indexOf('app.get("/api/founder/wheel/stats"'));
 

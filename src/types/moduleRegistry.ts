@@ -53,8 +53,8 @@ export interface SystemModuleConfig {
   showInNav: boolean;
   showInDrawer: boolean;
   showInExplore: boolean;
-  showInProfile: boolean;
-  showInHome: boolean;
+  showInProfile?: boolean;
+  showInHome?: boolean;
   isCitizenVisible?: boolean; // Visibilité citoyenne indépendante (AFFICHÉ / MASQUÉ)
   
   // Custom messages
@@ -62,7 +62,7 @@ export interface SystemModuleConfig {
   comingSoonMessage?: string;
   
   // Technical metadata
-  dependencies: string[];
+  dependencies?: string[];
   sensitiveFeatures?: string[];
   updatedAt: string;
   updatedBy: string;

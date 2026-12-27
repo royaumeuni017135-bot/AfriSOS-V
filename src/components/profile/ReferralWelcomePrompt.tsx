@@ -66,7 +66,7 @@ export const ReferralWelcomePrompt: React.FC<Props> = ({ userId, moduleVisible, 
   };
 
   return (
-    <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/70 px-5" role="dialog" aria-modal="true" aria-label="Code de parrainage" data-testid="referral-welcome-prompt">
+    <div className="fixed inset-0 z-[9000] flex items-center justify-center bg-black/70 backdrop-blur-lg px-5" role="dialog" aria-modal="true" aria-label="Code de parrainage" data-testid="referral-welcome-prompt">
       <div className="w-full max-w-sm rounded-3xl border border-[#D4AF37]/40 bg-[#0A0A0A] light:bg-white p-5 space-y-3 shadow-2xl">
         <p className="text-base font-black text-[#F3D98B] light:text-[#8A6A12]">🎁 Tu as un code de parrainage ?</p>
         <p className="text-xs text-slate-300 light:text-[#57524D]">

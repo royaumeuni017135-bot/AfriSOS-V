@@ -59,6 +59,16 @@ import { useDataSaver } from '../../hooks/useDataSaver';
 
 // Cache en mémoire des ratios médias déjà connus pour éviter tout décalage de mise en page (CLS) dans le Flux
 const KNOWN_MEDIA_RATIOS = new Map<string, number>();
+// Cache borné d'affiches vidéo capturées (1ère image) pour éviter le clignotement noir lors du scroll
+const CAPTURED_VIDEO_POSTERS = new Map<string, string>();
+function cacheCapturedVideoPoster(src: string, dataUrl: string) {
+  if (!src || !dataUrl) return;
+  if (CAPTURED_VIDEO_POSTERS.size >= 40) {
+    const oldestKey = CAPTURED_VIDEO_POSTERS.keys().next().value;
+    if (oldestKey) CAPTURED_VIDEO_POSTERS.delete(oldestKey);
+  }
+  CAPTURED_VIDEO_POSTERS.set(src, dataUrl);
+}
 
 function resolveKnownMediaAspectRatio(firstMedia: any, pub: CitizenPublication): number | null {
   if (!firstMedia) return null;
@@ -713,12 +723,12 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
     <article
       id={`feed-card-${pub.id}`}
       data-testid={isPinned ? "pinned-official-announcement" : `feed-card-${pub.id}`}
-      className={`relative w-full max-w-full min-w-0 p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 transition-colors mb-3.5 last:mb-24 ${
+      className={`relative w-full max-w-full min-w-0 p-4 rounded-3xl bg-white dark:bg-[#0A0A0A] border shadow-sm space-y-3 mb-3.5 last:mb-24 ${
         isPinned
           ? 'border-[var(--afrisos-gold)]/70 shadow-md ring-1 ring-[var(--afrisos-gold)]/30'
           : pub.deliveryStatus === 'failed'
           ? 'border-red-400 dark:border-red-800/80 bg-red-500/[0.03]'
-          : 'border-gray-200 dark:border-gray-800/85 hover:border-[#D4AF37]/40'
+          : 'border-gray-200 dark:border-gray-800/85'
       } ${pub.deliveryStatus === 'sending' ? 'opacity-85' : ''}`}
     >
       {/* 1. Statut d'envoi Firestore / Réseau */}
@@ -752,9 +762,9 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
 
       {/* 2. En-tête de la publication : Auteur, Niveau, Heure, Badge Média, Menu ⋯ */}
       <div className="flex items-start justify-between gap-2.5">
-        <div 
+          <div 
           onClick={() => setIsPublicProfileOpen(true)}
-          className="flex items-center gap-2.5 min-w-0 cursor-pointer group hover:opacity-90 transition-opacity"
+          className="flex items-center gap-2.5 min-w-0 cursor-pointer"
           title="Voir le profil public"
         >
           <UserAvatar 
@@ -763,7 +773,6 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
             auraId={liveAvatarData.auraId}
             accessoryId={liveAvatarData.accessoryId}
             size={40}
-            className="group-hover:scale-105 transition-transform"
           />
 
           <div className="min-w-0">
@@ -771,7 +780,7 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
               {isFounderAuthor(pub) ? (
                 <FounderNameBadge />
               ) : (
-                <span className="text-xs font-black truncate text-gray-900 dark:text-white group-hover:text-[#D4AF37] transition-colors">
+                <span className="text-xs font-black truncate text-gray-900 dark:text-white">
                   {getPublicAuthorName(pub)}
                 </span>
               )}
@@ -1209,13 +1218,16 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
           <div 
             ref={mediaContainerRef}
             onClick={() => openZoomMedia(firstMedia.url!, isVideo)}
-            className={`relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer group w-full flex items-center justify-center transition-colors mx-auto ${
+            className={`relative rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-zinc-950 cursor-pointer w-full flex items-center justify-center mx-auto ${
               density === 'home' ? 'min-h-[190px]' : 'min-h-[220px]'
             }`}
             style={{
               backgroundColor: '#09090b',
               aspectRatio: computedAspectRatio,
               maxHeight: density === 'home' ? undefined : '450px',
+              transform: 'translateZ(0)',
+              backfaceVisibility: 'hidden',
+              contain: 'layout paint',
             }}
           >
             {isVideo && !isPlayingVideo && <VideoWarmup url={firstMedia.url} />}
@@ -1244,7 +1256,8 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
                     <img 
                       src={firstMedia.posterUrl} 
                       alt="Aperçu vidéo" 
-                      loading="lazy"
+                      loading={density === 'home' ? 'eager' : 'lazy'}
+                      decoding="async"
                       draggable={false}
                       onContextMenu={(e) => e.preventDefault()}
                       onLoad={(e) => {
@@ -1253,7 +1266,7 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
                           KNOWN_MEDIA_RATIOS.set(firstMedia.url, img.naturalWidth / img.naturalHeight);
                         }
                       }}
-                      style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+                      style={{ WebkitTouchCallout: 'none', userSelect: 'none', transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
                       className="w-full max-w-full h-full object-cover select-none" 
                     />
                   ) : (
@@ -1294,7 +1307,8 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
               <img
                 src={firstMedia.url}
                 alt="Illustration citoyenne"
-                loading="lazy"
+                loading={density === 'home' ? 'eager' : 'lazy'}
+                decoding="async"
                 draggable={false}
                 onContextMenu={(e) => e.preventDefault()}
                 onLoad={(e) => {
@@ -1303,8 +1317,8 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
                     KNOWN_MEDIA_RATIOS.set(firstMedia.url, img.naturalWidth / img.naturalHeight);
                   }
                 }}
-                style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
-                className="w-full max-w-full h-full object-cover select-none group-hover:scale-[1.01] transition-transform duration-200"
+                style={{ WebkitTouchCallout: 'none', userSelect: 'none', transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+                className="w-full max-w-full h-full object-cover select-none"
                 onError={(e) => {
                   console.warn('Image loading error:', firstMedia.url);
                   e.currentTarget.onerror = null;
@@ -1331,7 +1345,7 @@ const FeedCardBody: React.FC<FeedCardProps> = ({
 
             {/* Badge +N */}
             {hasMultipleMedia && (
-              <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/85 text-white text-[11px] font-black border border-white/20 flex items-center gap-1.5 shadow-lg z-10 animate-in zoom-in-50">
+              <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/85 text-white text-[11px] font-black border border-white/20 flex items-center gap-1.5 shadow-lg z-10">
                 <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span>+{mediaList.length - 1}</span>
               </div>
@@ -1792,30 +1806,97 @@ function areFeedCardPropsEqual(prev: FeedCardProps, next: FeedCardProps): boolea
 const VisibleOnlyVideoThumb: React.FC<{ src: string; onRatio: (ratio: number) => void }> = ({ src, onRatio }) => {
   const holder = React.useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = React.useState(false);
+  const [capturedPoster, setCapturedPoster] = React.useState<string | null>(() => CAPTURED_VIDEO_POSTERS.get(src) || null);
   // Économie de données : on ne télécharge pas la vidéo (parfois plusieurs Mo) juste pour son aperçu
   const dataSaver = useDataSaver();
+
   React.useEffect(() => {
+    setCapturedPoster(CAPTURED_VIDEO_POSTERS.get(src) || null);
+  }, [src]);
+
+  React.useEffect(() => {
+    if (capturedPoster) return;
     const el = holder.current;
     if (!el || typeof IntersectionObserver === 'undefined') { setVisible(true); return; }
-    const io = new IntersectionObserver((entries) => { for (const e of entries) setVisible(e.isIntersecting); }, { rootMargin: '150px 0px' });
+    let hideTimer: number | null = null;
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) {
+          if (hideTimer !== null) {
+            window.clearTimeout(hideTimer);
+            hideTimer = null;
+          }
+          setVisible(true);
+        } else if (hideTimer === null) {
+          // Hystérésis : évite de démonter/remonter le décodeur <video> sur un léger aller-retour de scroll
+          hideTimer = window.setTimeout(() => {
+            hideTimer = null;
+            setVisible(false);
+          }, 1500);
+        }
+      }
+    }, { rootMargin: '600px 0px' });
     io.observe(el);
-    return () => io.disconnect();
-  }, []);
+    return () => {
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+      io.disconnect();
+    };
+  }, [capturedPoster]);
+
+  const tryCaptureFrame = React.useCallback((v: HTMLVideoElement) => {
+    if (CAPTURED_VIDEO_POSTERS.has(src)) return;
+    if (!v.videoWidth || !v.videoHeight) return;
+    try {
+      const targetW = Math.min(480, v.videoWidth);
+      const targetH = Math.max(1, Math.round((targetW / v.videoWidth) * v.videoHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(v, 0, 0, targetW, targetH);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+      if (dataUrl && dataUrl.startsWith('data:image/')) {
+        cacheCapturedVideoPoster(src, dataUrl);
+        setCapturedPoster(dataUrl);
+      }
+    } catch {
+      // Cross-origin sans CORS : on conserve la balise <video> stabilisée par hystérésis
+    }
+  }, [src]);
+
   return (
-    <div ref={holder} className="w-full h-full" style={{ backgroundColor: '#09090b' }}>
-      {visible && PREVIEW_POSTERLESS_VIDEOS && !dataSaver && (
-        <video
-          src={src}
-          preload="metadata"
-          playsInline
-          muted
-          onLoadedMetadata={(e) => {
-            const v = e.currentTarget;
-            if (v.videoWidth > 0 && v.videoHeight > 0) onRatio(v.videoWidth / v.videoHeight);
-          }}
-          className="w-full max-w-full h-full object-cover pointer-events-none"
-          style={{ backgroundColor: '#09090b' }}
+    <div
+      ref={holder}
+      className="w-full h-full"
+      style={{ backgroundColor: '#09090b', transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+    >
+      {capturedPoster ? (
+        <img
+          src={capturedPoster}
+          alt="Aperçu vidéo"
+          decoding="async"
+          draggable={false}
+          className="w-full max-w-full h-full object-cover pointer-events-none select-none"
+          style={{ backgroundColor: '#09090b', transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
         />
+      ) : (
+        visible && PREVIEW_POSTERLESS_VIDEOS && !dataSaver && (
+          <video
+            src={src}
+            preload="metadata"
+            playsInline
+            muted
+            onLoadedMetadata={(e) => {
+              const v = e.currentTarget;
+              if (v.videoWidth > 0 && v.videoHeight > 0) onRatio(v.videoWidth / v.videoHeight);
+            }}
+            onLoadedData={(e) => tryCaptureFrame(e.currentTarget)}
+            onSeeked={(e) => tryCaptureFrame(e.currentTarget)}
+            className="w-full max-w-full h-full object-cover pointer-events-none"
+            style={{ backgroundColor: '#09090b', transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+          />
+        )
       )}
     </div>
   );

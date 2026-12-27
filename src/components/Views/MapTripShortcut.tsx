@@ -31,7 +31,7 @@ export const MapTripShortcut: React.FC<Props> = ({ open, onClose, activeDestinat
         <div
           role="dialog"
           aria-label="Raccourci trajet"
-          className="pointer-events-auto w-[min(260px,calc(100vw-90px))] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 shadow-xl backdrop-blur-md space-y-2"
+          className="pointer-events-auto w-[min(260px,calc(100vw-90px))] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 shadow-xl backdrop-blur-lg space-y-2"
         >
           {activeDestination ? (
             <>

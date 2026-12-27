@@ -1265,7 +1265,7 @@ export const RaphaelDevCenter: React.FC = () => {
       {/* GARDE-FOU RENFORCÉ : CONFIRMATION SÉCURITÉ (Point 3.d) */}
       {/* ========================================================= */}
       {safetyWarningModalOpen && pendingSavePayload && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-lg flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-[#120508] border-2 border-rose-500 rounded-3xl p-6 sm:p-7 max-w-lg w-full space-y-5 shadow-2xl text-xs font-mono">
             <div className="flex items-center gap-3 text-rose-500">
               <div className="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500 flex items-center justify-center shrink-0">

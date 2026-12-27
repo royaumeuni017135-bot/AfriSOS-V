@@ -29,3 +29,19 @@ export function canPrefetchInBackground(): boolean {
   } catch { /* on autorise par défaut */ }
   return true;
 }
+
+/**
+ * true = l'envoi doit être le plus léger possible : économie de données activée, « économiseur de données » du
+ * téléphone, ou connexion lente (2G / 3G). Sert à choisir des photos et des vidéos plus légères (720p).
+ */
+export function preferLightUploads(): boolean {
+  if (isDataSaverSetting()) return true;
+  try {
+    const c: any = (navigator as any).connection;
+    if (c) {
+      if (c.saveData) return true;
+      if (c.effectiveType === 'slow-2g' || c.effectiveType === '2g' || c.effectiveType === '3g') return true;
+    }
+  } catch { /* on ne force rien par défaut */ }
+  return false;
+}

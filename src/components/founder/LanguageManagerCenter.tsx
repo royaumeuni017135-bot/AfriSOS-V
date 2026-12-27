@@ -38,7 +38,7 @@ export const LanguageManagerCenter: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-black/60 border border-gray-800 backdrop-blur-md">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-black/60 border border-gray-800 backdrop-blur-lg">
         <div className="flex items-center gap-3">
           <div className="p-3 rounded-2xl bg-[#D4AF37]/10 text-[#D4AF37] border border-[#D4AF37]/20">
             <Globe className="w-6 h-6" />

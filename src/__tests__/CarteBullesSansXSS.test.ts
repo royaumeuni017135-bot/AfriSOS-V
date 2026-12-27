@@ -89,7 +89,9 @@ describe('Bulles carte Espace Pro (ProMapTab) — noms et messages échappés', 
       type: 'SOS',
       message: BALISE_SIMPLE,
       lat: 5.31, lng: -4.01,
-      status: 'OPEN'
+      status: 'OPEN',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     }];
 
     render(

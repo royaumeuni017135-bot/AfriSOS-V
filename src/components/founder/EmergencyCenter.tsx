@@ -347,7 +347,7 @@ export const EmergencyCenter: React.FC<EmergencyCenterProps> = ({
 
       {/* SOS Detail Modal for Admin */}
       {selectedSOS && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-lg flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white dark:bg-[#0C0F17] border border-rose-300 dark:border-rose-500/60 rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl relative text-[#171513] dark:text-white">
             <button
               onClick={() => setSelectedSOS(null)}

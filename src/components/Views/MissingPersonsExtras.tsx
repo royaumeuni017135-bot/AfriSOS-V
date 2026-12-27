@@ -90,32 +90,32 @@ export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: (
           {enabled ? 'Désactiver' : 'Activer'}
         </button>
       </div>
-      {enabled && <p className="text-[11px] text-emerald-400">Alerte active : {commune}</p>}
+      {enabled && <p className="text-[11px] font-semibold text-emerald-200 light:text-[#0F5132]">Alerte active : {commune}</p>}
     </div>
   );
 };
 
-export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean }> = ({ cfg, getToken, simulate }) => {
+export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean; onCount?: (count: number) => void; refreshKey?: number }> = ({ cfg, getToken, simulate, onCount, refreshKey }) => {
   const [items, setItems] = useState<Array<{ id: string; firstNameOrUnknown: string; city: string }>>([]);
   useEffect(() => {
-    if (simulate) { setItems([{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]); return; }
-    if (!cfg.wallEnabled) return;
+    if (simulate) { const examples = [{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]; setItems(examples); onCount?.(examples.length); return; }
+    if (!cfg.wallEnabled) { setItems([]); onCount?.(0); return; }
     (async () => {
       try {
         const t = await getToken(); if (!t) return;
         const r = await fetch('/api/missing-persons/wall', { headers: { Authorization: `Bearer ${t}` } });
         const d = await r.json().catch(() => ({}));
-        if (d?.success && Array.isArray(d.items)) setItems(d.items);
+        if (d?.success && Array.isArray(d.items)) { setItems(d.items); onCount?.(d.items.length); }
       } catch { /* silencieux */ }
     })();
-  }, [cfg.wallEnabled, getToken, simulate]);
+  }, [cfg.wallEnabled, getToken, simulate, onCount, refreshKey]);
   if (!cfg.wallEnabled || items.length === 0) return null;
   return (
     <div className={card}>
-      <div className="flex items-center gap-2 text-sm font-black"><Heart className="w-4 h-4 text-emerald-400" /> Retrouvés grâce à la communauté</div>
-      <p className="text-2xl font-black text-emerald-400">{items.length}</p>
+      <div className="flex items-center gap-2 text-sm font-black"><Heart className="w-4 h-4 text-emerald-300 light:text-[#0F5132]" /> Retrouvés grâce à la communauté</div>
+      <p className="text-2xl font-black text-emerald-300 light:text-[#0F5132]">{items.length}</p>
       <div className="flex flex-wrap gap-2">
-        {items.map(i => <span key={i.id} className="text-[11px] px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">{i.firstNameOrUnknown || 'Une personne'} · {i.city}</span>)}
+        {items.map(i => <span key={i.id} className="text-[11px] font-medium px-2 py-1 rounded-full bg-emerald-500/15 light:bg-emerald-100 text-emerald-100 light:text-[#0F5132] border border-emerald-400/35 light:border-emerald-700/30">{i.firstNameOrUnknown || 'Une personne'} · {i.city}</span>)}
       </div>
     </div>
   );
@@ -126,40 +126,99 @@ export const PosterButton: React.FC<{
   getToken: () => Promise<string | null>;
 }> = ({ item, getToken }) => {
   const [busy, setBusy] = useState(false);
-  const make = useCallback(async () => {
-    setBusy(true);
+  const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
+
+  const buildPoster = useCallback(async () => {
+    let photo: ImageBitmap | null = null;
     try {
-      let photo: ImageBitmap | null = null;
-      try {
-        const t = await getToken();
-        const key = item.photoKeys?.[0];
-        if (t && key) {
-          const q = new URLSearchParams({ id: item.id, key });
-          const r = await fetch(`/api/missing-persons/photo-signed-url?${q}`, { headers: { Authorization: `Bearer ${t}` } });
-          const d = await r.json();
-          if (d?.signedUrl) { const img = await fetch(d.signedUrl); photo = await createImageBitmap(await img.blob()); }
-        }
-      } catch { photo = null; }
-      const canvas = document.createElement('canvas');
-      drawMissingPoster(canvas, { name: item.firstNameOrUnknown, age: item.approxAge, city: item.city, district: item.district, lastSeenDate: item.lastSeenDate, description: item.description, photo });
-      const blob: Blob | null = await new Promise(res => canvas.toBlob(b => res(b), 'image/png'));
-      if (!blob) return;
-      const file = new File([blob], 'avis-de-recherche.png', { type: 'image/png' });
-      const nav: any = navigator;
-      if (nav.canShare && nav.canShare({ files: [file] })) { await nav.share({ files: [file], text: 'Avis de recherche — AfriSOS' }).catch(() => {}); }
-      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'avis-de-recherche.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
-    } finally { setBusy(false); }
+      const token = await getToken();
+      const key = item.photoKeys?.[0];
+      if (token && key) {
+        const query = new URLSearchParams({ id: item.id, key, inline: '1' });
+        const response = await fetch(`/api/missing-persons/photo-signed-url?${query}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (response.ok) photo = await createImageBitmap(await response.blob());
+      }
+    } catch { photo = null; }
+
+    const canvas = document.createElement('canvas');
+    drawMissingPoster(canvas, {
+      name: item.firstNameOrUnknown,
+      age: item.approxAge,
+      city: item.city,
+      district: item.district,
+      lastSeenDate: item.lastSeenDate,
+      description: item.description,
+      photo
+    });
+    if (photo && typeof photo.close === 'function') photo.close();
+    const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error("Impossible de générer l'affiche.");
+    setPosterBlob(blob);
+    setPosterUrl(URL.createObjectURL(blob));
   }, [item, getToken]);
+
+  const openPreview = async () => {
+    setBusy(true);
+    try { await buildPoster(); }
+    catch { /* le navigateur conserve le retour visuel du bouton */ }
+    finally { setBusy(false); }
+  };
+
+  const sharePoster = async () => {
+    if (!posterBlob) return;
+    const file = new File([posterBlob], 'avis-de-recherche-afrisos.png', { type: 'image/png' });
+    const nav: any = navigator;
+    if (nav.canShare && nav.canShare({ files: [file] })) {
+      await nav.share({ files: [file], text: 'Avis de recherche — AfriSOS' }).catch(() => {});
+    } else {
+      const url = URL.createObjectURL(posterBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'avis-de-recherche-afrisos.png';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+  };
+
+  useEffect(() => () => { if (posterUrl) URL.revokeObjectURL(posterUrl); }, [posterUrl]);
+
   return (
-    <button onClick={make} disabled={busy} className="py-2 px-3 rounded-xl bg-white/5 border border-white/10 text-gray-300 text-xs font-bold flex items-center gap-1 disabled:opacity-50">
-      {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />} Affiche
-    </button>
+    <>
+      <button type="button" onClick={openPreview} disabled={busy} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-[#D8B64C] bg-[#FFF9E9] text-[#5C4404] text-[11px] font-black disabled:opacity-50">
+        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BookOpen className="w-3.5 h-3.5" />}
+        {busy ? 'Préparation…' : "Partager l'affiche"}
+      </button>
+      {posterUrl && (
+        <div className="fixed inset-0 z-[90] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5" onClick={() => setPosterUrl(null)}>
+          <section role="dialog" aria-modal="true" aria-label="Affiche complète de recherche" onClick={event => event.stopPropagation()} className="w-full max-w-sm max-h-[92vh] rounded-2xl bg-[#FAF7F0] p-3 flex flex-col gap-3 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 text-[#171513]">
+              <h3 className="font-black text-sm">Affiche de recherche</h3>
+              <button type="button" onClick={() => setPosterUrl(null)} aria-label="Fermer l'affiche" className="w-9 h-9 rounded-full bg-black/5 text-lg font-bold">×</button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-[#E5DED0] bg-white">
+              <img src={posterUrl} alt={`Affiche de recherche pour ${item.firstNameOrUnknown}`} className="w-full h-auto object-contain" />
+            </div>
+            <button type="button" onClick={sharePoster} className="w-full min-h-[46px] rounded-full bg-[#111111] border-2 border-[#D4AF37] text-sm font-black" style={{ color: '#FFFFFF' }}>
+              <span className="inline-flex items-center justify-center gap-2" style={{ color: '#FFFFFF' }}><Share2 className="w-4 h-4" />Partager / télécharger l'affiche</span>
+            </button>
+          </section>
+        </div>
+      )}
+    </>
   );
 };
 
 export const ScamWarning: React.FC = () => (
   <div role="note" className="p-3 rounded-2xl bg-amber-500/10 light:bg-amber-50 border border-amber-500/40 text-[11px] leading-relaxed text-amber-200 light:text-[#6B4E00]">
-    <strong className="block text-xs font-black">⚠ Attention aux arnaques</strong>
-    Ne donne jamais d'argent, de code reçu par SMS ni de pièce d'identité à quelqu'un qui dit « savoir où est la personne ». Une vraie information se transmet ici, en privé, ou à la police.
+    <strong className="block text-xs font-black">⚠ Protéger la famille et éviter les arnaques</strong>
+    Ne verse jamais d'argent, ne communique aucun code SMS, mot de passe, pièce d'identité ou adresse précise à un inconnu. Méfie-toi des personnes qui réclament une récompense ou prétendent détenir une information. Transmets les témoignages dans AfriSOS, en privé, et laisse les autorités vérifier les faits. Ne republie pas de rumeur ni de coordonnées personnelles.
+  </div>
+);
+
+export const WitnessSafetyTip: React.FC = () => (
+  <div role="note" className="p-3 rounded-2xl bg-sky-500/10 light:bg-sky-50 border border-sky-500/40 text-[11px] leading-relaxed text-sky-200 light:text-[#0C4A6E]">
+    <strong className="block text-xs font-black">Si tu penses avoir vu la personne</strong>
+    Ne t'approche pas seul(e) si la situation te semble risquée et n'essaie pas d'intervenir toi-même. Préviens d'abord la police (110) ou la gendarmerie (170), puis transmets ici ce que tu as observé pour que le déclarant et le Fondateur en soient informés.
   </div>
 );

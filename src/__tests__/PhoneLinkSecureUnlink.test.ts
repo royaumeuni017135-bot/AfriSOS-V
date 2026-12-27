@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
-const srv = fs.readFileSync('server.ts', 'utf8');
+const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/phone/phoneRoutes.ts', 'utf8');
 const pv = fs.readFileSync('src/components/Views/ProfileView.tsx', 'utf8');
 describe('Liaison téléphone : déliage sécurisé et numéro réservé', () => {
   it('un numéro déjà lié une fois est réservé à son premier compte', () => {

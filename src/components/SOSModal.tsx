@@ -952,7 +952,7 @@ Ceci est un message d'urgence généré via l'application AfriSOS. Merci d'inter
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/75 light:bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/75 light:bg-black/45 backdrop-blur-lg p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
         className="afrisos-ios-sos-sheet w-full max-w-lg md:max-w-xl bg-[#0A0A0A] light:bg-[#FFFDF8] text-[#171513] dark:text-white border border-red-500/40 light:border-red-400/50 rounded-t-3xl sm:rounded-3xl p-4 pt-0 sm:p-5 sm:pt-0 shadow-2xl relative overflow-x-hidden max-h-[92vh] max-h-[92dvh] sm:max-h-[88vh] sm:max-h-[88dvh] overflow-y-auto font-sans animate-bottom-sheet afrisos-keyboard-scroll-pad"
         onClick={(e) => e.stopPropagation()}

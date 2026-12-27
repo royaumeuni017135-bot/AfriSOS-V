@@ -1327,7 +1327,7 @@ const PartnerTour: React.FC<{ partnerId: string; simulated: boolean; simShow?: b
   const step = TOUR_STEPS[i];
   const last = i === TOUR_STEPS.length - 1;
   return (
-    <div data-testid="partner-tour" className="fixed inset-0 z-[150] bg-black/70 flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
+    <div data-testid="partner-tour" className="fixed inset-0 z-[150] bg-black/70 backdrop-blur-lg flex items-end sm:items-center justify-center p-4" role="dialog" aria-modal="true">
       <div className="w-full max-w-md rounded-3xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/50 p-5 space-y-3 text-[#F5F1E6] light:text-[#2D2821]">
         <p className="text-[10px] font-black uppercase tracking-wide text-[#D4AF37]">{i === 0 ? 'Bienvenue chez AfriSOS, partenaire !' : 'Guide de bienvenue'} · {i + 1}/{TOUR_STEPS.length}</p>
         <h3 className="text-base font-black">{step.title}</h3>

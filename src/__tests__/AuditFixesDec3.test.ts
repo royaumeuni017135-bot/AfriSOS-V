@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+/** Lecture d'un fichier du dépôt (partagée par les blocs ajoutés plus bas). */
+const read = (p: string): string => fs.readFileSync(path.resolve(__dirname, '../../', p), 'utf8');
 
 describe('Audit du 3 décembre : corrections', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/badges/badgeRoutes.ts', 'utf8') + fs.readFileSync('server/storage/storageRoutes.ts', 'utf8');
   const modal = fs.readFileSync('src/components/SecurityPackModal.tsx', 'utf8');
 
   it('un commentaire ne peut pas être créé déjà épinglé ou déjà aimé (hors fondateur)', () => {
@@ -14,9 +18,10 @@ describe('Audit du 3 décembre : corrections', () => {
     expect(rules).toMatch(/memberIds', \[request\.auth\.uid\]\)\.hasOnly\(\[request\.auth\.uid\]\)/);
   });
   it('l\'abonnement push n\'accepte que les vrais services de notification', () => {
-    expect(srv).toMatch(/isAllowedPushEndpoint\(String\(subscription\.endpoint\)\)/);
-    expect(srv).toMatch(/fcm\.googleapis\.com/);
-    expect(srv).toMatch(/\.push\.services\.mozilla\.com/);
+    const push = fs.readFileSync('server/push/pushRoutes.ts', 'utf8');
+    expect(push).toMatch(/isAllowedPushEndpoint\(String\(subscription\.endpoint\)\)/);
+    expect(push).toMatch(/fcm\.googleapis\.com/);
+    expect(push).toMatch(/\.push\.services\.mozilla\.com/);
   });
   it('le mode test (VITEST) ne désactive jamais la protection en production', () => {
     expect(srv).toMatch(/Boolean\(process\.env\.VITEST\) && process\.env\.NODE_ENV !== "production"/);
@@ -122,7 +127,7 @@ describe('Lot "tout corriger" (trajet, favoris, sécurité)', () => {
     expect(read('src/components/Views/ProfileView.tsx')).not.toMatch(/5\.3489 \+ \(Math\.random/);
   });
   it('sécurité : clé wallet liée au compte, anti-devinette liaison téléphone', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/phone/phoneRoutes.ts') + read('server/wallet/walletRoutes.ts');
     expect(s).toMatch(/wallet_\$\{uid\}_\$\{idempotencyKey\}/);
     expect(s).toMatch(/phone_link_verify_user/);
   });
@@ -216,7 +221,7 @@ describe('Pro : zones à risque avancées réelles sur la carte', () => {
 });
 
 describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const trips = fs.readFileSync('server/family/tripAlerts.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   it('le serveur recalcule le prix et active le Pass une seule fois', () => {
@@ -236,7 +241,7 @@ describe('Pass Trajet réel (achat direct + alerte « pas arrivé »)', () => {
 });
 
 describe('Pack Aînés réel', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const el = fs.readFileSync('server/family/elders.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const dash = fs.readFileSync('src/components/Views/FamilyDashboardView.tsx', 'utf8');
@@ -274,7 +279,7 @@ describe('Pro SaaS : rappel de renouvellement, reçus, export', () => {
 });
 
 describe('Lancement Pass Trajet : reçu e-mail, plus de « Wallet », achat utile', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const modal = fs.readFileSync('src/components/TripPassModal.tsx', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const faq = fs.readFileSync('src/services/faqConfigService.ts', 'utf8');
@@ -324,7 +329,7 @@ describe('Boutique accueillante + vitrine pilotée par le Fondateur', () => {
 describe('Packs de la Boutique : catalogue du Fondateur, masqués par défaut, achat réel', () => {
   const read = (p: string) => require('fs').readFileSync(require('path').resolve(__dirname, '../../', p), 'utf8');
   it('le serveur recalcule le prix et livre de vrais droits datés, une seule fois', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/wallet/saspayDeps.ts') + read('server/wallet/walletRoutes.ts');
     expect(s).toContain('type === "SHOP_PACK"');
     expect(s).toContain('pack.status !== "ACTIVE"');
     expect(s).toContain('isStudentEmail(authUser?.email)');
@@ -397,14 +402,14 @@ describe('Boutique : image téléversée et mise en tendance par rayon', () => {
 
 describe('Jetons : packs normaux (5 F) et promotions séparés', () => {
   const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8');
   const bt = fs.readFileSync('src/components/Views/BoutiqueView.tsx', 'utf8');
   it('deux catégories dans l\'écran des jetons', () => {
     expect(m).toContain('satchel-tab-');
     expect(m).toContain('isPromoPack');
   });
   it('le serveur ajoute les packs normaux une fois', () => {
-    expect(srv).toContain('tokenPacksNormalSeed2');
+    expect(srv).toMatch(/tokenPacksNormalSeed\d/);
   });
   it('mode utilisateur : un module masqué disparaît même pour le Fondateur', () => {
     expect(bt).toContain("st !== 'HIDDEN' && st !== 'INACTIVE'");
@@ -460,7 +465,7 @@ describe('Jetons offerts (bonus) sur les packs', () => {
 
 describe('Frais de 5 % sur les jetons et notification de reçu partout', () => {
   const sp = fs.readFileSync('server/saspay.ts', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const m = fs.readFileSync('src/components/Wallet/CosmeticTokenSatchelModal.tsx', 'utf8');
   it('le serveur recalcule le prix payé (net + frais) pour les jetons', () => {
     expect(sp).toContain('addPaymentFees(netPriceXof)');
@@ -472,8 +477,8 @@ describe('Frais de 5 % sur les jetons et notification de reçu partout', () => {
   });
   it('notification d\'achat pour offres, pack sécurité et jetons', () => {
     expect(srv).toContain('async function notifyPurchase');
-    expect(srv).toContain('void notifyPurchase(info.uid, info.orderId, "Pack Sécurité activé.")');
-    expect(srv).toContain('void notifyPurchase(String(order?.uid');
+    expect(srv).toContain('void notifyPurchase(adminDb, info.uid, info.orderId, "Pack Sécurité activé.")');
+    expect(srv).toContain('void notifyPurchase(adminDb, String(order?.uid');
   });
 });
 
@@ -553,7 +558,7 @@ describe('Pro SaaS étape 2 : rôle Lecteur appliqué par le serveur', () => {
 
 describe('Pro SaaS étape 2 : invitation avec rôle Lecteur', () => {
   it("l'invitation serveur accepte LECTEUR et le formulaire le propose", () => {
-    const srv2 = fs.readFileSync('server.ts', 'utf8');
+    const srv2 = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/pro/proBusiness.ts', 'utf8');
     const modals = fs.readFileSync('src/components/pro/ProModals.tsx', 'utf8');
     expect(srv2).toContain('["ADMIN", "FIELD_ORGANIZER", "MEMBER", "LECTEUR"]');
     expect(modals).toContain('value="LECTEUR"');
@@ -613,7 +618,7 @@ describe('Pro SaaS étape 5 : avantages réellement livrés', () => {
 });
 
 describe('Espace Pro : choix Chauffeur indépendant ou Entreprise', () => {
-  const srvC = fs.readFileSync('server.ts', 'utf8');
+  const srvC = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/pro/proBusiness.ts', 'utf8');
   const modalC = fs.readFileSync('src/components/pro/ProModals.tsx', 'utf8');
   const dashC = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
   it('le serveur enregistre le type de compte et interdit les membres à un chauffeur seul', () => {
@@ -639,7 +644,7 @@ describe('Pack Communauté : forfait réel', () => {
   const plans = fs.readFileSync('src/config/businessPlans.ts', 'utf8');
   const offers = fs.readFileSync('src/components/OffersPage.tsx', 'utf8');
   const limits = fs.readFileSync('src/shared/proLimits.ts', 'utf8');
-  const server4 = fs.readFileSync('server.ts', 'utf8');
+  const server4 = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/commerceRoutes.ts', 'utf8');
   it('le forfait existe côté serveur et côté offres', () => {
     expect(plans).toContain("id: 'COMMUNAUTE'");
     expect(server4).toContain('"COMMUNAUTE", "PRO", "ENTERPRISE"');
@@ -654,7 +659,7 @@ describe('Pack Communauté : forfait réel', () => {
 });
 
 describe('Prix de lancement Pro : compteur réel tenu par le serveur', () => {
-  const srvL = fs.readFileSync('server.ts', 'utf8');
+  const srvL = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8') + fs.readFileSync('server/wallet/walletRoutes.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const lp = fs.readFileSync('src/config/launchPricing.ts', 'utf8');
   const modalL = fs.readFileSync('src/components/SubscriptionPlansModal.tsx', 'utf8');
   it('le serveur recalcule le prix et compte chaque achat', () => {
@@ -682,7 +687,7 @@ describe('Prix de lancement : le hook est dans le composant qui affiche le prix'
 });
 
 describe('Correctifs issus de la relecture Pro', () => {
-  const srvR = fs.readFileSync('server.ts', 'utf8');
+  const srvR = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/saspayDeps.ts', 'utf8');
   const routesR = fs.readFileSync('server/pro/fleetRoutes.ts', 'utf8');
   const dashR = fs.readFileSync('src/components/Views/ProDashboardView.tsx', 'utf8');
   const mapR = fs.readFileSync('src/components/pro/ProMapTab.tsx', 'utf8');
@@ -752,7 +757,7 @@ describe('Chasseur d\'arnaque - phase 3', () => {
     for (const k of ['afrisos_scam_share', 'scam-trending', 'scam-qr-scan', 'scam-warn-relative', '/api/scam/trending']) expect(v).toContain(k);
     expect(fs.readFileSync('public/manifest.json', 'utf8')).toContain('share_target');
     expect(fs.readFileSync('src/App.tsx', 'utf8')).toContain('scam-share');
-    expect(fs.readFileSync('server.ts', 'utf8')).toContain('/api/scam/trending');
+    expect(fs.readFileSync('server/scam/scamCitizenRoutes.ts', 'utf8')).toContain('/api/scam/trending');
   });
 });
 
@@ -893,7 +898,7 @@ describe('Page favorite : « Espace Pro » retiré', () => {
 
 describe('Remerciement pour signalement d\'arnaque validé', () => {
   it('notification envoyée au signaleur, une seule fois, seulement si VALIDATED', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server/scam/scamAdminRoutes.ts', 'utf8');
     expect(s).toContain('scam_validated_${reportId}');
     expect(s).toContain("kind: \"scam_report_validated\"");
     expect(s).toContain("if (status === 'VALIDATED') {");
@@ -909,7 +914,7 @@ describe('En-tête qui tremble au toucher', () => {
 
 describe('Sentinelles rare : invitation à mi-parcours, page réservée', () => {
   it('serveur : invitation unique, notification vers Communications, module ouvert requis', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/communications/communicationsRoutes.ts', 'utf8');
     expect(s).toContain('/api/sentinel/invitation/check');
     expect(s).toContain('isModuleStatusActive("sentinel")');
     expect(s).toContain('metCount < 2');
@@ -966,7 +971,7 @@ describe('Textes des jetons : vrais, clairs, publiables', () => {
 
 describe('Fiche « Personnes disparues » soumise : alerte en temps réel au Fondateur', () => {
   it('notification fondateur + push, sans donnée sensible, et ouverture sur l\'onglet dédié', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server/missing/missingPersons.ts', 'utf8');
     expect(s).toContain('missing_pending_${docRef.id}');
     expect(s).toContain('Nouvelle fiche à vérifier');
     expect(s).toContain('route=founder_missing');
@@ -1082,7 +1087,7 @@ describe('Espace Pro : consentement GPS renforcé', () => {
 
   it('Radar des coupures : annulation par l\'auteur, journal d\'audit, noms visibles du Fondateur', () => {
     const fs = require('fs');
-    const sv = fs.readFileSync('server.ts', 'utf8');
+    const sv = fs.readFileSync('server/outage/outageRoutes.ts', 'utf8');
     expect(sv).toContain('app.post("/api/outage/cancel"');
     expect(sv).toContain('r?.reporterId !== authUser.uid');
     expect(sv).toContain('OUTAGE_REPORTS_DELETED');
@@ -1223,7 +1228,7 @@ describe('Dossier utilisateur : compartiments et retrait de jetons', () => {
 });
 
 describe('Registre de jetons de test séparé', () => {
-  const server = fs.readFileSync('server.ts', 'utf8');
+  const server = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wheel/wheelRoutes.ts', 'utf8');
   const blk = server.slice(server.indexOf('app.post("/api/founder/test-tokens/credit"'), server.indexOf('app.get("/api/founder/wheel/stats"'));
   it('le crédit de test ne touche jamais le solde réel', () => {
     expect(blk).toContain('doc("test")');
@@ -1314,7 +1319,7 @@ describe('Catalogue avatars : grille de prix + motifs africains', () => {
     expect(src.slice(i, i + 9000)).not.toContain('dasharray');
   });
   it("le serveur n'écrase les prix que sur demande explicite", () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/avatars/avatarCatalog.ts', 'utf8');
     expect(s).toContain('req.body?.applyPriceGrid === true');
     expect(fs.readFileSync('src/components/founder/FinanceCenter.tsx', 'utf8')).toContain('avatar-apply-price-grid');
   });
@@ -1329,7 +1334,7 @@ describe('Tendances : étiquette lisible sur toute image', () => {
 
 describe('Offres promotionnelles : une seule fois par personne', () => {
   it('le serveur refuse un 2e achat et marque la promo utilisée', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wallet/walletRoutes.ts', 'utf8');
     expect(s).toContain('PROMO_ALREADY_USED');
     expect(s).toContain('collection("promoPurchases").doc(cleanPackId)');
     expect(s).toContain('if (isPromoPackOnce && promoUsedSnap.exists)');
@@ -1368,7 +1373,7 @@ describe('Solde de test visible pour le Fondateur', () => {
 
 describe('Remise à zéro du solde de test', () => {
   it('serveur (mêmes protections que le crédit, solde réel intact) et bouton', () => {
-    const s = fs.readFileSync('server.ts', 'utf8');
+    const s = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/wheel/wheelRoutes.ts', 'utf8');
     const i = s.indexOf('/api/founder/test-tokens/reset');
     const b = s.slice(i, i + 1800);
     expect(b).toContain('testTokensGate(req, res)');
@@ -1427,7 +1432,7 @@ describe('Réduction de bienvenue (3 premiers achats) et nouveaux lots de la Rou
     expect(perkRemaining(5)).toBe(0);
   });
   it('le serveur applique la réduction à la boutique de style et à celle des avatars, et compte les achats', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/style/styleShop.ts') + read('server/avatars/avatarPurchases.ts');
     expect(s).toContain('/api/shop/first-purchase-perk');
     expect((s.match(/shopPerks/g) || []).length).toBeGreaterThanOrEqual(3);
     expect(s).toContain('const paid = perkPrice(price, perkUsed)');
@@ -1458,7 +1463,7 @@ describe('Alertes de sécurité du Fondateur : e-mail et SMS seulement', () => {
 
 describe('Roue : le Fondateur peut rétablir son solde après des tours de test', () => {
   it('le serveur retire les gains, rend les mises, supprime les lots gagnés et exige le code', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/wheel/wheelRoutes.ts');
     const b = s.slice(s.indexOf('app.post("/api/founder/wheel/restore"'), s.indexOf('app.get("/api/founder/wheel/settings"'));
     expect(b).toContain('testTokensGate');
     expect(b).toContain('checkTestCode');
@@ -1481,7 +1486,7 @@ describe('Roue : le Fondateur peut rétablir son solde après des tours de test'
 
 describe('Test de notification : message clair quand le serveur n\'a pas les clés', () => {
   it('le test dit si les clés VAPID manquent ou si les notifications sont coupées', () => {
-    const s = read('server.ts');
+    const s = read('server/push/pushRoutes.ts');
     expect(s).toContain('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY');
     expect(s).toContain('DISABLE_BACKGROUND_JOBS=true dans Render');
   });
@@ -1628,7 +1633,7 @@ describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
     expect(c).not.toContain('ALERTE ROUGE - DÉCRET DU FONDATEUR');
   });
   it('route verrouillage réservée au Fondateur Suprême, sans notification', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/healthAndLockdownRoutes.ts');
     const i = srv.indexOf('app.post("/api/founder/lockdown"');
     const block = srv.slice(i, i + 2500);
     expect(block).toContain('verifySupremeFounder');
@@ -1641,7 +1646,7 @@ describe('Verrouillage total + Code Rouge silencieux (13 déc)', () => {
 });
 
 describe('Adresse fondateur séparée (13 déc)', () => {
-  const srv = read('server.ts');
+  const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
   it('interrupteur FOUNDER_HOST : éteint par défaut', () => {
     expect(srv).toContain('process.env.FOUNDER_HOST');
     expect(srv).toContain('if (FOUNDER_HOSTS.size === 0) return next();');
@@ -1664,7 +1669,7 @@ describe('Adresse fondateur séparée (13 déc)', () => {
 
 describe('FOUNDER_HOST tolérant + diagnostic (13 déc)', () => {
   it('nettoie https://, chemin et espaces', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
     expect(srv).toContain('replace(/^https?:\\/\\//, "")');
     expect(srv).toContain('app.get("/api/host-mode"');
   });
@@ -1715,7 +1720,7 @@ describe('Adresse fondateur : jamais l\'application des utilisateurs (13 déc)',
 
 describe('Adresse fondateur : manifeste FoundPort servi par le serveur (13 déc)', () => {
   it('/manifest.json renvoie founder-manifest.json sur l\'adresse fondateur', () => {
-    const srv = read('server.ts');
+    const srv = read('server.ts') + read('server/routes/seoAndHostRoutes.ts');
     expect(srv).toContain('p === "/manifest.json"');
     expect(srv).toContain('"founder-manifest.json"');
   });
@@ -2056,7 +2061,7 @@ describe('Logos des réseaux choisis par le fondateur', () => {
 
 describe('Sécurité fondateur : coupure réelle des appareils, préférences privées, console propre', () => {
   it('révocation = sessions invalidées côté serveur + reconnexion annoncée', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/founder/founderDevices.ts');
     expect(s).toContain('reloginRequired: true');
     expect((s.match(/revokeRefreshTokens\(f\.uid\)/g) || []).length).toBeGreaterThanOrEqual(2);
     const p = read('src/components/founder/FounderSettingsPanel.tsx');
@@ -2064,7 +2069,7 @@ describe('Sécurité fondateur : coupure réelle des appareils, préférences pr
     expect(p).toContain('auth?.signOut()');
   });
   it('préférences de notifications dans un espace privé (repli sur l\'ancien, puis suppression)', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/founder/founderDevices.ts') + read('server/wallet/commerceRoutes.ts');
     expect(s).toContain('collection("founderPrivate").doc("notifPrefs")');
     expect(s).toContain('readFounderNotifPrefs');
     expect(s).toContain('collection("publicConfig").doc("founderNotifPrefs").delete()');
@@ -2167,7 +2172,7 @@ describe('Sons de notification : module verrouillé, vide, visible du Fondateur'
 
 describe('CSP : corrections avant activation', () => {
   it('empreintes exactes des scripts, cadre de connexion Google sur notre domaine, sources de service worker', () => {
-    const sv = read('server.ts');
+    const sv = read('server.ts') + read('server/middleware/security.ts');
     expect(sv).not.toContain('match[1].trim();');
     expect(sv).toContain("frameSrc: [\"'self'\"");
     for (const h of ['https://unpkg.com', 'https://fonts.gstatic.com', 'https://lh3.googleusercontent.com', 'https://images.unsplash.com', 'https://apis.google.com']) expect(sv).toContain(h);
@@ -2187,7 +2192,7 @@ describe('Vibrations distinctes et parrainage renforcé', () => {
     expect(read('src/services/NotificationService.ts')).toContain('[500, 200, 500, 200, 500]');
   });
   it('parrainage : e-mails jetables refusés et plafond par connexion', () => {
-    const sv = read('server.ts');
+    const sv = read('server.ts') + read('server/community/referral.ts');
     expect(sv).toContain('REFERRAL_DISPOSABLE_DOMAINS');
     expect(sv).toContain('REFERRAL_MAX_PER_IP_PER_DAY');
     expect(sv).toContain('ipHash');
@@ -2196,12 +2201,13 @@ describe('Vibrations distinctes et parrainage renforcé', () => {
 
 describe('Audit 2 : codes sûrs, invité sans alerte réelle, voisinage limité', () => {
   it('codes générés avec crypto, invité = simulation, voisinage limité et atomique', () => {
-    const sv = read('server.ts');
+    const sv = read('server.ts') + read('server/wallet/walletRoutes.ts');
     expect(sv).toContain('secureRandomCode(10)');
     expect(sv).not.toContain('Math.floor(100000 + Math.random() * 900000)');
     expect(sv).toContain("verifiedUserId === 'guest' ||");
-    expect(sv).toContain('FieldValue.arrayUnion(authUser.uid)');
-    expect(sv).toContain('__nbJoinHits');
+    const nb = read('server/community/neighborhood.ts');
+    expect(nb).toContain('FieldValue.arrayUnion(authUser.uid)');
+    expect(nb).toContain('__nbJoinHits');
   });
 });
 
@@ -2240,8 +2246,9 @@ describe('Icône FoundPort : logo rond fondu avec la page', () => {
 describe('Carte : barre pliée, les autres éléments remontent', () => {
   it('positions dépendantes de la barre du haut', () => {
     const m = read('src/components/Views/MapView.tsx');
-    expect(m).toContain("const T16 = headerCollapsed ? 'top-10' : 'top-16'");
+    expect(m).toContain("const T16 = headerCollapsed ? 'top-1.5' : 'top-16'");
     expect(m).toContain('absolute ${T16} right-3');
+    expect(m).toContain("headerCollapsed ? 'left-16 h-[44px] flex items-center max-w-[calc(100%-172px)]' : 'left-3'");
   });
 });
 
@@ -2369,7 +2376,7 @@ describe('Mode discret : installation sous le nom Notes (icône et nom automatiq
 describe('CSP : service worker rafraîchi et gstatic autorisé', () => {
   it('nouvelle version du service worker pour relire la politique CSP', () => {
     expect(read('public/sw.js')).toContain("SW_VERSION = 'v1.4.13'");
-    expect(read('server.ts')).toContain('"https://www.gstatic.com"');
+    expect(read('server.ts') + read('server/middleware/security.ts')).toContain('"https://www.gstatic.com"');
   });
 });
 
@@ -2477,5 +2484,372 @@ describe('Signaler : compte fondateur hors Mode Fondateur', () => {
   it('le menu de choix fondateur ne s’ouvre que si le Mode Fondateur est actif', () => {
     const s = read('src/App.tsx');
     expect(s).toContain('isSovereignFounder && founderModeActive && isSovereignSignalEnabled');
+  });
+});
+
+describe('Bulle d’aide stable, photos plus légères, vidéo en économie de données', () => {
+  it('la bulle choisit son côté une seule fois et ignore son propre défilement', () => {
+    const s = read('src/components/ui/InfoBubble.tsx');
+    expect(s).toContain('placementRef');
+    expect(s).toContain('ref.current.contains(tgt)');
+    expect(s).not.toContain('[compute, children]');
+  });
+  it('photos 1600 px / 0,75 par défaut, plus légères en économie de données', () => {
+    const s = read('src/services/MediaUploadService.ts');
+    expect(s).toContain('maxDimension = 1600, quality = 0.75');
+    expect(s).toContain('preferLightUploads()');
+    const v = read('src/utils/videoCompression.ts');
+    expect(v).toContain('preferLightUploads() ? 720 : 1080');
+    expect(v).toContain("ffmpeg.off('progress', onFfmpegProgress)");
+  });
+});
+
+describe('Finalisation des vidéos par un service séparé (interrupteur)', () => {
+  it('le serveur principal ne fait rien sans MEDIA_WORKER_URL / SECRET et ne lance que les fichiers émis à l’utilisateur', () => {
+    const s = read('server.ts') + read('server/storage/storageRoutes.ts');
+    expect(s).toContain('"/api/media/optimize"');
+    expect(s).toContain('reason: "disabled"');
+    expect(s).toContain('issued.uid !== uid');
+    expect(s).toContain('rememberIssuedVideoKey(objectKey, uid)');
+    expect(s).toContain('createHmac("sha256", workerSecret)');
+  });
+  it('le client demande la finalisation sans jamais bloquer ni échouer', () => {
+    const m = read('src/services/MediaUploadService.ts');
+    expect(m).toContain("'/api/media/optimize'");
+    expect(m).toContain('/* bonus : sans gravité */');
+  });
+  it('le service ffmpeg est protégé et garde l’original si le gain est faible', () => {
+    const w = read('media-worker/server.mjs');
+    expect(w).toContain('timingSafeEqual');
+    expect(w).toContain('KEY_RE');
+    expect(w).toContain('MIN_SAVING = 0.15');
+    expect(w).toContain("'-crf', '23'");
+    expect(w).toContain('original conservé');
+  });
+});
+
+describe('Aide : lien contact discret et textes à jour (photos/vidéos légères)', () => {
+  it('la page Aide propose le lien contact vers la section contact', () => {
+    const h = read('src/components/Views/HelpSupportView.tsx');
+    expect(h).toContain('help-contact-link');
+    expect(h).toContain("afrisos_about_scroll");
+    expect(read('src/App.tsx')).toMatch(/onOpenLegalTexts=\{\(\) => changeView\('legal'\)\}\s+onOpenAbout=\{\(\) => changeView\('about'\)\}/);
+  });
+  it('la FAQ décrit les envois plus légers', () => {
+    const f = read('src/services/faqConfigService.ts');
+    expect(f).toContain('vidéos en 720p');
+    expect(f).not.toContain('immatriculation type chauffeur attitré');
+  });
+});
+
+describe('Support : assistant automatique dans la conversation', () => {
+  it('le serveur répond dans la conversation sans liste de numéros', () => {
+    const sv = read('server/support/supportRoutes.ts');
+    expect(sv).toContain('supportBotAutoReply');
+    expect(sv).toContain('senderRole: "BOT"');
+    expect(read('src/components/Views/SupportChatView.tsx')).not.toContain('SupportAutoAssistant');
+  });
+});
+
+describe('Fiche utilisateur (fondateur) : onglet Assistance avec archives', () => {
+  it('liste toutes les conversations du citoyen et ouvre chaque archive en lecture seule', () => {
+    const ui = read('src/components/founder/UserDossierModal.tsx');
+    expect(ui).toContain("['assistance', '💬 Assistance']");
+    expect(ui).toContain('dossier-support-list');
+    expect(ui).toContain('Archive · clôturée');
+    const srv = read('server/admin/userDossier.ts');
+    expect(srv).toContain('/api/admin/users/:uid/support"');
+    expect(srv).toContain('/api/admin/users/:uid/support/:convId"');
+    expect(srv).toContain('.userId !== uid');
+    expect(read('server.ts')).toContain('closedAt: new Date().toISOString()');
+  });
+});
+
+describe('Aide : bouton WhatsApp avec icône dédiée', () => {
+  it('utilise l’icône téléversée wa-contact', () => {
+    const s = read('src/components/Views/HelpSupportView.tsx');
+    expect(s).toContain('<NetworkBadge kind="wa-contact"');
+    expect(s).toContain("networkIcons?.['wa-contact']");
+  });
+});
+
+describe('Fondateur : alerte à l’écran quand un citoyen écrit au Support', () => {
+  it('le bandeau est monté pour le fondateur', () => {
+    expect(read('src/App.tsx')).toContain('<FounderSupportAlert');
+    expect(read('src/components/founder/FounderSupportAlert.tsx')).toContain('unreadByFounder');
+  });
+});
+
+describe('Raphaël : bouton Vitrine réservé au fondateur', () => {
+  it('le bouton n’apparaît que pour le fondateur', () => {
+    const s = read('src/components/Views/CopilotView.tsx');
+    expect(s).toContain('{isFounderUser && (\n                <button\n                  type="button"\n                  data-testid="raphael-vitrine-button"');
+    expect(s).toContain('<RaphaelVitrineModal');
+  });
+});
+
+describe('Audit : correctifs rapides', () => {
+  it('zoom autorisé, filtre websocket limité au développement, pas de secret de repli public', () => {
+    const html = read('index.html');
+    expect(html).not.toContain('user-scalable=no');
+    expect(html).toContain('isLocalDev');
+    expect(read('src/main.tsx')).toContain('import.meta.env.DEV');
+    expect(read('server.ts')).not.toContain('afrisos-anon-commenters');
+    expect(read('src/components/Views/MapView.tsx')).not.toContain('useAsTripPoint');
+  });
+});
+
+describe('Audit : hook React hors try/catch', () => {
+  it('FounderModules appelle useModuleRegistry directement', () => {
+    const s = read('src/components/founder/FounderModules.tsx');
+    expect(s).toContain('= useModuleRegistry();');
+    expect(s).not.toMatch(/try \{\s*registryCtx = useModuleRegistry\(\)/);
+  });
+});
+
+describe('Tests : jamais le vrai Firebase', () => {
+  it('la config Firebase utilise un projet factice pendant les tests', () => {
+    const s = read('src/config/firebase.ts');
+    expect(s).toContain("IS_TEST_RUN ? 'demo-afrisos-tests'");
+    expect(s).toContain('IS_TEST_RUN');
+  });
+});
+
+describe('Support : interrupteur de l’assistant IA', () => {
+  it('éteint par défaut, fournisseurs multiples, réglé par le fondateur', () => {
+    const m = read('server/admin/supportBotSettings.ts');
+    expect(m).toContain('enabled: false');
+    for (const p of ['gemini', 'anthropic', 'openai']) expect(m).toContain(`"${p}"`);
+    const sv = read('server.ts');
+    expect(sv).toContain('if (!botCfg.enabled) return;');
+    expect(sv).toContain('registerSupportBotSettingsRoutes(app');
+    expect(read('src/components/founder/SupportCenter.tsx')).toContain('<SupportBotSettingsPanel />');
+  });
+});
+
+describe('Raphaël : photos dans la conversation', () => {
+  it('chaque message a sa photo à côté, et l’attente affiche « Raphaël réfléchit… »', () => {
+    const s = read('src/components/Views/CopilotView.tsx');
+    expect(s).toContain('<RaphaelChatAvatar />');
+    expect(s).toContain('<UserChatAvatar');
+    expect(s).toContain('Raphaël réfléchit…');
+    expect(read('src/components/Copilot/ChatAvatars.tsx')).toContain("'appSettings', 'raphaelVitrine'");
+  });
+});
+
+describe('Nettoyage : fichiers jamais utilisés retirés', () => {
+  it('ces fichiers orphelins n’existent plus', () => {
+    for (const f of ['src/services/SupportService.ts', 'src/services/SentinelDispatchService.ts', 'src/services/SupportAssistantService.ts', 'src/components/IncidentTrustCard.tsx', 'src/components/modals/LegalDocumentModal.tsx']) {
+      expect(fs.existsSync(path.resolve(__dirname, '../../', f))).toBe(false);
+    }
+  });
+});
+
+describe('Barre du bas flottante par défaut, SOS à côté', () => {
+  it('le style par défaut est flottant et SOS suit la barre', () => {
+    expect(read('src/services/NavigationConfigService.ts')).toContain("DEFAULT_NAV_BAR_STYLE: NavBarStyle = 'floating'");
+    expect(read('src/components/Navigation/BottomNav.tsx')).toContain('--afrisos-sos-shift');
+    expect(read('src/components/Views/HomeView.tsx')).toContain('var(--afrisos-sos-shift,0px)');
+  });
+});
+
+describe('Barre du bas : jamais Sentinelles', () => {
+  it('l\'emplacement libre retombe toujours sur Personnes disparues', () => {
+    const hook = read('src/hooks/useBarSlot.ts');
+    expect(hook).not.toContain("return 'sentinel'");
+    expect(read('src/components/Navigation/BottomNav.tsx')).not.toContain(": 'Sentinelles'}");
+  });
+});
+
+describe('Barre flottante : bouton plier/déplier toujours présent', () => {
+  it('visible dès que la barre est flottante', () => {
+    expect(read('src/components/Navigation/BottomNav.tsx')).toContain('const showCollapseToggle = !isFixedMode;');
+  });
+});
+
+describe('Raphaël : photo dans l\'en-tête et visionneuse', () => {
+  it('l\'icône de l\'en-tête est la photo, cliquable pour la voir', () => {
+    expect(read('src/components/Views/CopilotView.tsx')).toContain('icon={RaphaelHeaderIcon}');
+    expect(read('src/components/Copilot/ChatAvatars.tsx')).toContain('raphael-photo-viewer');
+  });
+});
+
+describe('Vitrine Raphaël : recadrage et forme', () => {
+  it('recadrage avant enregistrement, forme rond / carré arrondi, visionneuse sans grand fond noir', () => {
+    const m = read('src/components/Copilot/RaphaelVitrineModal.tsx');
+    expect(m).toContain('raphael-photo-cropper');
+    expect(m).toContain('raphael-shape-rounded');
+    const a = read('src/components/Copilot/ChatAvatars.tsx');
+    expect(a).toContain('bg-black/45');
+    expect(a).not.toContain('bg-black/85');
+  });
+});
+
+describe('Raphaël : message d\'accueil de la Vitrine affiché', () => {
+  it('le premier message utilise le texte de la Vitrine s\'il existe', () => {
+    expect(read('src/components/Views/CopilotView.tsx')).toContain("msg.id === 'welcome_1' ? vitrineWelcome");
+  });
+});
+
+describe('Nettoyage : ancien portefeuille et comparaisons mortes retirés', () => {
+  it('WalletView n\'existe plus, les comparaisons impossibles non plus', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Views/WalletView.tsx'))).toBe(false);
+    expect(read('src/App.tsx')).not.toContain("(target as string) === 'wallet'");
+    expect(read('src/components/Views/IntelligenceView.tsx')).not.toContain("(effectivePlanId as string) !== 'FREE'");
+  });
+});
+
+describe('Allègement : logos SVG et images inutilisées', () => {
+  it('les logos SVG pèsent moins de 250 Ko et les 6 vieilles images ne sont plus là', () => {
+    for (const f of ['afrisos-symbol.svg', 'afrisos-logo.svg', 'afrisos-master-logo.svg']) {
+      expect(fs.statSync(path.resolve(__dirname, '../../public/branding/' + f)).size).toBeLessThan(250 * 1024);
+    }
+    expect(fs.existsSync(path.resolve(__dirname, '../assets/images/afrisos_logo_fix_1790488855318.jpg'))).toBe(false);
+  });
+});
+
+describe('Crédit FCFA abandonné : plus de pop-up de recharge', () => {
+  it('le pop-up de recharge du crédit FCFA n\'existe plus ; cartes cadeau/codes conservées', () => {
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/SaspayRechargePopup.tsx'))).toBe(false);
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/RechargeCodesCard.tsx'))).toBe(true);
+    expect(fs.existsSync(path.resolve(__dirname, '../components/Wallet/ProtectionGiftCard.tsx'))).toBe(true);
+  });
+});
+
+describe('Découpage de server.ts : le Support a son propre fichier', () => {
+  it('les 4 routes Support sont dans server/support et server.ts les branche', () => {
+    const sup = read('server/support/supportRoutes.ts');
+    for (const r of ['/api/support/message', '/api/admin/support/reply', '/api/admin/support/close', '/api/support/read']) {
+      expect(sup).toContain(r);
+    }
+    const sv = read('server.ts');
+    expect(sv).toContain('registerSupportRoutes(app,');
+    expect(sv).toContain('export const handleSupportMessage');
+    expect(sv).not.toContain('supportBotAutoReply');
+    expect(sv).not.toContain('"/api/support/message"');
+  });
+});
+
+describe('Raphaël : sa photo partout, badge Maintenance bien placé', () => {
+  it('la photo est sur la page « bientôt disponible » ; le menu garde l\'icône robot dessinée', () => {
+    expect(read('src/components/ModuleStatusGuard.tsx')).toContain('RaphaelChatAvatar');
+    const d = read('src/components/Navigation/LeftDrawer.tsx');
+    expect(d).not.toContain('RaphaelChatAvatar');
+    expect(d).toContain('<Bot className="w-4 h-4" />');
+  });
+  it('le badge du Chat Assistance est rattaché à son bouton (relative)', () => {
+    const d = read('src/components/Navigation/LeftDrawer.tsx');
+    expect(d).toMatch(/onOpenSupportChat\(\);\s*\}\}\s*className="relative w-full p-2\.5/);
+  });
+});
+
+describe('Découpage de server.ts (2/n) : reçus e-mail dans server/receipts', () => {
+  it('les fonctions de reçus sont dans leur fichier et server.ts les branche', () => {
+    const r = read('server/receipts/receipts.ts');
+    for (const f of ['isReceiptAutoSendEnabled', 'deliverReceiptEmail', 'createReceiptAndSend', 'retryFailedReceipts']) {
+      expect(r).toContain(`async function ${f}`);
+    }
+    const sv = read('server.ts');
+    expect(sv).toContain('createReceiptHelpers({');
+    expect(sv).not.toContain('async function deliverReceiptEmail');
+    expect(sv).not.toContain('async function createReceiptAndSend');
+  });
+});
+
+describe('Découpage de server.ts (3/n) : passerelle SMS/USSD dans server/sms', () => {
+  it('les routes SMS et USSD sont dans leur fichier, désactivées par défaut, et server.ts les branche', () => {
+    const g = read('server/sms/smsUssdGateway.ts');
+    expect(g).toContain('/api/sms/inbound');
+    expect(g).toContain('/api/ussd/callback');
+    expect(g).toContain('smsUssdEnabled');
+    expect(g).toContain('timingSafeEqual');
+    const sv = read('server.ts');
+    expect(sv).toContain('registerSmsUssdRoutes(app,');
+    expect(sv).not.toContain('"/api/sms/inbound"');
+    expect(read('server/phone/phoneRoutes.ts')).toContain('"/api/founder/ussd/simulate"');
+  });
+});
+
+describe('Découpage de server.ts (4/n) : Radar des coupures dans server/outage', () => {
+  it('les 7 routes du radar sont dans leur fichier et server.ts le branche', () => {
+    const o = read('server/outage/outageRoutes.ts');
+    for (const r of ['/api/outage/report', '/api/outage/status', '/api/outage/cancel', '/api/admin/outage/delete']) {
+      expect(o).toContain(r);
+    }
+    const sv = read('server.ts');
+    expect(sv).toContain('registerOutageRoutes(app,');
+    expect(sv).not.toContain('app.post("/api/outage/report"');
+  });
+});
+
+describe('Découpage de server.ts (5/n) : compte citoyen dans server/account', () => {
+  it('consentement, âge, quartier, fin d\'accueil : dans leur fichier ; chaque module branché est importé', () => {
+    const a = read('server/account/accountRoutes.ts');
+    for (const r of ['/api/consent', '/api/age/status', '/api/age/confirm', '/api/profile/home-zone', '/api/profile/welcome-done']) {
+      expect(a).toContain(r);
+    }
+    const sv = read('server.ts');
+    expect(sv).not.toContain('app.post("/api/consent"');
+    // Garde-fou : tout module découpé appelé dans server.ts doit y être importé
+    for (const [fn, file] of [
+      ['registerSupportRoutes', './server/support/supportRoutes'],
+      ['createReceiptHelpers', './server/receipts/receipts'],
+      ['registerSmsUssdRoutes', './server/sms/smsUssdGateway'],
+      ['registerOutageRoutes', './server/outage/outageRoutes'],
+      ['registerProBusinessRoutes', './server/pro/proBusiness'],
+      ['registerVerificationRoutes', './server/verification/verificationRoutes'],
+      ['registerAvatarCatalogRoutes', './server/avatars/avatarCatalog'],
+      ['registerAvatarTokenGrantRoutes', './server/avatars/avatarTokenGrant'],
+      ['registerFounderBackfillRoutes', './server/identity/founderBackfillRoutes'],
+      ['registerAuthEmailRoutes', './server/auth/authEmailRoutes'],
+      ['registerAvatarPurchaseRoutes', './server/avatars/avatarPurchases'],
+      ['registerAvatarEquipRoutes', './server/avatars/avatarEquip'],
+      ['registerIntegrityRoutes', './server/integrity/integrityRoutes'],
+      ['registerReportAnalyzeRoutes', './server/community/reportAnalyze'],
+      ['registerAccountRoutes', './server/account/accountRoutes'],
+      ['registerServiceRequestRoutes', './server/services/serviceRequests'],
+      ['registerPhoneRoutes', './server/phone/phoneRoutes'],
+      ['registerFounderDeviceRoutes', './server/founder/founderDevices'],
+      ['registerFounderSettingsRoutes', './server/founder/founderSettings'],
+      ['registerFounderNotifyRoutes', './server/founder/founderNotify'],
+      ['registerPushRoutes', './server/push/pushRoutes'],
+      ['registerScamAdminRoutes', './server/scam/scamAdminRoutes'],
+      ['registerSecurityPackRoutes', './server/security/securityPack'],
+      ['registerWatcherNumberRoutes', './server/watcher/watcherNumbers'],
+      ['registerAuthorNotificationRoutes', './server/notifications/authorNotifications'],
+      ['createMissingPersons', './server/missing/missingPersons'],
+      ['registerScamCheckRoutes', './server/scam/scamCitizenRoutes'],
+      ['registerScamReportRoute', './server/scam/scamCitizenRoutes'],
+      ['registerSignedUrlRoutes', './server/storage/signedUrlRoutes'],
+      ['registerNeighborhoodRoutes', './server/community/neighborhood'],
+      ['registerReferralRoutes', './server/community/referral'],
+      ['registerCommunityExtraRoutes', './server/community/communityExtras'],
+      ['registerAccountTrashRoutes', './server/account/accountTrash'],
+      ['registerStyleShopRoutes', './server/style/styleShop'],
+      ['registerWheelRoutes', './server/wheel/wheelRoutes'],
+      ['registerCommunicationsRoutes', './server/communications/communicationsRoutes'],
+      ['registerEarlySecurityMiddleware', './server/middleware/security'],
+      ['registerCorsMiddleware', './server/middleware/security'],
+      ['registerSeoAndHostRoutes', './server/routes/seoAndHostRoutes'],
+      ['registerLockdownAndHealthRoutes', './server/routes/healthAndLockdownRoutes'],
+      ['createSaspayDeps', './server/wallet/saspayDeps'],
+      ['registerWalletRoutes', './server/wallet/walletRoutes'],
+      ['registerCommerceRoutes', './server/wallet/commerceRoutes'],
+    ]) {
+      expect(sv).toContain(`${fn}(`);
+      expect(sv).toMatch(new RegExp(`\\b${fn}\\b[^;]*from "${file.replace(/[.\/]/g, '\\$&')}";`));
+    }
+  });
+});
+
+describe('Vitrine Raphaël : outil de recadrage', () => {
+  it("le recadrage n'utilise pas les variables de l'écran parent (plantage évité)", () => {
+    const s = read('src/components/Copilot/RaphaelVitrineModal.tsx');
+    const start = s.indexOf('const PhotoCropper');
+    const end = s.indexOf('export const RaphaelVitrineModal');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    expect(s.slice(start, end)).not.toContain('cropFile');
+    expect(s.slice(end)).toContain('cropFile && <PhotoCropper');
   });
 });

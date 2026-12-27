@@ -7,7 +7,8 @@ import { SecurityPackModal } from './SecurityPackModal';
 import { FamilyPlansModal } from './Family/FamilyPlansModal';
 import { TripPassModal } from './TripPassModal';
 import { AinesModal } from './Family/AinesModal';
-import { buildReceiptHtml, ReceiptData } from '../utils/receiptHtml';
+import { ReceiptData } from '../utils/receiptHtml';
+import { ReceiptModal } from './ReceiptModal';
 
 type RenewTarget = 'plans' | 'packs' | 'sentinel' | 'family' | 'trip_pass' | 'aines';
 interface SubItem { id: string; kind: 'PLAN' | 'SENTINEL_PASS' | 'SECURITY_PACK' | 'FAMILY' | 'TRIP_PASS' | 'AINES_PACK'; title: string; startedAt: string | null; expiresAt: string | null; canCancel: boolean; renew: RenewTarget }
@@ -31,6 +32,7 @@ interface Props {
 /** Page « Gérer mes abonnements » : actifs, historique, résilier, renouveler. */
 export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOpenFamily }) => {
   const [loading, setLoading] = useState(false);
+  const [openedReceipt, setOpenedReceipt] = useState<ReceiptData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<SubItem[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -184,10 +186,7 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
                   <button
                     type="button"
                     data-testid="open-receipt"
-                    onClick={() => {
-                      const w = window.open('', '_blank');
-                      if (w) { w.document.write(buildReceiptHtml(r, auth?.currentUser?.displayName || '')); w.document.close(); }
-                    }}
+                    onClick={() => setOpenedReceipt(r)}
                     className="min-h-[44px] px-3 rounded-xl border border-[#D4AF37]/50 text-xs font-bold text-[#D4AF37] light:text-[#7A5F00] cursor-pointer shrink-0"
                   >
                     Voir le reçu
@@ -198,9 +197,10 @@ export const ManageSubscriptionsPage: React.FC<Props> = ({ isOpen, onClose, onOp
           </section>
         )}
       </main>
+      <ReceiptModal receipt={openedReceipt} customerName={auth?.currentUser?.displayName || ''} onClose={() => setOpenedReceipt(null)} />
 
       {confirming && (
-        <div className="fixed inset-0 z-[70] bg-black/70 flex items-center justify-center p-4" role="dialog" aria-modal="true" data-testid="cancel-confirm">
+        <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-lg flex items-center justify-center p-4" role="dialog" aria-modal="true" data-testid="cancel-confirm">
           <div className="w-full max-w-sm rounded-2xl bg-[#141414] light:bg-white border border-[#D4AF37]/40 p-5 space-y-3">
             <h3 className="text-base font-black text-[#D4AF37] light:text-[#A98720]">Résilier « {confirming.title} » ?</h3>
             <p className="text-sm text-gray-300 light:text-[#171513]">Tu perds l'accès <b>tout de suite</b>, même s'il reste {daysLeft(confirming.expiresAt)} jour(s). <b>Aucun remboursement</b> n'est fait.</p>

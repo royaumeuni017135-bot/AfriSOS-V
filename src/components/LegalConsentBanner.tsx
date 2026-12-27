@@ -142,7 +142,7 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
         role="dialog"
         aria-label="Mise à jour des textes légaux"
         data-testid="legal-banner-compact"
-        className="fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,300px)] bg-white/95 dark:bg-slate-900/95 border border-[#D4AF37] rounded-full pl-4 pr-1.5 py-1 shadow-2xl backdrop-blur-md flex items-center gap-2"
+        className="fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,300px)] bg-white/95 dark:bg-slate-900/95 border border-[#D4AF37] rounded-full pl-4 pr-1.5 py-1 shadow-2xl backdrop-blur-lg flex items-center gap-2"
         style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)' }}
       >
         <button type="button" onClick={onOpenLegal} className="flex-1 min-w-0 text-left text-[11px] font-bold text-slate-700 dark:text-gray-200 truncate cursor-pointer">
@@ -163,7 +163,7 @@ export const LegalConsentBanner: React.FC<LegalConsentBannerProps> = ({
     <div
       role="dialog"
       aria-label="Mise à jour des textes légaux"
-      className="fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,300px)] bg-white/95 dark:bg-slate-900/95 border border-[#D4AF37] rounded-2xl p-3 shadow-2xl backdrop-blur-md flex flex-col gap-2.5"
+      className="fixed left-1/2 -translate-x-1/2 z-50 w-[min(92vw,300px)] bg-white/95 dark:bg-slate-900/95 border border-[#D4AF37] rounded-2xl p-3 shadow-2xl backdrop-blur-lg flex flex-col gap-2.5"
       style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px)' }}
     >
       <div className="space-y-1 text-center">

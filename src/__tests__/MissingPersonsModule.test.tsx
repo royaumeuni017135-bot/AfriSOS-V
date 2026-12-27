@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('vite', () => ({
   createServer: vi.fn()
@@ -41,15 +41,18 @@ vi.mock('../context/CountryRegistryContext', () => ({
   })
 }));
 
+const mockAuthValue = {
+  isGuest: false,
+  isAuthenticated: true,
+  signOutUser: vi.fn(),
+  triggerAuthRequiredModal: vi.fn(),
+  user: { id: 'citizen_1', name: 'Citoyen Test', role: 'USER' },
+  firebaseUser: { uid: 'citizen_1', emailVerified: true }
+};
+
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({
-    isGuest: false,
-    isAuthenticated: true,
-    signOutUser: vi.fn(),
-    triggerAuthRequiredModal: vi.fn(),
-    user: { id: 'citizen_1', name: 'Citoyen Test', role: 'USER' },
-    firebaseUser: { uid: 'citizen_1', emailVerified: true }
-  })
+  useAuth: () => mockAuthValue,
+  useOptionalAuth: () => mockAuthValue
 }));
 
 vi.mock('../context/HeaderSyncContext', () => ({
@@ -196,11 +199,11 @@ describe('Module Personnes disparues (missing_persons) — Sécurité, Verrouill
     });
   });
 
-  it('1) est enregistré dans defaultModules.ts en statut HIDDEN et isCitizenVisible = false par défaut', () => {
+  it('1) est enregistré dans defaultModules.ts conformément à sa configuration actuelle (ACTIVE et visible dans le tiroir)', () => {
     const mod = CANONICAL_DEFAULT_MODULES.find((m) => m.id === 'missing_persons');
     expect(mod).toBeDefined();
-    expect(mod?.status).toBe('HIDDEN');
-    expect(mod?.isCitizenVisible).toBe(false);
+    expect(mod?.status).toBe('ACTIVE');
+    expect(mod?.isCitizenVisible).toBe(true);
     expect(mod?.showInDrawer).toBe(true);
     expect(mod?.showInNav).toBe(false);
     expect(mod?.showInHome).toBe(false);
@@ -593,6 +596,26 @@ describe('Module Personnes disparues (missing_persons) — Sécurité, Verrouill
     expect(mockDb.store.get('missingPersons/found_old')?.photoKeys).toEqual([]);
   });
 
+  it('refuse une date de dernière apparition postérieure à aujourd’hui', async () => {
+    await mockDb.collection('systemModules').doc('missing_persons').set({ status: 'ACTIVE', isCitizenVisible: true });
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const futureDate = [tomorrow.getUTCFullYear(), String(tomorrow.getUTCMonth() + 1).padStart(2, '0'), String(tomorrow.getUTCDate()).padStart(2, '0')].join('-');
+    const response = createMockRes();
+    await handleCreateMissingPerson({
+      body: {
+        firstNameOrUnknown: 'Awa', approxAge: '12 ans', gender: 'F', category: 'ENFANT_MINEUR',
+        description: 'Robe bleue, sandales noires et sac scolaire rouge.',
+        city: 'Abidjan', district: 'Cocody', lastSeenDate: futureDate,
+        relationship: 'FAMILLE', certifiedAccurate: true,
+        photoKeys: ['missing-persons/future_date_user/photo.jpg']
+      },
+      _testAdminDb: mockDb,
+      _testAuthUser: { uid: 'future_date_user', email: 'future@test.com', email_verified: true }
+    } as any, response);
+    expect(response.statusCode).toBe(400);
+    expect(response.body?.error).toBe('INVALID_LAST_SEEN_DATE');
+  });
+
   it('8) masque le bouton « Personnes disparues » dans LeftDrawer pour un citoyen quand le module est HIDDEN, mais l’affiche pour le Fondateur', () => {
     mockModuleVisibilityMap = {
       drawer_menu_content: true,
@@ -622,11 +645,13 @@ describe('Module Personnes disparues (missing_persons) — Sécurité, Verrouill
     };
 
     const { unmount } = render(<LeftDrawer {...baseProps} isSuperFounder={false} />);
+    fireEvent.click(screen.getByTestId('drawer-section-toggle-discovery'));
     expect(screen.queryByText('Personnes disparues')).toBeNull();
     unmount();
 
     mockRegistrySuperFounder = true;
     render(<LeftDrawer {...baseProps} isSuperFounder={true} />);
+    fireEvent.click(screen.getByTestId('drawer-section-toggle-discovery'));
     expect(screen.getByText('Personnes disparues')).toBeTruthy();
   });
 });

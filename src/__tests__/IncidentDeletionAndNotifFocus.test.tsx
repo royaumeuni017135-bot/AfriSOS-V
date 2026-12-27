@@ -73,6 +73,7 @@ vi.mock('../context/AuthContext', () => ({
 
 vi.mock('../context/ModuleRegistryContext', () => ({
   useSubFeature: () => ({ active: true }),
+  useFeatureBlocked: () => false,
   useModuleRegistry: () => ({
     modules: [],
     categories: [],
@@ -368,11 +369,30 @@ describe('A & B — Resilience Signalements Supprimés & Focus Notifications', (
 
     // Simuler le clic sur la notification dans la liste
     const notifTitle = screen.getByText('Information sur votre signalement');
-    fireEvent.click(notifTitle.closest('div[class*="flex items-start"]')!);
+    fireEvent.click(notifTitle);
 
     expect(onNavigate).toHaveBeenCalledWith('publication', expect.objectContaining({
       targetId: 'pub_target_99'
     }));
+  });
+
+  it('(f) notification Personnes disparues → ouvre directement le module avec l’identifiant de la fiche', () => {
+    const onNavigate = vi.fn();
+    const notifItem: any = {
+      id: 'notif_missing_1',
+      title: 'Avis de recherche dans ta commune',
+      message: 'Une personne est recherchée à Abidjan.',
+      type: 'missing_person',
+      severity: 'faible',
+      read: false,
+      timeAgo: 'À l’instant',
+      createdAt: new Date().toISOString(),
+      metadata: { view: 'missing_persons', missingId: 'missing_123' }
+    };
+    NotificationRepository.saveAll([notifItem]);
+    render(<InboxView selectedCity={mockCity} onBack={vi.fn()} onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByText('Avis de recherche dans ta commune'));
+    expect(onNavigate).toHaveBeenCalledWith('missing-persons', { missingId: 'missing_123' });
   });
 
   it('(f) contenu introuvable → PublicationsView affiche le message "Ce contenu n\'existe plus ou n\'est plus visible" et ne plante pas', async () => {

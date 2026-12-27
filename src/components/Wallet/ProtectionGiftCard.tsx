@@ -81,7 +81,7 @@ export const ProtectionGiftCard: React.FC = () => {
         <span className="text-xs text-[#57524D] dark:text-[#CBD5E1]">Ouvrir</span>
       </button>
       {open && (
-        <div data-testid="gift-popup" data-desktop-overlay="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md" onClick={() => setOpen(false)}>
+        <div data-testid="gift-popup" data-desktop-overlay="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-lg" onClick={() => setOpen(false)}>
         <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-3xl border border-[#D4AF37]/40 bg-white dark:bg-[#0B1020] text-[#171513] dark:text-white p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-sm font-black"><Gift className="w-5 h-5 text-[#8A6A12] dark:text-[#D4AF37]" /> Cadeau de protection</span>

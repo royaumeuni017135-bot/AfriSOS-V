@@ -1,0 +1,41 @@
+# Rapport claude-a-decoupage n°2
+
+- Bloc déplacé : « VÉRIFICATION D'IDENTITÉ & D'ENTREPRISE PRO (verificationRequests) », lignes 15547-16365 de server.ts (avant) — conforme à la description donnée (comment d'en-tête + fonction `watermark` incluse, arrêt avant « 1. Admin / Founder: Seed du catalogue d'avatars » ligne 16366).
+- Module créé : `server/verification/verificationRoutes.ts`
+- Fonction : `registerVerificationRoutes(app, deps)` — renvoie : rien (aucun nom de ce bloc n'est utilisé ailleurs dans server.ts)
+- Routes (méthode + chemin) :
+  - `POST /api/verification/request`
+  - `GET /api/verification/my-request`
+  - `POST /api/verification/supplement`
+  - `GET /api/admin/verification/requests`
+  - `POST /api/admin/verification/review`
+  - `GET /api/admin/verification/signed-url`
+  (+ les fonctions utilitaires internes `ensurePremiumMarker` et `createWatermarkedPreviewUrl`, inutilisées ailleurs, déplacées telles quelles)
+- Dépendances passées (`VerificationRoutesDeps`) :
+  - `getAdminDb: () => adminDb`
+  - `authenticateFirebaseRequest`
+  - `rejectIfEmailUnverified`
+  - `assertModuleOperationalForCitizen`
+  - `verifyFounderAuth`
+  - `getR2Client`
+  - `isSupremeFounderUid`
+  - `normalizeTransactionReference`
+  - `getBusinessAccess` — ⚠️ non listé dans la consigne initiale : utilisé à 3 endroits dans ce bloc (accès à la fiche entreprise). Il était déjà renvoyé par `registerProBusinessRoutes` (déstructuré en `const { getBusinessAccess }` à l'appel, lot précédent) ; je l'ai simplement ajouté en dépendance à ce nouveau module plutôt que de le redéfinir.
+  - Imports statiques refaits directement dans le module (sans passer par deps) :
+    - `crypto` (natif)
+    - `FieldValue` depuis `firebase-admin/firestore`
+    - `GetObjectCommand` depuis `@aws-sdk/client-s3`
+    - `getSignedUrl` depuis `@aws-sdk/s3-request-presigner`
+    - `VERIFICATION_FEE_XOF, VERIFICATION_RENEWAL_XOF` depuis `../../shared/pricing`
+    - `publicErrorMessage` depuis `../security/publicError`
+- Ligne d'import ajoutée dans server.ts : `import { registerVerificationRoutes } from "./server/verification/verificationRoutes";` juste après `import { registerProBusinessRoutes } from "./server/pro/proBusiness";` (emplacement imposé)
+- Imports nettoyés dans server.ts : `VERIFICATION_FEE_XOF` et `VERIFICATION_RENEWAL_XOF` retirés de l'import `./shared/pricing` (aucun autre usage dans server.ts). `crypto`, `publicErrorMessage`, `FieldValue`, `GetObjectCommand`, `getSignedUrl` conservés (toujours utilisés ailleurs dans server.ts). `getR2Client`, `isSupremeFounderUid`, `normalizeTransactionReference`, `verifyFounderAuth` sont des fonctions définies dans server.ts même (pas des imports) : elles restent en place et sont passées via deps, comme pour les autres modules déjà découpés.
+- Tests modifiés : aucun. `python3 tools/split/scan.py` ne signale rien (« scan fin ») — aucun test ne lit de littéral présent dans ce bloc.
+- Résultat verify.sh : syntaxe OK / noms OK (aucun avertissement hors les 2 `setImmediate` attendus) / routes identiques (435) / imports OK
+- Résultat identite.py : `DIFFERENCES : 1` (uniquement l'accolade finale `}`, conforme au précédent)
+- Tests exécutés (`npx vitest run`) — comparaison avant/après via `git stash` :
+  - `AuditFixesDec3.test.ts` + `ServerSplitSmoke.test.ts` (fichiers **non modifiés**, comme demandé) : **24 échecs identiques avant et après** mon découpage, **352 tests passent dans les deux cas** — aucun nouvel échec introduit.
+- Points d'attention :
+  - Dépendance `getBusinessAccess` non mentionnée dans la consigne, ajoutée après détection via `npx tsc --noEmit` (3 `Cannot find name 'getBusinessAccess'`) — à confirmer par le chef de chantier que c'est bien la bonne approche (plutôt que, par ex., fusionner ce bloc avec celui de PRO BUSINESS).
+  - Les fichiers interdits (`src/utils/founderMode.ts`, `src/hooks/useFounderMode.ts`, `src/components/founder/FounderModeSwitch.tsx`) et les tests interdits (`AuditFixesDec3.test.ts`, `ServerSplitSmoke.test.ts`) n'ont pas été touchés.
+  - Aucun push vers `main`, aucune PR, aucune fusion — uniquement `git push origin claude-a-decoupage`.

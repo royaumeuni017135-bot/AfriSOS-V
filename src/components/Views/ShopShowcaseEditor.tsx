@@ -36,7 +36,7 @@ export const ShopShowcaseEditor: React.FC<Props> = ({ isOpen, initial, onClose }
       const f = inp.files?.[0]; if (!f) return;
       setMsg('Téléversement…');
       const r = await uploadShopImage(f);
-      if (r.ok) { apply(r.url); setMsg('Image prête : appuie sur Enregistrer.'); } else setMsg(r.error);
+      if (r.ok) { apply(r.url); setMsg('Image prête : appuie sur Enregistrer.'); } else setMsg((r as any).error);
     };
     inp.click();
   };

@@ -61,6 +61,8 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { MangaSkillTreeView } from '../Copilot/MangaSkillTreeView';
 import { RaphaelSkillShopModal } from '../Copilot/RaphaelSkillShopModal';
+import { RaphaelVitrineModal } from '../Copilot/RaphaelVitrineModal';
+import { RaphaelChatAvatar, RaphaelHeaderIcon, UserChatAvatar, useRaphaelVitrine } from '../Copilot/ChatAvatars';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { BugReportView } from './BugReportView';
 import { SuggestionView } from './SuggestionView';
@@ -184,6 +186,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     (raphaelSkillsMod?.mode as any) || (raphaelSkillsMod?.status as any) || 'COMING_SOON';
 
   const userEmail = (firebaseUser?.email || user?.email || '').toLowerCase().trim();
+  const vitrineWelcome = useRaphaelVitrine().welcome.trim();
   const isFounderUser = isSuperFounder || PublicationService.isFounder(userEmail, user) || user?.role === 'FOUNDER' || (user as any)?.isFounder === true;
 
   // Sub-feature hooks
@@ -220,6 +223,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
     }
   }, [isFounderUser, skillsMode, isShopModalOpen, isShopAvailable]);
 
+  const [isVitrineOpen, setIsVitrineOpen] = useState(false);
   const [progress, setProgress] = useState<RaphaelProgress | null>(null);
   const [skillNodes, setSkillNodes] = useState<RaphaelSkillNode[]>([]);
   const [isLoadingProgress, setIsLoadingProgress] = useState(true);
@@ -2203,12 +2207,22 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
             )}
           </div>
         }
-        icon={Bot}
+        icon={RaphaelHeaderIcon}
         onBack={onBack}
         className="mx-0 mt-0 rounded-none mb-0 shrink-0 sticky top-0 z-20 py-2"
         rightAction={
           <div className="flex flex-col items-end gap-1">
             <div className="flex items-center gap-1.5">
+              {isFounderUser && (
+                <button
+                  type="button"
+                  data-testid="raphael-vitrine-button"
+                  onClick={() => setIsVitrineOpen(true)}
+                  className="min-h-[36px] px-2.5 rounded-lg bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 text-[11px] font-bold cursor-pointer"
+                >
+                  Vitrine
+                </button>
+              )}
               {/* Audio Auto-Speech Toggle */}
               {isSpeechSynthesisSupported && (
                 <button
@@ -2660,10 +2674,12 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                   key={msg.id}
                   className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                 >
-                  {/* Message Bubble */}
+                  {/* Message Bubble (avec la photo à côté, comme dans une messagerie) */}
+                  <div className={`flex items-end gap-2 max-w-full ${isUser ? 'flex-row-reverse' : ''}`}>
+                  {isUser ? <UserChatAvatar src={(user as any)?.avatar} name={(user as any)?.name} /> : <RaphaelChatAvatar />}
                   <div
                     data-copilot-bubble="true"
-                    className={`max-w-[92%] sm:max-w-[80%] px-4 py-2.5 rounded-2xl space-y-1.5 ${
+                    className={`max-w-[calc(100%-40px)] sm:max-w-[80%] px-4 py-2.5 rounded-2xl space-y-1.5 ${
                       isUser
                         ? 'bg-[#D4AF37] text-black font-medium rounded-tr-sm'
                         : 'bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#2A2A2A] light:border-[#E5DFD5] text-gray-200 light:text-[#171513] rounded-tl-sm'
@@ -2684,7 +2700,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                     {isUser ? (
                       <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                     ) : (
-                      renderFormattedText(msg.text)
+                      renderFormattedText(vitrineWelcome && msg.id === 'welcome_1' ? vitrineWelcome : msg.text)
                     )}
 
                     {!isUser && msg.actions && msg.actions.length > 0 && (
@@ -2781,6 +2797,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
                       </div>
                     </div>
                   </div>
+                  </div>
 
                   {/* Bouton discret de feedback sous la réponse de Raphaël si bug ou idée détecté */}
                   {!isUser && feedbackIntent && isLastAssistantMessageInBlock && (
@@ -2828,10 +2845,14 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
 
             {isTyping && (
               <div className="flex flex-col gap-1.5 w-fit">
-                <div className="flex items-center gap-1.5 px-4 py-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] w-fit" aria-label="Raphaël écrit">
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} className="block w-2 h-2 rounded-full bg-[#D4AF37] animate-bounce" style={{ animationDelay: `${i * 160}ms`, animationDuration: '0.9s' }} />
-                  ))}
+                <div className="flex items-center gap-2" aria-label="Raphaël réfléchit">
+                  <RaphaelChatAvatar />
+                  <div className="flex items-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-[#59481A] light:border-[#D4AF37] w-fit">
+                    {[0, 1, 2].map((i) => (
+                      <span key={i} className="block w-1 h-1 rounded-full bg-[#D4AF37] animate-bounce" style={{ animationDelay: `${i * 160}ms`, animationDuration: '0.9s' }} />
+                    ))}
+                    <span className="text-[11px] text-gray-400 light:text-[#57524D] pl-1">Raphaël réfléchit…</span>
+                  </div>
                 </div>
                 {showWakingServerMessage && (
                   <p className="text-[10px] text-amber-400 light:text-amber-700 px-1">
@@ -3188,6 +3209,7 @@ export const CopilotView: React.FC<CopilotViewProps> = ({
       )}
 
       {/* MODALE BOUTIQUE DE TECHNIQUES RAPHAËL */}
+      {isFounderUser && isVitrineOpen && <RaphaelVitrineModal onClose={() => setIsVitrineOpen(false)} />}
       <RaphaelSkillShopModal
         isOpen={isShopModalOpen}
         onClose={() => setIsShopModalOpen(false)}

@@ -38,14 +38,17 @@ import { IVORIAN_COMMUNES_AND_CITIES } from '../../../data/locations';
 let mockIsSuperFounder = false;
 let mockSovereignSignalEnabled = true;
 
+const mockUseAuthValue = () => ({
+  user: { id: 'u-1', name: 'Citoyen Test', zone: 'Cotonou', role: 'citizen' },
+  isSuperFounder: mockIsSuperFounder,
+  isAuthenticated: true,
+  systemConfig: { sovereignSignalEnabled: mockSovereignSignalEnabled },
+  updateSystemConfig: vi.fn()
+});
+
 vi.mock('../../../context/AuthContext', () => ({
-  useAuth: () => ({
-    user: { id: 'u-1', name: 'Citoyen Test', zone: 'Cotonou', role: 'citizen' },
-    isSuperFounder: mockIsSuperFounder,
-    isAuthenticated: true,
-    systemConfig: { sovereignSignalEnabled: mockSovereignSignalEnabled },
-    updateSystemConfig: vi.fn()
-  })
+  useAuth: () => mockUseAuthValue(),
+  useOptionalAuth: () => mockUseAuthValue()
 }));
 
 vi.mock('../../../context/CountryRegistryContext', () => ({
@@ -364,15 +367,7 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     expect(screen.getByTestId('bottom-tab-sentinel')).toBeTruthy();
     expect(screen.getByTestId('bottom-tab-alerts')).toBeTruthy();
 
-    // Par défaut : collée au bas (fixed) -> aucun bouton pour plier/déplier
-    expect(screen.getByTestId('bottom-nav').getAttribute('data-nav-mode')).toBe('fixed');
-    expect(screen.queryByTestId('bottom-nav-collapse-toggle')).toBeNull();
-    expect(screen.queryByLabelText(/Réduire la barre de navigation/i)).toBeNull();
-
-    // Bascule en mode flottant (floating) -> le bouton pour plier/déplier apparaît et fonctionne
-    act(() => {
-      NavigationConfigService.setUserBarStyle('floating');
-    });
+    // Par défaut : flottante (floating) -> le bouton pour plier/déplier est visible
     expect(screen.getByTestId('bottom-nav').getAttribute('data-nav-mode')).toBe('floating');
     const collapseBtn = screen.getByTestId('bottom-nav-collapse-toggle');
     expect(collapseBtn).toBeTruthy();
@@ -381,12 +376,20 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     fireEvent.click(collapseBtn);
     expect(screen.getByLabelText('Ouvrir la barre de navigation')).toBeTruthy();
 
-    // Retour en mode collé au bas (fixed) -> se déplie automatiquement et retire le bouton plier/déplier
+    // Bascule en mode collé au bas (fixed) -> se déplie automatiquement et retire le bouton plier/déplier
     act(() => {
       NavigationConfigService.setUserBarStyle('fixed');
     });
     expect(screen.getByTestId('bottom-nav').getAttribute('data-nav-mode')).toBe('fixed');
     expect(screen.queryByTestId('bottom-nav-collapse-toggle')).toBeNull();
+    expect(screen.queryByLabelText(/Réduire la barre de navigation/i)).toBeNull();
+
+    // Retour en mode flottant (floating) -> le bouton pour plier/déplier réapparaît
+    act(() => {
+      NavigationConfigService.setUserBarStyle('floating');
+    });
+    expect(screen.getByTestId('bottom-nav').getAttribute('data-nav-mode')).toBe('floating');
+    expect(screen.getByTestId('bottom-nav-collapse-toggle')).toBeTruthy();
     unmount();
   });
 
@@ -455,11 +458,11 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     unmountBottomFounder();
   });
 
-  it('pour tout nouveau compte (localStorage vide), maintient la barre collée en bas (position="bottom", style="fixed") par défaut tant que l’utilisateur ne change pas dans les Paramètres', () => {
+  it('pour tout nouveau compte (localStorage vide), maintient la barre flottante en bas (position="bottom", style="floating") par défaut tant que l’utilisateur ne change pas dans les Paramètres', () => {
     window.localStorage.clear();
 
     let observedPosition: NavBarPosition = 'top';
-    let observedStyle = 'floating';
+    let observedStyle = 'fixed';
     const unsubPos = NavigationConfigService.subscribeBarPosition((pos) => {
       observedPosition = pos;
     });
@@ -468,12 +471,12 @@ describe('TopTabBar, BottomNav & ReportSquareButton — ÉTAPE 2 Navigation', ()
     });
 
     expect(observedPosition).toBe('bottom');
-    expect(observedStyle).toBe('fixed');
+    expect(observedStyle).toBe('floating');
 
     const { unmount } = render(<NavigationHarness barPosition={observedPosition} />);
     const bottomNav = screen.getByTestId('bottom-nav');
-    expect(bottomNav.getAttribute('data-nav-mode')).toBe('fixed');
-    expect(screen.queryByTestId('bottom-nav-collapse-toggle')).toBeNull();
+    expect(bottomNav.getAttribute('data-nav-mode')).toBe('floating');
+    expect(screen.getByTestId('bottom-nav-collapse-toggle')).toBeTruthy();
 
     unsubPos();
     unsubStyle();

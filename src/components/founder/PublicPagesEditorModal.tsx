@@ -75,7 +75,7 @@ export const PublicPagesEditorModal: React.FC<{ path: string; label: string; onC
     <div
       data-testid="public-page-editor"
       data-desktop-overlay="true"
-      className="fixed inset-0 z-[10001] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-md"
+      className="fixed inset-0 z-[10001] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-lg"
       onClick={onClose}
     >
       <div

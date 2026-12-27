@@ -448,7 +448,7 @@ export const FounderPolesView: React.FC<FounderPolesViewProps> = ({
       {/* FILTER BAR: SINGLE SCROLLABLE LINE (NO WRAP) */}
       <div 
         id="poles-strategic-clusters-nav"
-        className="sticky top-0 z-20 p-2 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-md border border-[#E5E0D5] dark:border-gray-800 shadow-sm flex items-center transition-colors overflow-x-auto no-scrollbar scroll-smooth"
+        className="sticky top-0 z-20 p-2 rounded-2xl bg-white/95 dark:bg-[#0A0D14]/95 backdrop-blur-lg border border-[#E5E0D5] dark:border-gray-800 shadow-sm flex items-center transition-colors overflow-x-auto no-scrollbar scroll-smooth"
       >
         <div className="flex items-center gap-1.5 flex-nowrap whitespace-nowrap">
           {/* Onglet Tous les Pôles */}

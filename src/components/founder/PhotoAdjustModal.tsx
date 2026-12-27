@@ -73,7 +73,7 @@ export const PhotoAdjustModal: React.FC<PhotoAdjustModalProps> = ({ url, name, i
 
   const modal = (
     <div
-      className="fixed inset-0 z-[200] bg-black/70 flex items-end sm:items-center justify-center"
+      className="fixed inset-0 z-[200] bg-black/70 backdrop-blur-lg flex items-end sm:items-center justify-center"
       role="dialog"
       aria-modal="true"
       aria-label="Régler ma photo"

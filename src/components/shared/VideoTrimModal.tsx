@@ -151,7 +151,7 @@ export const VideoTrimModal: React.FC<VideoTrimModalProps> = ({ file, duration, 
   const tooLong = kept > maxSeconds + 0.05;
 
   return (
-    <div data-testid="video-trim-modal" className="fixed inset-0 z-[300] bg-black/85 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true">
+    <div data-testid="video-trim-modal" className="fixed inset-0 z-[300] bg-black/85 backdrop-blur-lg flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true">
       <div className="w-full max-w-md rounded-3xl bg-[#14110f] light:bg-[#FFFFFF] border border-[#D4AF37]/50 p-4 space-y-3 text-[#F5F1E6] light:text-[#2D2821]">
         <div className="flex items-start justify-between gap-2">
           <div>

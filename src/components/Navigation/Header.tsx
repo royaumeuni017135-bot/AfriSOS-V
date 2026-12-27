@@ -1,7 +1,7 @@
 import { useNavSlot } from '../../hooks/useNavSlot';
 import { NavigationConfigService } from '../../services/NavigationConfigService';
 import React, { useState, useMemo } from 'react';
-import { useFounderModeActive } from '../../hooks/useFounderMode';
+import { useFounderModeActive, useIsRealFounder } from '../../hooks/useFounderMode';
 import { 
   MapPin, 
   Download,
@@ -29,6 +29,7 @@ import { useCountryRegistry } from '../../context/CountryRegistryContext';
 import { useHeaderSyncContext } from '../../context/HeaderSyncContext';
 import { UserAvatar } from '../shared/UserAvatar';
 import { ReportSquareButton } from './ReportSquareButton';
+import { FounderFloatingAudioPlayer } from '../founder/FounderFloatingAudioPlayer';
 
 import { ZoneSelectorModal } from '../modals/ZoneSelectorModal';
 
@@ -58,6 +59,7 @@ interface HeaderProps {
   onOpenReport?: () => void;
   onOpenFounderTerritory?: () => void;
   onOpenSovereignSignal?: () => void;
+  onOpenAudioStudio?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -77,7 +79,8 @@ export const Header: React.FC<HeaderProps> = ({
   showReportSquareButton = false,
   onOpenReport,
   onOpenFounderTerritory,
-  onOpenSovereignSignal
+  onOpenSovereignSignal,
+  onOpenAudioStudio
 }) => {
   const { user, firebaseUser, isAuthenticated, isGuest } = useAuth();
   const { isModuleVisible, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
@@ -119,11 +122,14 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Contrôle d'accès souverain Fondateur (strictement par identifiant UID ou custom claim)
   const founderModeActive = useFounderModeActive();
+  const isRealFounder = useIsRealFounder();
   const isFounderUser = Boolean(
     propIsSuperFounder ||
     isRegistrySuperFounder ||
     (founderModeActive && isSupremeFounder(firebaseUser || user))
   );
+  // Le lecteur audio personnel du Fondateur reste toujours accessible au compte Fondateur réel (même avant l'activation du mode Fondateur)
+  const canUseFounderAudio = isFounderUser || isRealFounder;
 
   // Synchronisation dynamique partagée : GPS réel, météo réelle, heure réelle, alertes réelles
   const syncData = useHeaderSyncContext();
@@ -264,14 +270,23 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* LIGNE 2 : SLOGAN ÉLÉGANT EN BAS DE L'EN-TÊTE */}
-        <div className="flex items-center justify-center pt-0.5 pb-0.5">
-          <div className="flex items-center gap-2 text-[10.5px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none">
-            <span className="w-5 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent" />
+        {/* SLOGAN CENTRÉ SUR L'AXE DE L'EN-TÊTE ; MINI-LECTEUR FONDATEUR ALIGNÉ SOUS LE PROFIL */}
+        <div className="relative flex items-center justify-center min-h-[34px] pt-0.5 pb-0.5">
+          <div className="absolute left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-38px)] flex items-center justify-center gap-1.5 text-[10px] sm:text-xs font-serif italic tracking-wide text-[#D4AF37] light:text-[#7A6200] select-none text-center whitespace-nowrap">
+            <span className="w-3 sm:w-8 h-px bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
             <span className="font-medium drop-shadow-2xs">Alertes de ton quartier</span>
-            <span className="text-[#FF3B30] font-normal not-italic">•</span>
+            <span className="text-[#FF3B30] font-normal not-italic shrink-0">•</span>
             <span className="font-normal">Sécurité &amp; Solidarité</span>
-            <span className="w-5 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent" />
+            <span className="w-3 sm:w-8 h-px bg-gradient-to-l from-transparent via-[#D4AF37]/50 to-transparent shrink-0" />
+          </div>
+          <div className="absolute right-0 bottom-0 flex items-center justify-center">
+            {canUseFounderAudio && (
+              <FounderFloatingAudioPlayer
+                isSuperFounder={true}
+                onOpenStudio={onOpenAudioStudio}
+                variant="header-under-profile"
+              />
+            )}
           </div>
         </div>
 

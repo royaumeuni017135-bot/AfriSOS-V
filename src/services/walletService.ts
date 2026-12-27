@@ -84,7 +84,7 @@ export async function saveWalletConfig(
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Session Fondateur requise.' };
 
-    const res = await fetch('/api/admin/wallet/update-config', {
+    const res = await fetch('/api/admin/boutique/update-config', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -290,7 +290,7 @@ export async function purchaseServiceWithWallet(
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Session expirée.' };
 
-    const res = await fetch('/api/wallet/spend', {
+    const res = await fetch('/api/boutique/spend', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -329,7 +329,7 @@ export async function purchaseSentinelPassWithWallet(
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Session expirée.' };
 
-    const res = await fetch('/api/wallet/spend', {
+    const res = await fetch('/api/boutique/spend', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -368,7 +368,7 @@ export async function purchaseRaphaelSkillWithWallet(
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Session expirée.' };
 
-    const res = await fetch('/api/wallet/spend', {
+    const res = await fetch('/api/boutique/spend', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -434,7 +434,7 @@ export async function purchasePlanWithWallet(
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Session expirée.' };
 
-    const res = await fetch('/api/wallet/spend', {
+    const res = await fetch('/api/boutique/spend', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -465,7 +465,7 @@ export async function purchasePlanWithWallet(
 // ----------------------------------------------------
 
 /**
- * Crée une demande officielle de recharge via l'endpoint sécurisé /api/wallet/topup-request.
+ * Crée une demande officielle de recharge via l'endpoint sécurisé /api/boutique/topup-request.
  */
 export async function createTopupRequestInFirestore(
   userId: string,
@@ -490,7 +490,7 @@ export async function createTopupRequestInFirestore(
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Session expirée. Veuillez vous reconnecter.' };
 
-    const res = await fetch('/api/wallet/topup-request', {
+    const res = await fetch('/api/boutique/topup-request', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -596,7 +596,7 @@ export async function validateTopup(
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Non authentifié.' };
 
-    const res = await fetch('/api/admin/wallet/validate-topup', {
+    const res = await fetch('/api/admin/boutique/validate-topup', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -629,7 +629,7 @@ export async function requestManualCredit(
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { success: false, error: 'Session Fondateur expirée.' };
 
-    const res = await fetch('/api/admin/wallet/manual-credit', {
+    const res = await fetch('/api/admin/boutique/manual-credit', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

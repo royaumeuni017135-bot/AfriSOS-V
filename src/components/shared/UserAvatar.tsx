@@ -123,30 +123,6 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
           <img src={frame.previewUrl} className="w-full h-full object-contain" alt="" loading="lazy" decoding="async" />
         </div>
       )}
-
-      <style dangerouslySetInnerHTML={{ __html: `
-        @keyframes aura-breath {
-          0%, 100% { transform: scale(1.1); opacity: 0.3; }
-          50% { transform: scale(1.3); opacity: 0.6; }
-        }
-        @keyframes aura-rotate {
-          from { transform: rotate(0deg) scale(1.2); }
-          to { transform: rotate(360deg) scale(1.2); }
-        }
-        .aura-animate-breath {
-          animation: aura-breath 3s ease-in-out infinite;
-        }
-        .aura-animate-rotate {
-          animation: aura-rotate 10s linear infinite;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .user-avatar-container img, 
-          .user-avatar-container div {
-            animation: none !important;
-            transform: scale(1.1) !important;
-          }
-        }
-      `}} />
     </div>
   );
 };

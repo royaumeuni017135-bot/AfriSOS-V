@@ -1,3 +1,5 @@
+import { NotificationService } from '../../services/NotificationService';
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { QUICK_PAGE_OPTIONS } from '../../config/quickPages';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
@@ -1618,7 +1620,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         case 'raphael_ia':
         default:
           return {
-            icon: <Sparkles className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />,
+            icon: <Bot className="w-4 h-4 text-[var(--afrisos-gold)] shrink-0" />,
             accent: 'border-[var(--afrisos-gold)]/30 hover:border-[var(--afrisos-gold)]'
           };
       }
@@ -1967,7 +1969,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* En-tête du fil */}
         <div className="flex items-center justify-between px-1 gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse shrink-0" />
+            <Radio className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <h2
               className="text-xs font-black uppercase text-gray-200 light:text-[#171513] tracking-wider truncate"
               title="Dans ton quartier"
@@ -2112,8 +2114,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </section>
     );
 
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(async () => { await NotificationService.syncCitizenNotifications(); });
+
   return (
-    <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4 animate-in fade-in duration-200">
+    <div ref={pullRef} className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4">
+      {pullIndicator}
       {/* TOAST FLOTTANT */}
       {toastMessage && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">
@@ -2352,7 +2357,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="w-full max-w-full md:max-w-2xl desktop:max-w-[820px] mx-auto relative h-0">
             <div 
               data-testid="floating-sos-container"
-              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px)] right-4 desktop:bottom-6 desktop:right-6"
+              className="absolute pointer-events-auto animate-in fade-in zoom-in duration-300 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px-var(--afrisos-sos-shift,0px))] right-4 desktop:bottom-6 desktop:right-6"
             >
               <button
                 data-testid="floating-sos-button"

@@ -73,7 +73,7 @@ describe('Carte de bienvenue : module caché, après l\'âge, aucune demande de 
 });
 
 describe('Quartier enregistré et visible par le Fondateur', () => {
-  const server = read('server.ts');
+  const server = read('server/account/accountRoutes.ts');
   it('la route d\'enregistrement exige une connexion et vérifie la zone', () => {
     const i = server.indexOf('app.post("/api/profile/home-zone"');
     expect(i).toBeGreaterThan(-1);

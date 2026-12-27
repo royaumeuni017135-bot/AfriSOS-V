@@ -264,7 +264,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
         {isEnvOpen && typeof document !== 'undefined' && createPortal(
           <div
             data-testid="founder-env-modal"
-            className="fixed inset-0 z-[10000] bg-black/70 flex items-center justify-center p-3"
+            className="fixed inset-0 z-[10000] bg-black/70 backdrop-blur-lg flex items-center justify-center p-3"
             onClick={() => setIsEnvOpen(false)}
           >
             <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl" onClick={e => e.stopPropagation()}>

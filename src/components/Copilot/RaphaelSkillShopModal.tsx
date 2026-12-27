@@ -173,7 +173,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
   };
 
   return (
-    <div data-desktop-page={embedded ? undefined : "true"} className={embedded ? "w-full select-none" : "fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none"}>
+    <div data-desktop-page={embedded ? undefined : "true"} className={embedded ? "w-full select-none" : "fixed inset-0 z-50 bg-black/90 backdrop-blur-lg flex items-center justify-center p-3 sm:p-5 animate-in fade-in select-none"}>
       <div className={embedded ? "w-full flex flex-col rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 overflow-hidden font-sans" : "max-w-2xl w-full max-h-[90vh] flex flex-col rounded-3xl bg-[#0E0E0E] light:bg-[#FFFFFF] border-2 border-[#D4AF37]/50 shadow-2xl overflow-hidden font-sans afrisos-desktop-modal"}>
         
         {/* EN-TÊTE MODALE (masqué dans la Grande Boutique) */}
@@ -370,7 +370,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
 
         {/* CONFIRMATION D'ACHAT DE REQUÊTES : rien n'est débité avant « Confirmer » */}
         {packToConfirm && (
-          <div data-desktop-overlay="true" className="fixed inset-0 z-60 bg-black/90 flex items-center justify-center p-4 animate-in fade-in">
+          <div data-desktop-overlay="true" className="fixed inset-0 z-60 bg-black/90 backdrop-blur-lg flex items-center justify-center p-4 animate-in fade-in">
             <div role="dialog" aria-label="Confirmer l'achat de requêtes" className="bg-[#141414] light:bg-white border-2 border-[#D4AF37] rounded-3xl p-5 sm:p-6 max-w-sm w-full space-y-4 shadow-2xl text-xs font-sans">
               <h3 className="text-base font-black font-serif text-[#171513] dark:text-white">Confirmer l'achat</h3>
               <p className="text-gray-300 light:text-gray-700 leading-relaxed">
@@ -414,7 +414,7 @@ export const RaphaelSkillShopModal: React.FC<RaphaelSkillShopModalProps> = ({
           const canAfford = balance >= price;
           const canBuy = !isOwned && sk.enabled && !sk.partnershipRequired;
           return (
-            <div data-desktop-overlay="true" data-testid="raphael-skill-detail" className="fixed inset-0 z-[10000] bg-black/80 flex items-center justify-center p-4 animate-in fade-in" onClick={() => { if (!purchasing) setDetailSkill(null); }}>
+            <div data-desktop-overlay="true" data-testid="raphael-skill-detail" className="fixed inset-0 z-[10000] bg-black/80 backdrop-blur-lg flex items-center justify-center p-4 animate-in fade-in" onClick={() => { if (!purchasing) setDetailSkill(null); }}>
               <div role="dialog" aria-label={sk.name} onClick={(e) => e.stopPropagation()} className="bg-[#141414] light:bg-white border-2 border-[#D4AF37] rounded-3xl p-5 max-w-sm w-full max-h-[85vh] overflow-y-auto space-y-3 shadow-2xl text-xs font-sans">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">

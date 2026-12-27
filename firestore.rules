@@ -1272,6 +1272,10 @@ service cloud.firestore {
     match /founderVaultAudit/{docId} { allow read, write: if false; }
     // Codes cadeau (serveur seulement) : aucun accès depuis l'application
     match /giftCodes/{docId} { allow read, write: if false; }
+    // Studio Audio du Fondateur (lecture et écriture strictement réservées au Fondateur)
+    match /founderAudio/{docId} {
+      allow read, write: if isFounder();
+    }
   }
 }
 

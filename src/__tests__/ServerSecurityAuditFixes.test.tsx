@@ -47,7 +47,6 @@ import {
 import { CANONICAL_DEFAULT_MODULES } from '../config/defaultModules';
 import { EmergencyContactRepository } from '../repositories/EmergencyContactRepository';
 import { UserRepository } from '../repositories/UserRepository';
-import { WalletView } from '../components/Views/WalletView';
 import {
   getPaymentMethodsConfig,
   savePaymentMethodConfig,
@@ -1823,81 +1822,14 @@ describe('Audit Sécurité server.ts — Correctifs des 6 points', () => {
       expect(resDuplicate.body?.error).toContain('Cette référence de transaction a déjà été utilisée pour ce réseau');
     });
 
-    it('est inactif par défaut (alias vide) et masque PI-SPI dans WalletView tant que l’alias est vide ou l’interrupteur inactif', async () => {
-      // Par défaut : alias vide, statut INACTIVE
+    it('est inactif par défaut (alias vide) et reste INACTIVE si on tente de l\'activer sans alias', async () => {
       const initialCfg = getPaymentMethodsConfig().pi_spi;
       expect(initialCfg.phoneNumber).toBe('');
       expect(initialCfg.status).toBe('INACTIVE');
-
-      // Même si on tente d'activer PI-SPI avec un alias vide, il reste INACTIVE
       await act(async () => {
         await savePaymentMethodConfig('pi_spi', { phoneNumber: '   ', status: 'ACTIVE' });
       });
       expect(getPaymentMethodsConfig().pi_spi.status).toBe('INACTIVE');
-
-      render(
-        <WalletView
-          userId="user_citoyen_1"
-          userName="Kouassi Marc"
-          onOpenPlans={() => {}}
-        />
-      );
-
-      // Ouvre l'onglet Recharger
-      const rechargeBtns = screen.getAllByRole('button', { name: /Recharger/i });
-      fireEvent.click(rechargeBtns[0]);
-      // Le pop-up propose le formulaire manuel en petit bouton
-      fireEvent.click(await screen.findByTestId('recharge-manual-button'));
-
-      // Wave est visible, mais PI-SPI (tous réseaux) est masqué car l'alias est vide
-      expect(screen.getByRole('button', { name: /Wave/i })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: /PI-SPI/i })).toBeNull();
-
-      // Si l'alias est renseigné mais l'interrupteur est INACTIVE, PI-SPI reste masqué
-      await act(async () => {
-        await savePaymentMethodConfig('pi_spi', { phoneNumber: '@afrisos.bceao', status: 'INACTIVE' });
-      });
-      expect(screen.queryByRole('button', { name: /PI-SPI/i })).toBeNull();
-    });
-
-    it('affiche PI-SPI (tous réseaux), la consigne exacte, l’alias et le bouton Copier lorsque l’alias est configuré et l’interrupteur actif', async () => {
-      await act(async () => {
-        await savePaymentMethodConfig('pi_spi', {
-          phoneNumber: 'AFRISOS@PISPI',
-          alias: 'AFRISOS@PISPI',
-          status: 'ACTIVE'
-        });
-      });
-
-      render(
-        <WalletView
-          userId="user_citoyen_1"
-          userName="Kouassi Marc"
-          onOpenPlans={() => {}}
-        />
-      );
-
-      // Ouvre l'onglet Recharger
-      const rechargeBtns = screen.getAllByRole('button', { name: /Recharger/i });
-      fireEvent.click(rechargeBtns[0]);
-      // Le pop-up propose le formulaire manuel en petit bouton
-      fireEvent.click(await screen.findByTestId('recharge-manual-button'));
-
-      // Le bouton PI-SPI (tous réseaux) est maintenant visible
-      const piSpiBtn = screen.getByRole('button', { name: /PI-SPI \(tous réseaux\)/i });
-      expect(piSpiBtn).toBeTruthy();
-
-      // Sélectionne PI-SPI
-      fireEvent.click(piSpiBtn);
-
-      // Vérifie la consigne exacte, l'alias et le bouton Copier
-      expect(
-        screen.getByText(
-          /Dans votre appli \(Wave, Orange Money, MTN ou Moov\), choisissez PI-SPI \/ payer avec un alias, saisissez l'alias ci-dessous, le montant exact, puis copiez la référence de la transaction/i
-        )
-      ).toBeTruthy();
-      expect(screen.getByText('AFRISOS@PISPI')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Copier' })).toBeTruthy();
     });
   });
 });

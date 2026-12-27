@@ -172,7 +172,7 @@ export const FounderMapCenter: React.FC<FounderMapCenterProps> = ({
           />
 
           {/* Quick HUD Legend Overlay on Map */}
-          <div className="absolute bottom-4 left-4 p-3 rounded-2xl bg-black/90 light:bg-white/95 backdrop-blur-md border border-gray-800 light:border-[#E5E0D5] text-[10px] text-[#171513] dark:text-white space-y-1.5 font-mono z-10 max-w-[200px]">
+          <div className="absolute bottom-4 left-4 p-3 rounded-2xl bg-black/90 light:bg-white/95 backdrop-blur-lg border border-gray-800 light:border-[#E5E0D5] text-[10px] text-[#171513] dark:text-white space-y-1.5 font-mono z-10 max-w-[200px]">
             <span className="font-bold text-gray-400 light:text-[#57524D] block uppercase border-b border-gray-800 light:border-[#E5E0D5] pb-1 mb-1">LÉGENDE CARTE HUD</span>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />

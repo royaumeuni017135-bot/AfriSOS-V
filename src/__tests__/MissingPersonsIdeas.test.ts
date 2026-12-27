@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { missingSinceLabel, daysSince } from '../utils/missingPosterCanvas';
 
-const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8');
+const server = readFileSync(resolve(__dirname, '../../server.ts'), 'utf-8') + readFileSync(resolve(__dirname, '../../server/missing/missingPersons.ts'), 'utf-8') + readFileSync(resolve(__dirname, '../../server/community/referral.ts'), 'utf-8');
 const view = readFileSync(resolve(__dirname, '../components/Views/MissingPersonsView.tsx'), 'utf-8');
 
 describe('Personnes disparues : 6 idées', () => {
@@ -13,10 +13,10 @@ describe('Personnes disparues : 6 idées', () => {
     expect(missingSinceLabel('2026-11-19', now)).toBe('Disparu(e) depuis 1 jour');
     expect(missingSinceLabel('pas-une-date', now)).toBe('');
   });
-  it('tout est désactivé par défaut côté serveur', () => {
+  it('le guide et les alertes restent désactivés par défaut, le mur est activé sauf désactivation explicite', () => {
     expect(server).toContain('guideEnabled: d.guideEnabled === true');
     expect(server).toContain('alertsEnabled: d.alertsEnabled === true');
-    expect(server).toContain('wallEnabled: d.wallEnabled === true');
+    expect(server).toContain('wallEnabled: d.wallEnabled !== false');
   });
   it('le numéro de plainte n\'est jamais public (seulement un badge)', () => {
     expect(server).toContain('policeReportFiled: data.policeReportFiled === true');

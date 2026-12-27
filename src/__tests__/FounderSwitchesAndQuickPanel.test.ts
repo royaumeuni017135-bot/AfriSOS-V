@@ -35,7 +35,7 @@ describe('Fondateur : « Mes interrupteurs » (règles)', () => {
 });
 
 describe('Fondateur : branchements', () => {
-  const srv = fs.readFileSync('server.ts', 'utf8');
+  const srv = fs.readFileSync('server/founder/founderSettings.ts', 'utf8');
   it('les 3 routes sont réservées au Fondateur', () => {
     for (const r of ['app.get("/api/founder/switches"', 'app.post("/api/founder/switches"', 'app.get("/api/founder/quick-status"']) {
       const i = srv.indexOf(r);

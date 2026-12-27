@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { RaphaelChatAvatar } from './Copilot/ChatAvatars';
 import { 
   Wrench, 
   Sparkles, 
@@ -87,7 +88,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
           style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 84px)' }}
         >
           {gearOpen && (
-            <div className={`w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-md space-y-2 text-xs ${statusBg}`}>
+            <div className={`w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-lg space-y-2 text-xs ${statusBg}`}>
               <p className="font-black text-[11px] uppercase tracking-wide text-[#D4AF37] truncate">{mod?.name || moduleId}</p>
               <span className={`inline-block text-[9px] font-mono font-black px-1.5 py-0.5 rounded border uppercase ${badgeColor}`}>
                 Citoyens : {statusLabel}
@@ -180,7 +181,7 @@ export const ModuleStatusGuard: React.FC<ModuleStatusGuardProps> = ({
         <div className="relative">
           <div className="absolute -inset-6 rounded-full bg-gradient-to-r from-[#D4AF37]/30 via-amber-500/20 to-[#AA7C11]/30 blur-3xl animate-pulse" />
           <div className="relative w-24 h-24 rounded-3xl bg-gradient-to-b from-[#FFFDF8] via-[#FAF3E0] to-[#EFE2C3] dark:from-[#D4AF37]/25 dark:via-amber-950/40 dark:to-black/80 border-2 border-[#D4AF37] dark:border-[#D4AF37]/60 flex items-center justify-center text-[#7A5B00] dark:text-[#D4AF37] shadow-xl backdrop-blur-2xl">
-            <Sparkles className="w-12 h-12 text-[#A98720] dark:text-[#FFE58F] animate-pulse drop-shadow-sm" />
+            {moduleId === 'copilot' ? <RaphaelChatAvatar size={76} /> : <Sparkles className="w-12 h-12 text-[#A98720] dark:text-[#FFE58F] animate-pulse drop-shadow-sm" />}
             <Crown className="w-5 h-5 text-[#8C6B10] dark:text-[#D4AF37] absolute -top-2.5 -right-2.5 transform rotate-12 drop-shadow-md" />
           </div>
         </div>

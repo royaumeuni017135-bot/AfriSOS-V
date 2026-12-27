@@ -62,7 +62,7 @@ describe('Maintenance : branchements', () => {
     const f = fs.readFileSync('src/components/founder/FounderSwitchesModal.tsx', 'utf8');
     expect(f.includes('data-testid="maintenance-plan"')).toBe(true);
     expect(f.includes('data-testid="maintenance-now"')).toBe(true);
-    const srv = fs.readFileSync('server.ts', 'utf8');
+    const srv = fs.readFileSync('server/founder/founderSettings.ts', 'utf8');
     const i = srv.indexOf('app.post("/api/founder/maintenance-schedule"');
     expect(i).toBeGreaterThan(0);
     expect(srv.slice(i, i + 250).includes('verifyFounderAuth(req)')).toBe(true);

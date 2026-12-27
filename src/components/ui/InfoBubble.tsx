@@ -78,6 +78,7 @@ export const InfoDialog: React.FC<{ open: boolean; onClose: () => void; title?: 
 /** Bulle avec flèche ancrée sur un bouton. */
 const Bubble: React.FC<{ anchor: HTMLElement | null; onClose: () => void; title?: string; children: React.ReactNode; testId?: string }> = ({ anchor, onClose, title, children, testId }) => {
   const ref = useRef<HTMLDivElement>(null);
+  const placementRef = useRef<'top' | 'bottom' | null>(null);
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; arrowLeft: number; placement: 'top' | 'bottom'; maxH: number } | null>(null);
   useEscapeAndBack(true, onClose);
 
@@ -93,7 +94,10 @@ const Bubble: React.FC<{ anchor: HTMLElement | null; onClose: () => void; title?
     const spaceBelow = vh - r.bottom - GAP - MARGIN;
     const spaceAbove = r.top - GAP - MARGIN;
     // Reste en bas s'il y a la place ; sinon passe en haut ; sinon prend le côté le plus spacieux.
-    const placement: 'top' | 'bottom' = spaceBelow >= natural || spaceBelow >= spaceAbove ? 'bottom' : 'top';
+    // Le côté (haut / bas) est choisi UNE SEULE FOIS à l'ouverture : la bulle ne saute plus d'un côté à l'autre.
+    const placement: 'top' | 'bottom' = placementRef.current
+      || (spaceBelow >= natural || spaceBelow >= spaceAbove ? 'bottom' : 'top');
+    placementRef.current = placement;
     const maxH = Math.max(120, placement === 'bottom' ? spaceBelow : spaceAbove);
     const cx = r.left + r.width / 2;
     const left = Math.min(Math.max(cx - width / 2, MARGIN), vw - width - MARGIN);
@@ -104,9 +108,15 @@ const Bubble: React.FC<{ anchor: HTMLElement | null; onClose: () => void; title?
       : { bottom: vh - r.top + GAP, left, arrowLeft, placement, maxH });
   }, [anchor, width]);
 
-  useLayoutEffect(() => { compute(); }, [compute, children]);
+  // Calculée à l'ouverture seulement (plus à chaque rafraîchissement du contenu) : la bulle apparaît directement à sa place.
+  useLayoutEffect(() => { compute(); }, [compute]);
   useEffect(() => {
-    const on = () => compute();
+    // Faire défiler le texte DANS la bulle ne doit jamais la repositionner
+    const on = (e?: Event) => {
+      const tgt = e && (e.target as Node | null);
+      if (tgt && ref.current && tgt instanceof Node && ref.current.contains(tgt)) return;
+      compute();
+    };
     window.addEventListener('resize', on);
     window.addEventListener('scroll', on, true);
     return () => { window.removeEventListener('resize', on); window.removeEventListener('scroll', on, true); };

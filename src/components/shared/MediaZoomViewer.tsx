@@ -42,7 +42,7 @@ export default function MediaZoomViewer({ url, type, onClose, startTime, autoPla
     <div
       data-desktop-overlay="true"
       onClick={closeAndResume}
-      className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-3 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-lg flex items-center justify-center p-3 animate-in fade-in duration-200"
     >
       <div
         onClick={(e) => e.stopPropagation()}

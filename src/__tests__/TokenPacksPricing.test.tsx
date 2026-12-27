@@ -223,20 +223,20 @@ describe('Tarification des packs de jetons — Offres permanentes, Expirées, Tr
     expect(displayedEffectivePrice).toBe(3000);
     expect(billedServerPrice).toBe(displayedEffectivePrice);
 
-    // Déclenche l'achat et vérifie que expectedPriceXof envoyé à /api/wallet/tokens/buy = 3000 (= serverPriceXof)
+    // Déclenche l'achat et vérifie que expectedPriceXof envoyé à /api/boutique/tokens/buy = 3000 (= serverPriceXof)
     const buyButton = screen.getByRole('button', { name: /Acheter/i });
     fireEvent.click(buyButton);
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        '/api/wallet/tokens/buy',
+        '/api/boutique/tokens/buy',
         expect.objectContaining({
           method: 'POST'
         })
       );
     });
 
-    const callArgs = fetchMock.mock.calls.find((c) => c[0] === '/api/wallet/tokens/buy');
+    const callArgs = fetchMock.mock.calls.find((c) => c[0] === '/api/boutique/tokens/buy');
     expect(callArgs).toBeDefined();
     const sentBody = JSON.parse(callArgs![1].body);
     expect(sentBody.packId).toBe('pack_1000_special');

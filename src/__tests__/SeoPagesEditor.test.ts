@@ -33,7 +33,7 @@ describe('Éditeur des pages publiques', () => {
     expect(out.find(p => p.path === '/a-propos')!.heading).toBe(PUBLIC_PAGES[0].heading);
   });
   it('routes réservées au fondateur (vérifiées côté serveur) et écran branché au menu', () => {
-    const srv = fs.readFileSync('server.ts', 'utf8');
+    const srv = fs.readFileSync('server/founder/founderSettings.ts', 'utf8');
     const i = srv.indexOf('app.get("/api/founder/seo-pages"');
     const j = srv.indexOf('app.post("/api/founder/seo-pages"');
     expect(i).toBeGreaterThan(0);

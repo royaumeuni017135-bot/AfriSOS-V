@@ -329,6 +329,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const { user: authContextUser, isGuest, isAuthenticated, firebaseUser, signInWithGoogle, signInWithApple, signOutUser, executeSignOut, authError, setAuthError, triggerAuthRequiredModal, updateUserProfile, systemConfig } = useAuth();
   const isAppleDisabled = systemConfig && systemConfig.appleLoginEnabled === false;
   const isEmailDisabled = systemConfig && systemConfig.emailLoginEnabled === false;
+  const isPhoneLoginEnabled = Boolean(systemConfig && systemConfig.phoneLoginEnabled === true);
   const registry = useModuleRegistry();
   const checkVisible = (id: string) =>
     typeof registry.isModuleVisible === 'function'
@@ -2123,7 +2124,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             )}
             <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
-              Connectez-vous avec votre compte Google ou Apple pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité.
+              {isPhoneLoginEnabled
+                ? "Connectez-vous avec votre compte Google, Apple, e-mail ou numéro de téléphone pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité."
+                : "Connectez-vous avec votre compte Google, Apple ou e-mail pour enregistrer vos signalements d'incidents, cumuler des points de fidélité et débloquer vos distinctions de sécurité."}
             </p>
             <div className="space-y-2">
               <button
@@ -2158,7 +2161,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 disabled={isEmailDisabled}
-                onClick={isEmailDisabled ? undefined : () => triggerAuthRequiredModal("Connexion avec e-mail et mot de passe")}
+                onClick={isEmailDisabled ? undefined : () => {
+                  try { window.dispatchEvent(new CustomEvent('afrisos:auth-modal-view', { detail: { view: 'email' } })); } catch {}
+                  triggerAuthRequiredModal("Connexion avec e-mail et mot de passe");
+                }}
                 className={`w-full py-3 px-4 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 min-h-[44px] ${
                   isEmailDisabled
                     ? 'opacity-60 cursor-not-allowed bg-gray-200 dark:bg-gray-800 text-gray-500 shadow-none'
@@ -2168,6 +2174,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <Mail className={`w-4 h-4 ${isEmailDisabled ? 'opacity-30' : 'text-[#A98720] dark:text-[#D4AF37]'}`} />
                 <span>{isEmailDisabled ? 'E-mail (Indisponible)' : 'Se connecter avec e-mail et mot de passe'}</span>
               </button>
+
+              {isPhoneLoginEnabled && (
+                <button
+                  type="button"
+                  data-testid="profile-phone-login-btn"
+                  onClick={() => {
+                    try { window.dispatchEvent(new CustomEvent('afrisos:auth-modal-view', { detail: { view: 'phone' } })); } catch {}
+                    triggerAuthRequiredModal("Connexion avec numéro de téléphone (+225)");
+                  }}
+                  className="w-full py-3 px-4 rounded-xl bg-[#0F2A1F] text-[#A7F3D0] border border-[#1F6B4A] light:bg-[#E7F6EE] light:text-[#065F46] light:border-[#86D3AE] hover:brightness-105 font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98 min-h-[44px] cursor-pointer"
+                >
+                  <Phone className="w-4 h-4 text-[#34D399] light:text-[#047857]" />
+                  <span>Continuer avec mon numéro (+225)</span>
+                </button>
+              )}
             </div>
           </div>
         ) : (

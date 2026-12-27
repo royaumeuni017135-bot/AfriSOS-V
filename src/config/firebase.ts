@@ -76,13 +76,16 @@ function resolveConfigValue(envKey: string, configKey: keyof typeof PUBLIC_FIREB
   return PUBLIC_FIREBASE_FALLBACK[configKey];
 }
 
+// Pendant les tests automatiques, on ne parle JAMAIS au vrai projet : identifiants factices (un projet « demo- » n'existe pas côté Google).
+const IS_TEST_RUN = (() => { try { return Boolean((import.meta as any).env?.VITEST) || (import.meta as any).env?.MODE === 'test'; } catch { return false; } })();
+
 const firebaseConfig = {
-  apiKey: resolveConfigValue('VITE_FIREBASE_API_KEY', 'apiKey'),
+  apiKey: IS_TEST_RUN ? 'test-api-key-not-real' : resolveConfigValue('VITE_FIREBASE_API_KEY', 'apiKey'),
   // Sur le site officiel, la connexion Google affiche « afrisos.online » (les pages de connexion Firebase passent par notre serveur).
   authDomain: (typeof window !== 'undefined' && /^([a-z0-9-]+\.)?afrisos\.online$/.test(window.location.hostname))
     ? window.location.hostname
     : resolveConfigValue('VITE_FIREBASE_AUTH_DOMAIN', 'authDomain'),
-  projectId: resolveConfigValue('VITE_FIREBASE_PROJECT_ID', 'projectId'),
+  projectId: IS_TEST_RUN ? 'demo-afrisos-tests' : resolveConfigValue('VITE_FIREBASE_PROJECT_ID', 'projectId'),
   storageBucket: resolveConfigValue('VITE_FIREBASE_STORAGE_BUCKET', 'storageBucket'),
   messagingSenderId: resolveConfigValue('VITE_FIREBASE_MESSAGING_SENDER_ID', 'messagingSenderId'),
   appId: resolveConfigValue('VITE_FIREBASE_APP_ID', 'appId')

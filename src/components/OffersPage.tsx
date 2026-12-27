@@ -501,13 +501,20 @@ interface OffersPageProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenFamily?: () => void;
+  initialManageOpen?: boolean;
 }
 
 /** Page plein écran « Toutes les offres », groupée par rayon. */
-export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenFamily }) => {
+export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenFamily, initialManageOpen = false }) => {
   const [rayon, setRayon] = useState<RayonId>('me');
-  const [showManage, setShowManage] = useState(false);
+  const [showManage, setShowManage] = useState(initialManageOpen);
   const { visibleRayons, stateOf } = useRayonAccess();
+
+  React.useEffect(() => {
+    if (isOpen && initialManageOpen) {
+      setShowManage(true);
+    }
+  }, [isOpen, initialManageOpen]);
 
   if (!isOpen) return null;
 

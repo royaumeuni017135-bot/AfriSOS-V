@@ -1532,7 +1532,7 @@ export const SentinelView: React.FC<SentinelViewProps> = ({ onOpenFounderDashboa
 
     return createPortal(
       <div 
-        className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/85 light:bg-black/50 backdrop-blur-md p-4 animate-in fade-in"
+        className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/85 light:bg-black/50 backdrop-blur-lg p-4 animate-in fade-in"
         onClick={() => setShowProgramInfoModal(false)}
       >
         <div 

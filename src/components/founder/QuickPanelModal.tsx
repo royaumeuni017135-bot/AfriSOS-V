@@ -43,7 +43,7 @@ export const QuickPanelModal: React.FC<{ onClose: () => void }> = ({ onClose }) 
   useEffect(() => { void refresh(); }, [refresh]);
 
   return createPortal(
-    <div data-testid="quick-panel-modal" className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/70" role="dialog" aria-modal="true" onClick={onClose}>
+    <div data-testid="quick-panel-modal" className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/70 backdrop-blur-lg" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/40 p-5 space-y-3 text-white" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-black uppercase tracking-wider text-[#D4AF37]">Tableau rapide</h3>

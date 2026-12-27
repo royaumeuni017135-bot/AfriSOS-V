@@ -208,10 +208,10 @@ describe('Partie 2 — Page Paramètres en « Android first »', () => {
     expect(window.localStorage.getItem('afrisos_appconfig_navigation_v2')).toBe('bottom');
 
     fireEvent.click(btnFloating);
-    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v1')).toBe('floating');
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v2')).toBe('floating');
 
     fireEvent.click(btnFixed);
-    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v1')).toBe('fixed');
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v2')).toBe('fixed');
 
     // Test sur Tablette (768x1024) -> reste fonctionnel
     setViewport(768, 1024);
@@ -222,7 +222,7 @@ describe('Partie 2 — Page Paramètres en « Android first »', () => {
 
   it('grise et désactive les paramètres de la barre de navigation lorsqu’on est en mode PC (1280x800)', () => {
     window.localStorage.setItem('afrisos_appconfig_navigation_v2', 'bottom');
-    window.localStorage.setItem('afrisos_appconfig_navigation_style_v1', 'fixed');
+    window.localStorage.setItem('afrisos_appconfig_navigation_style_v2', 'fixed');
     setViewport(1280, 800);
 
     const { unmount } = render(
@@ -264,7 +264,7 @@ describe('Partie 2 — Page Paramètres en « Android first »', () => {
     fireEvent.click(btnTop);
     expect(window.localStorage.getItem('afrisos_appconfig_navigation_v2')).toBe('bottom');
     fireEvent.click(btnFloating);
-    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v1')).toBe('fixed');
+    expect(window.localStorage.getItem('afrisos_appconfig_navigation_style_v2')).toBe('fixed');
     unmount();
   });
 });
