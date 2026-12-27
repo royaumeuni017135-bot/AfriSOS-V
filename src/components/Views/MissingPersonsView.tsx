@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { PageHeader } from '../Navigation/PageHeader';
+import { InfoBubble } from '../ui/InfoBubble';
 import {
   UserSearch,
   PhoneCall,
@@ -31,7 +32,7 @@ import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { CITY_PRESETS } from '../../data/locations';
 import { missingSinceLabel } from '../../utils/missingPosterCanvas';
-import { CommuneAlertCard, FoundWall, PosterButton, ScamWarning, MissingPersonsConfig } from './MissingPersonsExtras';
+import { CommuneAlertCard, FoundWall, PosterButton, ScamWarning, WitnessSafetyTip, MissingPersonsConfig } from './MissingPersonsExtras';
 import { FounderTestSwitch, getFounderTestModeForPage } from '../founder/FounderTestSwitch';
 import { MissingPersonsTestBar, TestVerdict } from '../founder/MissingPersonsTestBar';
 import { FounderSandboxService } from '../../utils/founderSandbox';
@@ -112,13 +113,19 @@ const MissingPersonSilhouette: React.FC = () => (
 
 // Date du jour à Abidjan (UTC+0), comme le serveur : identique quel que soit le fuseau du téléphone.
 const getLocalDateInputMax = (): string => {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Abidjan', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
-    const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
-    const iso = `${get('year')}-${get('month')}-${get('day')}`;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
-  } catch { /* Intl indisponible : repli UTC (= Abidjan) */ }
-  return new Date().toISOString().slice(0, 10);
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Abidjan', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+};
+
+const getLocalDateTimeInputMax = (): string => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Abidjan',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
 };
 
 const getMissingFreshness = (item: MissingPersonPublicItem): { label: string; tone: string } => {
@@ -736,6 +743,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   const handleSendTip = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tipTarget) return;
+    if (tipSeenAt && tipSeenAt > getLocalDateTimeInputMax()) {
+      setErrorMsg('La date et l\'heure de l\'observation ne peuvent pas être dans le futur.');
+      return;
+    }
     if (isGuest || !firebaseUser) {
       triggerAuthRequiredModal('Connecte-toi pour transmettre une information.');
       return;
@@ -842,24 +853,23 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
-        {/* Carte d'appel à la solidarité et accès direct à la déclaration */}
-        <section className="rounded-[22px] border border-[#E8D18D] bg-[#FFF1C9] p-4 sm:p-5 text-[#171513] shadow-[0_5px_18px_rgba(90,65,10,0.07)]">
-          <div className="flex items-start gap-3">
-            <span className="w-10 h-10 rounded-full bg-[#B8870B] text-white shrink-0 flex items-center justify-center text-xl font-black">i</span>
+        {/* Carte d'appel à la solidarité et accès direct à la déclaration (bandeau compact) */}
+        <section className="w-full max-w-[560px] mx-auto rounded-2xl border-2 border-amber-300/70 bg-amber-500 px-3.5 py-2.5 text-black shadow-[0_3px_12px_rgba(90,65,10,0.15)]">
+          <div className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-full bg-black/15 text-black shrink-0 flex items-center justify-center text-sm font-black">!</span>
             <div className="min-w-0 flex-1">
-              <h3 className="text-[18px] sm:text-[21px] font-black leading-tight">Une personne a disparu ?</h3>
-              <p className="mt-1 text-[13px] sm:text-base leading-snug">Publiez un avis pour permettre à la communauté de vous aider.</p>
+              <h3 className="text-[13px] sm:text-sm font-black leading-tight">Une personne a disparu ?</h3>
+              <p className="text-[10.5px] sm:text-[11px] leading-snug text-black/70">Publiez un avis pour permettre à la communauté de vous aider.</p>
             </div>
+            <InfoBubble variant="icon" title="À quoi sert cette page ?" long testId="missing-page-help" className="shrink-0">
+              <p>Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, et de transmettre des informations utiles au déclarant en privé.</p>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>Les déclarations sont vérifiées avant leur diffusion publique.</li>
+                <li>Une information doit être précise, sincère et respectueuse de la vie privée.</li>
+                <li>Préviens aussi les autorités compétentes sans attendre : AfriSOS ne remplace pas les secours.</li>
+              </ul>
+            </InfoBubble>
           </div>
-          <button
-            type="button"
-            onClick={handleOpenDeclareTab}
-            aria-label="Signaler une disparition"
-            className="mt-4 w-full min-h-[54px] rounded-full border-2 border-[#D4AF37] bg-[#171513] text-white flex items-center justify-center gap-2.5 px-3 shadow-[0_4px_12px_rgba(0,0,0,0.16)] active:scale-[0.99]"
-          >
-            <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] flex items-center justify-center text-[22px] leading-none font-bold shrink-0">+</span>
-            <span className="text-white text-[14px] sm:text-base font-extrabold leading-tight">Signaler une disparition</span>
-          </button>
         </section>
 
         <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
@@ -874,7 +884,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         )}
 
-                <div className="w-full max-w-[620px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
+                <div className="w-full max-w-[380px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
                   <div className="px-2 py-1.5 text-center border-r border-[#E7D69B]">
                     <FileText className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
                     <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[8px] leading-3 font-medium">Avis actifs</span>
@@ -972,7 +982,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                   />
                 )}
                 <div id="missing-persons-list" className="flex items-center justify-between gap-2 pt-1 scroll-mt-20">
-                  <h2 className="text-[19px] sm:text-xl font-black text-white light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
+                  <h2 className="text-[19px] sm:text-xl font-black text-[#171513] light:text-[#171513] border-l-[5px] border-[#D4AF37] pl-3">Avis de recherche</h2>
                   <button
                     type="button"
                     onClick={() => {
@@ -1584,7 +1594,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
               </button>
               <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager</button>
-              <button type="button" onClick={() => { const it = detailItem; setDetailItem(null); handleOpenReportModal(it); }} aria-label="Signaler cette fiche" className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold inline-flex items-center gap-1.5"><Flag className="w-3.5 h-3.5" />Signaler</button>
               <button
                 type="button"
                 onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}
@@ -1610,6 +1619,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             <p className="text-[11px] text-gray-400">
               Ton message sera transmis en privé au déclarant et au Fondateur. Tes coordonnées personnelles ne sont jamais affichées publiquement.
             </p>
+            <WitnessSafetyTip />
             <ScamWarning />
             <input
               type="text"
@@ -1620,7 +1630,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white"
             />
             <label className="block text-[10px] text-gray-400">Date et heure approximatives de l'observation (facultatif)</label>
-            <input type="datetime-local" value={tipSeenAt} onChange={(e) => setTipSeenAt(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white" />
+            <input type="datetime-local" value={tipSeenAt} max={getLocalDateTimeInputMax()} onChange={(e) => setTipSeenAt(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-xs text-white" />
             <textarea
               required
               minLength={10}

@@ -454,8 +454,6 @@ function MainAppContent() {
     }
   }, [isSOSOpen, isGuest, user, loading]);
   const [focusedAlertId, setFocusedAlertId] = useState<string | null>(null);
-  const [focusedMissingId, setFocusedMissingId] = useState<string | null>(null);
-  const [openManageSubsOnOffers, setOpenManageSubsOnOffers] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sharedIncident, setSharedIncident] = useState<Incident | null>(null);
   const [isMonetizationOpen, setIsMonetizationOpen] = useState(false);
@@ -1128,13 +1126,6 @@ function MainAppContent() {
           setSecondaryView('founder');
         } else if (targetRoute === 'wallet' || targetRoute === 'tokens' || targetRoute === 'jetons') {
           setSecondaryView('wallet');
-        } else if (targetRoute === 'receipts' || targetRoute === 'mes-recus') {
-          setOpenManageSubsOnOffers(true);
-          setIsMonetizationOpen(true);
-        } else if (targetRoute === 'missing-persons' || targetRoute === 'missing_persons') {
-          const mid = urlParams.get('missingId');
-          if (mid) setFocusedMissingId(mid);
-          setSecondaryView('missing-persons');
         } else if (targetRoute === 'founder_partners') {
           setFounderInitialTab('services');
           setSecondaryView('founder');
@@ -1233,13 +1224,6 @@ function MainAppContent() {
             setSecondaryView('founder');
           } else if (route === 'wallet' || route === 'tokens' || route === 'jetons') {
             setSecondaryView('wallet');
-          } else if (route === 'receipts' || route === 'mes-recus') {
-            setOpenManageSubsOnOffers(true);
-            setIsMonetizationOpen(true);
-          } else if (route === 'missing-persons' || route === 'missing_persons') {
-            const mid = event.data?.missingId || event.data?.data?.missingId;
-            if (mid) setFocusedMissingId(String(mid));
-            setSecondaryView('missing-persons');
           } else if (route === 'founder_partners') {
             setFounderInitialTab('services');
             setSecondaryView('founder');
@@ -2182,7 +2166,7 @@ function MainAppContent() {
               onOpenFamily={() => changeView('family')}
               onOpenServices={() => changeView('services')}
               onOpenMissingPersons={() => changeView('missing-persons')}
-              onOpenLostFound={() => changeView('lost-found')}
+              onOpenLostFound={isSuperFounder ? () => changeView('lost-found') : undefined}
               onOpenCopilot={() => changeView('copilot')}
               onOpenSettings={() => changeView('settings')}
               onOpenHelp={() => changeView('help')}
@@ -2535,8 +2519,6 @@ function MainAppContent() {
                 onBack={navigateBack}
                 defaultCity={selectedCity?.name || ''}
                 onNotify={showToast}
-                initialMissingId={focusedMissingId}
-                onInitialMissingHandled={() => setFocusedMissingId(null)}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -2950,57 +2932,6 @@ function MainAppContent() {
                 if (target === 'sos') {
                   window.history.pushState({ modal: 'sos' }, '');
                   setIsSOSOpen(true);
-                } else if (target === 'wallet') {
-                  changeView('wallet');
-                } else if (target === 'receipts') {
-                  setOpenManageSubsOnOffers(true);
-                  window.history.pushState({ modal: 'monetization' }, '');
-                  setIsMonetizationOpen(true);
-                } else if (target === 'missing-persons') {
-                  if (params?.missingId) {
-                    setFocusedMissingId(String(params.missingId));
-                  }
-                  changeView('missing-persons');
-                } else if (target === 'lost-found') {
-                  const itemId = String(params?.itemId || '').trim();
-                  try { if (itemId) sessionStorage.setItem('afrisos_lost_found_focus', itemId); } catch { /* sessionStorage indisponible */ }
-                  changeView('lost-found');
-                } else if (target === 'founder-missing') {
-                  try {
-                    if (params?.missingId) sessionStorage.setItem('afrisos_founder_missing_focus', String(params.missingId));
-                  } catch { /* ignore */ }
-                  setFounderInitialTab('missing-persons');
-                  changeView('founder');
-                } else if (target === 'founder-feedback') {
-                  routeToFounderFeedback(params?.feedbackId || null);
-                } else if (target === 'founder-finance') {
-                  setFounderInitialTab('finance');
-                  changeView('founder');
-                } else if (target === 'founder-support') {
-                  setFounderInitialTab('support');
-                  changeView('founder');
-                } else if (target === 'founder-partners') {
-                  setFounderInitialTab('services');
-                  changeView('founder');
-                } else if (target === 'support-chat') {
-                  changeView('support-chat');
-                } else if (target === 'scam-report') {
-                  changeView('scam-report');
-                } else if (target === 'pro') {
-                  changeView('pro');
-                } else if (target === 'sentinel') {
-                  changeView('sentinel');
-                } else if (target === 'community-trust') {
-                  changeView('community-trust');
-                } else if (target === 'announcement') {
-                  if (params?.announcementId) {
-                    setSelectedAnnouncementId(String(params.announcementId));
-                  }
-                  changeView('announcement');
-                } else if (target === 'legal') {
-                  changeView('legal');
-                } else if (target === 'copilot') {
-                  changeView('copilot');
                 } else if (target === 'publication') {
                   const targetId = params?.targetId || params?.publicationId || params?.incidentId;
                   const shouldOpenComments = Boolean(params?.openComments || params?.openCommentsSheet);
@@ -3149,11 +3080,9 @@ function MainAppContent() {
 
       <MonetizationDrawer
         isOpen={isMonetizationOpen}
-        initialManageOpen={openManageSubsOnOffers}
         onOpenFamily={() => changeView('family')}
         onClose={() => {
           setIsMonetizationOpen(false);
-          setOpenManageSubsOnOffers(false);
           if (monetizationFromDrawerRef.current) {
             // Retour direct au menu latéral : on remplace l'entrée d'historique du pop-up (pas de retour en arrière).
             monetizationFromDrawerRef.current = false;
@@ -3192,7 +3121,7 @@ function MainAppContent() {
         onOpenFamily={() => openViewFromDrawer('family')}
         onOpenServices={() => openViewFromDrawer('services')}
         onOpenMissingPersons={() => openViewFromDrawer('missing-persons')}
-        onOpenLostFound={() => openViewFromDrawer('lost-found')}
+        onOpenLostFound={isSuperFounder ? () => openViewFromDrawer('lost-found') : undefined}
         onOpenCommunityTrust={() => openViewFromDrawer('community-trust')}
         onOpenCopilot={() => openViewFromDrawer('copilot')}
         onOpenDailySummary={() => setIsDailySummaryOpen(true)}

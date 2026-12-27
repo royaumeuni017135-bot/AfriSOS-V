@@ -130,7 +130,8 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         id: 'lost_found',
         label: 'Objets perdus et retrouvés',
         icon: PackageSearch,
-        moduleId: 'lost_found'
+        moduleId: 'lost_found',
+        requiresFounder: true
       },
       {
         id: 'intelligence',

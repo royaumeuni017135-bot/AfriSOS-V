@@ -219,3 +219,10 @@ export const ScamWarning: React.FC = () => (
     Ne verse jamais d'argent, ne communique aucun code SMS, mot de passe, pièce d'identité ou adresse précise à un inconnu. Méfie-toi des personnes qui réclament une récompense ou prétendent détenir une information. Transmets les témoignages dans AfriSOS, en privé, et laisse les autorités vérifier les faits. Ne republie pas de rumeur ni de coordonnées personnelles.
   </div>
 );
+
+export const WitnessSafetyTip: React.FC = () => (
+  <div role="note" className="p-3 rounded-2xl bg-sky-500/10 light:bg-sky-50 border border-sky-500/40 text-[11px] leading-relaxed text-sky-200 light:text-[#0C4A6E]">
+    <strong className="block text-xs font-black">Si tu penses avoir vu la personne</strong>
+    Ne t'approche pas seul(e) si la situation te semble risquée et n'essaie pas d'intervenir toi-même. Préviens d'abord la police (110) ou la gendarmerie (170), puis transmets ici ce que tu as observé pour que le déclarant et le Fondateur en soient informés.
+  </div>
+);
