@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { CITY_PRESETS } from '../../data/locations';
 import { DIRECTORY_CATEGORIES, DirectoryEntry, categoryOf, isOnDutyNow, parseBulkLines, dutyReminder } from '../../shared/directory';
+import { InfoBubble } from '../ui/InfoBubble';
 
 const EMPTY = {
   id: '', cityId: 'abidjan', category: 'pharmacie', name: '', description: '', phone: '', address: '', hours: '',
@@ -23,6 +24,13 @@ export default function DirectoryManager() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const bulkRows = useMemo(() => parseBulkLines(bulk.text), [bulk.text]);
   const reminder = useMemo(() => dutyReminder(entries), [entries]);
+  const [autoStatus, setAutoStatus] = useState<{ lastSuccessAt?: string; lastSource?: string; lastRowsFound?: number; lastFailureAt?: string; lastError?: string } | null>(null);
+
+  const loadAutoStatus = async () => {
+    const d = await ServiceRequestService.authedCall('/api/admin/directory/pharmacy-auto-status');
+    if (d?.success) setAutoStatus(d.status || null);
+  };
+  useEffect(() => { void loadAutoStatus(); }, []);
 
   const runBulk = async () => {
     setBusy(true); setBulkMsg(null);
@@ -61,8 +69,47 @@ export default function DirectoryManager() {
   const cityName = (id: string) => CITY_PRESETS.find(c => c.id === id)?.name || id;
   const set = (k: keyof Form, v: any) => setForm(f => ({ ...f, [k]: v }));
 
+  const autoStatusText = (() => {
+    if (!autoStatus) return null;
+    if (autoStatus.lastSuccessAt) {
+      const d = new Date(autoStatus.lastSuccessAt);
+      const sameDay = d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+      if (sameDay) return { ok: true, text: `✅ Récupération automatique réussie aujourd'hui (${autoStatus.lastRowsFound ?? '?'} pharmacies, source : ${autoStatus.lastSource || '?'}).` };
+    }
+    if (autoStatus.lastFailureAt) {
+      const d = new Date(autoStatus.lastFailureAt);
+      const sameDay = d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+      if (sameDay) return { ok: false, text: `⚠️ La récupération automatique a échoué aujourd'hui. ${autoStatus.lastError ? `(${autoStatus.lastError})` : ''} Utilise la saisie rapide ci-dessous.` };
+    }
+    return { ok: false, text: "ℹ️ Aucune récupération automatique n'a encore eu lieu aujourd'hui (elle passe chaque nuit vers 4h30)." };
+  })();
+
   return (
     <div data-testid="directory-manager" className="space-y-4 text-xs">
+      {autoStatusText && (
+        <div data-testid="pharmacy-auto-status" className={`rounded-2xl border p-3 flex items-start justify-between gap-2 ${autoStatusText.ok ? 'border-emerald-400/40 bg-emerald-400/10' : 'border-amber-400/40 bg-amber-400/10'}`}>
+          <span className="flex-1">{autoStatusText.text}</span>
+          <InfoBubble variant="pill" label="Notice" title="Mettre à jour les pharmacies de garde à la main" long testId="pharmacy-notice">
+            <p>Cette notice sert si la récupération automatique n'a pas marché aujourd'hui (bandeau orange ci-dessus), pour toi ou pour une personne de confiance à qui tu délègues la mise à jour.</p>
+            <p><strong>1. Où trouver la liste du jour</strong></p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>annuaireci.com/pharmacies-de-garde/abidjan/</li>
+              <li>business.abidjan.net/pharmacies-de-garde</li>
+              <li>Ou la liste de l'Ordre National des Pharmaciens de Côte d'Ivoire si tu l'as.</li>
+            </ul>
+            <p><strong>2. Comment la saisir ici, en un seul coup</strong></p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>Ouvre le panneau « 📋 Ajouter plusieurs fiches d'un coup » juste en dessous.</li>
+              <li>Choisis Ville = Abidjan (ou la commune), Catégorie = Pharmacie.</li>
+              <li>Colle une pharmacie par ligne : <em>Nom ; téléphone ; adresse</em> — par exemple « Pharmacie Belle Cité ; 05 44 29 29 69 ; Abobo, quartier BC ».</li>
+              <li>Coche « De garde cette semaine », choisis la date de fin, coche « Retirer la garde des autres de cette liste ».</li>
+              <li>Clique sur « Enregistrer ». C'est immédiatement visible pour les citoyens.</li>
+            </ul>
+            <p><strong>3. Ce qui se passe automatiquement</strong></p>
+            <p>Chaque nuit vers 4h30, l'application réessaie toute seule. Si ça échoue encore, tu reçois une notification, et un deuxième contrôle a lieu à 7h et 18h tant qu'aucune liste n'est visible aux citoyens.</p>
+          </InfoBubble>
+        </div>
+      )}
       {reminder && (
         <div data-testid="duty-reminder" className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-3 flex items-start gap-2">
           <span>⏰</span>

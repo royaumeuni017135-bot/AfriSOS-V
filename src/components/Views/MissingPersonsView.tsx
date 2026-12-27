@@ -876,12 +876,12 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         {/* Bande fixe : fond plein de la page pour qu'on ne voie jamais défiler le contenu dans l'espace au-dessus du bandeau */}
         <div className="sticky z-30 -mx-4 px-4 pt-2 pb-2 -mt-4 bg-[#0A0A0A] light:bg-[#FAF7F0]" style={{ top: stickyTop }}>
         <div className="w-full max-w-[560px] mx-auto flex items-center gap-2">
-        <section className="min-w-0 flex-1 rounded-2xl border border-[#EFE6CF] bg-white px-3.5 py-2 text-[#171513] shadow-[0_4px_14px_rgba(0,0,0,0.14)]">
+        <section className="min-w-0 flex-1 rounded-2xl border border-[#E8D9A8] bg-gradient-to-b from-[#FFFDF8] to-[#FAF2DC] px-3.5 py-2.5 text-[#171513] shadow-[0_10px_22px_-6px_rgba(180,140,20,0.28)]">
           <div className="flex items-center gap-2.5">
-            <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] shrink-0 flex items-center justify-center text-sm font-black">!</span>
+            <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-white shrink-0 flex items-center justify-center text-sm font-black">!</span>
             <div className="min-w-0 flex-1">
-              <h3 className="text-[13px] sm:text-sm font-black leading-tight text-[#171513]">Une personne a disparu ?</h3>
-              <p className="text-[10.5px] sm:text-[11px] leading-snug text-[#5B5750]">Publiez un avis pour permettre à la communauté de vous aider.</p>
+              <h3 className="text-[13px] sm:text-sm font-black leading-tight">Une personne a disparu ?</h3>
+              <p className="text-[10.5px] sm:text-[11px] leading-snug text-[#625B51]">Publiez un avis pour permettre à la communauté de vous aider.</p>
             </div>
             <InfoBubble variant="icon" title="À quoi sert cette page ?" long testId="missing-page-help" className="shrink-0">
               <p>Cette page permet de publier et consulter des avis de recherche concernant une personne disparue, et de transmettre des informations utiles au déclarant en privé.</p>
@@ -1630,19 +1630,21 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               <li>{detailItem.policeReportFiled ? 'Plainte déposée' : 'Plainte non précisée'}</li>
             </ul>
             <ScamWarning />
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => handleToggleFollow(detailItem)} aria-pressed={followedIds.includes(detailItem.id)} className="min-h-[44px] px-3 rounded-xl border border-sky-400/30 text-sky-200 light:text-sky-800 text-xs font-bold">
-                {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
-              </button>
-              <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[44px] px-3 rounded-xl border border-white/15 text-xs font-bold">Partager la fiche</button>
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => handleToggleFollow(detailItem)} aria-pressed={followedIds.includes(detailItem.id)} className="min-h-[46px] px-2 rounded-xl border border-sky-400/30 text-sky-200 light:text-sky-800 text-[11px] font-bold leading-tight text-center">
+                  {followedIds.includes(detailItem.id) ? 'Ne plus suivre' : 'Suivre cette fiche'}
+                </button>
+                <button type="button" onClick={() => handleShareMissing(detailItem)} className="min-h-[46px] px-2 rounded-xl border border-white/15 text-[11px] font-bold leading-tight text-center">Partager</button>
+              </div>
               <button
                 type="button"
                 onClick={() => { const it = detailItem; setDetailItem(null); handleOpenTipModal(it); }}
-                className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] text-[#171513] text-xs font-black"
+                className="w-full min-h-[48px] px-3 rounded-xl bg-[#D4AF37] text-[#171513] text-xs font-black"
               >
                 Je l&apos;ai vu(e) / j&apos;ai une info
               </button>
-              {cfg.posterEnabled && <PosterButton item={detailItem} getToken={getToken} />}
+              {cfg.posterEnabled && <div className="flex justify-center pt-1"><PosterButton item={detailItem} getToken={getToken} /></div>}
             </div>
           </div>
         </div>
