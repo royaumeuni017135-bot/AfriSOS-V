@@ -1,3 +1,4 @@
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Bell, 
@@ -166,6 +167,13 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     };
   }, []);
 
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(async () => {
+    await NotificationService.syncCitizenNotifications();
+    setNotifications(NotificationRepository.getAll());
+    setTrashed(NotificationRepository.getTrashed());
+    setNowMs(Date.now());
+  });
+
   // Filter logic
   const baseList = activeFilter === 'trash' ? trashed : notifications;
   const filteredNotifs = baseList.filter(n => {
@@ -312,7 +320,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     if (rawType === 'MISSING_PERSON_PENDING' || route === 'founder_missing') {
       return { target: 'founder-missing', params: { missingId: meta.missingId } };
     }
-    if (notif.type === 'lost_found' || notif.metadata?.view === 'lost-found') {
+    if ((notif.type as string) === 'lost_found' || notif.metadata?.view === 'lost-found') {
       return { target: 'lost-found', params: { itemId: String(notif.metadata?.itemId || '') } };
     }
     if (
@@ -753,9 +761,11 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
 
   return (
     <div
+      ref={pullRef}
       id="notification_center_main"
       className="h-full max-h-[calc(100dvh-112px)] min-h-0 w-full flex flex-col font-sans bg-[var(--afri-bg)] text-[var(--afri-text)] overflow-hidden"
     >
+      {pullIndicator}
       
       {/* Scrollable Content with generous bottom padding (navbar height + safety margin) */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 pt-4 pb-28 space-y-5">

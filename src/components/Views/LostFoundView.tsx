@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { Search, Plus, RefreshCw, MapPin, Clock, PackageSearch, PackageCheck, MessageCircle, Share2, X, ImagePlus, Trash2, Flag, Handshake } from 'lucide-react';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { PageHeader } from '../Navigation/PageHeader';
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import { InfoBubble } from '../ui/InfoBubble';
 import { useAuth } from '../../context/AuthContext';
 import { assertEmailVerifiedForAction } from '../../utils/emailVerificationGuard';
@@ -68,6 +69,7 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
   }, [isGuest, firebaseUser, getToken, isFounderView]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(refresh);
   useEffect(() => { if (defaultCity) setForm(current => current.city ? current : { ...current, city: defaultCity }); }, [defaultCity]);
   useEffect(() => {
     if (loading || (!items.length && !myItems.length)) return;
@@ -226,7 +228,8 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
     );
 
     return (
-      <div className="w-full max-w-none space-y-5 pb-10 text-[#171513] dark:text-white" data-testid="founder-lost-found-center">
+      <div ref={pullRef} className="w-full max-w-none space-y-5 pb-10 text-[#171513] dark:text-white" data-testid="founder-lost-found-center">
+        {pullIndicator}
         <section className="relative overflow-hidden rounded-3xl border border-[#D4AF37]/30 bg-white dark:bg-[#0C0F17] p-5 sm:p-6 shadow-xl">
           <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-[#D4AF37]/10 blur-2xl" />
           <div className="relative z-10 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -349,7 +352,8 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
   }
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+    <div ref={pullRef} className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+      {pullIndicator}
       <PageHeader
         title="Objets perdus et retrouvés"
         subtitle="L’entraide de proximité, quartier par quartier."

@@ -1,3 +1,5 @@
+import { NotificationService } from '../../services/NotificationService';
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { QUICK_PAGE_OPTIONS } from '../../config/quickPages';
 import { useSentinelAccess } from '../../hooks/useSentinelAccess';
@@ -2112,8 +2114,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </section>
     );
 
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(async () => { await NotificationService.syncCitizenNotifications(); });
+
   return (
-    <div className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4">
+    <div ref={pullRef} className="w-full pb-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+24px)] space-y-4">
+      {pullIndicator}
       {/* TOAST FLOTTANT */}
       {toastMessage && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[var(--afrisos-surface)] border border-[var(--afrisos-gold)]/60 text-[#171513] dark:text-white text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { PageHeader } from '../Navigation/PageHeader';
+import { usePullToRefresh, RefreshRoundButton } from '../../hooks/usePullToRefresh';
 import { InfoBubble } from '../ui/InfoBubble';
 import {
   UserSearch,
@@ -511,6 +512,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     fetchFiches();
   }, [fetchFiches]);
 
+  const { ref: pullRef, indicator: pullIndicator, refreshing: pullBusy, refreshNow } = usePullToRefresh(fetchFiches);
+
   const handleRefreshPage = () => { void fetchFiches(); setWallRefreshKey((value) => value + 1); };
 
   // Ouvre automatiquement la fiche ciblée par une notification après le chargement des avis.
@@ -840,7 +843,8 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+    <div ref={pullRef} className="min-h-screen bg-[#0A0A0A] light:bg-[#FAF7F0] text-white light:text-[#171513] pb-24">
+      {pullIndicator}
       {/* En-tête (identique aux autres pages) */}
       <PageHeader
         title="Personnes disparues"
@@ -848,7 +852,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         onBack={onBack}
         className="mx-0"
         rightAction={
-          <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
+          <div className="flex items-center gap-2"><RefreshRoundButton onClick={() => void refreshNow()} spinning={pullBusy || loading} label="Actualiser les avis" /><FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} /></div>
         }
       />
 
