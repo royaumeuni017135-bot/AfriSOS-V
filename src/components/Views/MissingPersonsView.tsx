@@ -110,10 +110,15 @@ const MissingPersonSilhouette: React.FC = () => (
 );
 
 
+// Date du jour à Abidjan (UTC+0), comme le serveur : identique quel que soit le fuseau du téléphone.
 const getLocalDateInputMax = (): string => {
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Abidjan', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
+    const iso = `${get('year')}-${get('month')}-${get('day')}`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  } catch { /* Intl indisponible : repli UTC (= Abidjan) */ }
+  return new Date().toISOString().slice(0, 10);
 };
 
 const getMissingFreshness = (item: MissingPersonPublicItem): { label: string; tone: string } => {
