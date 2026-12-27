@@ -1541,3 +1541,8 @@ html.afri-reduce-motion .afri-wp-particle { display: none !important; }
     transform: scale(1.1) !important;
   }
 }
+
+/* Fenêtres (pop-up) : fond plus sombre derrière, pour mieux isoler le contenu (thèmes clair et sombre) */
+[class*="fixed"][class*="inset-0"][class*="backdrop-blur"][class*="bg-black/"]:not([class*="pointer-events-none"]) {
+  background-color: rgba(0, 0, 0, 0.88) !important;
+}
