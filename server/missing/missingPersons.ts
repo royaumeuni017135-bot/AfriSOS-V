@@ -451,6 +451,17 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
     const lastSeenDate = String(body.lastSeenDate || "").trim();
     const relationship = String(body.relationship || "").trim().toUpperCase();
     const policeReportNumber = String(body.policeReportNumber || "").trim();
+    // Numéro de contact (facultatif) : jamais affiché au public, vu uniquement par le Fondateur
+    const contactDigits = String(body.contactPhone || "").replace(/[^\d]/g, "");
+    if (contactDigits && (contactDigits.length < 8 || contactDigits.length > 15)) {
+      return res.status(400).json({
+        success: false,
+        error: "INVALID_CONTACT_PHONE",
+        message: "Le numéro de contact doit contenir entre 8 et 15 chiffres.",
+      });
+    }
+    const contactPhone = contactDigits ? (String(body.contactPhone || "").trim().startsWith("+") ? "+" + contactDigits : contactDigits) : "";
+    const contactIsWhatsapp = contactPhone ? body.contactIsWhatsapp === true : false;
     const certifiedAccurate = body.certifiedAccurate === true;
     const rawPhotoKeys = Array.isArray(body.photoKeys) ? body.photoKeys : [];
 
@@ -617,6 +628,8 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
       reporterUid: authUser.uid,
       relationship,
       policeReportNumber,
+      contactPhone,
+      contactIsWhatsapp,
       moderationNotes: "",
       rejectionReason: "",
       certifiedAccurate: true,
@@ -1094,6 +1107,8 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
             reporterUid: String(privData.reporterUid || ""),
             relationship: String(privData.relationship || "FAMILLE"),
             policeReportNumber: String(privData.policeReportNumber || ""),
+            contactPhone: String(privData.contactPhone || ""),
+            contactIsWhatsapp: Boolean(privData.contactIsWhatsapp),
             moderationNotes: String(privData.moderationNotes || ""),
             rejectionReason: String(privData.rejectionReason || ""),
             certifiedAccurate: Boolean(privData.certifiedAccurate),
@@ -1117,6 +1132,41 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
         error: "SERVER_ERROR",
         message: "Impossible de charger les fiches pour le Fondateur.",
       });
+    }
+  }
+
+  // Le Fondateur écrit au déclarant d'une fiche : message dans l'application + notification
+  async function handleFounderMessageMissingPerson(req: express.Request, res: express.Response) {
+    const authUser = (req as any)._testAuthUser || (await authenticateFirebaseRequest(req));
+    if (!authUser || !isSupremeFounderUid(authUser.uid)) {
+      return res.status(403).json({ success: false, error: "FORBIDDEN", message: "Accès réservé au Fondateur." });
+    }
+    const missingId = String(req.params.id || "").trim();
+    const message = String(req.body?.message || "").trim();
+    if (!missingId || message.length < 3 || message.length > 600) {
+      return res.status(400).json({ success: false, error: "INVALID_MESSAGE", message: "Le message doit contenir entre 3 et 600 caractères." });
+    }
+    try {
+      const db = (req as any)._testAdminDb !== undefined ? (req as any)._testAdminDb : deps.getAdminDb();
+      const priv = await db.collection("missingPersons").doc(missingId).collection("private").doc("data").get();
+      const uid = priv.exists ? String((priv.data() || {}).reporterUid || "") : "";
+      if (!uid) {
+        return res.status(404).json({ success: false, error: "NOT_FOUND", message: "Déclarant introuvable pour cette fiche." });
+      }
+      const notifId = `notif_missing_team_${missingId}_${Date.now()}`.slice(0, 140);
+      await db.collection("users").doc(uid).collection("notifications").doc(notifId).set({
+        id: notifId,
+        title: "Message de l'équipe AfriSOS",
+        message,
+        type: "missing_person",
+        read: false,
+        createdAt: new Date().toISOString(),
+        metadata: { view: "missing_persons", missingId },
+      });
+      return res.json({ success: true, message: "Message envoyé au déclarant." });
+    } catch (err: any) {
+      console.error("[MISSING_PERSONS] founder message error:", err);
+      return res.status(500).json({ success: false, error: "SERVER_ERROR", message: "Impossible d'envoyer le message." });
     }
   }
 
@@ -1619,6 +1669,7 @@ export function createMissingPersons(app: Express, deps: MissingPersonsDeps) {
   app.post("/api/missing-persons/:id/withdraw", handleWithdrawMissingPerson);
   app.get("/api/admin/missing-persons", handleFounderListMissingPersons);
   app.post("/api/admin/missing-persons/:id/moderate", handleFounderModerateMissingPerson);
+  app.post("/api/admin/missing-persons/:id/message", handleFounderMessageMissingPerson);
 
   return { deleteMissingPersonPhotosFromR2, handleCreateMissingPerson, handleFounderListMissingPersons, handleFounderModerateMissingPerson, handleGetMissingPersonPhotoUrl, handleListMissingPersons, handleReportMissingPerson, handleSubmitMissingPersonTip, handleWithdrawMissingPerson, notifyCommuneSubscribersOfMissingPerson, notifyMissingFamily, notifyMissingFollowers, purgeExpiredMissingPersonPhotos, runMissingPersonsWeeklyReminders, sanitizeMissingPersonPublicDoc, setMissingPersonR2TestHooks };
 }

@@ -163,6 +163,7 @@ app.post("/api/admin/family/trial-settings"
 app.post("/api/admin/gamification/config"
 app.post("/api/admin/gamification/missions"
 app.post("/api/admin/incidents/:id/mark-false"
+app.post("/api/admin/missing-persons/:id/message"
 app.post("/api/admin/missing-persons/:id/moderate"
 app.post("/api/admin/missing-persons/config"
 app.post("/api/admin/outage/delete"
@@ -432,6 +433,7 @@ app.use(
 app.use("/api"
 app.use("/api/admin/engine/*"
 app.use('/api'
+app.use((req
 app.use((req
 app.use((req
 app.use((req
