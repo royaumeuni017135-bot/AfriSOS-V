@@ -109,8 +109,11 @@ export const FounderTestSwitch: React.FC<FounderTestSwitchProps> = ({
     setToastMessage(nextState ? 'Mode test activé' : 'Mode test désactivé');
   };
 
+  // Le bouton est toujours flottant en bas à droite (au-dessus du bouton Déclarer / des actions flottantes),
+  // pour ne jamais gêner la lecture de l'en-tête des pages. Visible uniquement pour le Fondateur (voir plus haut).
   return (
     <>
+      <div className="fixed right-4 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px+56px+8px)] z-30">
       <button
         type="button"
         aria-label={`Mode test fondateur : ${isActive ? 'activé' : 'désactivé'}`}
@@ -139,6 +142,7 @@ export const FounderTestSwitch: React.FC<FounderTestSwitchProps> = ({
           />
         </span>
       </button>
+      </div>
 
       {/* Message court de 2 secondes en bas, sans fenêtre ni décalage de mise en page */}
       {toastMessage && (
