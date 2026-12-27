@@ -512,7 +512,18 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
     fetchFiches();
   }, [fetchFiches]);
 
-  const { ref: pullRef, indicator: pullIndicator, refreshing: pullBusy, refreshNow } = usePullToRefresh(fetchFiches);
+  const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(fetchFiches);
+  // Le bandeau d'appel reste visible en haut, à petite distance de l'en-tête (mesurée, pour tous les écrans).
+  const [stickyTop, setStickyTop] = useState(76);
+  useEffect(() => {
+    const measure = () => {
+      const header = (pullRef.current as HTMLElement | null)?.querySelector('header');
+      if (header) setStickyTop(Math.round(header.getBoundingClientRect().height) + 8);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [pullRef]);
 
   const handleRefreshPage = () => { void fetchFiches(); setWallRefreshKey((value) => value + 1); };
 
@@ -852,13 +863,14 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         onBack={onBack}
         className="mx-0"
         rightAction={
-          <div className="flex items-center gap-2"><RefreshRoundButton onClick={() => void refreshNow()} spinning={pullBusy || loading} label="Actualiser les avis" /><FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} /></div>
+          <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
         }
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Carte d'appel à la solidarité et accès direct à la déclaration (bandeau compact) */}
-        <section className="w-full max-w-[560px] mx-auto rounded-2xl border border-[#EFE6CF] bg-white px-3.5 py-2.5 text-[#171513] shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
+        <div className="sticky z-30 w-full max-w-[560px] mx-auto flex items-center gap-2" style={{ top: stickyTop }}>
+        <section className="min-w-0 flex-1 rounded-2xl border border-[#EFE6CF] bg-white px-3.5 py-2.5 text-[#171513] shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
           <div className="flex items-center gap-2.5">
             <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] shrink-0 flex items-center justify-center text-sm font-black">!</span>
             <div className="min-w-0 flex-1">
@@ -875,34 +887,29 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
             </InfoBubble>
           </div>
         </section>
+        {!isGuest && firebaseUser && <RefreshRoundButton onClick={handleRefreshPage} spinning={loading} label="Actualiser" />}
+        </div>
 
         <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
           En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · Urgences <a className="font-bold underline" href="tel:112">112</a>. AfriSOS ne remplace pas les secours.
         </p>
 
-        {!isGuest && firebaseUser && (
-          <div className="flex justify-end">
-            <button type="button" onClick={handleRefreshPage} disabled={loading} aria-label="Actualiser les données de Personnes disparues" title="Actualiser uniquement cette page" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/15 light:border-[#E5E0D5] bg-white/5 light:bg-white text-xs font-bold disabled:opacity-50">
-              <RefreshCw className={loading ? 'w-3.5 h-3.5 animate-spin' : 'w-3.5 h-3.5'} /> Actualiser
-            </button>
-          </div>
-        )}
 
                 <div className="w-full max-w-[380px] mx-auto grid grid-cols-4 gap-0 rounded-2xl border border-[#E8E2D6] light:border-[#E8E2D6] bg-white text-[#171513] shadow-[0_5px_18px_rgba(35,25,5,0.07)] overflow-hidden" data-testid="missing-summary">
-                  <div className="px-2 py-1.5 text-center border-r border-[#E7D69B]">
-                    <FileText className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
-                    <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[8px] leading-3 font-medium">Avis actifs</span>
+                  <div className="px-2 py-1 text-center border-r border-[#E7D69B]">
+                    <FileText className="w-3.5 h-3.5 mx-auto text-[#171513]" />
+                    <strong className="block text-base leading-4 font-black">{items.length}</strong><span className="text-[9px] leading-3 font-medium">Avis actifs</span>
                   </div>
-                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
-                    <CheckCircle2 className="w-4 h-4 mx-auto mb-0.5 text-emerald-600" />
+                  <div className="px-2 py-1 text-center border-r border-[#E7D69B]">
+                    <CheckCircle2 className="w-3.5 h-3.5 mx-auto text-emerald-600" />
                     <strong className="block text-base leading-4 font-black text-emerald-700">{foundCount}</strong><span className="text-[9px] leading-3 font-medium">Retrouvées</span>
                   </div>
-                  <div className="p-2.5 text-center border-r border-[#E7D69B]">
-                    <UserSearch className="w-4 h-4 mx-auto mb-0.5 text-[#171513]" />
-                    <strong className="block text-lg leading-5 font-black">{followedIds.length}</strong><span className="text-[9px] leading-3 font-medium">Suivies</span>
+                  <div className="px-2 py-1 text-center border-r border-[#E7D69B]">
+                    <UserSearch className="w-3.5 h-3.5 mx-auto text-[#171513]" />
+                    <strong className="block text-base leading-4 font-black">{followedIds.length}</strong><span className="text-[9px] leading-3 font-medium">Suivies</span>
                   </div>
-                  <div className="px-2 py-1.5 text-center">
-                    <MapPin className="w-5 h-5 mx-auto mb-1 text-[#171513]" />
+                  <div className="px-2 py-1 text-center">
+                    <MapPin className="w-3.5 h-3.5 mx-auto text-[#171513]" />
                     <strong className="block text-[12px] leading-4 font-black truncate">{cityFilter || defaultCity || 'Zone principale'}</strong><span className="text-[9px] leading-3 font-medium">Zone active</span>
                   </div>
                 </div>
