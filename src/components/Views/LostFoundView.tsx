@@ -14,7 +14,7 @@ type LostFoundItem = {
   status: string; photoUrls?: string[]; tips?: Array<{ id: string; message: string; createdAt?: string | null }>;
   eventDate?: string; placeHint?: string;
   meetupPlace?: string; returnFeedback?: 'OK' | 'PROBLEM' | null; returnedAt?: string | null;
-  reportsCount?: number; reports?: Array<{ reason: string; reporterUid: string; createdAt: string }>;
+  reportsCount?: number; reports?: Array<{ reason: string; createdAt: string }>;
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -58,14 +58,14 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
     try {
       const token = await getToken();
       if (!token) throw new Error('Connexion requise.');
-      const response = await fetch('/api/lost-found', { headers: { Authorization: 'Bearer ' + token } });
+      const response = await fetch(isFounderView ? '/api/lost-found?scope=founder' : '/api/lost-found', { headers: { Authorization: 'Bearer ' + token } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Impossible de charger les annonces.');
       setItems(Array.isArray(data.items) ? data.items : []);
       setMyItems(Array.isArray(data.myItems) ? data.myItems : []);
     } catch (error: any) { onNotifyRef.current?.(error?.message || 'Impossible de charger les annonces.'); }
     finally { setLoading(false); }
-  }, [isGuest, firebaseUser, getToken]);
+  }, [isGuest, firebaseUser, getToken, isFounderView]);
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { if (defaultCity) setForm(current => current.city ? current : { ...current, city: defaultCity }); }, [defaultCity]);

@@ -3812,6 +3812,7 @@ export const setMissingPersonR2TestHooks = missingPersons.setMissingPersonR2Test
 
 // Objets perdus et retrouvés : annonces citoyennes et réponses privées.
 registerLostFoundRoutes(app, {
+  isSupremeFounderUid: (uid?: string | null) => isSupremeFounderUid(uid),
   getAdminDb: () => adminDb,
   authenticateFirebaseRequest: (...a: any[]) => (authenticateFirebaseRequest as any)(...a),
   assertModuleOperationalForCitizen: (...a: any[]) => (assertModuleOperationalForCitizen as any)(...a),

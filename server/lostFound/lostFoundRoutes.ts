@@ -6,6 +6,7 @@ interface LostFoundDeps {
   assertModuleOperationalForCitizen: (...args: any[]) => any;
   rejectIfEmailUnverified: (...args: any[]) => any;
   consumeFirestoreRateLimit: (...args: any[]) => any;
+  isSupremeFounderUid?: (uid?: string | null) => boolean;
 }
 
 const CATEGORIES = new Set(["TELEPHONE", "DOCUMENTS", "CLES", "SAC", "PORTEFEUILLE", "VETEMENTS", "AUTRE"]);
@@ -28,8 +29,10 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
     const db = dbFor(req);
     if (!db) return res.status(503).json({ success: false, error: "DB_UNAVAILABLE" });
     try {
+      // Vue Fondateur : toutes les annonces (ouvertes, rendues, clôturées) avec les motifs de signalement.
+      const founderScope = String(req.query.scope || "") === "founder" && !!deps.isSupremeFounderUid?.(user.uid);
       const [publicSnap, ownSnap] = await Promise.all([
-        db.collection("lostFound").where("status", "==", "OPEN").limit(200).get(),
+        founderScope ? db.collection("lostFound").limit(300).get() : db.collection("lostFound").where("status", "==", "OPEN").limit(200).get(),
         db.collection("lostFound").where("ownerUid", "==", user.uid).limit(100).get(),
       ]);
       const toItem = (doc: any) => {
@@ -42,6 +45,7 @@ export function registerLostFoundRoutes(app: Express, deps: LostFoundDeps) {
           createdAt: d.createdAt || null, updatedAt: d.updatedAt || null, status: String(d.status || "OPEN"),
           meetupPlace: String(d.meetupPlace || ""), returnFeedback: d.returnFeedback || null, returnedAt: d.returnedAt || null,
           reportsCount: reports.length,
+          ...(founderScope ? { reports: reports.map((entry: any) => ({ reason: String(entry?.reason || ""), createdAt: entry?.createdAt || null })) } : {}),
         };
       };
       const items: any[] = publicSnap.docs.map(toItem);
