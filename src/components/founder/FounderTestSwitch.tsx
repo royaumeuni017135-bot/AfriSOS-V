@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FlaskConical } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FounderSandboxService } from '../../utils/founderSandbox';
@@ -87,6 +87,48 @@ export const FounderTestSwitch: React.FC<FounderTestSwitchProps> = ({
   const isFounder = FounderSandboxService.isFounder(user, firebaseUser);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // Bouton déplaçable : on le glisse avec le doigt, la position est mémorisée sur cet appareil.
+  const POS_KEY = 'afrisos_founder_test_switch_offset';
+  const [offset, setOffset] = useState<{ x: number; y: number }>(() => {
+    try {
+      const raw = localStorage.getItem(POS_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) return { x: parsed.x, y: parsed.y };
+    } catch { /* stockage indisponible */ }
+    return { x: 0, y: 0 };
+  });
+  const dragRef = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean; last?: { x: number; y: number } } | null>(null);
+  const suppressClickRef = useRef(false);
+  const clampOffset = (x: number, y: number) => {
+    // Le point d'origine est en bas à droite : on garde le bouton entièrement dans l'écran.
+    const maxLeft = -(window.innerWidth - 80);
+    const maxUp = -(window.innerHeight - 140);
+    return { x: Math.min(0, Math.max(maxLeft, x)), y: Math.min(60, Math.max(maxUp, y)) };
+  };
+  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragRef.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: offset.x, oy: offset.y, moved: false };
+  };
+  const onDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (!d.moved && Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+    if (!d.moved) { d.moved = true; try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* sans capture */ } }
+    d.last = clampOffset(d.ox + dx, d.oy + dy);
+    setOffset(d.last);
+  };
+  const onDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    if (d.moved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => { suppressClickRef.current = false; }, 200);
+      try { localStorage.setItem(POS_KEY, JSON.stringify(d.last || offset)); } catch { /* stockage indisponible */ }
+    }
+  };
+
   useEffect(() => {
     if (!toastMessage) return;
     const timer = setTimeout(() => {
@@ -103,6 +145,7 @@ export const FounderTestSwitch: React.FC<FounderTestSwitchProps> = ({
 
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (suppressClickRef.current) return;
     const nextState = !isActive;
     setFounderTestModeForPage(page, nextState);
     onToggle(nextState);
@@ -113,7 +156,14 @@ export const FounderTestSwitch: React.FC<FounderTestSwitchProps> = ({
   // pour ne jamais gêner la lecture de l'en-tête des pages. Visible uniquement pour le Fondateur (voir plus haut).
   return (
     <>
-      <div className="fixed right-4 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px+56px+8px)] z-30">
+      <div
+        className="fixed right-4 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px+56px+8px)] z-30"
+        style={{ transform: `translate(${offset.x}px, ${offset.y}px)`, touchAction: 'none' }}
+        onPointerDown={onDragStart}
+        onPointerMove={onDragMove}
+        onPointerUp={onDragEnd}
+        onPointerCancel={onDragEnd}
+      >
       <button
         type="button"
         aria-label={`Mode test fondateur : ${isActive ? 'activé' : 'désactivé'}`}
