@@ -2970,6 +2970,24 @@ function MainAppContent() {
                   const itemId = String(params?.itemId || '').trim();
                   try { if (itemId) sessionStorage.setItem('afrisos_lost_found_focus', itemId); } catch { /* sessionStorage indisponible */ }
                   changeView('lost-found');
+                } else if (target === 'wallet' || target === 'receipts') {
+                  changeView('wallet');
+                } else if (target === 'community-trust') {
+                  changeView('community-trust');
+                } else if (target === 'copilot' || target === 'legal' || target === 'pro' || target === 'support-chat' || target === 'scam-report' || target === 'sentinel') {
+                  changeView(target);
+                } else if (target === 'announcement') {
+                  const annId = String(params?.announcementId || '').trim();
+                  if (annId) {
+                    setSelectedAnnouncementId(annId);
+                    setSecondaryView('announcement');
+                  }
+                } else if (target === 'founder-feedback') {
+                  routeToFounderFeedback(params?.feedbackId ? String(params.feedbackId) : null);
+                } else if (target === 'founder-finance' || target === 'founder-support' || target === 'founder-missing' || target === 'founder-partners') {
+                  // Écrans Fondateur : le Fondateur est seul à recevoir ces notifications
+                  setFounderInitialTab(target === 'founder-finance' ? 'finance' : target === 'founder-support' ? 'support' : target === 'founder-missing' ? 'missing-persons' : 'business');
+                  setSecondaryView('founder');
                 }
               }}
             />

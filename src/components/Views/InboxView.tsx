@@ -839,18 +839,6 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
         <div className="space-y-3 text-left">
           <div className="flex items-center justify-between px-1 text-xs">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                data-testid="inbox-family-button"
-                onClick={() => setActiveFilter(activeFilter === 'family' ? 'all' : 'family')}
-                aria-pressed={activeFilter === 'family'}
-                title="Notifications du Cercle familial"
-                className={`min-h-[44px] px-3 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${activeFilter === 'family' ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8C6D14]'}`}
-              >
-                <span aria-hidden="true">👨‍👩‍👧</span>
-                <span>Famille</span>
-                {familyUnread > 0 && <span className="px-1.5 rounded-full bg-rose-500 text-white text-xs">{familyUnread}</span>}
-              </button>
               <span className="text-gray-300 light:text-[#171513] font-bold text-xs">
                 {filteredNotifs.length} notification{filteredNotifs.length > 1 ? 's' : ''}
               </span>
@@ -898,6 +886,7 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
               { id: 'all', label: 'Toutes', icon: '🌐', count: notifications.filter(n => (isFounderViewer || !isCodeNotification(n)) && !isFamilyNotification(n)).length },
               { id: 'places', label: 'Mes Lieux', icon: '📍', count: placesFilterCount },
               { id: 'security', label: 'Sécurité & Urgences', icon: '🚨', count: securityFilterCount },
+              { id: 'family', label: 'Famille', icon: '👨‍👩‍👧', count: notifications.filter(n => isFamilyNotification(n)).length },
               // Catégories légères : affichées seulement quand elles contiennent quelque chose
               ...EXTRA_NOTIF_CATEGORIES
                 .filter(c => !c.founderOnly || isFounderViewer)
@@ -910,6 +899,8 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
                 <button
                   key={pill.id}
                   type="button"
+                  data-testid={pill.id === 'family' ? 'inbox-family-button' : undefined}
+                  aria-pressed={isActive}
                   onClick={() => setActiveFilter(pill.id as any)}
                   className={`px-3.5 py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer flex items-center gap-2 ${
                     isActive
