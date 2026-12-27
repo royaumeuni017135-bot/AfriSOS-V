@@ -231,7 +231,7 @@ export class FamilyService {
       const token = await auth.currentUser?.getIdToken();
       if (!token) return { success: false, error: 'Authentification requise' };
 
-      const res = await fetch('/api/wallet/spend', {
+      const res = await fetch('/api/boutique/spend', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

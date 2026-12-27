@@ -350,6 +350,14 @@ if (!process.env.VITEST) {
 
 const app = express();
 
+// Nouveau nom des routes « Wallet » : /api/boutique/* et /api/admin/boutique/*.
+// Les anciennes adresses /api/wallet/* restent actives (anciennes versions de l'application) ; les deux mènent au même code.
+app.use((req, _res, next) => {
+  if (req.url.startsWith("/api/boutique/")) req.url = "/api/wallet/" + req.url.slice("/api/boutique/".length);
+  else if (req.url.startsWith("/api/admin/boutique/")) req.url = "/api/admin/wallet/" + req.url.slice("/api/admin/boutique/".length);
+  next();
+});
+
 registerEarlySecurityMiddleware(app);
 const { getSeoOverrides } = registerSeoAndHostRoutes(app, {
   getAdminDb: () => adminDb,

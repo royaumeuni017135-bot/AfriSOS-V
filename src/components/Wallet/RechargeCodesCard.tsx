@@ -32,7 +32,7 @@ export const RechargeCodesCard: React.FC = () => {
   const [useInput, setUseInput] = useState('');
 
   const loadCodes = useCallback(async () => {
-    const r = await api('/api/wallet/recharge-codes');
+    const r = await api('/api/boutique/recharge-codes');
     if (r.ok) setCodes(r.body.codes || []);
   }, []);
 
@@ -46,7 +46,7 @@ export const RechargeCodesCard: React.FC = () => {
   const create = async () => {
     if (!amountOk) { setMsg(`Choisis entre ${RECHARGE_CUSTOM_MIN} et ${RECHARGE_CUSTOM_MAX} jetons.`); return; }
     setBusy(true); setMsg(''); setCreated(null);
-    const r = await api('/api/wallet/recharge-codes', {
+    const r = await api('/api/boutique/recharge-codes', {
       method: 'POST', body: JSON.stringify({ amountTokens: amount, idempotencyKey: `rc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
     });
     setBusy(false);
@@ -56,7 +56,7 @@ export const RechargeCodesCard: React.FC = () => {
 
   const redeem = async () => {
     setBusy(true); setMsg('');
-    const r = await api('/api/wallet/recharge-codes/redeem', { method: 'POST', body: JSON.stringify({ code: useInput }) });
+    const r = await api('/api/boutique/recharge-codes/redeem', { method: 'POST', body: JSON.stringify({ code: useInput }) });
     setBusy(false);
     if (r.ok) { setMsg(`+${r.body.amountTokens} jetons ajoutés. Nouveau solde : ${r.body.balance}.`); setUseInput(''); }
     else setMsg(r.body?.error || 'Code refusé.');
@@ -65,7 +65,7 @@ export const RechargeCodesCard: React.FC = () => {
   const cancel = async (id: string) => {
     if (!window.confirm('Annuler ce code ? Tes jetons te seront rendus.')) return;
     setBusy(true); setMsg('');
-    const r = await api(`/api/wallet/recharge-codes/${id}/cancel`, { method: 'POST' });
+    const r = await api(`/api/boutique/recharge-codes/${id}/cancel`, { method: 'POST' });
     setBusy(false);
     if (r.ok) { setMsg(`Code annulé : ${r.body.refunded} jetons rendus.`); loadCodes(); } else setMsg(r.body?.error || 'Annulation impossible.');
   };

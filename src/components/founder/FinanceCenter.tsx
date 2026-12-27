@@ -38,7 +38,7 @@ const ProofImage: React.FC<{ objectKeyOrUrl: string; alt: string; className?: st
       setError(null);
       try {
         const idToken = await auth?.currentUser?.getIdToken();
-        const response = await fetch(`/api/admin/wallet/proof-signed-url?key=${encodeURIComponent(objectKeyOrUrl)}`, {
+        const response = await fetch(`/api/admin/boutique/proof-signed-url?key=${encodeURIComponent(objectKeyOrUrl)}`, {
           headers: {
             'Authorization': `Bearer ${idToken}`
           }

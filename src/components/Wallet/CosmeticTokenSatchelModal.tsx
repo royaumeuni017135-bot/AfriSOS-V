@@ -396,7 +396,7 @@ export const CosmeticTokenSatchelModal: React.FC<CosmeticTokenSatchelModalProps>
       if (!user) throw new Error("Veuillez vous connecter pour acheter des jetons.");
       const idToken = await user.getIdToken();
 
-      const res = await fetch('/api/wallet/tokens/buy', {
+      const res = await fetch('/api/boutique/tokens/buy', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
