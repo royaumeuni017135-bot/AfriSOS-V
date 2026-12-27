@@ -111,6 +111,7 @@ const MissingPersonSilhouette: React.FC = () => (
 );
 
 
+// Date du jour à Abidjan (UTC+0), comme le serveur : identique quel que soit le fuseau du téléphone.
 const getLocalDateInputMax = (): string => {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Abidjan', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
   const part = (type: string) => parts.find((entry) => entry.type === type)?.value || '';

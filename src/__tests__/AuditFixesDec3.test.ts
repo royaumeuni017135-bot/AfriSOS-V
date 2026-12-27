@@ -7,7 +7,7 @@ const read = (p: string): string => fs.readFileSync(path.resolve(__dirname, '../
 
 describe('Audit du 3 décembre : corrections', () => {
   const rules = fs.readFileSync('firestore.rules', 'utf8');
-  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/badges/badgeRoutes.ts', 'utf8');
+  const srv = fs.readFileSync('server.ts', 'utf8') + fs.readFileSync('server/badges/badgeRoutes.ts', 'utf8') + fs.readFileSync('server/storage/storageRoutes.ts', 'utf8');
   const modal = fs.readFileSync('src/components/SecurityPackModal.tsx', 'utf8');
 
   it('un commentaire ne peut pas être créé déjà épinglé ou déjà aimé (hors fondateur)', () => {
@@ -2506,7 +2506,7 @@ describe('Bulle d’aide stable, photos plus légères, vidéo en économie de d
 
 describe('Finalisation des vidéos par un service séparé (interrupteur)', () => {
   it('le serveur principal ne fait rien sans MEDIA_WORKER_URL / SECRET et ne lance que les fichiers émis à l’utilisateur', () => {
-    const s = read('server.ts');
+    const s = read('server.ts') + read('server/storage/storageRoutes.ts');
     expect(s).toContain('"/api/media/optimize"');
     expect(s).toContain('reason: "disabled"');
     expect(s).toContain('issued.uid !== uid');
