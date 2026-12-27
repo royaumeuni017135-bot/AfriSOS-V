@@ -2,6 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { X, Copy, Crown, Trash2, UserX, UserCheck, Coins, RefreshCw, Image as ImageIcon, AlertTriangle, ShieldAlert, Mail, Phone, MapPin, Clock, Heart, MessageCircle } from 'lucide-react';
 import { auth } from '../../config/firebase';
 
+/** Nom lisible d'un appareil à partir de son user agent. */
+function deviceName(ua: string): string {
+  const s = ua || '';
+  const os = /Android/i.test(s) ? 'Android' : /iPhone|iPad|iPod/i.test(s) ? 'iPhone / iPad' : /Windows/i.test(s) ? 'Windows' : /Mac OS X|Macintosh/i.test(s) ? 'Mac' : /Linux/i.test(s) ? 'Linux' : '';
+  const br = /SamsungBrowser/i.test(s) ? 'Samsung Internet' : /Edg\//i.test(s) ? 'Edge' : /OPR\/|Opera/i.test(s) ? 'Opera' : /Firefox|FxiOS/i.test(s) ? 'Firefox' : /Chrome|CriOS/i.test(s) ? 'Chrome' : /Safari/i.test(s) ? 'Safari' : '';
+  return [br, os].filter(Boolean).join(' · ') || 'Appareil';
+}
+
 export interface DossierUser { id: string; name: string; email: string; photoURL?: string; role: string; displayRole?: string; status: 'ACTIVE' | 'SUSPENDED'; city: string; trustScore: number }
 
 interface Props {
@@ -224,6 +232,32 @@ export const UserDossierModal: React.FC<Props> = ({ user, isSupremeTarget, trust
                   <span className="text-[#6B6661] dark:text-gray-400">Identifiant</span>
                   <button onClick={() => copy(user.id)} className="flex items-center gap-1 text-[10px] text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer break-all text-right">{user.id} <Copy className="w-3 h-3 shrink-0" /></button>
                 </div>
+              </div>
+            </Section>}
+
+            {tab === 'profil' && <Section title={`Appareils connectés (${(data.devices || []).length})`}>
+              <div className="text-xs bg-[#FAF7F0] dark:bg-black/50 px-3 py-2 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 space-y-1.5">
+                {(data.devices || []).length === 0 ? <p className="text-gray-500">Aucun appareil inscrit aux notifications.</p> : (data.devices || []).map((d: any) => (
+                  <div key={d.id} className="flex items-center justify-between gap-2 border-b border-[#E5E0D5] dark:border-gray-800 last:border-0 pb-1.5 last:pb-0">
+                    <span className="font-bold">{deviceName(d.userAgent)}</span>
+                    <span className="text-[10px] text-gray-500 text-right">inscrit le {fmtDate(d.registeredAt)}</span>
+                  </div>
+                ))}
+                <p className="text-[10px] text-gray-500 pt-1">Dernière connexion au compte : {fmtDate(acc.lastSeenAt)} {ago(acc.lastSeenAt)}{data.auth?.lastRefreshAt ? ` · dernière activité de session : ${fmtDate(data.auth.lastRefreshAt)}` : ''}</p>
+              </div>
+            </Section>}
+
+            {tab === 'profil' && <Section title="Localisation">
+              <div className="text-xs bg-[#FAF7F0] dark:bg-black/50 px-3 py-2 rounded-2xl border border-[#E5E0D5] dark:border-gray-800 space-y-1.5">
+                <p><span className="text-gray-500">Ville :</span> <b>{data.places?.city || '—'}</b></p>
+                <p><span className="text-gray-500">Quartier choisi :</span> <b>{data.places?.home || '—'}</b></p>
+                <p className="text-[10px] text-gray-500 pt-1">Dernières positions connues (alertes SOS) :</p>
+                {(data.places?.sos || []).length === 0 ? <p className="text-gray-500">Aucune position enregistrée : l'application ne suit pas les citoyens en continu.</p> : (data.places.sos || []).map((p: any, i: number) => (
+                  <div key={i} className="flex items-center justify-between gap-2">
+                    <span>{fmtDate(p.at)} · {p.place || p.city || 'Lieu inconnu'}{p.accuracy ? ` (±${p.accuracy} m)` : ''}</span>
+                    {p.lat !== null && p.lng !== null && <a href={`https://www.google.com/maps?q=${p.lat},${p.lng}`} target="_blank" rel="noopener noreferrer" className="shrink-0 underline text-[#8A6A12] dark:text-[#D4AF37]">Carte</a>}
+                  </div>
+                ))}
               </div>
             </Section>}
 

@@ -277,7 +277,17 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
       const credits = await safe(async () => { const s = await db.collection("creditAccounts").doc(uid).get(); return s.exists ? Number(s.data()?.availableCredits || 0) : 0; }, 0);
       const sub = await safe(async () => { const s = await db.collection("subscriptions").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
       const trust = await safe(async () => { const s = await db.collection("userTrust").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
-      const pushDevices = await safe(async () => (await db.collection("users").doc(uid).collection("push_tokens").get()).size, 0);
+      const pushDeviceList = await safe(async () => (await db.collection("users").doc(uid).collection("push_tokens").get()).docs.map((d: any) => {
+        const v: any = d.data() || {};
+        return { id: String(d.id).slice(0, 12), userAgent: clip(v.userAgent, 300), registeredAt: iso(v.updatedAt) };
+      }), [] as any[]);
+      pushDeviceList.sort((a: any, b: any) => String(b.registeredAt).localeCompare(String(a.registeredAt)));
+      const pushDevices = pushDeviceList.length;
+      const lastSos = await safe(async () => (await db.collection("sosAlerts").where("userId", "==", uid).limit(30).get()).docs.map((d: any) => d.data()), [] as any[]);
+      const sosPlaces = lastSos
+        .map((a: any) => ({ at: iso(a.timestamp || a.createdAt), city: clip(a.city, 60), status: clip(a.status, 20), lat: typeof a.location?.lat === "number" ? a.location.lat : null, lng: typeof a.location?.lng === "number" ? a.location.lng : null, place: clip(a.location?.addressName, 120), accuracy: typeof a.location?.accuracy === "number" ? Math.round(a.location.accuracy) : null }))
+        .sort((a: any, b: any) => String(b.at).localeCompare(String(a.at)))
+        .slice(0, 5);
       const trash = await safe(async () => { const s = await db.collection("accountTrash").doc(uid).get(); return s.exists ? s.data() : null; }, null as any);
       const ledger = await safe(async () => (await db.collection("tokenLedger").where("uid", "==", uid).limit(300).get()).docs.map((d: any) => d.data()), [] as any[]);
       ledger.sort((a: any, b: any) => iso(b.createdAt).localeCompare(iso(a.createdAt)));
@@ -310,6 +320,8 @@ export function registerUserDossierRoutes(app: Express, deps: Deps) {
         },
         auth: authInfo,
         notifications: { devices: Number(pushDevices) || 0 },
+        devices: pushDeviceList.slice(0, 20),
+        places: { home: clip([u.homeZoneName, u.homeZoneDistrict].filter(Boolean).join(" · "), 100), city: clip(u.city || u.location?.city, 60), sos: sosPlaces },
         activity: {
           publicationsCount: pubCount, incidentsCount: incCount, sosCount, feedbackCount,
           recentPublications: pubs.sort(byDate).slice(0, 8).map((p: any) => ({
