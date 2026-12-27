@@ -514,11 +514,13 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
   const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(fetchFiches);
   // Le bandeau d'appel reste visible en haut, à petite distance de l'en-tête (mesurée, pour tous les écrans).
-  const [stickyTop, setStickyTop] = useState(76);
+  const [stickyTop, setStickyTop] = useState(8);
   useEffect(() => {
     const measure = () => {
       const header = (pullRef.current as HTMLElement | null)?.querySelector('header');
-      if (header) setStickyTop(Math.round(header.getBoundingClientRect().height) + 8);
+      // Si l'en-tête de la page est visible et collant, on se place juste dessous ; sinon l'en-tête de l'application est déjà au-dessus du défilement.
+      const headerHeight = header && (header as HTMLElement).offsetHeight > 0 ? Math.round(header.getBoundingClientRect().height) : 0;
+      setStickyTop(headerHeight + 8);
     };
     measure();
     window.addEventListener('resize', measure);
@@ -862,9 +864,6 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         subtitle="Entraide citoyenne vérifiée • Sans adresse précise ni GPS"
         onBack={onBack}
         className="mx-0"
-        rightAction={
-          <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
-        }
       />
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
@@ -1716,6 +1715,11 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           src={viewerPhotoSrc}
           onClose={() => setViewerPhotoSrc(null)}
         />
+      )}
+      {isFounderUser && !declareOpen && !viewerPhotoSrc && (
+        <div className="fixed right-4 bottom-[calc(var(--afrisos-bottom-nav-h,0px)+env(safe-area-inset-bottom,0px)+16px+56px+8px)] z-30">
+          <FounderTestSwitch page="missing" isActive={testOn} onToggle={setTestOn} />
+        </div>
       )}
       {!declareOpen && !viewerPhotoSrc && (
         <button
