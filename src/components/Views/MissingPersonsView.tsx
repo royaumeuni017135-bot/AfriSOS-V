@@ -514,13 +514,13 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
   const { ref: pullRef, indicator: pullIndicator } = usePullToRefresh(fetchFiches);
   // Le bandeau d'appel reste visible en haut, à petite distance de l'en-tête (mesurée, pour tous les écrans).
-  const [stickyTop, setStickyTop] = useState(8);
+  const [stickyTop, setStickyTop] = useState(0);
   useEffect(() => {
     const measure = () => {
       const header = (pullRef.current as HTMLElement | null)?.querySelector('header');
       // Si l'en-tête de la page est visible et collant, on se place juste dessous ; sinon l'en-tête de l'application est déjà au-dessus du défilement.
       const headerHeight = header && (header as HTMLElement).offsetHeight > 0 ? Math.round(header.getBoundingClientRect().height) : 0;
-      setStickyTop(headerHeight + 8);
+      setStickyTop(headerHeight);
     };
     measure();
     window.addEventListener('resize', measure);
@@ -868,8 +868,10 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
 
       <div className="max-w-3xl mx-auto p-4 space-y-4">
         {/* Carte d'appel à la solidarité et accès direct à la déclaration (bandeau compact) */}
-        <div className="sticky z-30 w-full max-w-[560px] mx-auto flex items-center gap-2" style={{ top: stickyTop }}>
-        <section className="min-w-0 flex-1 rounded-2xl border border-[#EFE6CF] bg-white px-3.5 py-2.5 text-[#171513] shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
+        {/* Bande fixe : fond plein de la page pour qu'on ne voie jamais défiler le contenu dans l'espace au-dessus du bandeau */}
+        <div className="sticky z-30 -mx-4 px-4 pt-2 pb-2 -mt-4 bg-[#0A0A0A] light:bg-[#FAF7F0]" style={{ top: stickyTop }}>
+        <div className="w-full max-w-[560px] mx-auto flex items-center gap-2">
+        <section className="min-w-0 flex-1 rounded-2xl border border-[#EFE6CF] bg-white px-3.5 py-2 text-[#171513] shadow-[0_4px_14px_rgba(0,0,0,0.14)]">
           <div className="flex items-center gap-2.5">
             <span className="w-7 h-7 rounded-full bg-[#D4AF37] text-[#171513] shrink-0 flex items-center justify-center text-sm font-black">!</span>
             <div className="min-w-0 flex-1">
@@ -887,6 +889,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
           </div>
         </section>
         {!isGuest && firebaseUser && <RefreshRoundButton onClick={handleRefreshPage} spinning={loading} label="Actualiser" />}
+        </div>
         </div>
 
         <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
