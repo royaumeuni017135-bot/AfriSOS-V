@@ -893,7 +893,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         </div>
 
         <p className="px-1 text-[10px] leading-relaxed text-[#7B6A46] light:text-[#75684F]">
-          En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · Urgences <a className="font-bold underline" href="tel:112">112</a>. AfriSOS ne remplace pas les secours.
+          En cas de disparition, préviens également les autorités : Police <a className="font-bold underline" href="tel:110">110</a> / <a className="font-bold underline" href="tel:111">111</a> / <a className="font-bold underline" href="tel:170">170</a> · Pompiers <a className="font-bold underline" href="tel:180">180</a> · SAMU <a className="font-bold underline" href="tel:185">185</a>. AfriSOS ne remplace pas les secours.
         </p>
 
 
@@ -1166,10 +1166,11 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                     {[
                       { label: 'Police', number: '110' },
                       { label: 'Police / Secours', number: '170' },
+                      { label: 'Police', number: '111' },
                       { label: 'Pompiers', number: '180' },
-                      { label: 'Urgences', number: '112' },
+                      { label: 'SAMU (urgences médicales)', number: '185' },
                       ...cfg.guideNumbers.filter(
-                        (n) => !['110', '170', '180', '112'].includes(n.number.replace(/\s/g, ''))
+                        (n) => !['110', '111', '170', '180', '185'].includes(n.number.replace(/\s/g, ''))
                       )
                     ].map((entry, idx) => (
                       <a

@@ -361,9 +361,19 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
         onBack={onBack || (() => {})}
         className="mx-0 mt-0 rounded-none mb-0"
         rightAction={
+          <div className="flex items-center gap-2">
+          <InfoBubble variant="icon" title="À quoi sert cette page ?" long testId="lost-found-page-help">
+            <p>Cette page sert à publier un objet que tu as perdu ou trouvé, et à retrouver son propriétaire ou ton objet grâce à ton quartier.</p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>Les annonces sont publiques : aucun numéro de téléphone, e-mail ni lien n’est accepté. Les échanges se font dans l’application.</li>
+              <li>Pour un objet trouvé, tu peux ajouter jusqu’à 3 photos.</li>
+              <li>AfriSOS facilite la mise en relation mais ne garantit pas que l’objet sera retrouvé.</li>
+            </ul>
+          </InfoBubble>
           <button type="button" onClick={() => void refresh()} disabled={loading} aria-label="Actualiser les annonces" className="w-10 h-10 rounded-xl border border-white/15 light:border-[#E5E0D5] flex items-center justify-center disabled:opacity-50">
             <RefreshCw className={loading ? 'w-4 h-4 animate-spin' : 'w-4 h-4'} />
           </button>
+          </div>
         }
       />
       <div className="max-w-[720px] mx-auto p-4 space-y-4">
@@ -371,6 +381,27 @@ export const LostFoundView: React.FC<{ onBack?: () => void; onNotify?: (message:
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-100 light:text-amber-900">
           Ne publie jamais de numéro de téléphone, code secret, pièce d’identité, adresse exacte ou détail permettant de détourner un objet. Les réponses sont transmises en privé.
         </div>
+
+        <InfoBubble variant="pill" label="Guide pratique" title="Guide pratique : objets perdus et trouvés" long testId="lost-found-guide">
+          <p className="font-bold">J’ai perdu un objet</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>Publie une annonce « Perdu » avec un titre clair, une description, la commune et le quartier. La date et le repère sont facultatifs.</li>
+            <li>Garde pour toi un détail que seul le propriétaire connaît (numéro de série, marque cachée) pour vérifier une réponse.</li>
+            <li>Pour un document officiel, une carte bancaire ou un téléphone : préviens aussi les autorités, ta banque ou ton opérateur.</li>
+          </ul>
+          <p className="font-bold">J’ai trouvé un objet</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>Publie une annonce « Trouvé » avec jusqu’à 3 photos, sans montrer de numéro de série, de code ni de document personnel.</li>
+            <li>Si l’objet semble précieux ou officiel, tu peux aussi le remettre à la police ou à la gendarmerie.</li>
+          </ul>
+          <p className="font-bold">Pour se remettre l’objet</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>Échange dans l’application et fixe un lieu public, de jour, de préférence avec une autre personne.</li>
+            <li>Ne verse jamais d’argent à l’avance. Signale toute annonce suspecte avec le bouton « Signaler un problème ».</li>
+            <li>Quand c’est réglé, confirme la restitution de l’objet, ou clôture l’annonce sans suite.</li>
+          </ul>
+          <p>AfriSOS n’est pas un service de police : nous ne pouvons pas garantir qu’un objet sera retrouvé.</p>
+        </InfoBubble>
 
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setTab('browse')} className={'rounded-xl py-2.5 text-xs font-bold border ' + (tab === 'browse' ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'bg-white/5 border-white/10 light:bg-white light:border-[#E5E0D5]')}>Annonces ({items.length})</button>
