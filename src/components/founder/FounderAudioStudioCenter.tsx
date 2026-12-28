@@ -636,7 +636,7 @@ export const FounderAudioStudioCenter: React.FC<FounderAudioStudioCenterProps> =
                           : 'bg-gradient-to-br from-[#1C2029] to-[#0D0F14] light:from-[#F2ECD9] light:to-[#FAF7F0] border-white/10 light:border-[#E5E0D5]'
                       }`}
                     >
-                      <Music className={`w-4.5 h-4.5 ${isPlayingThis ? 'text-black' : 'text-[#D4AF37]'}`} />
+                      <Music className={`w-5 h-5 ${isPlayingThis ? 'text-black' : 'text-[#D4AF37]'}`} />
                       {isPlayingThis && (
                         <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#171513] border border-[#D4AF37] flex items-center justify-center">
                           <Pause className="w-2 h-2 text-[#D4AF37]" />
