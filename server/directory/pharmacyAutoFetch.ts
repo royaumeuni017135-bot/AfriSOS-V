@@ -10,6 +10,7 @@
  */
 
 import { applyDirectoryBulk, DIRECTORY_COLLECTION } from "./directoryRoutes";
+import { geocodeDutyPharmacies } from "./pharmacyGeocode";
 
 export interface PharmacyAutoFetchDeps {
   getAdminDb: () => any;
@@ -168,6 +169,8 @@ export async function runPharmacyAutoFetch(deps: PharmacyAutoFetchDeps): Promise
         lastSource: source.label,
         lastRowsFound: rows.length,
       }, { merge: true });
+      // Position sur la carte : recherche en arrière-plan (1 requête par seconde), le Fondateur est prévenu des échecs.
+      void geocodeDutyPharmacies(deps, source.cityId).catch((e: any) => console.warn("[Pharmacies de garde] positions :", e?.message || e));
       return { success: true, source: source.label, rowsFound: rows.length, ...result };
     } catch (err: any) {
       lastError = `${source.label} : ${err?.message || "échec de récupération"}`;
@@ -184,6 +187,8 @@ export async function runPharmacyAutoFetch(deps: PharmacyAutoFetchDeps): Promise
     "La récupération automatique n'a pas pu mettre à jour la liste aujourd'hui. Mets-la à jour toi-même dans Fondateur → Annuaire (saisie rapide).",
     { type: "PHARMACY_AUTO_FETCH_FAILED", error: lastError }
   );
+  // Même sans nouvelle liste, on complète les positions des pharmacies de garde déjà enregistrées.
+  void geocodeDutyPharmacies(deps).catch((e: any) => console.warn("[Pharmacies de garde] positions :", e?.message || e));
   return { success: false, error: lastError };
 }
 
