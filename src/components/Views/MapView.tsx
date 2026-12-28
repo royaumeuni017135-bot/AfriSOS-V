@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { closeOnMap } from '../../services/MapClosureService';
+import { RoutingService } from '../../services/RoutingService';
 import { notDeployedMessage } from '../../utils/cityAccess';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
@@ -238,6 +239,44 @@ export const MapView: React.FC<MapViewProps> = ({
   const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; distanceKm?: number | null; isNearest?: boolean } | null>(null);
   const dutyOnMap = dutyPharmacies.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
   const dutyNoPosition = dutyPharmacies.filter((p) => !(typeof p.lat === 'number' && typeof p.lng === 'number'));
+  // Itinéraire vers une pharmacie, calculé et tracé sur NOTRE carte (moteur OSRM gratuit déjà utilisé par l'app).
+  const [pharmacyRoute, setPharmacyRoute] = useState<{ id: string; geometry: [number, number][]; km: number; minutes: number; direct: boolean } | null>(null);
+  const [pharmacyRouteBusy, setPharmacyRouteBusy] = useState(false);
+  const [pharmacyRouteMsg, setPharmacyRouteMsg] = useState('');
+  const pharmacyRouteLayerRef = useRef<any>(null);
+  const computePharmacyRoute = async (ph: { id: string; lat?: number; lng?: number }) => {
+    setPharmacyRouteMsg('');
+    if (typeof ph.lat !== 'number' || typeof ph.lng !== 'number') return;
+    if (!(locationStatus === 'AVAILABLE' && coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number')) {
+      setPharmacyRouteMsg("Active ta position pour calculer l'itinéraire.");
+      return;
+    }
+    setPharmacyRouteBusy(true);
+    try {
+      const r = await RoutingService.calculateRoute({ lat: coords.latitude, lng: coords.longitude } as any, { lat: ph.lat, lng: ph.lng } as any);
+      if (!r || !r.geometry || r.geometry.length < 2) { setPharmacyRouteMsg("Itinéraire indisponible pour l'instant."); return; }
+      setPharmacyRoute({ id: ph.id, geometry: r.geometry, km: r.distanceKm, minutes: r.estimatedMinutes, direct: r.status !== 'REAL_ROUTING' });
+    } catch {
+      setPharmacyRouteMsg("Itinéraire indisponible pour l'instant.");
+    } finally {
+      setPharmacyRouteBusy(false);
+    }
+  };
+  // Dessine / efface le trait sur la carte ; l'itinéraire disparaît si on change de pharmacie ou de filtre.
+  useEffect(() => {
+    const L = (window as any).L;
+    const map = mapInstanceRef.current;
+    if (pharmacyRouteLayerRef.current && map) { try { map.removeLayer(pharmacyRouteLayerRef.current); } catch { /* déjà retiré */ } }
+    pharmacyRouteLayerRef.current = null;
+    if (!L || !map || !pharmacyRoute || activeFilter !== 'pharmacie_garde') return;
+    const layer = L.polyline(pharmacyRoute.geometry, { color: '#2563EB', weight: 6, opacity: 0.9, dashArray: pharmacyRoute.direct ? '8 10' : undefined }).addTo(map);
+    pharmacyRouteLayerRef.current = layer;
+    try { map.fitBounds(layer.getBounds(), { padding: [70, 70], maxZoom: 16 }); } catch { /* carte pas prête */ }
+  }, [pharmacyRoute, activeFilter]);
+  useEffect(() => {
+    if (!selectedPharmacy || (pharmacyRoute && pharmacyRoute.id !== selectedPharmacy.id)) setPharmacyRoute(null);
+    setPharmacyRouteMsg('');
+  }, [selectedPharmacy?.id]);
   // N'ajuste le cadrage de la carte qu'une fois par activation du filtre « Pharmacies de garde »,
   // pour ne pas recentrer sans arrêt la carte pendant que l'utilisateur la consulte.
   const pharmacyFitDoneRef = useRef<false | 'pos' | 'nopos'>(false);
@@ -2134,11 +2173,19 @@ export const MapView: React.FC<MapViewProps> = ({
                   </CallButton>
                 )}
                 {typeof selectedPharmacy.lat === 'number' && typeof selectedPharmacy.lng === 'number' && (
-                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPharmacy.lat},${selectedPharmacy.lng}`} target="_blank" rel="noopener noreferrer" className="flex-1 min-h-[46px] rounded-xl border-2 border-[#171513] text-[#171513] font-black text-sm flex items-center justify-center gap-2">
-                    <Navigation className="w-4 h-4" /><span>Itinéraire</span>
-                  </a>
+                  <button type="button" data-testid="pharmacy-route-btn" disabled={pharmacyRouteBusy}
+                    onClick={() => (pharmacyRoute && pharmacyRoute.id === selectedPharmacy.id ? setPharmacyRoute(null) : computePharmacyRoute(selectedPharmacy))}
+                    className="flex-1 min-h-[46px] rounded-xl border-2 border-[#171513] text-[#171513] font-black text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+                    <Navigation className="w-4 h-4" /><span>{pharmacyRouteBusy ? 'Calcul…' : (pharmacyRoute && pharmacyRoute.id === selectedPharmacy.id ? "Masquer l'itinéraire" : 'Itinéraire')}</span>
+                  </button>
                 )}
               </div>
+              {pharmacyRoute && pharmacyRoute.id === selectedPharmacy.id && (
+                <p className="mt-2 text-xs font-black text-[#1D4ED8]">
+                  🧭 {pharmacyRoute.km} km · environ {pharmacyRoute.minutes} min en voiture{pharmacyRoute.direct ? ' (ligne directe, routes indisponibles)' : ''}
+                </p>
+              )}
+              {pharmacyRouteMsg && <p className="mt-2 text-xs font-bold text-[#B45309]">{pharmacyRouteMsg}</p>}
             </div>
           )}
 
