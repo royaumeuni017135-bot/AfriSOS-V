@@ -235,13 +235,12 @@ export const MapView: React.FC<MapViewProps> = ({
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
   const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number }>>([]);
   const [dutyLoaded, setDutyLoaded] = useState(false);
-  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number } | null>(null);
-  const [noPositionOpen, setNoPositionOpen] = useState(false);
+  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; distanceKm?: number | null; isNearest?: boolean } | null>(null);
   const dutyOnMap = dutyPharmacies.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
   const dutyNoPosition = dutyPharmacies.filter((p) => !(typeof p.lat === 'number' && typeof p.lng === 'number'));
   // N'ajuste le cadrage de la carte qu'une fois par activation du filtre « Pharmacies de garde »,
   // pour ne pas recentrer sans arrêt la carte pendant que l'utilisateur la consulte.
-  const pharmacyFitDoneRef = useRef(false);
+  const pharmacyFitDoneRef = useRef<false | 'pos' | 'nopos'>(false);
   useEffect(() => { if (activeFilter !== 'pharmacie_garde') pharmacyFitDoneRef.current = false; }, [activeFilter]);
 
   useEffect(() => {
@@ -772,13 +771,14 @@ export const MapView: React.FC<MapViewProps> = ({
         `;
         const icon = L.divIcon({ html: customHtml, className: 'custom-map-marker-pharmacy', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
         const marker = L.marker([ph.lat as number, ph.lng as number], { icon, zIndexOffset: isNearest ? 1000 : 0 }).addTo(group);
-        marker.on('click', () => setSelectedPharmacy(ph));
+        marker.on('click', () => setSelectedPharmacy({ ...ph, isNearest }));
       });
 
       // On recentre la carte sur l'utilisateur et les pharmacies les plus proches (jamais sur toute la ville
       // d'un coup) : sinon une pharmacie très éloignée paraîtrait aussi "en avant" qu'une toute proche.
-      if (withDistance.length && !pharmacyFitDoneRef.current) {
-        pharmacyFitDoneRef.current = true;
+      const fitKey = hasUserPos ? 'pos' : 'nopos';
+      if (withDistance.length && pharmacyFitDoneRef.current !== fitKey && !(pharmacyFitDoneRef.current === 'pos')) {
+        pharmacyFitDoneRef.current = fitKey;
         const nearby = hasUserPos ? withDistance.slice(0, Math.min(5, withDistance.length)) : withDistance;
         const points: [number, number][] = nearby.map(ph => [ph.lat as number, ph.lng as number]);
         if (hasUserPos) points.push([coords!.latitude, coords!.longitude]);
@@ -788,6 +788,8 @@ export const MapView: React.FC<MapViewProps> = ({
         } else if (points.length === 1) {
           mapInstanceRef.current.setView(points[0], 15);
         }
+        // On propose directement la pharmacie la plus proche (fiche ouverte), sans attendre un clic.
+        if (hasUserPos) setSelectedPharmacy({ ...withDistance[0], isNearest: true });
       }
       return;
     }
@@ -2116,9 +2118,10 @@ export const MapView: React.FC<MapViewProps> = ({
             <div data-testid="map-pharmacy-card" className="absolute left-3 right-3 bottom-24 z-[480] rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-[0_8px_28px_rgba(0,0,0,0.4)] p-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-[#8A6A12]">💊 Pharmacie de garde</p>
+                  <p className="text-[10px] font-black uppercase tracking-wider text-[#8A6A12]">💊 Pharmacie de garde{selectedPharmacy.isNearest ? ' · ★ la plus proche' : ''}</p>
                   <p className="text-base font-black leading-tight">{selectedPharmacy.name}</p>
                   {selectedPharmacy.address && <p className="text-xs text-[#57524D] mt-0.5">📍 {selectedPharmacy.address}</p>}
+                  {typeof selectedPharmacy.distanceKm === 'number' && <p className="text-xs font-black text-[#8A6A12] mt-0.5">{selectedPharmacy.distanceKm < 1 ? Math.round(selectedPharmacy.distanceKm * 1000) + ' m' : selectedPharmacy.distanceKm.toFixed(1) + ' km'} de toi</p>}
                 </div>
                 <button type="button" onClick={() => setSelectedPharmacy(null)} aria-label="Fermer" className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer" style={{ backgroundColor: '#171513' }}>
                   <X className="w-4 h-4" color="#FFFFFF" />
@@ -2139,27 +2142,15 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
           )}
 
-          {/* Pharmacies sans position : une petite pastille discrète (la liste ne s'ouvre que si on la touche) */}
+          {/* Pharmacies sans position : simple information (pas de liste) */}
           {activeFilter === 'pharmacie_garde' && dutyLoaded && !selectedPharmacy && (dutyNoPosition.length > 0 || dutyPharmacies.length === 0) && (
             <div data-testid="map-pharmacy-no-position" className="absolute left-3 right-3 bottom-24 z-[470]">
               {dutyPharmacies.length === 0 ? (
                 <div className="rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3 py-2.5 text-sm font-bold">Aucune pharmacie de garde n'est enregistrée pour le moment.</div>
               ) : (
-                <>
-                  {noPositionOpen && (
-                    <div className="mb-2 max-h-[40vh] overflow-y-auto rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-lg p-3 space-y-1.5">
-                      {dutyNoPosition.slice(0, 30).map((p) => (
-                        <div key={p.id} className="flex items-center justify-between gap-2 text-[13px]">
-                          <span className="min-w-0"><b className="block truncate">{p.name}</b>{p.address && <span className="block text-[11px] text-[#57524D] truncate">{p.address}</span>}</span>
-                          {p.phone && <CallButton phone={p.phone} label={p.name} className="shrink-0 min-h-[40px] px-3 inline-flex items-center rounded-xl bg-[#D4AF37] text-black font-bold"><span>Appeler</span></CallButton>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <button type="button" onClick={() => setNoPositionOpen((o) => !o)} className="rounded-full bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3.5 min-h-[40px] text-xs font-bold cursor-pointer">
-                    📍 {dutyNoPosition.length} pharmacie(s) pas encore placée(s) {noPositionOpen ? '▲' : '▼'}
-                  </button>
-                </>
+                <div className="inline-block rounded-full bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3.5 py-2 text-xs font-bold">
+                  📍 {dutyNoPosition.length} pharmacie(s) pas encore placée(s) sur la carte
+                </div>
               )}
             </div>
           )}
