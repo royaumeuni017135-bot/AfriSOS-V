@@ -70,6 +70,7 @@ import { auth } from '../../config/firebase';
 import { PartnerSpaceView } from '../Partner/PartnerSpaceView';
 import { CityPreset } from '../../types';
 import { DirectoryEntry, isOnDutyNow } from '../../shared/directory';
+import { CallButton } from '../shared/CallButton';
 
 interface ServicesViewProps {
   onBack: () => void;
@@ -880,13 +881,12 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                     {ph.address && <p className="text-[10.5px] text-[#B8B3A5] light:text-[#756F66] truncate">{ph.address}</p>}
                   </div>
                   {ph.phone && (
-                    <a
-                      href={`tel:${ph.phone}`}
+                    <CallButton
+                      phone={ph.phone}
+                      label={ph.name}
                       className="shrink-0 w-10 h-10 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]"
                       title={`Appeler ${ph.name}`}
-                    >
-                      <Phone className="w-4 h-4" />
-                    </a>
+                    />
                   )}
                 </div>
               ))}

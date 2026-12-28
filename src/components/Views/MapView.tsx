@@ -86,6 +86,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useUserPlan } from '../../hooks/useUserPlan';
 import { getAlertRadiusKm } from '../../config/businessPlans';
 import { calculateDistanceMeters } from '../../services/IntelligenceService';
+import { CallButton } from '../shared/CallButton';
 
 interface MapViewProps {
   incidents: Incident[];
@@ -234,6 +235,8 @@ export const MapView: React.FC<MapViewProps> = ({
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
   const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number }>>([]);
   const [dutyLoaded, setDutyLoaded] = useState(false);
+  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number } | null>(null);
+  const [noPositionOpen, setNoPositionOpen] = useState(false);
   const dutyOnMap = dutyPharmacies.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
   const dutyNoPosition = dutyPharmacies.filter((p) => !(typeof p.lat === 'number' && typeof p.lng === 'number'));
 
@@ -747,13 +750,7 @@ export const MapView: React.FC<MapViewProps> = ({
         `;
         const icon = L.divIcon({ html: customHtml, className: 'custom-map-marker-pharmacy', iconSize: [40, 40], iconAnchor: [20, 20] });
         const marker = L.marker([ph.lat, ph.lng], { icon }).addTo(group);
-        marker.bindPopup(`
-          <div style="font-family: system-ui, sans-serif; min-width: 160px;">
-            <p style="margin:0 0 4px;font-weight:800;">💊 ${escapeHtml(ph.name)}</p>
-            ${ph.address ? `<p style="margin:0 0 4px;font-size:12px;opacity:.8;">${escapeHtml(ph.address)}</p>` : ''}
-            ${ph.phone ? `<p style="margin:0;font-size:13px;"><a href="tel:${escapeHtml(ph.phone)}" style="color:#A98720;font-weight:700;text-decoration:none;">📞 ${escapeHtml(ph.phone)}</a></p>` : ''}
-          </div>
-        `);
+        marker.on('click', () => setSelectedPharmacy(ph));
       });
       return;
     }
@@ -2077,23 +2074,54 @@ export const MapView: React.FC<MapViewProps> = ({
             className="w-full h-full bg-[#000000] light:bg-[#F3EFE6] z-0"
           />
 
-          {/* Pharmacies de garde : aucune position, ou positions manquantes → on montre quand même la liste (jamais une carte vide muette) */}
-          {activeFilter === 'pharmacie_garde' && dutyLoaded && (dutyNoPosition.length > 0 || dutyPharmacies.length === 0) && (
-            <div data-testid="map-pharmacy-no-position" className="absolute left-3 right-3 bottom-24 z-[470] max-h-[45%] overflow-y-auto rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-[0_8px_28px_rgba(0,0,0,0.35)] p-3">
+          {/* Fiche d'une pharmacie touchée sur la carte (comme pour les publications) */}
+          {activeFilter === 'pharmacie_garde' && selectedPharmacy && (
+            <div data-testid="map-pharmacy-card" className="absolute left-3 right-3 bottom-24 z-[480] rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-[0_8px_28px_rgba(0,0,0,0.4)] p-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-[#8A6A12]">💊 Pharmacie de garde</p>
+                  <p className="text-base font-black leading-tight">{selectedPharmacy.name}</p>
+                  {selectedPharmacy.address && <p className="text-xs text-[#57524D] mt-0.5">📍 {selectedPharmacy.address}</p>}
+                </div>
+                <button type="button" onClick={() => setSelectedPharmacy(null)} aria-label="Fermer" className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer" style={{ backgroundColor: '#171513' }}>
+                  <X className="w-4 h-4" color="#FFFFFF" />
+                </button>
+              </div>
+              <div className="mt-3 flex gap-2">
+                {selectedPharmacy.phone && (
+                  <CallButton phone={selectedPharmacy.phone} label={selectedPharmacy.name} className="flex-1 min-h-[46px] rounded-xl bg-[#D4AF37] text-black font-black text-sm flex items-center justify-center gap-2">
+                    <Phone className="w-4 h-4" /><span>Appeler</span>
+                  </CallButton>
+                )}
+                {typeof selectedPharmacy.lat === 'number' && typeof selectedPharmacy.lng === 'number' && (
+                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedPharmacy.lat},${selectedPharmacy.lng}`} target="_blank" rel="noopener noreferrer" className="flex-1 min-h-[46px] rounded-xl border-2 border-[#171513] text-[#171513] font-black text-sm flex items-center justify-center gap-2">
+                    <Navigation className="w-4 h-4" /><span>Itinéraire</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Pharmacies sans position : une petite pastille discrète (la liste ne s'ouvre que si on la touche) */}
+          {activeFilter === 'pharmacie_garde' && dutyLoaded && !selectedPharmacy && (dutyNoPosition.length > 0 || dutyPharmacies.length === 0) && (
+            <div data-testid="map-pharmacy-no-position" className="absolute left-3 right-3 bottom-24 z-[470]">
               {dutyPharmacies.length === 0 ? (
-                <p className="text-sm font-bold">Aucune pharmacie de garde n'est enregistrée pour le moment.</p>
+                <div className="rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3 py-2.5 text-sm font-bold">Aucune pharmacie de garde n'est enregistrée pour le moment.</div>
               ) : (
                 <>
-                  <p className="text-sm font-black">{dutyOnMap.length === 0 ? 'Les positions ne sont pas encore disponibles sur la carte.' : `${dutyNoPosition.length} pharmacie(s) sans position sur la carte :`}</p>
-                  <p className="text-[11px] text-[#57524D] mb-2">Voici les pharmacies de garde, avec leur téléphone.</p>
-                  <ul className="space-y-1.5">
-                    {dutyNoPosition.slice(0, 30).map((p) => (
-                      <li key={p.id} className="flex items-center justify-between gap-2 text-[13px] border-t border-[#E5E0D5] pt-1.5">
-                        <span className="min-w-0"><b className="block truncate">{p.name}</b>{p.address && <span className="block text-[11px] text-[#57524D] truncate">{p.address}</span>}</span>
-                        {p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} className="shrink-0 min-h-[40px] px-3 inline-flex items-center rounded-xl bg-[#D4AF37] text-black font-bold">Appeler</a>}
-                      </li>
-                    ))}
-                  </ul>
+                  {noPositionOpen && (
+                    <div className="mb-2 max-h-[40vh] overflow-y-auto rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-lg p-3 space-y-1.5">
+                      {dutyNoPosition.slice(0, 30).map((p) => (
+                        <div key={p.id} className="flex items-center justify-between gap-2 text-[13px]">
+                          <span className="min-w-0"><b className="block truncate">{p.name}</b>{p.address && <span className="block text-[11px] text-[#57524D] truncate">{p.address}</span>}</span>
+                          {p.phone && <CallButton phone={p.phone} label={p.name} className="shrink-0 min-h-[40px] px-3 inline-flex items-center rounded-xl bg-[#D4AF37] text-black font-bold"><span>Appeler</span></CallButton>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <button type="button" onClick={() => setNoPositionOpen((o) => !o)} className="rounded-full bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3.5 min-h-[40px] text-xs font-bold cursor-pointer">
+                    📍 {dutyNoPosition.length} pharmacie(s) pas encore placée(s) {noPositionOpen ? '▲' : '▼'}
+                  </button>
                 </>
               )}
             </div>
