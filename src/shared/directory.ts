@@ -38,6 +38,8 @@ export interface DirectoryEntry {
   /** Coordonnées GPS optionnelles, saisies à la main par le Fondateur, pour afficher la fiche sur la carte. */
   lat?: number;
   lng?: number;
+  /** Version de la photo (date d'envoi) : présent seulement si le Fondateur a ajouté une photo. */
+  photoV?: string;
   updatedAt?: string;
 }
 

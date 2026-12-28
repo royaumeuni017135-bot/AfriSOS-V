@@ -75,6 +75,48 @@ export default function DirectoryManager() {
     else setMsg(d?.error || 'Échec.');
   };
 
+  // Photo de la fiche : réduite dans l'appli (large de 640 px max, JPEG) avant l'envoi.
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const shrinkImage = (file: File): Promise<string> => new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 640 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const ctx = c.getContext('2d');
+      if (!ctx) { reject(new Error('canvas')); return; }
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
+  const uploadPhoto = async (file: File | undefined) => {
+    if (!file || !form.id) return;
+    setPhotoBusy(true); setMsg(null);
+    try {
+      let dataUrl: string;
+      try { dataUrl = await shrinkImage(file); } catch { setMsg("Cette image n'a pas pu être lue."); return; }
+      const d = await ServiceRequestService.authedCall(`/api/admin/directory/${form.id}/photo`, { method: 'PUT', body: { dataUrl } });
+      setMsg(d?.success ? 'Photo enregistrée.' : (d?.error || 'Échec de la photo.'));
+      await load();
+    } catch { setMsg('Échec de l\'envoi (réseau). Réessaie.'); }
+    finally { setPhotoBusy(false); }
+  };
+  const removePhoto = async () => {
+    if (!form.id) return;
+    setPhotoBusy(true);
+    try {
+      const d = await ServiceRequestService.authedCall(`/api/admin/directory/${form.id}/photo`, { method: 'DELETE' });
+      setMsg(d?.success ? 'Photo retirée.' : (d?.error || 'Échec.'));
+      await load();
+    } catch { setMsg('Échec (réseau). Réessaie.'); }
+    finally { setPhotoBusy(false); }
+  };
+  const currentPhotoV = entries.find(x => x.id === form.id)?.photoV;
+
   const toggle = async (e: DirectoryEntry) => {
     await ServiceRequestService.authedCall('/api/admin/directory', { method: 'POST', body: { entry: { ...e, active: !e.active } } });
     await load();
@@ -224,6 +266,23 @@ export default function DirectoryManager() {
           </label>
         </div>
         <p className="opacity-60 text-[10.5px] -mt-1">Sans ces 2 champs, la fiche n'apparaît pas sur la carte (seulement dans la liste « Explorer »). Pour les trouver : ouvre la carte, place-toi sur la pharmacie, et note les coordonnées affichées (ou utilise Google Maps : clic droit sur le lieu → les chiffres copiés sont lat, lng).</p>
+        <div data-testid="dir-photo-block" className="rounded-xl border border-white/15 p-2.5 space-y-2">
+          <p className="font-bold">Photo de la fiche (facultatif)</p>
+          {!form.id ? (
+            <p className="opacity-60 text-[10.5px]">Enregistre d'abord la fiche, puis touche « Modifier » pour ajouter une photo.</p>
+          ) : (
+            <>
+              {currentPhotoV && <img src={`/api/directory/photo/${form.id}?v=${encodeURIComponent(currentPhotoV)}`} alt="Photo actuelle" className="w-full h-32 object-cover rounded-lg" />}
+              <div className="flex flex-wrap gap-2">
+                <label className="px-3 py-2 rounded-lg bg-[#D4AF37] text-black font-bold cursor-pointer">
+                  {photoBusy ? 'Envoi…' : (currentPhotoV ? 'Changer la photo' : 'Ajouter une photo')}
+                  <input data-testid="dir-photo-input" type="file" accept="image/*" className="hidden" disabled={photoBusy} onChange={e => { void uploadPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+                {currentPhotoV && <button type="button" disabled={photoBusy} onClick={() => void removePhoto()} className="px-3 py-2 rounded-lg border border-white/15">Retirer la photo</button>}
+              </div>
+            </>
+          )}
+        </div>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.open24h} onChange={e => set('open24h', e.target.checked)} />Ouvert 24h/24</label>
           <label className="flex items-center gap-1.5"><input data-testid="dir-duty" type="checkbox" checked={form.onDuty} onChange={e => set('onDuty', e.target.checked)} />De garde</label>
