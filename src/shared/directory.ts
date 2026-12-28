@@ -35,6 +35,9 @@ export interface DirectoryEntry {
   dutyUntil: string;
   active: boolean;
   order: number;
+  /** Coordonnées GPS optionnelles, saisies à la main par le Fondateur, pour afficher la fiche sur la carte. */
+  lat?: number;
+  lng?: number;
   updatedAt?: string;
 }
 
@@ -51,6 +54,9 @@ export function sanitizeDirectoryInput(raw: any): { ok: true; value: Omit<Direct
   if (phone && phone.replace(/\D/g, '').length < 3) return { ok: false, error: 'Numéro de téléphone trop court.' };
   const dutyUntil = /^\d{4}-\d{2}-\d{2}$/.test(String(raw?.dutyUntil || '')) ? String(raw.dutyUntil) : '';
   const order = Math.min(9999, Math.max(0, Math.round(Number(raw?.order)) || 0));
+  const latNum = Number(raw?.lat);
+  const lngNum = Number(raw?.lng);
+  const hasCoords = Number.isFinite(latNum) && Number.isFinite(lngNum) && latNum >= -90 && latNum <= 90 && lngNum >= -180 && lngNum <= 180;
   return {
     ok: true,
     value: {
@@ -64,6 +70,7 @@ export function sanitizeDirectoryInput(raw: any): { ok: true; value: Omit<Direct
       dutyUntil,
       active: raw?.active !== false,
       order,
+      ...(hasCoords ? { lat: latNum, lng: lngNum } : {}),
     },
   };
 }

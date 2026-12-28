@@ -104,10 +104,15 @@ interface MapViewProps {
   /** Ouvre la page « Mon trajet » (raccourci rond sur la carte). */
   onOpenMyTrip?: () => void;
   isReportOpen?: boolean;
+  /** Demande externe (ex: depuis Services & Dépannage) d'activer un filtre dès l'arrivée sur la carte. */
+  presetCategoryFilter?: 'pharmacie_garde' | null;
+  /** Appelé une fois le filtre externe appliqué, pour éviter de le réappliquer en boucle. */
+  onPresetCategoryFilterApplied?: () => void;
 }
 
-const CATEGORY_FILTERS: { id: IncidentType | 'all' | 'publications'; label: string; icon: string }[] = [
+const CATEGORY_FILTERS: { id: IncidentType | 'all' | 'publications' | 'pharmacie_garde'; label: string; icon: string }[] = [
   { id: 'all', label: 'Tous', icon: '🌐' },
+  { id: 'pharmacie_garde', label: 'Pharmacies de garde', icon: '💊' },
   { id: 'publications', label: 'Publications', icon: '📸' },
   { id: 'accident', label: 'Accident', icon: '🚗' },
   { id: 'inondation', label: 'Inondation', icon: '🌧️' },
@@ -134,7 +139,9 @@ export const MapView: React.FC<MapViewProps> = ({
   isActive = true,
   onBack,
   onOpenMyTrip,
-  isReportOpen = false
+  isReportOpen = false,
+  presetCategoryFilter,
+  onPresetCategoryFilterApplied
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -223,7 +230,34 @@ export const MapView: React.FC<MapViewProps> = ({
     PublicationService.isFounder(currentUserEmail, authUser || user));
   const effectiveMode: 'USER' | 'FOUNDER' = (mode === 'FOUNDER' && isFounderAuthorized) ? 'FOUNDER' : 'USER';
 
-  const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications'>('all');
+  const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde'>('all');
+  // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
+  const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat: number; lng: number }>>([]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/directory?cityId=${encodeURIComponent(selectedCity.id)}`)
+      .then(r => r.json())
+      .then(d => {
+        if (!alive) return;
+        const entries = Array.isArray(d?.entries) ? d.entries : [];
+        const list = entries
+          .filter((e: any) => e.category === 'pharmacie' && e.onDuty && (!e.dutyUntil || e.dutyUntil >= new Date().toISOString().slice(0, 10)) && typeof e.lat === 'number' && typeof e.lng === 'number')
+          .map((e: any) => ({ id: e.id, name: e.name, phone: e.phone || '', address: e.address || '', lat: e.lat, lng: e.lng }));
+        setDutyPharmacies(list);
+      })
+      .catch(() => { if (alive) setDutyPharmacies([]); });
+    return () => { alive = false; };
+  }, [selectedCity.id]);
+
+  // Demande externe (depuis la page « Pharmacie de garde » de Services & Dépannage) d'activer ce filtre.
+  useEffect(() => {
+    if (presetCategoryFilter) {
+      setActiveFilter(presetCategoryFilter);
+      onPresetCategoryFilterApplied?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetCategoryFilter]);
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
   const [selectedPublication, setSelectedPublication] = useState<CitizenPublication | null>(null);
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
@@ -692,6 +726,32 @@ export const MapView: React.FC<MapViewProps> = ({
 
     const group = markersGroupRef.current;
     group.clearLayers();
+
+    // FILTRE SPÉCIAL « Pharmacies de garde » : on masque tout le reste de la carte et on n'affiche que ces pharmacies.
+    if (activeFilter === 'pharmacie_garde') {
+      dutyPharmacies.forEach((ph) => {
+        const customHtml = `
+          <div style="
+            display: flex; align-items: center; justify-content: center;
+            width: 40px; height: 40px; border-radius: 50%;
+            background: #0A0A0A; border: 3px solid #D4AF37;
+            box-shadow: 0 0 14px rgba(212,175,55,0.65);
+          ">
+            <span style="font-size: 18px;">💊</span>
+          </div>
+        `;
+        const icon = L.divIcon({ html: customHtml, className: 'custom-map-marker-pharmacy', iconSize: [40, 40], iconAnchor: [20, 20] });
+        const marker = L.marker([ph.lat, ph.lng], { icon }).addTo(group);
+        marker.bindPopup(`
+          <div style="font-family: system-ui, sans-serif; min-width: 160px;">
+            <p style="margin:0 0 4px;font-weight:800;">💊 ${escapeHtml(ph.name)}</p>
+            ${ph.address ? `<p style="margin:0 0 4px;font-size:12px;opacity:.8;">${escapeHtml(ph.address)}</p>` : ''}
+            ${ph.phone ? `<p style="margin:0;font-size:13px;"><a href="tel:${escapeHtml(ph.phone)}" style="color:#A98720;font-weight:700;text-decoration:none;">📞 ${escapeHtml(ph.phone)}</a></p>` : ''}
+          </div>
+        `);
+      });
+      return;
+    }
 
     // 1. CLUSTERS D'INTELLIGENCE
     if (viewMode === 'situations' && isModuleActive('map_situations_ai')) {
@@ -1254,7 +1314,7 @@ export const MapView: React.FC<MapViewProps> = ({
       circle.on('click', handleTerritoryClick);
     });
 
-  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords, closedLocalIds, sosRefreshTick, activeTrip]);
+  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords, closedLocalIds, sosRefreshTick, activeTrip, dutyPharmacies]);
 
   // Fondateur : clôturer directement depuis la carte (SOS, publication, incident), sans passer par le tableau Fondateur
   const handleFounderClose = async (kind: 'sos' | 'publication' | 'incident', id: string) => {
