@@ -665,6 +665,12 @@ function MainAppContent() {
 
   // Focus synchronisé Publications Citoyennes <-> Carte
   const [focusedMapLocation, setFocusedMapLocation] = useState<CitizenPublicationLocation | null>(null);
+  // Demande venue de « Services & Dépannage » : afficher directement le filtre « Pharmacies de garde » sur la carte.
+  const [mapPresetCategoryFilter, setMapPresetCategoryFilter] = useState<'pharmacie_garde' | null>(null);
+  const requestMapPharmacyDutyFilter = () => {
+    setMapPresetCategoryFilter('pharmacie_garde');
+    changeTab('map');
+  };
   const [focusedPublicationId, setFocusedPublicationId] = useState<string | null>(null);
   const [autoOpenComments, setAutoOpenComments] = useState<boolean>(false);
   const [publicationsInitialFilter, setPublicationsInitialFilter] = useState<'ALL' | 'PHOTOS' | 'VIDEOS' | 'SAVED' | 'EMERGENCIES' | 'EXPIRED'>('ALL');
@@ -2211,6 +2217,8 @@ function MainAppContent() {
                     isActive={true}
                     onOpenMyTrip={() => changeView('trip-protection')}
                     isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
+                    presetCategoryFilter={mapPresetCategoryFilter}
+                    onPresetCategoryFilterApplied={() => setMapPresetCategoryFilter(null)}
                   />
                 </ErrorBoundary>
               ) : undefined}
@@ -2506,6 +2514,8 @@ function MainAppContent() {
                 onBack={navigateBack}
                 user={user}
                 onOpenWallet={() => changeView('wallet')}
+                selectedCity={selectedCity}
+                onViewPharmacyDutyOnMap={requestMapPharmacyDutyFilter}
               />
             </ModuleStatusGuard>
           </ViewScrollContainer>
@@ -2865,6 +2875,8 @@ function MainAppContent() {
                 isActive={!isFounderActiveInPc && activeTab === 'map' && secondaryView === 'none'}
                 isReportOpen={Boolean(isReportOpen || isFounderReportChoiceOpen || isSovereignReportOpen)}
                 onOpenMyTrip={() => changeView('trip-protection')}
+                presetCategoryFilter={mapPresetCategoryFilter}
+                onPresetCategoryFilterApplied={() => setMapPresetCategoryFilter(null)}
               />
             </ModuleStatusGuard>
           )}

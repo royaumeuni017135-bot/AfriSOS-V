@@ -68,22 +68,29 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
 import { PartnerSpaceView } from '../Partner/PartnerSpaceView';
+import { CityPreset } from '../../types';
+import { DirectoryEntry, isOnDutyNow } from '../../shared/directory';
 
 interface ServicesViewProps {
   onBack: () => void;
   user: any;
   onOpenWallet?: () => void;
+  /** Ville courante : nécessaire pour afficher les pharmacies de garde de « Pharmacie de garde ». */
+  selectedCity?: CityPreset;
+  /** Va sur la carte avec le filtre « Pharmacies de garde » déjà activé. */
+  onViewPharmacyDutyOnMap?: () => void;
 }
 
-type ViewState = 
-  | 'CATEGORIES' 
+type ViewState =
+  | 'CATEGORIES'
   | 'DESCRIPTION'
-  | 'MATCHES' 
-  | 'RECAP' 
-  | 'SEARCHING' 
-  | 'TRACKING' 
-  | 'EVALUATION' 
-  | 'HISTORY';
+  | 'MATCHES'
+  | 'RECAP'
+  | 'SEARCHING'
+  | 'TRACKING'
+  | 'EVALUATION'
+  | 'HISTORY'
+  | 'PHARMACY_DUTY';
 
 // Estimated base pricing map in XOF for service categories
 const ESTIMATED_PRICES: Record<string, number> = {
@@ -104,7 +111,21 @@ const ESTIMATED_PRICES: Record<string, number> = {
   PLUMBER: 5000,
 };
 
-export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpenWallet }) => {
+export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpenWallet, selectedCity, onViewPharmacyDutyOnMap }) => {
+  // « Pharmacie de garde » : liste chargée depuis l'annuaire du Fondateur, indépendante du circuit prestataires.
+  const [dutyPharmacies, setDutyPharmacies] = useState<DirectoryEntry[]>([]);
+  const [dutyPharmaciesLoaded, setDutyPharmaciesLoaded] = useState(false);
+  useEffect(() => {
+    if (!selectedCity?.id) return;
+    let alive = true;
+    setDutyPharmaciesLoaded(false);
+    fetch(`/api/directory?cityId=${encodeURIComponent(selectedCity.id)}`)
+      .then(r => r.json())
+      .then(d => { if (alive) setDutyPharmacies(Array.isArray(d?.entries) ? d.entries.filter((e: DirectoryEntry) => e.category === 'pharmacie') : []); })
+      .catch(() => { if (alive) setDutyPharmacies([]); })
+      .finally(() => { if (alive) setDutyPharmaciesLoaded(true); });
+    return () => { alive = false; };
+  }, [selectedCity?.id]);
   const { isModuleVisible } = useModuleRegistry();
   const showWallet = isModuleVisible('wallet');
   // Sub-feature hooks
@@ -564,6 +585,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     else if (viewState === 'RECAP') setViewState('MATCHES');
     else if (viewState === 'MATCHES') setViewState('DESCRIPTION');
     else if (viewState === 'DESCRIPTION') setViewState('CATEGORIES');
+    else if (viewState === 'PHARMACY_DUTY') setViewState('CATEGORIES');
     else onBack();
   };
 
@@ -606,6 +628,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
           viewState === 'SEARCHING' ? 'Recherche en cours...' :
           viewState === 'TRACKING' ? 'Suivi en Temps Réel' :
           viewState === 'EVALUATION' ? 'Évaluer la Prestation' :
+          viewState === 'PHARMACY_DUTY' ? 'Pharmacie de garde' :
           'Historique des Demandes'
         }
         subtitle={
@@ -616,6 +639,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
           viewState === 'SEARCHING' ? 'Mise en relation sécurisée' :
           viewState === 'TRACKING' ? `Réf: ${activeRequest?.requestId || 'SOS'}` :
           viewState === 'EVALUATION' ? 'Service terminé avec succès' :
+          viewState === 'PHARMACY_DUTY' ? 'Ouvertes maintenant, près de vous' :
           'Vos demandes passées'
         }
         icon={Wrench}
@@ -688,6 +712,25 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37]"
               />
             </div>
+
+            {/* Pharmacie de garde : toujours visible, informationnel (pas de demande de prestataire) */}
+            <button
+              type="button"
+              data-testid="services-pharmacy-duty-card"
+              onClick={() => setViewState('PHARMACY_DUTY')}
+              className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/40 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0 text-base">
+                  💊
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-black block">Pharmacie de garde</span>
+                  <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block">Les pharmacies ouvertes cette nuit, à jour</span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            </button>
 
             {/* Espace prestataire : candidature ou tableau de bord */}
             <button
@@ -795,6 +838,59 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* ------------------- PHARMACIE DE GARDE (informationnel, visible par tous) ------------------- */}
+        {viewState === 'PHARMACY_DUTY' && (
+          <div className="space-y-3 animate-in fade-in duration-200">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-[#D4AF37]/15 to-transparent border border-[#D4AF37]/40">
+              <p className="text-xs font-bold">💊 Pharmacies ouvertes de garde</p>
+              <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] mt-1">Liste tenue à jour par l'équipe AfriSOS. Appelez avant de vous déplacer.</p>
+            </div>
+
+            {onViewPharmacyDutyOnMap && (
+              <button
+                type="button"
+                data-testid="pharmacy-duty-view-on-map"
+                onClick={onViewPharmacyDutyOnMap}
+                className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2 active:scale-[0.99] transition-transform cursor-pointer"
+              >
+                <MapPin className="w-4 h-4" /> Voir sur la carte
+              </button>
+            )}
+
+            {!dutyPharmaciesLoaded && (
+              <p className="text-center text-[11px] text-[#B8B3A5] light:text-[#756F66] py-6">Chargement…</p>
+            )}
+
+            {dutyPharmaciesLoaded && dutyPharmacies.filter(e => isOnDutyNow(e)).length === 0 && (
+              <div className="p-4 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] text-center">
+                <p className="text-xs font-bold">Bientôt disponible</p>
+                <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66] mt-1">Aucune pharmacie de garde renseignée pour l'instant dans votre ville.</p>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {dutyPharmacies.filter(e => isOnDutyNow(e)).map(ph => (
+                <div key={ph.id} className="p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#181818] light:border-[#D8D0C2] flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] flex items-center justify-center shrink-0 text-base">💊</div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-black truncate">{ph.name}</p>
+                    {ph.address && <p className="text-[10.5px] text-[#B8B3A5] light:text-[#756F66] truncate">{ph.address}</p>}
+                  </div>
+                  {ph.phone && (
+                    <a
+                      href={`tel:${ph.phone}`}
+                      className="shrink-0 w-10 h-10 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/40 flex items-center justify-center text-[#D4AF37]"
+                      title={`Appeler ${ph.name}`}
+                    >
+                      <Phone className="w-4 h-4" />
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

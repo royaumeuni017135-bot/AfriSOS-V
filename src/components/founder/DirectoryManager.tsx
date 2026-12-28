@@ -6,7 +6,7 @@ import { InfoBubble } from '../ui/InfoBubble';
 
 const EMPTY = {
   id: '', cityId: 'abidjan', category: 'pharmacie', name: '', description: '', phone: '', address: '', hours: '',
-  open24h: false, onDuty: false, dutyUntil: '', active: true, order: 0,
+  open24h: false, onDuty: false, dutyUntil: '', active: true, order: 0, lat: '', lng: '',
 };
 type Form = typeof EMPTY;
 
@@ -48,7 +48,10 @@ export default function DirectoryManager() {
 
   const save = async () => {
     setBusy(true); setMsg(null);
-    const d = await ServiceRequestService.authedCall('/api/admin/directory', { method: 'POST', body: { entry: form } });
+    const latNum = form.lat !== '' && !Number.isNaN(Number(form.lat)) ? Number(form.lat) : undefined;
+    const lngNum = form.lng !== '' && !Number.isNaN(Number(form.lng)) ? Number(form.lng) : undefined;
+    const entry = { ...form, lat: latNum, lng: lngNum };
+    const d = await ServiceRequestService.authedCall('/api/admin/directory', { method: 'POST', body: { entry } });
     setBusy(false);
     if (d?.success) { setMsg(form.id ? 'Fiche modifiée.' : 'Fiche ajoutée.'); setForm({ ...EMPTY, cityId: form.cityId }); await load(); }
     else setMsg(d?.error || 'Échec.');
@@ -180,6 +183,15 @@ export default function DirectoryManager() {
         <label className="block space-y-1">Adresse
           <input className={inputCls} value={form.address} maxLength={160} onChange={e => set('address', e.target.value)} />
         </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1">Latitude (facultatif, pour la carte)
+            <input data-testid="dir-lat" className={inputCls} value={form.lat} inputMode="decimal" onChange={e => set('lat', e.target.value)} placeholder="Ex : 5.3599" />
+          </label>
+          <label className="space-y-1">Longitude (facultatif, pour la carte)
+            <input data-testid="dir-lng" className={inputCls} value={form.lng} inputMode="decimal" onChange={e => set('lng', e.target.value)} placeholder="Ex : -4.0083" />
+          </label>
+        </div>
+        <p className="opacity-60 text-[10.5px] -mt-1">Sans ces 2 champs, la fiche n'apparaît pas sur la carte (seulement dans la liste « Explorer »). Pour les trouver : ouvre la carte, place-toi sur la pharmacie, et note les coordonnées affichées (ou utilise Google Maps : clic droit sur le lieu → les chiffres copiés sont lat, lng).</p>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.open24h} onChange={e => set('open24h', e.target.checked)} />Ouvert 24h/24</label>
           <label className="flex items-center gap-1.5"><input data-testid="dir-duty" type="checkbox" checked={form.onDuty} onChange={e => set('onDuty', e.target.checked)} />De garde</label>
@@ -210,10 +222,10 @@ export default function DirectoryManager() {
           <div key={e.id} className={`rounded-xl border border-white/10 p-3 flex items-center gap-3 ${e.active ? '' : 'opacity-50'}`}>
             <span className="text-xl">{categoryOf(e.category)?.icon || '📍'}</span>
             <div className="min-w-0 flex-1">
-              <p className="font-bold truncate">{e.name}{isOnDutyNow(e) && <span className="ml-1 text-[10px] text-emerald-400">de garde</span>}</p>
+              <p className="font-bold truncate">{e.name}{isOnDutyNow(e) && <span className="ml-1 text-[10px] text-emerald-400">de garde</span>}{typeof e.lat === 'number' && typeof e.lng === 'number' && <span className="ml-1 text-[10px] text-[#D4AF37]">📍 carte</span>}</p>
               <p className="text-[10px] opacity-70 truncate">{cityName(e.cityId)} · {categoryOf(e.category)?.label} · {e.phone || 'sans numéro'}</p>
             </div>
-            <button type="button" onClick={() => setForm({ ...EMPTY, ...e } as Form)} className="px-2 py-1 rounded-lg border border-white/15">Modifier</button>
+            <button type="button" onClick={() => setForm({ ...EMPTY, ...e, lat: typeof e.lat === 'number' ? String(e.lat) : '', lng: typeof e.lng === 'number' ? String(e.lng) : '' } as Form)} className="px-2 py-1 rounded-lg border border-white/15">Modifier</button>
             <button type="button" onClick={() => toggle(e)} className="px-2 py-1 rounded-lg border border-white/15">{e.active ? 'Masquer' : 'Afficher'}</button>
             <button type="button" onClick={() => remove(e)} className="px-2 py-1 rounded-lg border border-red-500/40 text-red-400">Suppr.</button>
           </div>

@@ -73,7 +73,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
       // Champs publics seulement (jamais l'identifiant de celui qui a modifié la fiche).
       const entries = snap.docs.map((d: any) => {
         const e = d.data();
-        return { id: d.id, cityId: e.cityId, category: e.category, kind: e.kind, name: e.name, description: e.description || "", phone: e.phone || "", address: e.address || "", hours: e.hours || "", open24h: e.open24h === true, onDuty: e.onDuty === true, dutyUntil: e.dutyUntil || "", active: e.active !== false, order: e.order || 0 };
+        return { id: d.id, cityId: e.cityId, category: e.category, kind: e.kind, name: e.name, description: e.description || "", phone: e.phone || "", address: e.address || "", hours: e.hours || "", open24h: e.open24h === true, onDuty: e.onDuty === true, dutyUntil: e.dutyUntil || "", active: e.active !== false, order: e.order || 0, ...(typeof e.lat === "number" && typeof e.lng === "number" ? { lat: e.lat, lng: e.lng } : {}) };
       }).filter((e: any) => e.active !== false)
         .sort((a: any, b: any) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
       res.set("Cache-Control", "public, max-age=60");
