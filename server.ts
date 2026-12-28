@@ -125,6 +125,7 @@ import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
+import { runPharmacyAutoFetch, checkPharmacyDutyCoverage } from "./server/directory/pharmacyAutoFetch";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
 
 // Load environment variables
@@ -5485,6 +5486,31 @@ async function startServer() {
   registerEnvVaultRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth, sendAlerts: sendFounderIntrusionAlerts });
   registerGamificationRoutes(app, gamificationDeps);
   registerDirectoryRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });
+
+  // Pharmacies de garde : récupération automatique quotidienne depuis des sources publiques,
+  // avec repli (notification insistante au Fondateur) si ça échoue — jamais de donnée inventée.
+  const pharmacyAutoFetchDeps = {
+    getAdminDb: () => adminDb,
+    notifyFounder: (title: string, body: string, data?: any) =>
+      sendFounderPushNotification(title, body, { type: data?.type || "SYSTEM", ...data }),
+  };
+  // Désactivé par défaut : à activer exprès avec PHARMACY_AUTO_FETCH=true sur Render (site de test d'abord).
+  // Test et Production partagent la même base : sans cette porte, un site de test écraserait la liste réelle.
+  if (!isBackgroundJobsDisabled && process.env.PHARMACY_AUTO_FETCH === "true") {
+    cron.schedule("30 4 * * *", () => {
+      void runPharmacyAutoFetch(pharmacyAutoFetchDeps).catch((e: any) =>
+        console.warn("[Pharmacies de garde] récupération auto :", e?.message || e)
+      );
+    });
+    // Rappel insistant deux fois par jour tant qu'aucune liste valide n'est affichée aux citoyens.
+    cron.schedule("0 7,18 * * *", () => {
+      void checkPharmacyDutyCoverage(pharmacyAutoFetchDeps).catch((e: any) =>
+        console.warn("[Pharmacies de garde] vérification couverture :", e?.message || e)
+      );
+    });
+  } else {
+    console.log("[Pharmacies de garde] Récupération automatique désactivée (PHARMACY_AUTO_FETCH n'est pas à true, ou tâches de fond coupées).");
+  }
   registerPartnerChoiceRoutes(app, {
     getAdminDb: () => adminDb,
     authenticateFirebaseRequest,

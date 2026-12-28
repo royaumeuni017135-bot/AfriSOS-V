@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { CITY_PRESETS } from '../../data/locations';
 import { DIRECTORY_CATEGORIES, DirectoryEntry, categoryOf, isOnDutyNow, parseBulkLines, dutyReminder } from '../../shared/directory';
+import { InfoBubble } from '../ui/InfoBubble';
 
 const EMPTY = {
   id: '', cityId: 'abidjan', category: 'pharmacie', name: '', description: '', phone: '', address: '', hours: '',
-  open24h: false, onDuty: false, dutyUntil: '', active: true, order: 0,
+  open24h: false, onDuty: false, dutyUntil: '', active: true, order: 0, lat: '', lng: '',
 };
 type Form = typeof EMPTY;
 
@@ -23,6 +24,13 @@ export default function DirectoryManager() {
   const [bulkOpen, setBulkOpen] = useState(false);
   const bulkRows = useMemo(() => parseBulkLines(bulk.text), [bulk.text]);
   const reminder = useMemo(() => dutyReminder(entries), [entries]);
+  const [autoStatus, setAutoStatus] = useState<{ lastSuccessAt?: string; lastSource?: string; lastRowsFound?: number; lastFailureAt?: string; lastError?: string } | null>(null);
+
+  const loadAutoStatus = async () => {
+    const d = await ServiceRequestService.authedCall('/api/admin/directory/pharmacy-auto-status');
+    if (d?.success) setAutoStatus(d.status || null);
+  };
+  useEffect(() => { void loadAutoStatus(); }, []);
 
   const runBulk = async () => {
     setBusy(true); setBulkMsg(null);
@@ -40,7 +48,10 @@ export default function DirectoryManager() {
 
   const save = async () => {
     setBusy(true); setMsg(null);
-    const d = await ServiceRequestService.authedCall('/api/admin/directory', { method: 'POST', body: { entry: form } });
+    const latNum = form.lat !== '' && !Number.isNaN(Number(form.lat)) ? Number(form.lat) : undefined;
+    const lngNum = form.lng !== '' && !Number.isNaN(Number(form.lng)) ? Number(form.lng) : undefined;
+    const entry = { ...form, lat: latNum, lng: lngNum };
+    const d = await ServiceRequestService.authedCall('/api/admin/directory', { method: 'POST', body: { entry } });
     setBusy(false);
     if (d?.success) { setMsg(form.id ? 'Fiche modifiée.' : 'Fiche ajoutée.'); setForm({ ...EMPTY, cityId: form.cityId }); await load(); }
     else setMsg(d?.error || 'Échec.');
@@ -61,8 +72,47 @@ export default function DirectoryManager() {
   const cityName = (id: string) => CITY_PRESETS.find(c => c.id === id)?.name || id;
   const set = (k: keyof Form, v: any) => setForm(f => ({ ...f, [k]: v }));
 
+  const autoStatusText = (() => {
+    if (!autoStatus) return null;
+    if (autoStatus.lastSuccessAt) {
+      const d = new Date(autoStatus.lastSuccessAt);
+      const sameDay = d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+      if (sameDay) return { ok: true, text: `✅ Récupération automatique réussie aujourd'hui (${autoStatus.lastRowsFound ?? '?'} pharmacies, source : ${autoStatus.lastSource || '?'}).` };
+    }
+    if (autoStatus.lastFailureAt) {
+      const d = new Date(autoStatus.lastFailureAt);
+      const sameDay = d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+      if (sameDay) return { ok: false, text: `⚠️ La récupération automatique a échoué aujourd'hui. ${autoStatus.lastError ? `(${autoStatus.lastError})` : ''} Utilise la saisie rapide ci-dessous.` };
+    }
+    return { ok: false, text: "ℹ️ Aucune récupération automatique n'a encore eu lieu aujourd'hui (elle passe chaque nuit vers 4h30)." };
+  })();
+
   return (
     <div data-testid="directory-manager" className="space-y-4 text-xs">
+      {autoStatusText && (
+        <div data-testid="pharmacy-auto-status" className={`rounded-2xl border p-3 flex items-start justify-between gap-2 ${autoStatusText.ok ? 'border-emerald-400/40 bg-emerald-400/10' : 'border-amber-400/40 bg-amber-400/10'}`}>
+          <span className="flex-1">{autoStatusText.text}</span>
+          <InfoBubble variant="pill" label="Notice" title="Mettre à jour les pharmacies de garde à la main" long testId="pharmacy-notice">
+            <p>Cette notice sert si la récupération automatique n'a pas marché aujourd'hui (bandeau orange ci-dessus), pour toi ou pour une personne de confiance à qui tu délègues la mise à jour.</p>
+            <p><strong>1. Où trouver la liste du jour</strong></p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>annuaireci.com/pharmacies-de-garde/abidjan/</li>
+              <li>business.abidjan.net/pharmacies-de-garde</li>
+              <li>Ou la liste de l'Ordre National des Pharmaciens de Côte d'Ivoire si tu l'as.</li>
+            </ul>
+            <p><strong>2. Comment la saisir ici, en un seul coup</strong></p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>Ouvre le panneau « 📋 Ajouter plusieurs fiches d'un coup » juste en dessous.</li>
+              <li>Choisis Ville = Abidjan (ou la commune), Catégorie = Pharmacie.</li>
+              <li>Colle une pharmacie par ligne : <em>Nom ; téléphone ; adresse</em> — par exemple « Pharmacie Belle Cité ; 05 44 29 29 69 ; Abobo, quartier BC ».</li>
+              <li>Coche « De garde cette semaine », choisis la date de fin, coche « Retirer la garde des autres de cette liste ».</li>
+              <li>Clique sur « Enregistrer ». C'est immédiatement visible pour les citoyens.</li>
+            </ul>
+            <p><strong>3. Ce qui se passe automatiquement</strong></p>
+            <p>Chaque nuit vers 4h30, l'application réessaie toute seule. Si ça échoue encore, tu reçois une notification, et un deuxième contrôle a lieu à 7h et 18h tant qu'aucune liste n'est visible aux citoyens.</p>
+          </InfoBubble>
+        </div>
+      )}
       {reminder && (
         <div data-testid="duty-reminder" className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-3 flex items-start gap-2">
           <span>⏰</span>
@@ -133,6 +183,15 @@ export default function DirectoryManager() {
         <label className="block space-y-1">Adresse
           <input className={inputCls} value={form.address} maxLength={160} onChange={e => set('address', e.target.value)} />
         </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1">Latitude (facultatif, pour la carte)
+            <input data-testid="dir-lat" className={inputCls} value={form.lat} inputMode="decimal" onChange={e => set('lat', e.target.value)} placeholder="Ex : 5.3599" />
+          </label>
+          <label className="space-y-1">Longitude (facultatif, pour la carte)
+            <input data-testid="dir-lng" className={inputCls} value={form.lng} inputMode="decimal" onChange={e => set('lng', e.target.value)} placeholder="Ex : -4.0083" />
+          </label>
+        </div>
+        <p className="opacity-60 text-[10.5px] -mt-1">Sans ces 2 champs, la fiche n'apparaît pas sur la carte (seulement dans la liste « Explorer »). Pour les trouver : ouvre la carte, place-toi sur la pharmacie, et note les coordonnées affichées (ou utilise Google Maps : clic droit sur le lieu → les chiffres copiés sont lat, lng).</p>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.open24h} onChange={e => set('open24h', e.target.checked)} />Ouvert 24h/24</label>
           <label className="flex items-center gap-1.5"><input data-testid="dir-duty" type="checkbox" checked={form.onDuty} onChange={e => set('onDuty', e.target.checked)} />De garde</label>
@@ -163,10 +222,10 @@ export default function DirectoryManager() {
           <div key={e.id} className={`rounded-xl border border-white/10 p-3 flex items-center gap-3 ${e.active ? '' : 'opacity-50'}`}>
             <span className="text-xl">{categoryOf(e.category)?.icon || '📍'}</span>
             <div className="min-w-0 flex-1">
-              <p className="font-bold truncate">{e.name}{isOnDutyNow(e) && <span className="ml-1 text-[10px] text-emerald-400">de garde</span>}</p>
+              <p className="font-bold truncate">{e.name}{isOnDutyNow(e) && <span className="ml-1 text-[10px] text-emerald-400">de garde</span>}{typeof e.lat === 'number' && typeof e.lng === 'number' && <span className="ml-1 text-[10px] text-[#D4AF37]">📍 carte</span>}</p>
               <p className="text-[10px] opacity-70 truncate">{cityName(e.cityId)} · {categoryOf(e.category)?.label} · {e.phone || 'sans numéro'}</p>
             </div>
-            <button type="button" onClick={() => setForm({ ...EMPTY, ...e } as Form)} className="px-2 py-1 rounded-lg border border-white/15">Modifier</button>
+            <button type="button" onClick={() => setForm({ ...EMPTY, ...e, lat: typeof e.lat === 'number' ? String(e.lat) : '', lng: typeof e.lng === 'number' ? String(e.lng) : '' } as Form)} className="px-2 py-1 rounded-lg border border-white/15">Modifier</button>
             <button type="button" onClick={() => toggle(e)} className="px-2 py-1 rounded-lg border border-white/15">{e.active ? 'Masquer' : 'Afficher'}</button>
             <button type="button" onClick={() => remove(e)} className="px-2 py-1 rounded-lg border border-red-500/40 text-red-400">Suppr.</button>
           </div>
