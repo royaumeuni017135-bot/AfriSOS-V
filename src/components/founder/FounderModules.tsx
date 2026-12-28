@@ -20,7 +20,8 @@ import {
   Rocket,
   Cpu,
   ShieldAlert,
-  Music
+  Music,
+  Search
 } from 'lucide-react';
 import {
   FOUNDER_MODULES,
@@ -67,6 +68,9 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   const [bottomBarStyle] = useFounderBottomBarStyle();
   const isDockedBar = bottomBarStyle === 'docked';
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+  // Loupe : recherche rapide dans « Tous les Modules » (nom, description, identifiant), sans tenir compte des accents.
+  const [moduleSearchOpen, setModuleSearchOpen] = useState(false);
+  const [moduleQuery, setModuleQuery] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'governance' | 'security' | 'territory' | 'support' | 'finance'>('all');
   const [sortBy, setSortBy] = useState<'priority' | 'alpha'>('priority');
@@ -160,11 +164,14 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   );
 
   const filteredModules = useMemo(() => {
+    const fold = (t: string) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const q = fold(moduleQuery.trim());
     return sortedAllModules.filter(item => {
+      if (q && !fold(`${item.label} ${item.desc} ${item.id}`).includes(q)) return false;
       if (selectedCategory === 'all') return true;
       return getModulePoleId(item) === selectedCategory;
     });
-  }, [sortedAllModules, selectedCategory]);
+  }, [sortedAllModules, selectedCategory, moduleQuery]);
 
   // Liste classée par familles (pôles) quand « Tous » est choisi ; un seul bloc sans titre pour un filtre précis.
   const drawerGroups = useMemo(() => {
@@ -707,6 +714,18 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                   </div>
                 )}
 
+                {/* Loupe : recherche rapide d'un module */}
+                <button
+                  type="button"
+                  onClick={() => { setModuleSearchOpen((o) => { if (o) setModuleQuery(''); return !o; }); }}
+                  data-testid="founder-modules-search-btn"
+                  aria-label="Chercher un module"
+                  aria-pressed={moduleSearchOpen}
+                  className={`w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer transition-all ${moduleSearchOpen ? 'bg-[#D4AF37] border-[#D4AF37] text-black' : 'bg-white dark:bg-gray-900 border-[#E2DCD2] dark:border-gray-800 text-[#8A6A12] dark:text-[#D4AF37]'}`}
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+
                 {/* Bouton Tri rapide Priorité / A-Z */}
                 <button
                   type="button"
@@ -734,6 +753,29 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             {/* =================================================================== */}
             {drawerViewMode === 'list' && (
               <>
+                {moduleSearchOpen && (
+                  <div className="relative shrink-0">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37] pointer-events-none" />
+                    <input
+                      type="search"
+                      autoFocus
+                      value={moduleQuery}
+                      onChange={(e) => setModuleQuery(e.target.value)}
+                      placeholder="Chercher un module… (ex : pharmacie, finance)"
+                      data-testid="founder-modules-search-input"
+                      className="w-full min-h-[44px] pl-9 pr-9 rounded-xl border border-[#D4AF37]/50 bg-white dark:bg-gray-900 text-[#171513] dark:text-white text-sm outline-none focus:border-[#D4AF37]"
+                    />
+                    {moduleQuery && (
+                      <button type="button" onClick={() => setModuleQuery('')} aria-label="Effacer la recherche" className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#57524D] dark:text-gray-400 cursor-pointer">
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                )}
+                {moduleQuery.trim() && filteredModules.length === 0 && (
+                  <p className="text-sm text-[#57524D] dark:text-gray-400 px-1 shrink-0" data-testid="founder-modules-search-empty">Aucun module ne correspond à « {moduleQuery.trim()} ».</p>
+                )}
+
                 {/* Category Filter Chips for Drawer */}
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 shrink-0">
                   <button
