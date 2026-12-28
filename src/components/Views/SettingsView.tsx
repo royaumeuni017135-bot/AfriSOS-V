@@ -64,6 +64,7 @@ import { db } from '../../config/firebase';
 import { IncidentRepository } from '../../repositories/IncidentRepository';
 import { useAuth } from '../../context/AuthContext';
 import { PushNotificationService, PushStatus } from '../../services/PushNotificationService';
+import { MyDevicesList } from '../shared/MyDevicesList';
 import { APP_VERSION, BUILD_TIME } from '../../config/appVersion';
 import { useAppVersion } from '../../hooks/useAppVersion';
 import { isSupremeFounder, useSupremeFounderClaim } from '../../config/founder';
@@ -1542,6 +1543,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </>
                   )}
                 </div>
+              </div>
+
+              <div className="py-2.5 border-b border-gray-800/40 light:border-[#E5E0D5]/40 space-y-2" data-testid="settings-my-devices">
+                <p className="font-semibold text-gray-200 light:text-[#171513] flex items-center gap-1.5">
+                  <Smartphone className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Mes appareils connectés</span>
+                </p>
+                <MyDevicesList />
               </div>
 
               {!offlineOff && (

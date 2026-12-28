@@ -14,6 +14,7 @@ import { getReduceMotion, setReduceMotion } from '../../utils/reduceMotion';
 import { PushNotificationService, type PushStatus } from '../../services/PushNotificationService';
 import { subscribeToContactSettings, type AppContactSettings } from '../../services/contactConfigService';
 import { useFounderBottomBarStyle } from '../../utils/founderNavStyle';
+import { MyDevicesList } from '../shared/MyDevicesList';
 
 // Mêmes polices, mêmes noms et mêmes exemples que dans les Paramètres de l'application normale.
 const FONT_OPTIONS: { id: FontFamily; label: string; sample: string }[] = [
@@ -40,21 +41,52 @@ function applyFontFamily(font: FontFamily) {
   saveFontFamily(font);
 }
 
-/** Section repliable : tout le panneau reste rangé, une section ouverte à la fois n'est pas imposée. */
-const Section: React.FC<{ id: string; title: string; icon: React.ReactNode; openId: string | null; onToggle: (id: string) => void; children: React.ReactNode }> = ({ id, title, icon, openId, onToggle, children }) => {
+/** Interrupteur (remplace les petits boutons « Activé / Coupé ») : plus clair et plus facile à toucher. */
+const Toggle: React.FC<{ on: boolean; onChange: () => void; disabled?: boolean; label: string; testId?: string }> = ({ on, onChange, disabled, label, testId }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={on}
+    aria-label={label}
+    disabled={disabled}
+    onClick={onChange}
+    data-testid={testId}
+    className={`relative shrink-0 w-12 h-7 rounded-full transition-colors cursor-pointer disabled:opacity-50 ${on ? 'bg-[#D4AF37]' : 'bg-white/15'}`}
+  >
+    <span className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
+  </button>
+);
+
+/** Ligne « texte à gauche, réglage à droite ». */
+const Row: React.FC<{ title: string; hint?: string; children: React.ReactNode }> = ({ title, hint, children }) => (
+  <div className="flex items-center justify-between gap-3 py-2.5 min-h-[48px]">
+    <div className="min-w-0">
+      <p className="text-[13px] font-semibold text-gray-100">{title}</p>
+      {hint && <p className="text-[11px] text-gray-400 leading-snug">{hint}</p>}
+    </div>
+    {children}
+  </div>
+);
+
+/** Section repliable : une carte avec une pastille dorée pour l'icône, un résumé, et le contenu en dessous. */
+const Section: React.FC<{ id: string; title: string; hint?: string; icon: React.ReactNode; openId: string | null; onToggle: (id: string) => void; children: React.ReactNode }> = ({ id, title, hint, icon, openId, onToggle, children }) => {
   const open = openId === id;
   return (
-    <section data-testid={`founder-settings-section-${id}`} className="rounded-xl border border-white/10 bg-white/[0.03]">
+    <section data-testid={`founder-settings-section-${id}`} className={`rounded-2xl border transition-colors ${open ? 'border-[#D4AF37]/40 bg-white/[0.05]' : 'border-white/10 bg-white/[0.03]'}`}>
       <button
         type="button"
         onClick={() => onToggle(id)}
         aria-expanded={open}
-        className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 cursor-pointer"
+        className="w-full min-h-[56px] flex items-center gap-3 px-3 py-2.5 cursor-pointer text-left"
       >
-        <span className="flex items-center gap-2 text-[13px] font-bold" style={{ color: '#D4AF37' }}>{icon}{title}</span>
-        <ChevronDown className={`w-4 h-4 text-gray-300 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <span className="shrink-0 w-9 h-9 rounded-xl bg-[#D4AF37]/15 text-[#D4AF37] flex items-center justify-center">{icon}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-bold text-white">{title}</span>
+          {hint && <span className="block text-[11px] text-gray-400 truncate">{hint}</span>}
+        </span>
+        <ChevronDown className={`w-4 h-4 shrink-0 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
-      {open && <div className="px-3 pb-3 space-y-2">{children}</div>}
+      {open && <div className="px-3.5 pb-3.5 pt-1 space-y-2 border-t border-white/10">{children}</div>}
     </section>
   );
 };
@@ -327,29 +359,36 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
   return createPortal(
     <div
       data-testid="founder-settings-panel"
-      className="fixed inset-0 z-[10000] flex items-start sm:items-center justify-center p-4 bg-black/92 backdrop-blur-lg"
+      className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center sm:p-4 bg-black/92 backdrop-blur-lg"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm mt-14 sm:mt-0 max-h-[85vh] overflow-y-auto rounded-2xl bg-[#0A0A0A] border border-[#D4AF37]/40 p-5 space-y-4 text-white shadow-[0_26px_90px_rgba(0,0,0,0.96)]"
+        className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0A0A0A] border border-[#D4AF37]/30 px-4 pb-6 text-white shadow-[0_26px_90px_rgba(0,0,0,0.96)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-black uppercase tracking-wider text-[#D4AF37]">Paramètres Fondateur</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            data-testid="founder-settings-close"
-            className="p-1.5 text-gray-300 hover:text-white cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        <div className="sticky top-0 z-10 -mx-4 px-4 pt-3 pb-3 mb-3 bg-[#0A0A0A]/95 backdrop-blur border-b border-white/10">
+          <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3 sm:hidden" />
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-[17px] font-black text-white">Paramètres Fondateur</h3>
+              <p className="text-[11px] text-gray-400">Réglages de ton espace et de tes appareils</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer"
+              data-testid="founder-settings-close"
+              className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center text-gray-200 hover:text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        <Section id="apparence" openId={openSection} onToggle={toggleSection} title="Apparence" icon={<Palette className="w-4 h-4" />}>
+        <div className="space-y-2.5">
+        <Section id="apparence" hint="Thème, police, taille du texte" openId={openSection} onToggle={toggleSection} title="Apparence" icon={<Palette className="w-4 h-4" />}>
         {/* Thème */}
         <div className="flex items-center justify-between py-2 border-b border-white/10">
           <span className="text-[12px] text-gray-300 font-medium">Thème</span>
@@ -436,7 +475,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
         </div>
         </Section>
 
-        <Section id="compte" openId={openSection} onToggle={toggleSection} title="Compte et connexion" icon={<UserCog className="w-4 h-4" />}>
+        <Section id="compte" hint="Connexion et déconnexion" openId={openSection} onToggle={toggleSection} title="Compte et connexion" icon={<UserCog className="w-4 h-4" />}>
         {/* Lier e-mail + mot de passe et téléphone au compte Fondateur */}
         <FounderLinkLogin />
 
@@ -452,11 +491,11 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
         </button>
         </Section>
 
-        <Section id="raccourcis" openId={openSection} onToggle={toggleSection} title="Raccourcis" icon={<Zap className="w-4 h-4" />}>
+        <Section id="raccourcis" hint="Page d'ouverture" openId={openSection} onToggle={toggleSection} title="Raccourcis" icon={<Zap className="w-4 h-4" />}>
           <FounderStartPage />
         </Section>
 
-        <Section id="systeme" openId={openSection} onToggle={toggleSection} title="Système" icon={<Info className="w-4 h-4" />}>
+        <Section id="systeme" hint="Version et dernier déploiement" openId={openSection} onToggle={toggleSection} title="Système" icon={<Info className="w-4 h-4" />}>
         {/* Informations système : date & dernier commit déployé */}
         <div className="py-1">
           <div className="flex items-center justify-between mb-1.5">
@@ -482,7 +521,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
 
         </Section>
 
-        <Section id="securite" openId={openSection} onToggle={toggleSection} title="Sécurité" icon={<ShieldCheck className="w-4 h-4" />}>
+        <Section id="securite" hint="Code d'accès et 2FA" openId={openSection} onToggle={toggleSection} title="Sécurité" icon={<ShieldCheck className="w-4 h-4" />}>
           <FounderPasscodeChange />
           <p className="text-[12px] text-gray-300 leading-relaxed">
             Le bouton rouge « Verrou » (en haut) coupe l'application pour tous les citoyens. Ton code personnel et tes énigmes protègent cette adresse. Pour changer de compte, utilise « Se déconnecter » dans « Compte et connexion ».
@@ -500,7 +539,8 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           )}
         </Section>
 
-        <Section id="appareils" openId={openSection} onToggle={toggleSection} title="Appareils connectés" icon={<Smartphone className="w-4 h-4" />}>
+        <Section id="appareils" hint="Où ton compte est connecté, où tu reçois les alertes" openId={openSection} onToggle={toggleSection} title="Appareils connectés" icon={<Smartphone className="w-4 h-4" />}>
+          <p className="text-[12px] font-bold text-[#D4AF37]">Sessions du compte Fondateur</p>
           {!devices ? (
             <p className="text-[12px] text-gray-500">Chargement…</p>
           ) : devices.length === 0 ? (
@@ -544,44 +584,31 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
               )}
             </div>
           )}
-        </Section>
-
-        <Section id="affichage" openId={openSection} onToggle={toggleSection} title="Affichage" icon={<Zap className="w-4 h-4" />}>
-          <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-gray-300 font-medium pr-2">Réduire les animations<br /><span className="text-[12px] text-gray-500 font-normal">Plus rapide, économise la batterie</span></span>
-            <button
-              type="button"
-              onClick={handleToggleReduceMotion}
-              data-testid="founder-settings-reduce-motion-btn"
-              aria-pressed={reduceMotionOn}
-              className={`shrink-0 px-3 py-1.5 rounded-lg border text-[12px] font-bold cursor-pointer ${reduceMotionOn ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
-            >
-              {reduceMotionOn ? 'Activé' : 'Désactivé'}
-            </button>
+          <div className="pt-3 mt-2 border-t border-white/10 space-y-2">
+            <p className="text-[12px] font-bold text-[#D4AF37]">Appareils qui reçoivent tes notifications</p>
+            <MyDevicesList tone="dark" />
           </div>
         </Section>
 
-        <Section id="notifications" openId={openSection} onToggle={toggleSection} title="Notifications" icon={<Bell className="w-4 h-4" />}>
-          <div className="flex items-center justify-between py-1">
-            <span className="text-[12px] text-gray-300 font-medium pr-2">
-              {pushStatus?.permission === 'denied'
-                ? 'Bloquées dans ce navigateur'
-                : !pushStatus?.supported
-                ? 'Non supportées sur cet appareil'
-                : pushStatus?.subscribed ? 'Activées' : 'Désactivées'}
-            </span>
+        <Section id="affichage" hint="Animations" openId={openSection} onToggle={toggleSection} title="Affichage" icon={<Zap className="w-4 h-4" />}>
+          <Row title="Réduire les animations" hint="Plus rapide, économise la batterie">
+            <Toggle on={reduceMotionOn} onChange={handleToggleReduceMotion} label="Réduire les animations" testId="founder-settings-reduce-motion-btn" />
+          </Row>
+        </Section>
+
+        <Section id="notifications" hint="Alertes, silence, catégories" openId={openSection} onToggle={toggleSection} title="Notifications" icon={<Bell className="w-4 h-4" />}>
+          <Row
+            title="Notifications sur cet appareil"
+            hint={pushStatus?.permission === 'denied'
+              ? 'Bloquées dans ce navigateur'
+              : !pushStatus?.supported
+              ? 'Non supportées sur cet appareil'
+              : pushStatus?.subscribed ? 'Activées' : 'Désactivées'}
+          >
             {pushStatus?.supported && pushStatus?.permission !== 'denied' && (
-              <button
-                type="button"
-                onClick={handleTogglePush}
-                disabled={pushBusy}
-                data-testid="founder-settings-push-btn"
-                className={`shrink-0 px-3 py-1.5 rounded-lg border text-[12px] font-bold cursor-pointer disabled:opacity-50 ${pushStatus?.subscribed ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
-              >
-                {pushBusy ? '…' : pushStatus?.subscribed ? 'Activées' : 'Activer'}
-              </button>
+              <Toggle on={Boolean(pushStatus?.subscribed)} onChange={handleTogglePush} disabled={pushBusy} label="Notifications sur cet appareil" testId="founder-settings-push-btn" />
             )}
-          </div>
+          </Row>
           {pushStatus?.permission === 'denied' && (
             <p className="text-[12px] text-gray-500">Autorise les notifications dans les réglages de ton navigateur pour ce site.</p>
           )}
@@ -592,39 +619,15 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
               <p className="text-[12px] text-gray-500">Chargement…</p>
             ) : (
               <>
-                <div className="flex items-center justify-between py-1">
-                  <span className="text-[12px] text-gray-300 font-medium">Argent (paiements, recharges)</span>
-                  <button
-                    type="button"
-                    disabled={notifPrefsBusy}
-                    onClick={() => saveNotifPrefs({ ...notifPrefs, categories: { ...notifPrefs.categories, money: !notifPrefs.categories.money } })}
-                    className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${notifPrefs.categories.money ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
-                  >
-                    {notifPrefs.categories.money ? 'Activé' : 'Coupé'}
-                  </button>
-                </div>
-                <div className="flex items-center justify-between py-1">
-                  <span className="text-[12px] text-gray-300 font-medium">Système (le reste)</span>
-                  <button
-                    type="button"
-                    disabled={notifPrefsBusy}
-                    onClick={() => saveNotifPrefs({ ...notifPrefs, categories: { ...notifPrefs.categories, system: !notifPrefs.categories.system } })}
-                    className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${notifPrefs.categories.system ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
-                  >
-                    {notifPrefs.categories.system ? 'Activé' : 'Coupé'}
-                  </button>
-                </div>
-                <div className="flex items-center justify-between py-1">
-                  <span className="text-[12px] text-gray-300 font-medium">Heures de silence</span>
-                  <button
-                    type="button"
-                    disabled={notifPrefsBusy}
-                    onClick={() => saveNotifPrefs({ ...notifPrefs, quietHours: { ...notifPrefs.quietHours, enabled: !notifPrefs.quietHours.enabled } })}
-                    className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer disabled:opacity-50 ${notifPrefs.quietHours.enabled ? 'border-[#D4AF37] bg-[#D4AF37]/15 text-[#D4AF37]' : 'border-white/15 text-gray-300'}`}
-                  >
-                    {notifPrefs.quietHours.enabled ? 'Activées' : 'Désactivées'}
-                  </button>
-                </div>
+                <Row title="Argent (paiements, recharges)">
+                  <Toggle on={notifPrefs.categories.money} disabled={notifPrefsBusy} label="Argent (paiements, recharges)" onChange={() => saveNotifPrefs({ ...notifPrefs, categories: { ...notifPrefs.categories, money: !notifPrefs.categories.money } })} />
+                </Row>
+                <Row title="Système (le reste)">
+                  <Toggle on={notifPrefs.categories.system} disabled={notifPrefsBusy} label="Système (le reste)" onChange={() => saveNotifPrefs({ ...notifPrefs, categories: { ...notifPrefs.categories, system: !notifPrefs.categories.system } })} />
+                </Row>
+                <Row title="Heures de silence" hint="SOS et sécurité passent quand même">
+                  <Toggle on={notifPrefs.quietHours.enabled} disabled={notifPrefsBusy} label="Heures de silence" onChange={() => saveNotifPrefs({ ...notifPrefs, quietHours: { ...notifPrefs.quietHours, enabled: !notifPrefs.quietHours.enabled } })} />
+                </Row>
                 {notifPrefs.quietHours.enabled && (
                   <div className="flex items-center gap-2">
                     <input
@@ -647,7 +650,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           </div>
         </Section>
 
-        <Section id="donnees" openId={openSection} onToggle={toggleSection} title="Application &amp; Données" icon={<HardDrive className="w-4 h-4" />}>
+        <Section id="donnees" hint="Vider le cache" openId={openSection} onToggle={toggleSection} title="Application &amp; Données" icon={<HardDrive className="w-4 h-4" />}>
           {!confirmingClear ? (
             <button
               type="button"
@@ -671,7 +674,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           )}
         </Section>
 
-        <Section id="assistance" openId={openSection} onToggle={toggleSection} title="Assistance &amp; Réseaux" icon={<MessageCircle className="w-4 h-4" />}>
+        <Section id="assistance" hint="Contacts et réseaux" openId={openSection} onToggle={toggleSection} title="Assistance &amp; Réseaux" icon={<MessageCircle className="w-4 h-4" />}>
           <div className="space-y-1.5" data-testid="founder-settings-networks">
             {networkLinks.map((l) => (
               <a key={l.key} href={l.href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl border border-white/10 text-[13px] font-bold text-gray-200 hover:text-[#D4AF37] hover:border-[#D4AF37]/40">
@@ -686,6 +689,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
 
         <Section
           id="historique"
+          hint="Dernières actions"
           openId={openSection}
           onToggle={(id) => { toggleSection(id); if (id === 'historique' && !auditLog) void loadAuditLog(); }}
           title="Historique"
@@ -710,6 +714,7 @@ export const FounderSettingsPanel: React.FC<FounderSettingsPanelProps> = ({
           )}
         </Section>
 
+        </div>
       </div>
     </div>,
     document.body
