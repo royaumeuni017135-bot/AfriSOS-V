@@ -28,6 +28,7 @@ import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { getSafePublicAvatar } from '../../utils/publicIdentity';
 import { DirectoryEntry, categoryOf, isOnDutyNow } from '../../shared/directory';
+import { CallButton } from '../shared/CallButton';
 
 interface ExploreViewProps {
   selectedCity: CityPreset;
@@ -512,10 +513,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 <span className="text-[#D4AF37] font-mono">{activeService.phone}</span>
               </div>)}
               {activeService.phone && (
-                <a href={`tel:${String(activeService.phone).split('/')[0].replace(/\s+/g, '')}`} data-testid="service-call" className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2">
+                <CallButton phone={String(activeService.phone)} label={activeService.name} testId="service-call" className="w-full py-3 rounded-xl bg-[#D4AF37] text-black font-extrabold text-xs flex items-center justify-center gap-2">
                   <Phone className="w-4 h-4" />
                   <span>Appeler</span>
-                </a>
+                </CallButton>
               )}
 
               <div className="pt-2 flex flex-col gap-2">
