@@ -2096,11 +2096,19 @@ export function decryptSecretText(encryptedObj: any): string {
 }
 
 // Middlewares & Authentification Sécurisée par Jeton Firebase
-const engineAdminRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 30, // max 30 requêtes par fenêtre de 15 min
-  message: { error: "Trop de requêtes sur le Pôle Moteur. Veuillez patienter 15 minutes." }
-});
+// Limite durable (Firestore) : ne se remet plus à zéro quand le serveur redémarre.
+const engineAdminRateLimiter: express.RequestHandler = async (req, res, next) => {
+  let allowed = false;
+  try {
+    allowed = (await consumeFirestoreRateLimit({ scope: "engine_admin", subject: `ip_${ipKeyGenerator(req.ip || "")}`, max: 30, windowMs: 15 * 60 * 1000 } as any)).allowed;
+  } catch { allowed = false; }
+  if (!allowed) {
+    res.setHeader("Retry-After", "900");
+    res.status(429).json({ error: "Trop de requêtes sur le Pôle Moteur. Veuillez patienter 15 minutes." });
+    return;
+  }
+  next();
+};
 
 app.use("/api/admin/engine/*", engineAdminRateLimiter);
 
@@ -4976,6 +4984,9 @@ registerFounderNotifyRoutes(app, {
   authenticateFirebaseRequest: (req) => authenticateFirebaseRequest(req),
   rejectIfEmailUnverified: (...a: any[]) => (rejectIfEmailUnverified as any)(...a),
   triggerFounderSosPushWithDeduplication: (...a: any[]) => (triggerFounderSosPushWithDeduplication as any)(...a),
+  rateLimit: async (scope, subject, max, windowMs) => {
+    try { return (await consumeFirestoreRateLimit({ scope, subject, max, windowMs } as any)).allowed; } catch { return false; }
+  },
 });
 
 // ============================================================================

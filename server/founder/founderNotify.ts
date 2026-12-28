@@ -15,6 +15,8 @@ export interface FounderNotifyDeps {
   authenticateFirebaseRequest: (req: any) => Promise<any>;
   rejectIfEmailUnverified: (...args: any[]) => any;
   triggerFounderSosPushWithDeduplication: (...args: any[]) => Promise<any>;
+  /** Limite durable (Firestore) : résiste aux redémarrages du serveur. Renvoie true si l'appel est autorisé. */
+  rateLimit?: (scope: string, subject: string, max: number, windowMs: number) => Promise<boolean>;
 }
 
 export function registerFounderNotifyRoutes(app: Express, deps: FounderNotifyDeps) {
@@ -50,7 +52,22 @@ export function registerFounderNotifyRoutes(app: Express, deps: FounderNotifyDep
   });
 
   // 7b. POST /api/sos/notify-founder (Dedicated authenticated route to guarantee founder SOS push regardless of SMS/contacts state)
-  app.post("/api/sos/notify-founder", requireAuthForFounderSos, founderSosNotifyRateLimiter, async (req, res) => {
+  // Limite durable (Firestore) quand elle est fournie ; sinon repli sur la limite en mémoire ci-dessus.
+  const founderSosDurableLimiter = async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!deps.rateLimit) return founderSosNotifyRateLimiter(req, res, next);
+    const uid = (req as any).authUser?.uid;
+    const subject = uid ? `uid_${uid}` : `ip_${ipKeyGenerator(req.ip || "")}`;
+    let allowed = false;
+    try { allowed = await deps.rateLimit("founder_sos_notify", subject, 5, 24 * 60 * 60 * 1000); } catch { allowed = false; }
+    if (!allowed) {
+      res.setHeader("Retry-After", "86400");
+      res.status(429).json({ success: false, error: "Limite quotidienne atteinte : maximum 5 notifications push Fondateur par jour par utilisateur.", retryAfterSec: 86400 });
+      return;
+    }
+    next();
+  };
+
+  app.post("/api/sos/notify-founder", requireAuthForFounderSos, founderSosDurableLimiter, async (req, res) => {
     const adminDb = deps.getAdminDb();
     const authUser = (req as any).authUser;
 
