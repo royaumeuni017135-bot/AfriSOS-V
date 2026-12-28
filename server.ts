@@ -127,6 +127,7 @@ import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } fr
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { runPharmacyAutoFetch, checkPharmacyDutyCoverage } from "./server/directory/pharmacyAutoFetch";
 import { registerEngagementRoutes, runEngagementNotificationsTick } from "./server/engagement/engagementRoutes";
+import { registerFounderNotifLogRoutes } from "./server/founderNotifLog/founderNotifLogRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
 
 // Load environment variables
@@ -3812,6 +3813,7 @@ registerEngagementRoutes(app, {
   verifyFounderAuth,
   sendPushToUser: engagementSendPushToUser,
 });
+registerFounderNotifLogRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });
 
 // Signalement d'arnaque : voir server/scam/scamCitizenRoutes.ts
 registerScamReportRoute(app, scamCitizenDeps);
@@ -4511,7 +4513,7 @@ async function sendFounderLoginCode(code: string, founderUid?: string): Promise<
   // Notification et e-mail partent EN MÊME TEMPS (avant : l'e-mail attendait la fin de la notification, parfois lente)
   const pushTask = (async () => {
     try {
-      const r: any = await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }, false, founderUid ? { uid: founderUid, supremeFounder: true } : undefined, { ignoreJobsFlag: true }), 8000);
+      const r: any = await withTimeout(sendFounderPushNotification("🔑 Ton code d'entrée AfriSOS", `Code : ${spaced} (valable 2 minutes). Ne le donne à personne.`, { route: "founder_security", tag: "afrisos_login_code", type: "SECURITY" }, false, founderUid ? { uid: founderUid, supremeFounder: true } : undefined, { ignoreJobsFlag: true, skipHistoryLog: true }), 8000);
       // Avant : toujours « livré » même si aucun téléphone n'était enregistré. Maintenant on dit la vérité dans les logs.
       const ok = !!r && Number(r.sentCount || 0) > 0;
       if (!ok) console.warn(`[login-code] notification NON livrée : ${r?.error || (r?.totalSubscriptions === 0 ? "aucun appareil enregistré pour les notifications (réactive-les dans Paramètres)" : "envoi refusé par le navigateur")}`);
@@ -4578,11 +4580,29 @@ async function isFounderNotifAllowedNow(type: string): Promise<boolean> {
   }
 }
 
-async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any, opts?: { ignoreJobsFlag?: boolean }) {
+async function sendFounderPushNotification(title: string, body: string, notifData: any, emptyPayload = false, currentAuthUser?: any, opts?: { ignoreJobsFlag?: boolean; skipHistoryLog?: boolean }) {
   let foundersFound = 0;
   let totalSubscriptions = 0;
   let sentCount = 0;
   let expiredCount = 0;
+
+  // Historique fiable dans le tableau de bord : on garde une trace de CHAQUE notification destinée au Fondateur,
+  // qu'elle parte réellement en push ou non (clés VAPID absentes, tâches de fond coupées, heures de silence…).
+  // Ainsi le Fondateur n'a plus besoin de compter sur la notification de son téléphone pour la retrouver.
+  if (adminDb && !emptyPayload && !opts?.skipHistoryLog && title) {
+    try {
+      await adminDb.collection("founderNotificationsLog").add({
+        title,
+        body: body || "",
+        type: notifData?.type || "INFO",
+        data: notifData || {},
+        createdAt: new Date().toISOString(),
+        read: false,
+      });
+    } catch (e: any) {
+      console.warn("[Historique Notifications Fondateur] échec d'écriture :", e?.message || e);
+    }
+  }
 
   if (!(await isFounderNotifAllowedNow(String(notifData?.type || "SYSTEM")))) {
     return { success: true, foundersFound: 0, totalSubscriptions: 0, sentCount: 0, expiredCount: 0, skippedByPrefs: true };
