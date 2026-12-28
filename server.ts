@@ -126,6 +126,7 @@ import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
 import { runPharmacyAutoFetch, checkPharmacyDutyCoverage } from "./server/directory/pharmacyAutoFetch";
+import { registerEngagementRoutes, runEngagementNotificationsTick } from "./server/engagement/engagementRoutes";
 import { registerPartnerChoiceRoutes, applyChoiceAndCreate, notifyNearbyPartners as notifyNearbyPartnersShared } from "./server/partner/partnerChoice";
 
 // Load environment variables
@@ -3786,6 +3787,24 @@ async function proTeamSendPush(uid: string, payload: { title: string; body: stri
   }
 }
 
+// Notifications d'incitation (pousser les utilisateurs à rouvrir l'app) : voir server/engagement/engagementRoutes.ts
+async function engagementSendPushToUser(uid: string, payload: { title: string; body: string; tag: string; data?: any }) {
+  if (!adminDb || !vapidKeys || !vapidKeys.publicKey || !vapidKeys.privateKey || isBackgroundJobsDisabled) return;
+  const tokensSnap = await adminDb.collection("users").doc(uid).collection("push_tokens").get();
+  if (tokensSnap.empty) return;
+  webpush.setVapidDetails(vapidKeys.subject, vapidKeys.publicKey, vapidKeys.privateKey);
+  const body = JSON.stringify({ title: payload.title, body: payload.body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", tag: payload.tag, data: { route: "notifications", ...payload.data } });
+  for (const d of tokensSnap.docs) {
+    const sub: any = d.data();
+    if (sub && sub.endpoint && sub.keys) await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body).catch(() => {});
+  }
+}
+registerEngagementRoutes(app, {
+  getAdminDb: () => adminDb,
+  verifyFounderAuth,
+  sendPushToUser: engagementSendPushToUser,
+});
+
 // Signalement d'arnaque : voir server/scam/scamCitizenRoutes.ts
 registerScamReportRoute(app, scamCitizenDeps);
 
@@ -5497,6 +5516,17 @@ async function startServer() {
     });
   } else {
     console.log("[Pharmacies de garde] Tâches automatiques désactivées via DISABLE_BACKGROUND_JOBS=true.");
+  }
+
+  // Notifications d'incitation : désactivées par défaut (le Fondateur les active depuis son module dédié).
+  if (!isBackgroundJobsDisabled) {
+    cron.schedule("*/10 * * * *", () => {
+      void runEngagementNotificationsTick({ getAdminDb: () => adminDb, verifyFounderAuth, sendPushToUser: engagementSendPushToUser })
+        .then((r) => { if (r.sent > 0) console.log(`[Notifications d'incitation] ${r.sent} envoyée(s) sur ${r.usersProcessed} utilisateur(s).`); })
+        .catch((e: any) => console.warn("[Notifications d'incitation] tick :", e?.message || e));
+    });
+  } else {
+    console.log("[Notifications d'incitation] Tâche automatique désactivée via DISABLE_BACKGROUND_JOBS=true.");
   }
   registerPartnerChoiceRoutes(app, {
     getAdminDb: () => adminDb,

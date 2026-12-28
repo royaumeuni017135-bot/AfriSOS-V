@@ -64,6 +64,7 @@ import { FounderModuleGear } from './FounderModuleGear';
 import { ReceiptsManager } from './ReceiptsManager';
 import { LanguageManagerCenter } from './LanguageManagerCenter';
 import { FounderAudioStudioCenter } from './FounderAudioStudioCenter';
+import EngagementNotifManager from './EngagementNotifManager';
 import { LostFoundView } from '../Views/LostFoundView';
 import { MissingPersonsManager } from './MissingPersonsManager';
 import { CommunityTrustCenter } from './CommunityTrustCenter';
@@ -821,6 +822,10 @@ export const FounderCenter: React.FC<FounderCenterProps> = ({
             }}
             broadcastSentSuccess={broadcastSentSuccess}
           />
+        </ViewScrollContainer>
+
+        <ViewScrollContainer viewKey="founder-engagement-notifs" isActive={activeTab === 'engagement-notifs'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
+          <EngagementNotifManager />
         </ViewScrollContainer>
 
         <ViewScrollContainer viewKey="founder-mobility" isActive={activeTab === 'mobility'} padding={false} className="w-full max-w-full desktop:max-w-none desktop:mx-0 p-3 sm:p-6 pb-24 desktop:pb-8">
