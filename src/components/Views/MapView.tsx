@@ -234,9 +234,9 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde'>('all');
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
-  const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number }>>([]);
+  const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string }>>([]);
   const [dutyLoaded, setDutyLoaded] = useState(false);
-  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; distanceKm?: number | null; isNearest?: boolean } | null>(null);
+  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; distanceKm?: number | null; isNearest?: boolean } | null>(null);
   const dutyOnMap = dutyPharmacies.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
   const dutyNoPosition = dutyPharmacies.filter((p) => !(typeof p.lat === 'number' && typeof p.lng === 'number'));
   // Itinéraire vers une pharmacie, calculé et tracé sur NOTRE carte (moteur OSRM gratuit déjà utilisé par l'app).
@@ -291,7 +291,7 @@ export const MapView: React.FC<MapViewProps> = ({
         const entries = Array.isArray(d?.entries) ? d.entries : [];
         const list = entries
           .filter((e: any) => e.category === 'pharmacie' && e.onDuty && (!e.dutyUntil || e.dutyUntil >= new Date().toISOString().slice(0, 10)))
-          .map((e: any) => ({ id: e.id, name: e.name, phone: e.phone || '', address: e.address || '', ...(typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : {}) }));
+          .map((e: any) => ({ id: e.id, name: e.name, phone: e.phone || '', address: e.address || '', ...(typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : {}), ...(e.photoV ? { photoV: String(e.photoV) } : {}) }));
         setDutyPharmacies(list);
         setDutyLoaded(true);
       })
@@ -2155,6 +2155,11 @@ export const MapView: React.FC<MapViewProps> = ({
           {/* Fiche d'une pharmacie touchée sur la carte (comme pour les publications) */}
           {activeFilter === 'pharmacie_garde' && selectedPharmacy && (
             <div data-testid="map-pharmacy-card" className="absolute left-3 right-3 bottom-24 z-[480] rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-[0_8px_28px_rgba(0,0,0,0.4)] p-3.5">
+              {selectedPharmacy.photoV && (
+                <img src={`/api/directory/photo/${selectedPharmacy.id}?v=${encodeURIComponent(selectedPharmacy.photoV)}`} alt={`Photo : ${selectedPharmacy.name}`} loading="lazy"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                  className="w-full h-32 object-cover rounded-xl mb-2.5" />
+              )}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[10px] font-black uppercase tracking-wider text-[#8A6A12]">💊 Pharmacie de garde{selectedPharmacy.isNearest ? ' · ★ la plus proche' : ''}</p>

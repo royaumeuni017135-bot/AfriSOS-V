@@ -8,6 +8,7 @@ export interface DirectoryRoutesDeps {
 
 export const DIRECTORY_COLLECTION = "directoryEntries";
 const COLLECTION = DIRECTORY_COLLECTION;
+const PHOTO_COLLECTION = "directoryPhotos";
 
 export interface DirectoryBulkInput {
   cityId: string;
@@ -73,13 +74,78 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
       // Champs publics seulement (jamais l'identifiant de celui qui a modifié la fiche).
       const entries = snap.docs.map((d: any) => {
         const e = d.data();
-        return { id: d.id, cityId: e.cityId, category: e.category, kind: e.kind, name: e.name, description: e.description || "", phone: e.phone || "", address: e.address || "", hours: e.hours || "", open24h: e.open24h === true, onDuty: e.onDuty === true, dutyUntil: e.dutyUntil || "", active: e.active !== false, order: e.order || 0, ...(typeof e.lat === "number" && typeof e.lng === "number" ? { lat: e.lat, lng: e.lng } : {}) };
+        return { id: d.id, cityId: e.cityId, category: e.category, kind: e.kind, name: e.name, description: e.description || "", phone: e.phone || "", address: e.address || "", hours: e.hours || "", open24h: e.open24h === true, onDuty: e.onDuty === true, dutyUntil: e.dutyUntil || "", active: e.active !== false, order: e.order || 0, ...(typeof e.lat === "number" && typeof e.lng === "number" ? { lat: e.lat, lng: e.lng } : {}), ...(e.photoV ? { photoV: String(e.photoV) } : {}) };
       }).filter((e: any) => e.active !== false)
         .sort((a: any, b: any) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
       res.set("Cache-Control", "public, max-age=60");
       return res.json({ success: true, entries });
     } catch {
       return res.json({ success: true, entries: [] });
+    }
+  });
+
+
+  // Photo d'une fiche : lecture publique (image seule, fiches actives uniquement).
+  app.get("/api/directory/photo/:id", async (req, res) => {
+    const db = deps.getAdminDb();
+    const id = String(req.params.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
+    if (!db || !id) return res.status(404).end();
+    try {
+      const [entry, photo] = await Promise.all([db.collection(COLLECTION).doc(id).get(), db.collection(PHOTO_COLLECTION).doc(id).get()]);
+      if (!entry.exists || entry.data()?.active === false || !photo.exists) return res.status(404).end();
+      const buf = Buffer.from(String(photo.data()?.data || ""), "base64");
+      if (!buf.length) return res.status(404).end();
+      res.set("Content-Type", String(photo.data()?.mime || "image/jpeg"));
+      res.set("X-Content-Type-Options", "nosniff");
+      res.set("Cache-Control", "public, max-age=86400");
+      return res.send(buf);
+    } catch {
+      return res.status(404).end();
+    }
+  });
+
+  // Photo d'une fiche : ajout / remplacement (Fondateur). L'image est réduite par l'appli avant l'envoi.
+  app.put("/api/admin/directory/:id/photo", async (req, res) => {
+    const f = await deps.verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: f.error || "Réservé au Fondateur." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const id = String(req.params.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.dataUrl || ""));
+    if (!id || !m) return res.status(400).json({ success: false, error: "Image invalide." });
+    const buf = Buffer.from(m[2], "base64");
+    if (buf.length < 100 || buf.length > 300 * 1024) return res.status(400).json({ success: false, error: "Image trop grande (300 Ko maximum)." });
+    const isJpeg = buf[0] === 0xff && buf[1] === 0xd8;
+    const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    const isWebp = buf.slice(0, 4).toString("ascii") === "RIFF" && buf.slice(8, 12).toString("ascii") === "WEBP";
+    if (!isJpeg && !isPng && !isWebp) return res.status(400).json({ success: false, error: "Format d'image non reconnu." });
+    try {
+      const entryRef = db.collection(COLLECTION).doc(id);
+      if (!(await entryRef.get()).exists) return res.status(404).json({ success: false, error: "Fiche introuvable." });
+      const nowIso = new Date().toISOString();
+      await db.collection(PHOTO_COLLECTION).doc(id).set({ data: m[2], mime: m[1], updatedAt: nowIso, updatedBy: f.uid || "" });
+      await entryRef.set({ photoV: nowIso, updatedAt: nowIso }, { merge: true });
+      return res.json({ success: true, photoV: nowIso });
+    } catch {
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  app.delete("/api/admin/directory/:id/photo", async (req, res) => {
+    const f = await deps.verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: f.error || "Réservé au Fondateur." });
+    const db = deps.getAdminDb();
+    if (!db) return res.status(503).json({ success: false, error: "Base de données indisponible." });
+    const id = String(req.params.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
+    if (!id) return res.status(400).json({ success: false, error: "Fiche invalide." });
+    try {
+      const entryRef = db.collection(COLLECTION).doc(id);
+      if (!(await entryRef.get()).exists) return res.status(404).json({ success: false, error: "Fiche introuvable." });
+      await db.collection(PHOTO_COLLECTION).doc(id).delete();
+      await entryRef.set({ photoV: "" }, { merge: true });
+      return res.json({ success: true });
+    } catch {
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
     }
   });
 
@@ -140,6 +206,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     const id = String(req.params.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
     if (!id) return res.status(400).json({ success: false, error: "Fiche invalide." });
     await db.collection(COLLECTION).doc(id).delete();
+    await db.collection(PHOTO_COLLECTION).doc(id).delete().catch(() => {});
     return res.json({ success: true });
   });
 }
