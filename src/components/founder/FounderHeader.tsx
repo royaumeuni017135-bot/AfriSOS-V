@@ -28,6 +28,17 @@ import { AfriSOSLogo } from '../branding/AfriSOSLogo';
 import { FounderTab } from './founderTypes';
 import { SmsCounterButton } from './SmsCounter';
 import { useFounderPendingCounts, formatPendingBadge } from '../../hooks/useFounderPendingCounts';
+import { ServiceRequestService } from '../../services/ServiceRequestService';
+import { formatTimeAgo } from '../../utils/timeAgo';
+
+interface FounderLogNotif {
+  id: string;
+  title: string;
+  body: string;
+  type?: string;
+  createdAt: string;
+  read: boolean;
+}
 
 interface FounderHeaderProps {
   activeTab: FounderTab;
@@ -62,6 +73,41 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const { counts } = useFounderPendingCounts();
+  const [panelMode, setPanelMode] = useState<'pending' | 'historique'>('pending');
+  const [history, setHistory] = useState<FounderLogNotif[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyUnread, setHistoryUnread] = useState(0);
+
+  // Petit badge discret sur l'onglet Historique, même panneau fermé.
+  useEffect(() => {
+    let alive = true;
+    ServiceRequestService.authedCall('/api/admin/founder-notifications/unread-count')
+      .then(d => { if (alive && d?.success) setHistoryUnread(d.unreadCount || 0); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const loadHistory = async () => {
+    const d = await ServiceRequestService.authedCall('/api/admin/founder-notifications?limit=50');
+    if (d?.success) {
+      setHistory(d.notifications || []);
+      setHistoryUnread(d.unreadCount || 0);
+    }
+    setHistoryLoaded(true);
+  };
+
+  const markOneRead = async (n: FounderLogNotif) => {
+    if (n.read) return;
+    setHistory(h => h.map(x => x.id === n.id ? { ...x, read: true } : x));
+    setHistoryUnread(c => Math.max(0, c - 1));
+    await ServiceRequestService.authedCall(`/api/admin/founder-notifications/${n.id}/read`, { method: 'POST' }).catch(() => {});
+  };
+
+  const markAllRead = async () => {
+    setHistory(h => h.map(x => ({ ...x, read: true })));
+    setHistoryUnread(0);
+    await ServiceRequestService.authedCall('/api/admin/founder-notifications/mark-all-read', { method: 'POST' }).catch(() => {});
+  };
 
   // Fermeture au clic extérieur ou touche Echap
   useEffect(() => {
@@ -355,18 +401,76 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
                 <div className="flex items-center gap-2">
                   <Bell className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#171513] dark:text-white">
-                    Urgences & Attentes
+                    {panelMode === 'pending' ? 'Urgences & Attentes' : 'Historique'}
                   </span>
                 </div>
-                {badgeTotal > 0 && (
+                {panelMode === 'pending' && badgeTotal > 0 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30">
                     {badgeTotal} au total
                   </span>
                 )}
+                {panelMode === 'historique' && historyUnread > 0 && (
+                  <button type="button" onClick={markAllRead} className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 cursor-pointer">
+                    Tout marquer lu
+                  </button>
+                )}
+              </div>
+
+              {/* Onglets : À traiter / Historique */}
+              <div className="flex border-b border-[#E5E0D5] dark:border-gray-800">
+                <button
+                  type="button"
+                  data-testid="founder-notif-tab-pending"
+                  onClick={() => setPanelMode('pending')}
+                  className={`flex-1 py-2 text-[10.5px] font-mono font-bold uppercase tracking-wider cursor-pointer transition-colors ${panelMode === 'pending' ? 'text-[#8A6A12] dark:text-[#D4AF37] border-b-2 border-[#D4AF37]' : 'text-[#57524D] dark:text-gray-500'}`}
+                >
+                  À traiter{badgeTotal > 0 ? ` (${badgeTotal})` : ''}
+                </button>
+                <button
+                  type="button"
+                  data-testid="founder-notif-tab-historique"
+                  onClick={() => { setPanelMode('historique'); if (!historyLoaded) void loadHistory(); }}
+                  className={`flex-1 py-2 text-[10.5px] font-mono font-bold uppercase tracking-wider cursor-pointer transition-colors relative ${panelMode === 'historique' ? 'text-[#8A6A12] dark:text-[#D4AF37] border-b-2 border-[#D4AF37]' : 'text-[#57524D] dark:text-gray-500'}`}
+                >
+                  Historique
+                  {historyUnread > 0 && (
+                    <span className="ml-1 inline-flex min-w-[15px] h-[15px] px-1 rounded-full bg-red-600 text-white text-[8.5px] font-black items-center justify-center align-middle">
+                      {historyUnread > 99 ? '99+' : historyUnread}
+                    </span>
+                  )}
+                </button>
               </div>
 
               {/* Contenu : liste des sources > 0 ou « Rien en attente » */}
-              {visibleSources.length === 0 ? (
+              {panelMode === 'historique' ? (
+                !historyLoaded ? (
+                  <div className="p-6 text-center text-[11px] text-[#57524D] dark:text-gray-400">Chargement…</div>
+                ) : history.length === 0 ? (
+                  <div className="p-6 text-center">
+                    <Bell className="w-8 h-8 text-[#D4AF37]/60 mx-auto mb-2" />
+                    <p className="text-sm font-bold text-[#171513] dark:text-white">Aucune notification pour l'instant</p>
+                    <p className="text-[11px] text-[#57524D] dark:text-gray-400 mt-1">Tout ce qui t'est envoyé apparaîtra ici, même si tu rates le push sur ton téléphone.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#E5E0D5] dark:divide-gray-800/60 max-h-[60vh] overflow-y-auto">
+                    {history.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => markOneRead(n)}
+                        className="w-full flex items-start gap-2.5 px-3.5 py-3 hover:bg-[#D4AF37]/10 dark:hover:bg-white/5 transition-colors text-left cursor-pointer"
+                      >
+                        <span className={`mt-1 w-1.5 h-1.5 rounded-full shrink-0 ${n.read ? 'bg-transparent' : 'bg-[#D4AF37]'}`} />
+                        <div className="min-w-0 flex-1">
+                          <p className={`text-xs truncate ${n.read ? 'font-medium text-[#57524D] dark:text-gray-400' : 'font-bold text-[#171513] dark:text-white'}`}>{n.title}</p>
+                          {n.body && <p className="text-[10.5px] text-[#57524D] dark:text-gray-500 line-clamp-2 mt-0.5">{n.body}</p>}
+                          <p className="text-[9.5px] text-[#8A6A12]/70 dark:text-[#D4AF37]/60 mt-1 font-mono">{formatTimeAgo(n.createdAt)}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )
+              ) : visibleSources.length === 0 ? (
                 <div className="p-6 text-center">
                   <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto mb-2 opacity-90" />
                   <p className="text-sm font-bold text-[#171513] dark:text-white">

@@ -233,6 +233,10 @@ export const MapView: React.FC<MapViewProps> = ({
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde'>('all');
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
   const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat: number; lng: number }>>([]);
+  // N'ajuste le cadrage de la carte qu'une fois par activation du filtre « Pharmacies de garde »,
+  // pour ne pas recentrer sans arrêt la carte pendant que l'utilisateur la consulte.
+  const pharmacyFitDoneRef = useRef(false);
+  useEffect(() => { if (activeFilter !== 'pharmacie_garde') pharmacyFitDoneRef.current = false; }, [activeFilter]);
 
   useEffect(() => {
     let alive = true;
@@ -727,29 +731,65 @@ export const MapView: React.FC<MapViewProps> = ({
     const group = markersGroupRef.current;
     group.clearLayers();
 
-    // FILTRE SPÉCIAL « Pharmacies de garde » : on masque tout le reste de la carte et on n'affiche que ces pharmacies.
+    // FILTRE SPÉCIAL « Pharmacies de garde » : on masque tout le reste de la carte et on n'affiche que ces pharmacies,
+    // chacune pointée exactement à sa position (comme les publications), en mettant en avant les plus proches de
+    // l'utilisateur plutôt que de montrer la ville entière d'un coup.
     if (activeFilter === 'pharmacie_garde') {
-      dutyPharmacies.forEach((ph) => {
+      const hasUserPos = locationStatus === 'AVAILABLE' && coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number';
+      const haversineKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * (Math.PI / 180);
+        const dLon = (lon2 - lon1) * (Math.PI / 180);
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
+      const withDistance = dutyPharmacies.map(ph => ({
+        ...ph,
+        distanceKm: hasUserPos ? haversineKm(coords!.latitude, coords!.longitude, ph.lat, ph.lng) : null,
+      }));
+      if (hasUserPos) withDistance.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+      const nearestId = hasUserPos && withDistance.length ? withDistance[0].id : null;
+
+      withDistance.forEach((ph) => {
+        const isNearest = ph.id === nearestId;
+        const size = isNearest ? 50 : 38;
         const customHtml = `
           <div style="
             display: flex; align-items: center; justify-content: center;
-            width: 40px; height: 40px; border-radius: 50%;
-            background: #0A0A0A; border: 3px solid #D4AF37;
-            box-shadow: 0 0 14px rgba(212,175,55,0.65);
+            width: ${size}px; height: ${size}px; border-radius: 50%;
+            background: #0A0A0A; border: 3px solid ${isNearest ? '#2ECC71' : '#D4AF37'};
+            box-shadow: 0 0 ${isNearest ? 20 : 14}px ${isNearest ? 'rgba(46,204,113,0.75)' : 'rgba(212,175,55,0.65)'};
           ">
-            <span style="font-size: 18px;">💊</span>
+            <span style="font-size: ${isNearest ? 22 : 18}px;">💊</span>
           </div>
         `;
-        const icon = L.divIcon({ html: customHtml, className: 'custom-map-marker-pharmacy', iconSize: [40, 40], iconAnchor: [20, 20] });
-        const marker = L.marker([ph.lat, ph.lng], { icon }).addTo(group);
+        const icon = L.divIcon({ html: customHtml, className: 'custom-map-marker-pharmacy', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+        const marker = L.marker([ph.lat, ph.lng], { icon, zIndexOffset: isNearest ? 1000 : 0 }).addTo(group);
         marker.bindPopup(`
           <div style="font-family: system-ui, sans-serif; min-width: 160px;">
+            ${isNearest ? `<p style="margin:0 0 4px;font-size:10px;font-weight:800;color:#2ECC71;">★ LA PLUS PROCHE</p>` : ''}
             <p style="margin:0 0 4px;font-weight:800;">💊 ${escapeHtml(ph.name)}</p>
+            ${ph.distanceKm !== null ? `<p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#A98720;">${ph.distanceKm < 1 ? Math.round(ph.distanceKm * 1000) + ' m' : ph.distanceKm.toFixed(1) + ' km'}</p>` : ''}
             ${ph.address ? `<p style="margin:0 0 4px;font-size:12px;opacity:.8;">${escapeHtml(ph.address)}</p>` : ''}
             ${ph.phone ? `<p style="margin:0;font-size:13px;"><a href="tel:${escapeHtml(ph.phone)}" style="color:#A98720;font-weight:700;text-decoration:none;">📞 ${escapeHtml(ph.phone)}</a></p>` : ''}
           </div>
         `);
       });
+
+      // On recentre la carte sur l'utilisateur et les pharmacies les plus proches (jamais sur toute la ville
+      // d'un coup) : sinon une pharmacie très éloignée paraîtrait aussi "en avant" qu'une toute proche.
+      if (withDistance.length && !pharmacyFitDoneRef.current) {
+        pharmacyFitDoneRef.current = true;
+        const nearby = hasUserPos ? withDistance.slice(0, Math.min(5, withDistance.length)) : withDistance;
+        const points: [number, number][] = nearby.map(ph => [ph.lat, ph.lng]);
+        if (hasUserPos) points.push([coords!.latitude, coords!.longitude]);
+        if (points.length > 1) {
+          const bounds = (window as any).L.latLngBounds(points);
+          mapInstanceRef.current.fitBounds(bounds, { padding: [60, 60], maxZoom: hasUserPos ? 15 : 13 });
+        } else if (points.length === 1) {
+          mapInstanceRef.current.setView(points[0], 15);
+        }
+      }
       return;
     }
 
