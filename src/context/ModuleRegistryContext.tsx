@@ -111,7 +111,22 @@ export const ModuleRegistryProvider: React.FC<{ children: ReactNode }> = ({ chil
         unsubscribe = ModuleRegistryRepository.subscribeModules(
           (updatedModules) => {
             attempts = 0; // Succès : reset des tentatives
-            setModules(updatedModules);
+            // Anti-clignotement : on garde les mêmes objets pour les modules qui n'ont pas changé,
+            // et on ignore les mises à jour identiques (Firestore envoie souvent 2 fois le même état après une écriture).
+            setModules((prev) => {
+              const next: Record<string, SystemModuleConfig> = {};
+              let changed = Object.keys(prev).length !== Object.keys(updatedModules).length;
+              for (const id of Object.keys(updatedModules)) {
+                const before = prev[id];
+                if (before && JSON.stringify(before) === JSON.stringify(updatedModules[id])) {
+                  next[id] = before;
+                } else {
+                  next[id] = updatedModules[id];
+                  changed = true;
+                }
+              }
+              return changed ? next : prev;
+            });
             setHasCache(true);
             setLoading(false);
             ModuleRegistryRepository.saveModulesToCache(updatedModules);
