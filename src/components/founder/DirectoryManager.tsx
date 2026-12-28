@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { CITY_PRESETS } from '../../data/locations';
 import { DIRECTORY_CATEGORIES, DirectoryEntry, categoryOf, isOnDutyNow, parseBulkLines, dutyReminder } from '../../shared/directory';
@@ -32,6 +32,9 @@ export default function DirectoryManager() {
   };
   useEffect(() => { void loadAutoStatus(); }, []);
 
+  const mountedRef = useRef(true);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => { mountedRef.current = false; timersRef.current.forEach(clearTimeout); }, []);
   const [autoRunning, setAutoRunning] = useState(false);
   const [autoRunMsg, setAutoRunMsg] = useState<string | null>(null);
   const runAutoNow = async () => {
@@ -43,6 +46,8 @@ export default function DirectoryManager() {
     else setAutoRunMsg(`⚠️ Pas de mise à jour : ${d?.error || 'échec'}. La liste actuelle n'a pas été touchée.`);
     await loadAutoStatus();
     await load();
+    // La recherche des positions continue en arrière-plan : on recharge la liste un peu plus tard.
+    [25000, 70000, 130000].forEach((ms) => { const t = setTimeout(() => { if (mountedRef.current) void load(); }, ms); timersRef.current.push(t); });
   };
 
   const runBulk = async () => {
@@ -85,6 +90,8 @@ export default function DirectoryManager() {
   const cityName = (id: string) => CITY_PRESETS.find(c => c.id === id)?.name || id;
   const set = (k: keyof Form, v: any) => setForm(f => ({ ...f, [k]: v }));
 
+  const noPositionDuty = useMemo(() => entries.filter((e) => e.category === 'pharmacie' && isOnDutyNow(e) && !(typeof e.lat === 'number' && typeof e.lng === 'number')), [entries]);
+
   const autoStatusText = (() => {
     if (autoStatus?.lastSuccessAt) {
       const d = new Date(autoStatus.lastSuccessAt);
@@ -101,6 +108,13 @@ export default function DirectoryManager() {
 
   return (
     <div data-testid="directory-manager" className="space-y-4 text-xs">
+      {noPositionDuty.length > 0 && (
+        <div data-testid="pharmacy-no-position" className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-3">
+          <p className="font-bold">📍 {noPositionDuty.length} pharmacie(s) de garde sans position sur la carte</p>
+          <p className="opacity-80 mt-1">{noPositionDuty.slice(0, 12).map((e) => e.name).join(' · ')}{noPositionDuty.length > 12 ? ' …' : ''}</p>
+          <p className="opacity-80 mt-1">Elles restent visibles dans la liste pour les citoyens. Pour les placer sur la carte : « Modifier » la fiche puis saisis la latitude et la longitude.</p>
+        </div>
+      )}
       {autoStatusText && (
         <div data-testid="pharmacy-auto-status" className={`rounded-2xl border p-3 flex items-start justify-between gap-2 ${autoStatusText.ok ? 'border-emerald-400/40 bg-emerald-400/10' : 'border-amber-400/40 bg-amber-400/10'}`}>
           <span className="flex-1">

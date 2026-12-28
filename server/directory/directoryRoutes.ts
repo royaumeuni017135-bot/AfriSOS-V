@@ -90,7 +90,8 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     const db = deps.getAdminDb();
     if (!db) return res.status(503).json({ success: false, error: "Base de données indisponible." });
     const doc = await db.collection("systemStatus").doc("pharmacyAutoFetchStatus").get();
-    return res.json({ success: true, status: doc.exists ? doc.data() : null });
+    const geo = await db.collection("systemStatus").doc("pharmacyGeocodeStatus").get();
+    return res.json({ success: true, status: doc.exists ? doc.data() : null, geocode: geo.exists ? geo.data() : null });
   });
 
   app.get("/api/admin/directory", async (req, res) => {

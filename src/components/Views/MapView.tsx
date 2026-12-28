@@ -232,7 +232,10 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde'>('all');
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
-  const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat: number; lng: number }>>([]);
+  const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number }>>([]);
+  const [dutyLoaded, setDutyLoaded] = useState(false);
+  const dutyOnMap = dutyPharmacies.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
+  const dutyNoPosition = dutyPharmacies.filter((p) => !(typeof p.lat === 'number' && typeof p.lng === 'number'));
 
   useEffect(() => {
     let alive = true;
@@ -242,11 +245,12 @@ export const MapView: React.FC<MapViewProps> = ({
         if (!alive) return;
         const entries = Array.isArray(d?.entries) ? d.entries : [];
         const list = entries
-          .filter((e: any) => e.category === 'pharmacie' && e.onDuty && (!e.dutyUntil || e.dutyUntil >= new Date().toISOString().slice(0, 10)) && typeof e.lat === 'number' && typeof e.lng === 'number')
-          .map((e: any) => ({ id: e.id, name: e.name, phone: e.phone || '', address: e.address || '', lat: e.lat, lng: e.lng }));
+          .filter((e: any) => e.category === 'pharmacie' && e.onDuty && (!e.dutyUntil || e.dutyUntil >= new Date().toISOString().slice(0, 10)))
+          .map((e: any) => ({ id: e.id, name: e.name, phone: e.phone || '', address: e.address || '', ...(typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : {}) }));
         setDutyPharmacies(list);
+        setDutyLoaded(true);
       })
-      .catch(() => { if (alive) setDutyPharmacies([]); });
+      .catch(() => { if (alive) { setDutyPharmacies([]); setDutyLoaded(true); } });
     return () => { alive = false; };
   }, [selectedCity.id]);
 
@@ -730,6 +734,7 @@ export const MapView: React.FC<MapViewProps> = ({
     // FILTRE SPÉCIAL « Pharmacies de garde » : on masque tout le reste de la carte et on n'affiche que ces pharmacies.
     if (activeFilter === 'pharmacie_garde') {
       dutyPharmacies.forEach((ph) => {
+        if (typeof ph.lat !== 'number' || typeof ph.lng !== 'number') return;
         const customHtml = `
           <div style="
             display: flex; align-items: center; justify-content: center;
@@ -2071,6 +2076,28 @@ export const MapView: React.FC<MapViewProps> = ({
             onTouchEnd={handleMapTouchEnd}
             className="w-full h-full bg-[#000000] light:bg-[#F3EFE6] z-0"
           />
+
+          {/* Pharmacies de garde : aucune position, ou positions manquantes → on montre quand même la liste (jamais une carte vide muette) */}
+          {activeFilter === 'pharmacie_garde' && dutyLoaded && (dutyNoPosition.length > 0 || dutyPharmacies.length === 0) && (
+            <div data-testid="map-pharmacy-no-position" className="absolute left-3 right-3 bottom-24 z-[470] max-h-[45%] overflow-y-auto rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-[0_8px_28px_rgba(0,0,0,0.35)] p-3">
+              {dutyPharmacies.length === 0 ? (
+                <p className="text-sm font-bold">Aucune pharmacie de garde n'est enregistrée pour le moment.</p>
+              ) : (
+                <>
+                  <p className="text-sm font-black">{dutyOnMap.length === 0 ? 'Les positions ne sont pas encore disponibles sur la carte.' : `${dutyNoPosition.length} pharmacie(s) sans position sur la carte :`}</p>
+                  <p className="text-[11px] text-[#57524D] mb-2">Voici les pharmacies de garde, avec leur téléphone.</p>
+                  <ul className="space-y-1.5">
+                    {dutyNoPosition.slice(0, 30).map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-2 text-[13px] border-t border-[#E5E0D5] pt-1.5">
+                        <span className="min-w-0"><b className="block truncate">{p.name}</b>{p.address && <span className="block text-[11px] text-[#57524D] truncate">{p.address}</span>}</span>
+                        {p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} className="shrink-0 min-h-[40px] px-3 inline-flex items-center rounded-xl bg-[#D4AF37] text-black font-bold">Appeler</a>}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Indicateur éphémère flottant de micro-geste (ex: Vue Satellite / Plan activée) */}
           {gestureToast && (
