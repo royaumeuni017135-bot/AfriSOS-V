@@ -276,16 +276,27 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     priority: 9,
     registryModuleId: 'alerts'
   },
-  { 
-    id: 'broadcast', 
-    label: '📢 Décrets', 
-    icon: Radio, 
+  {
+    id: 'broadcast',
+    label: '📢 Décrets',
+    icon: Radio,
     desc: 'Annonces officielles',
     category: 'broadcast',
     categoryLabel: 'Publications / Communication',
     colorHex: '#EA580C',
     badgeClass: 'text-orange-600 dark:text-orange-400 border-orange-500/30 bg-orange-500/10',
     priority: 10
+  },
+  {
+    id: 'engagement-notifs',
+    label: '🔔 Notifications d\'incitation',
+    icon: Bell,
+    desc: 'Messages réguliers pour faire revenir les utilisateurs',
+    category: 'broadcast',
+    categoryLabel: 'Publications / Communication',
+    colorHex: '#9333EA',
+    badgeClass: 'text-purple-700 dark:text-purple-400 border-purple-500/30 bg-purple-500/10',
+    priority: 11
   },
   { 
     id: 'home-studio', 

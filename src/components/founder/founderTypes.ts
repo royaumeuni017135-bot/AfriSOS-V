@@ -39,7 +39,8 @@ export type FounderTab =
   | 'lost-found'
   | 'community-trust'
   | 'founder-publications'
-  | 'audio-studio';
+  | 'audio-studio'
+  | 'engagement-notifs';
 
 export interface AuditLog {
   id: string;
