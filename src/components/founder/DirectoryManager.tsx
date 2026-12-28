@@ -32,6 +32,19 @@ export default function DirectoryManager() {
   };
   useEffect(() => { void loadAutoStatus(); }, []);
 
+  const [autoRunning, setAutoRunning] = useState(false);
+  const [autoRunMsg, setAutoRunMsg] = useState<string | null>(null);
+  const runAutoNow = async () => {
+    if (!window.confirm("Récupérer maintenant la liste de garde sur les sites publics ? Elle remplacera la liste de garde actuelle si elle est trouvée.")) return;
+    setAutoRunning(true); setAutoRunMsg(null);
+    const d = await ServiceRequestService.authedCall('/api/admin/directory/pharmacy-auto-run', { method: 'POST', body: {} });
+    setAutoRunning(false);
+    if (d?.success) setAutoRunMsg(`✅ ${d.rowsFound ?? '?'} pharmacies trouvées (source : ${d.source || '?'}) : ${d.created ?? 0} ajoutée(s), ${d.updated ?? 0} mise(s) à jour${d.cleared ? `, ${d.cleared} retirée(s) de la garde` : ''}.`);
+    else setAutoRunMsg(`⚠️ Pas de mise à jour : ${d?.error || 'échec'}. La liste actuelle n'a pas été touchée.`);
+    await loadAutoStatus();
+    await load();
+  };
+
   const runBulk = async () => {
     setBusy(true); setBulkMsg(null);
     const d = await ServiceRequestService.authedCall('/api/admin/directory/bulk', { method: 'POST', body: { ...bulk, rows: bulkRows } });
@@ -73,13 +86,12 @@ export default function DirectoryManager() {
   const set = (k: keyof Form, v: any) => setForm(f => ({ ...f, [k]: v }));
 
   const autoStatusText = (() => {
-    if (!autoStatus) return null;
-    if (autoStatus.lastSuccessAt) {
+    if (autoStatus?.lastSuccessAt) {
       const d = new Date(autoStatus.lastSuccessAt);
       const sameDay = d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
       if (sameDay) return { ok: true, text: `✅ Récupération automatique réussie aujourd'hui (${autoStatus.lastRowsFound ?? '?'} pharmacies, source : ${autoStatus.lastSource || '?'}).` };
     }
-    if (autoStatus.lastFailureAt) {
+    if (autoStatus?.lastFailureAt) {
       const d = new Date(autoStatus.lastFailureAt);
       const sameDay = d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
       if (sameDay) return { ok: false, text: `⚠️ La récupération automatique a échoué aujourd'hui. ${autoStatus.lastError ? `(${autoStatus.lastError})` : ''} Utilise la saisie rapide ci-dessous.` };
@@ -91,7 +103,13 @@ export default function DirectoryManager() {
     <div data-testid="directory-manager" className="space-y-4 text-xs">
       {autoStatusText && (
         <div data-testid="pharmacy-auto-status" className={`rounded-2xl border p-3 flex items-start justify-between gap-2 ${autoStatusText.ok ? 'border-emerald-400/40 bg-emerald-400/10' : 'border-amber-400/40 bg-amber-400/10'}`}>
-          <span className="flex-1">{autoStatusText.text}</span>
+          <span className="flex-1">
+            {autoStatusText.text}
+            <button type="button" onClick={runAutoNow} disabled={autoRunning} data-testid="pharmacy-auto-run" className="mt-2 block min-h-[40px] px-3 rounded-xl bg-[#D4AF37] text-black font-bold disabled:opacity-60 cursor-pointer">
+              {autoRunning ? 'Récupération en cours…' : 'Récupérer maintenant'}
+            </button>
+            {autoRunMsg && <span className="mt-1.5 block font-semibold">{autoRunMsg}</span>}
+          </span>
           <InfoBubble variant="pill" label="Notice" title="Mettre à jour les pharmacies de garde à la main" long testId="pharmacy-notice">
             <p>Cette notice sert si la récupération automatique n'a pas marché aujourd'hui (bandeau orange ci-dessus), pour toi ou pour une personne de confiance à qui tu délègues la mise à jour.</p>
             <p><strong>1. Où trouver la liste du jour</strong></p>

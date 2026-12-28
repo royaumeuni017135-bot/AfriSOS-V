@@ -5494,6 +5494,21 @@ async function startServer() {
     notifyFounder: (title: string, body: string, data?: any) =>
       sendFounderPushNotification(title, body, { type: data?.type || "SYSTEM", ...data }),
   };
+  // Bouton Fondateur « Récupérer maintenant » : lance la récupération tout de suite (même si la tâche de nuit est éteinte).
+  app.post("/api/admin/directory/pharmacy-auto-run", async (req, res) => {
+    const f = await verifyFounderAuth(req);
+    if (!f.authorized) return res.status(403).json({ success: false, error: f.error || "Réservé au Fondateur." });
+    let allowed = false;
+    try { allowed = (await consumeFirestoreRateLimit({ scope: "pharmacy_auto_run", subject: String(f.uid || "founder"), max: 10, windowMs: 60 * 60 * 1000 } as any)).allowed; } catch { allowed = false; }
+    if (!allowed) return res.status(429).json({ success: false, error: "Trop d'essais. Réessaie dans une heure." });
+    try {
+      const result = await runPharmacyAutoFetch(pharmacyAutoFetchDeps);
+      return res.json(result);
+    } catch (e: any) {
+      console.warn("[Pharmacies de garde] récupération manuelle :", e?.message || e);
+      return res.status(500).json({ success: false, error: "La récupération a échoué." });
+    }
+  });
   // Désactivé par défaut : à activer exprès avec PHARMACY_AUTO_FETCH=true sur Render (site de test d'abord).
   // Test et Production partagent la même base : sans cette porte, un site de test écraserait la liste réelle.
   if (!isBackgroundJobsDisabled && process.env.PHARMACY_AUTO_FETCH === "true") {
