@@ -277,7 +277,8 @@ export const MapView: React.FC<MapViewProps> = ({
     try { map.fitBounds(layer.getBounds(), { padding: [70, 70], maxZoom: 16 }); } catch { /* carte pas prête */ }
   }, [pharmacyRoute]);
   useEffect(() => {
-    if (!selectedPharmacy || (pharmacyRoute && pharmacyRoute.id !== selectedPharmacy.id)) setPharmacyRoute(null);
+    // La fiche peut se fermer sans effacer l'itinéraire ; il ne s'efface que si on ouvre une AUTRE pharmacie (ou qu'on l'arrête).
+    if (selectedPharmacy && pharmacyRoute && pharmacyRoute.id !== selectedPharmacy.id) setPharmacyRoute(null);
     setPharmacyRouteMsg('');
   }, [selectedPharmacy?.id]);
   // N'ajuste le cadrage de la carte qu'une fois par activation du filtre « Pharmacies de garde »,
@@ -2317,6 +2318,15 @@ export const MapView: React.FC<MapViewProps> = ({
           )}
 
           {photoModalFor && <PharmacyPhotoSubmit entryId={photoModalFor.id} name={photoModalFor.name} onClose={() => setPhotoModalFor(null)} />}
+
+          {/* Itinéraire gardé à l'écran quand la fiche est fermée : un petit bouton pour l'arrêter */}
+          {pharmacyRoute && !selectedPharmacy && (
+            <div className="absolute left-3 right-3 bottom-24 z-[480] pointer-events-none flex justify-center">
+              <button type="button" data-testid="pharmacy-route-stop" onClick={() => setPharmacyRoute(null)} className="pointer-events-auto rounded-full bg-white text-[#171513] border-2 border-[#2563EB] shadow-lg px-3.5 py-2 text-xs font-black cursor-pointer">
+                🧭 {pharmacyRoute.km} km · {pharmacyRoute.minutes} min · ✕ Arrêter l'itinéraire
+              </button>
+            </div>
+          )}
 
           {/* Pharmacies sans position : simple information (pas de liste) */}
           {activeFilter === 'pharmacie_garde' && dutyLoaded && pharmacyBannerVisible && !selectedPharmacy && (dutyNoPosition.length > 0 || dutyPharmacies.length === 0) && (
