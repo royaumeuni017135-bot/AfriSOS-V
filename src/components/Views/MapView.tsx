@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { closeOnMap } from '../../services/MapClosureService';
+import { ABIDJAN_COMMUNES } from '../../shared/directory';
 import { RoutingService } from '../../services/RoutingService';
 import { PharmacyPhotoSubmit } from '../shared/PharmacyPhotoSubmit';
 import { notDeployedMessage } from '../../utils/cityAccess';
@@ -114,9 +115,10 @@ interface MapViewProps {
   onPresetCategoryFilterApplied?: () => void;
 }
 
-const CATEGORY_FILTERS: { id: IncidentType | 'all' | 'publications' | 'pharmacie_garde'; label: string; icon: string }[] = [
+const CATEGORY_FILTERS: { id: IncidentType | 'all' | 'publications' | 'pharmacie_garde' | 'pharmacie_toutes'; label: string; icon: string }[] = [
   { id: 'all', label: 'Tous', icon: '🌐' },
   { id: 'pharmacie_garde', label: 'Pharmacies de garde', icon: '💊' },
+  { id: 'pharmacie_toutes', label: 'Toutes les pharmacies', icon: '💊' },
   { id: 'publications', label: 'Publications', icon: '📸' },
   { id: 'accident', label: 'Accident', icon: '🚗' },
   { id: 'inondation', label: 'Inondation', icon: '🌧️' },
@@ -234,7 +236,7 @@ export const MapView: React.FC<MapViewProps> = ({
     PublicationService.isFounder(currentUserEmail, authUser || user));
   const effectiveMode: 'USER' | 'FOUNDER' = (mode === 'FOUNDER' && isFounderAuthorized) ? 'FOUNDER' : 'USER';
 
-  const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde'>('all');
+  const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde' | 'pharmacie_toutes'>('all');
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
   const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; gallery?: string[] }>>([]);
   const [allPharmacyPoints, setAllPharmacyPoints] = useState<Array<{ id: string; name: string; phone: string; address: string; lat: number; lng: number; photoV?: string; gallery?: string[] }>>([]);
@@ -283,7 +285,7 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [selectedPharmacy?.id]);
   // N'ajuste le cadrage de la carte qu'une fois par activation du filtre « Pharmacies de garde »,
   // pour ne pas recentrer sans arrêt la carte pendant que l'utilisateur la consulte.
-  const pharmacyFitDoneRef = useRef<false | 'pos' | 'nopos'>(false);
+  const pharmacyFitDoneRef = useRef<false | string>(false);
   const pickedFromPharmacyRef = useRef(false);
   // Le bandeau d'information des pharmacies s'efface tout seul après quelques secondes (ou d'un toucher).
   const [pharmacyBannerVisible, setPharmacyBannerVisible] = useState(true);
@@ -295,9 +297,11 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [activeFilter, dutyLoaded]);
   const prevFilterRef = useRef(activeFilter);
   useEffect(() => {
-    if (activeFilter !== 'pharmacie_garde') pharmacyFitDoneRef.current = false;
-    // En quittant « Pharmacies de garde », la fiche ouverte automatiquement se ferme (sauf une pharmacie venue de la recherche).
-    if (prevFilterRef.current === 'pharmacie_garde' && activeFilter !== 'pharmacie_garde' && !pickedFromPharmacyRef.current) setSelectedPharmacy(null);
+    const isPh = activeFilter === 'pharmacie_garde' || activeFilter === 'pharmacie_toutes';
+    if (!isPh) pharmacyFitDoneRef.current = false;
+    // En quittant les filtres de pharmacies, la fiche ouverte se ferme (sauf une pharmacie venue de la recherche).
+    const wasPh = prevFilterRef.current === 'pharmacie_garde' || prevFilterRef.current === 'pharmacie_toutes';
+    if (wasPh && !isPh && !pickedFromPharmacyRef.current) setSelectedPharmacy(null);
     prevFilterRef.current = activeFilter;
   }, [activeFilter]);
 
@@ -339,6 +343,20 @@ export const MapView: React.FC<MapViewProps> = ({
   const [selectedTerritoryNode, setSelectedTerritoryNode] = useState<TerritoryNode | null>(null);
   const [isTogglingTerritory, setIsTogglingTerritory] = useState(false);
   const [territoryRevision, setTerritoryRevision] = useState(0);
+  // Rayon de recherche des pharmacies autour de l'utilisateur (km ; null = sans limite).
+  const [pharmacyRadiusKm, setPharmacyRadiusKm] = useState<number | null>(5);
+  // Une pharmacie située dans une zone verrouillée ne s'affiche pas (le Fondateur voit tout).
+  const pharmacyLockOk = React.useCallback((lat: number, lng: number) => {
+    if (effectiveMode === 'FOUNDER') return true;
+    const t = TerritoryRegistryRepository.getTerritoryForCoordinates(lat, lng);
+    return !t || TerritoryRegistryRepository.isTerritoryOpen(t.id);
+  }, [effectiveMode, territoryRevision]);
+  // « Toutes les pharmacies » : à Abidjan, uniquement les pharmacies d'Abidjan ; hors zones verrouillées.
+  const onAbidjan = selectedCity.id === 'abidjan' || ABIDJAN_COMMUNES.some((c) => c.id === selectedCity.id);
+  const allPharmaciesVisible = React.useMemo(
+    () => allPharmacyPoints.filter((p) => (!onAbidjan || (p.lat >= 5.15 && p.lat <= 5.60 && p.lng >= -4.30 && p.lng <= -3.75)) && pharmacyLockOk(p.lat, p.lng)),
+    [allPharmacyPoints, pharmacyLockOk, onAbidjan],
+  );
   const [showTerritoryLayer, setShowTerritoryLayer] = useState(effectiveMode === 'FOUNDER');
   const [publications, setPublications] = useState<CitizenPublication[]>([]);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
@@ -372,8 +390,8 @@ export const MapView: React.FC<MapViewProps> = ({
     const flat = (t: string) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
     const tokens = flat(q).split(' ').filter(Boolean);
     if (!tokens.length) return [] as typeof allPharmacyPoints;
-    return allPharmacyPoints.filter((p) => { const h = flat(`${p.name} ${p.address}`); return tokens.every((t) => h.includes(t)); }).slice(0, 5);
-  }, [placeQuery, showPlaceSearch, allPharmacyPoints]);
+    return allPharmaciesVisible.filter((p) => { const h = flat(`${p.name} ${p.address}`); return tokens.every((t) => h.includes(t)); }).slice(0, 5);
+  }, [placeQuery, showPlaceSearch, allPharmaciesVisible]);
   // Le repère doré d'une pharmacie cherchée disparaît quand on ferme sa fiche.
   useEffect(() => {
     if (!selectedPharmacy && pickedFromPharmacyRef.current) { pickedFromPharmacyRef.current = false; setPickedPlace(null); setPlaceQuery(''); }
@@ -858,7 +876,8 @@ export const MapView: React.FC<MapViewProps> = ({
     // FILTRE SPÉCIAL « Pharmacies de garde » : on masque tout le reste de la carte et on n'affiche que ces pharmacies,
     // chacune pointée exactement à sa position (comme les publications), en mettant en avant les plus proches de
     // l'utilisateur plutôt que de montrer la ville entière d'un coup.
-    if (activeFilter === 'pharmacie_garde') {
+    if (activeFilter === 'pharmacie_garde' || activeFilter === 'pharmacie_toutes') {
+      const isAllMode = activeFilter === 'pharmacie_toutes';
       const hasUserPos = locationStatus === 'AVAILABLE' && coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number';
       const haversineKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
         const R = 6371;
@@ -867,47 +886,70 @@ export const MapView: React.FC<MapViewProps> = ({
         const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
         return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
       };
-      const withDistance = dutyOnMap.map(ph => ({
+      const dutyIds = new Set(dutyPharmacies.map((d) => d.id));
+      const source = isAllMode
+        ? allPharmaciesVisible.map((p) => ({ ...p, onDuty: dutyIds.has(p.id) }))
+        : dutyOnMap.filter((p) => pharmacyLockOk(p.lat as number, p.lng as number)).map((p) => ({ ...p, onDuty: true }));
+      let withDistance = source.map(ph => ({
         ...ph,
         distanceKm: hasUserPos ? haversineKm(coords!.latitude, coords!.longitude, ph.lat as number, ph.lng as number) : null,
       }));
+      if (isAllMode && hasUserPos && pharmacyRadiusKm) withDistance = withDistance.filter((ph) => (ph.distanceKm ?? 0) <= pharmacyRadiusKm);
       if (hasUserPos) withDistance.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+      // Sans limite de rayon, on plafonne le nombre de repères pour garder une carte fluide (les plus proches d'abord).
+      if (withDistance.length > 300) {
+        const rLat = hasUserPos ? coords!.latitude : selectedCity.lat;
+        const rLng = hasUserPos ? coords!.longitude : selectedCity.lng;
+        withDistance = withDistance
+          .map((ph) => ({ ph, d: haversineKm(rLat, rLng, ph.lat as number, ph.lng as number) }))
+          .sort((a, b) => a.d - b.d).slice(0, 300).map((x) => x.ph);
+      }
       const nearestId = hasUserPos && withDistance.length ? withDistance[0].id : null;
+
+      if (isAllMode && hasUserPos && pharmacyRadiusKm) {
+        L.circle([coords!.latitude, coords!.longitude], { radius: pharmacyRadiusKm * 1000, color: '#2563EB', weight: 1.5, fillColor: '#2563EB', fillOpacity: 0.04, interactive: false }).addTo(group);
+      }
 
       withDistance.forEach((ph) => {
         const isNearest = ph.id === nearestId;
-        const size = isNearest ? 50 : 38;
+        const size = isAllMode ? (isNearest ? 44 : 30) : (isNearest ? 50 : 38);
+        const border = isNearest ? '#2ECC71' : (ph.onDuty ? '#D4AF37' : '#9CA3AF');
+        const glow = isNearest ? 'rgba(46,204,113,0.75)' : (ph.onDuty ? 'rgba(212,175,55,0.65)' : 'rgba(156,163,175,0.5)');
         const customHtml = `
           <div style="
             display: flex; align-items: center; justify-content: center;
             width: ${size}px; height: ${size}px; border-radius: 50%;
-            background: #0A0A0A; border: 3px solid ${isNearest ? '#2ECC71' : '#D4AF37'};
-            box-shadow: 0 0 ${isNearest ? 20 : 14}px ${isNearest ? 'rgba(46,204,113,0.75)' : 'rgba(212,175,55,0.65)'};
+            background: #0A0A0A; border: 3px solid ${border};
+            box-shadow: 0 0 ${isNearest ? 20 : 12}px ${glow};
           ">
-            <span style="font-size: ${isNearest ? 22 : 18}px;">💊</span>
+            <span style="font-size: ${Math.round(size * 0.44)}px;">💊</span>
           </div>
         `;
         const icon = L.divIcon({ html: customHtml, className: 'custom-map-marker-pharmacy', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
-        const marker = L.marker([ph.lat as number, ph.lng as number], { icon, zIndexOffset: isNearest ? 1000 : 0 }).addTo(group);
-        marker.on('click', () => setSelectedPharmacy({ ...ph, isNearest, onDuty: true }));
+        const marker = L.marker([ph.lat as number, ph.lng as number], { icon, zIndexOffset: isNearest ? 1000 : (ph.onDuty ? 500 : 0) }).addTo(group);
+        marker.on('click', () => setSelectedPharmacy({ ...ph, isNearest, onDuty: ph.onDuty }));
       });
 
-      // On recentre la carte sur l'utilisateur et les pharmacies les plus proches (jamais sur toute la ville
-      // d'un coup) : sinon une pharmacie très éloignée paraîtrait aussi "en avant" qu'une toute proche.
-      const fitKey = hasUserPos ? 'pos' : 'nopos';
-      if (withDistance.length && pharmacyFitDoneRef.current !== fitKey && !(pharmacyFitDoneRef.current === 'pos')) {
+      // On recadre la carte une fois par changement de filtre / de rayon / de position (jamais en boucle).
+      const fitKey = `${activeFilter}:${hasUserPos ? 'pos' : 'nopos'}:${isAllMode ? (pharmacyRadiusKm ?? 'all') : ''}`;
+      if (pharmacyFitDoneRef.current !== fitKey && (withDistance.length || (isAllMode && hasUserPos && pharmacyRadiusKm))) {
         pharmacyFitDoneRef.current = fitKey;
-        const nearby = hasUserPos ? withDistance.slice(0, Math.min(5, withDistance.length)) : withDistance;
-        const points: [number, number][] = nearby.map(ph => [ph.lat as number, ph.lng as number]);
-        if (hasUserPos) points.push([coords!.latitude, coords!.longitude]);
-        if (points.length > 1) {
-          const bounds = (window as any).L.latLngBounds(points);
-          mapInstanceRef.current.fitBounds(bounds, { padding: [60, 60], maxZoom: hasUserPos ? 15 : 13 });
-        } else if (points.length === 1) {
-          mapInstanceRef.current.setView(points[0], 15);
+        if (isAllMode && hasUserPos && pharmacyRadiusKm) {
+          const b = L.circle([coords!.latitude, coords!.longitude], { radius: pharmacyRadiusKm * 1000 }).getBounds();
+          mapInstanceRef.current.fitBounds(b, { padding: [30, 30], maxZoom: 16 });
+        } else {
+          const nearby = hasUserPos ? withDistance.slice(0, Math.min(5, withDistance.length)) : withDistance;
+          const points: [number, number][] = nearby.map(ph => [ph.lat as number, ph.lng as number]);
+          if (hasUserPos) points.push([coords!.latitude, coords!.longitude]);
+          if (points.length > 1) {
+            const bounds = (window as any).L.latLngBounds(points);
+            mapInstanceRef.current.fitBounds(bounds, { padding: [60, 60], maxZoom: hasUserPos ? 15 : 13 });
+          } else if (points.length === 1) {
+            mapInstanceRef.current.setView(points[0], 15);
+          }
         }
-        // On propose directement la pharmacie la plus proche (fiche ouverte), sans attendre un clic.
-        if (hasUserPos) setSelectedPharmacy({ ...withDistance[0], isNearest: true, onDuty: true });
+        // Filtre « de garde » : on propose directement la plus proche (fiche ouverte), sans attendre un clic.
+        if (!isAllMode && hasUserPos && withDistance.length) setSelectedPharmacy({ ...withDistance[0], isNearest: true, onDuty: true });
       }
       return;
     }
@@ -1473,7 +1515,7 @@ export const MapView: React.FC<MapViewProps> = ({
       circle.on('click', handleTerritoryClick);
     });
 
-  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords, closedLocalIds, sosRefreshTick, activeTrip, dutyPharmacies]);
+  }, [isActive, cityIncidents, situations, publications, activeFilter, viewMode, displayMode, locationStatus, coords, showTerritoryLayer, effectiveMode, territoryRevision, moduleRegistryContext?.modules, territoryNodesWithCoords, closedLocalIds, sosRefreshTick, activeTrip, dutyPharmacies, allPharmaciesVisible, pharmacyRadiusKm, pharmacyLockOk]);
 
   // Fondateur : clôturer directement depuis la carte (SOS, publication, incident), sans passer par le tableau Fondateur
   const handleFounderClose = async (kind: 'sos' | 'publication' | 'incident', id: string) => {
@@ -2318,6 +2360,27 @@ export const MapView: React.FC<MapViewProps> = ({
           )}
 
           {photoModalFor && <PharmacyPhotoSubmit entryId={photoModalFor.id} name={photoModalFor.name} onClose={() => setPhotoModalFor(null)} />}
+
+          {/* Rayon de recherche des pharmacies */}
+          {activeFilter === 'pharmacie_toutes' && !selectedPharmacy && (
+            <div data-testid="map-pharmacy-radius" className="absolute left-3 right-16 bottom-[8.25rem] z-[465] pointer-events-none flex justify-start">
+              {locationStatus === 'AVAILABLE' && coords ? (
+                <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-white text-[#171513] border border-[#D4AF37] shadow-lg p-1">
+                  <span className="text-[10px] font-black px-1.5">Rayon</span>
+                  {([1, 3, 5, 10, null] as Array<number | null>).map((r) => (
+                    <button key={String(r)} type="button" onClick={() => setPharmacyRadiusKm(r)}
+                      className={`min-h-[32px] px-2 rounded-full text-[11px] font-black cursor-pointer ${pharmacyRadiusKm === r ? 'bg-[#D4AF37] text-black' : 'text-[#171513]'}`}>
+                      {r === null ? 'Tout' : `${r} km`}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="pointer-events-auto rounded-full bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3 py-1.5 text-[11px] font-bold">
+                  📍 Active ta position pour choisir un rayon
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Itinéraire gardé à l'écran quand la fiche est fermée : un petit bouton pour l'arrêter */}
           {pharmacyRoute && !selectedPharmacy && (
