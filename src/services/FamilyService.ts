@@ -220,7 +220,7 @@ export class FamilyService {
     }
 
     if (plan === 'FREE') {
-      return { success: false, error: 'Le plan gratuit ne nécessite pas de paiement par Wallet.' };
+      return { success: false, error: 'Le plan gratuit ne nécessite pas de paiement par la Boutique.' };
     }
 
     if (!['PLUS', 'PRO', 'MAX'].includes(plan)) {
@@ -352,7 +352,7 @@ export class FamilyService {
       throw new Error(UNVERIFIED_EMAIL_ACTION_MESSAGE);
     }
     if (plan !== 'FREE') {
-      throw new Error('Les plans payants doivent être réglés via le Wallet sécurisé.');
+      throw new Error('Les plans payants doivent être réglés via la Boutique sécurisée.');
     }
     const token = await auth.currentUser?.getIdToken().catch(() => null);
     if (token) {

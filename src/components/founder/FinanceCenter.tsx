@@ -577,7 +577,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
 
       if (res.success) {
         setConfigSaveSuccess("Configuration enregistrée dans appConfig/wallet et systemPaymentMethods/pi_spi avec succès.");
-        onAddAuditLog(`Configuration Wallet modifiée : Min ${minAmountInput} XOF, Max ${maxAmountInput} XOF, PI-SPI=${piSpiActiveInput && piSpiAliasInput.trim() ? 'ACTIVE' : 'INACTIVE'}`, 'system');
+        onAddAuditLog(`Configuration Boutique modifiée : Min ${minAmountInput} XOF, Max ${maxAmountInput} XOF, PI-SPI=${piSpiActiveInput && piSpiAliasInput.trim() ? 'ACTIVE' : 'INACTIVE'}`, 'system');
         setTimeout(() => setConfigSaveSuccess(null), 3500);
       } else {
         setConfigSaveError(res.error || "Erreur lors de l'enregistrement de la configuration.");
@@ -754,7 +754,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           onClick={() => setActiveSubTab('config')}
           className={`flex-1 min-w-[130px] py-2.5 px-3 rounded-xl font-mono font-bold transition-all min-h-[40px] cursor-pointer whitespace-nowrap ${activeSubTab === 'config' ? 'bg-[var(--afrisos-gold)] text-black shadow-md font-black' : 'text-[var(--afrisos-text-secondary)] dark:text-gray-400 hover:text-black dark:hover:text-white'}`}
         >
-          ⚙️ Paramètres Wallet
+          ⚙️ Paramètres Boutique
         </button>
         <button
           onClick={() => setActiveSubTab('metrics')}
@@ -1045,7 +1045,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               </div>
               <div>
                 <h3 className="text-xs font-serif font-black uppercase tracking-wider text-[var(--afrisos-text)]">
-                  Configuration Souveraine du Wallet
+                  Configuration Souveraine de la Boutique
                 </h3>
                 <p className="text-[10px] text-[var(--afrisos-text-secondary)] dark:text-gray-400 font-mono">
                   Stockée dans Firestore (collection appConfig/wallet) • Aucune valeur en dur
@@ -1194,7 +1194,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               />
               {!piSpiAliasInput.trim() && (
                 <span className="text-[10px] text-amber-600 dark:text-amber-400 font-mono mt-1 block">
-                  Tant que l'alias est vide ou l'interrupteur inactif, l'option « PI-SPI (tous réseaux) » reste masquée côté formulaire Wallet.
+                  Tant que l'alias est vide ou l'interrupteur inactif, l'option « PI-SPI (tous réseaux) » reste masquée côté formulaire Boutique.
                 </span>
               )}
             </div>
@@ -1203,7 +1203,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
           {/* TEXTES DE COMMUNICATION BÊTA & AVERTISSEMENT */}
           <div className="p-4 rounded-2xl bg-[var(--afrisos-bg)] dark:bg-black/40 border border-[var(--afrisos-border)] dark:border-gray-800 space-y-3 text-xs">
             <h4 className="text-[11px] font-bold uppercase font-mono text-[var(--afrisos-gold)]">
-              Textes officiels d'information et de prudence (Wallet)
+              Textes officiels d'information et de prudence (Boutique)
             </h4>
 
             <div>
@@ -1306,7 +1306,7 @@ export const FinanceCenter: React.FC<FinanceCenterProps> = ({ onAddAuditLog }) =
               </>
             ) : (
               <>
-                <Save className="w-4 h-4" /> Enregistrer la Configuration du Wallet
+                <Save className="w-4 h-4" /> Enregistrer la Configuration de la Boutique
               </>
             )}
           </button>

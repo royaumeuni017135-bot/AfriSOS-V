@@ -136,7 +136,7 @@ export const FounderLiveAlerts: React.FC<FounderLiveAlertsProps> = ({ onNavigate
               const amount = data.amount ? `${Number(data.amount).toLocaleString('fr-FR')} XOF` : '';
               triggerAlert({
                 id: change.doc.id,
-                title: `Recharge Wallet ${amount ? `(${amount})` : ''} en attente`,
+                title: `Recharge Boutique ${amount ? `(${amount})` : ''} en attente`,
                 type: 'Recharge Portefeuille',
                 category: 'finance',
                 tab: 'finance',

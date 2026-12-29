@@ -154,7 +154,7 @@ describe('SasPay — câblage (caché pour tous sauf Fondateur, ancien formulair
   });
   it('l\'ancien formulaire de recharge n\'est pas touché', () => {
     expect(read('server.ts')).toMatch(/app\.post\("\/api\/wallet\/topup-request", handleWalletTopupRequest\)/);
-    expect(read('src/components/Wallet/CosmeticTokenSatchelModal.tsx')).toMatch(/Recharger mon Wallet AfriSOS/);
+    expect(read('src/components/Wallet/CosmeticTokenSatchelModal.tsx')).toMatch(/Acheter des jetons AfriSOS/);
   });
   it('bouton visible seulement si le serveur dit « enabled » ; hooks avant le retour anticipé (#310)', () => {
     const c = read('src/components/Wallet/CosmeticTokenSatchelModal.tsx');

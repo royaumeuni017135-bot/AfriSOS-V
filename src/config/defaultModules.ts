@@ -793,7 +793,7 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
   {
     id: 'cosmetic_token_satchel',
     name: 'Sacoche de Jetons Cosmétiques',
-    shortDescription: 'Achat et recharge de jetons cosmétiques avec le Wallet AfriSOS.',
+    shortDescription: 'Achat et recharge de jetons cosmétiques avec la Boutique AfriSOS.',
     description: 'Module souverain permettant d\'acquérir des jetons pour débloquer avatars, cadres, auras et accessoires dans la Boutique.',
     category: 'community',
     parentId: 'avatar_shop',
@@ -1096,8 +1096,8 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
   {
     id: 'security_pack',
     name: 'Pack Sécurité',
-    shortDescription: 'Limite SOS et contacts SMS plus élevés, payés avec le Wallet.',
-    description: 'Souscription citoyenne permettant d\'augmenter la limite quotidienne de SOS avec SMS automatiques et le nombre de contacts de confiance notifiés, payable avec le Wallet AfriSOS.',
+    shortDescription: 'Limite SOS et contacts SMS plus élevés, payés avec la Boutique.',
+    description: 'Souscription citoyenne permettant d\'augmenter la limite quotidienne de SOS avec SMS automatiques et le nombre de contacts de confiance notifiés, payable avec la Boutique AfriSOS.',
     category: 'finance',
     parentId: 'monetization',
     status: 'COMING_SOON',
@@ -1120,7 +1120,7 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     id: 'custom_watcher_numbers',
     name: 'Numéros de Veilleur Personnalisés',
     shortDescription: 'Attribution et personnalisation des numéros de Veilleur réservés.',
-    description: 'Sous-module souverain permettant aux citoyens d\'acquérir un numéro de Veilleur distinctif (prestige, suites, miroirs) via leur solde de crédits Wallet.',
+    description: 'Sous-module souverain permettant aux citoyens d\'acquérir un numéro de Veilleur distinctif (prestige, suites, miroirs) via leur solde de crédits Boutique.',
     category: 'finance',
     parentId: 'drawer_my_space_offers',
     status: 'INACTIVE',

@@ -541,7 +541,7 @@ export const GodsEyeCenter: React.FC = () => {
                   { key: 'phoneLinkEnabled', label: 'Lier un numéro (profil)', desc: 'Permettre aux citoyens de lier leur numéro par SMS (désactivé par défaut)' },
                   { key: 'signupEnabled', label: 'Nouvelles Inscriptions', desc: 'Autoriser de nouveaux citoyens à s\'inscrire' },
                   { key: 'maintenanceMode', label: 'Mode Maintenance', desc: 'Activer l\'écran de verrouillage global' },
-                  { key: 'topupEnabled', label: 'Formulaire de Recharge', desc: 'Permettre les recharges manuelles du Wallet' },
+                  { key: 'topupEnabled', label: 'Formulaire de Recharge', desc: 'Permettre les recharges manuelles de la Boutique' },
                   { key: 'globalBannerActive', label: 'Bandeau d\'Information Global', desc: 'Afficher le bandeau défilant en haut' }
                 ].map((item) => {
                   const val = item.key === 'globalBannerActive' 

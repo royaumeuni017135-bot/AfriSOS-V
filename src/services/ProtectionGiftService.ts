@@ -39,5 +39,5 @@ export const ProtectionGiftService = {
 
 /** Message prêt à partager (WhatsApp, SMS…) */
 export function giftShareText(code: string, what: string): string {
-  return `🎁 Je t'offre ${what} sur AfriSOS pour ta protection. Ton code cadeau : ${code}\nDans l'application : Wallet → « J'ai un code cadeau ».`;
+  return `🎁 Je t'offre ${what} sur AfriSOS pour ta protection. Ton code cadeau : ${code}\nDans l'application : Boutique → « J'ai un code cadeau ».`;
 }

@@ -66,7 +66,7 @@ const REAL_PAGES: RealPageInfo[] = [
   { id: 'family', name: 'Family Circle', route: 'family', category: 'community', icon: Users, summary: 'Tableau de bord familial et suivi GPS sécurisé des proches' },
   { id: 'profile', name: 'Profil & Compte Citoyen', route: 'profile', category: 'account', icon: User, summary: 'Progression Sentinelle, badges civiques, publications et compte' },
   { id: 'sentinel', name: 'Réseau Sentinelles', route: 'sentinel', category: 'community', icon: ShieldCheck, summary: 'Portail des veilleurs, classement territorial et candidatures' },
-  { id: 'wallet', name: 'Wallet Souverain', route: 'wallet', category: 'finance', icon: Wallet, summary: 'Portefeuille prépayé XOF et recharges Mobile Money' },
+  { id: 'wallet', name: 'Boutique', route: 'wallet', category: 'finance', icon: Wallet, summary: 'Portefeuille prépayé XOF et recharges Mobile Money' },
   { id: 'services', name: 'Marketplace Prestataires', route: 'services', category: 'services', icon: Wrench, summary: 'Catalogue de dépannage 24/7 (remorquage, mécanique, serrurerie)' },
   { id: 'intelligence', name: 'AfriSOS Intelligence 2.2', route: 'intelligence', category: 'intelligence', icon: Activity, summary: 'Moteur d\'agrégation spatio-temporelle de situations et indice de risque' },
   { id: 'explore', name: 'Explorer & Quartiers', route: 'explore', category: 'core', icon: Compass, summary: 'Annuaire des quartiers urbains et sentinelles de garde' },

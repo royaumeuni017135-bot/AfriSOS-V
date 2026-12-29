@@ -115,7 +115,7 @@ export const FOUNDER_WHEEL_POLES: FounderWheelPole[] = [
     label: 'Finances, IA & Système',
     shortLabel: 'Finances & IA',
     emoji: '💼',
-    subtitle: 'Trésorerie Wallet, Business Pro, moteur IA Raphaël & infrastructure',
+    subtitle: 'Trésorerie Boutique, Business Pro, moteur IA Raphaël & infrastructure',
     accentHex: '#10B981'
   }
 ];
@@ -328,7 +328,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     badgeKey: 'finance',
     desc: 'Boutique, offres & paiements',
     category: 'finance',
-    categoryLabel: 'Wallet / Finance',
+    categoryLabel: 'Boutique / Finance',
     colorHex: '#10B981',
     badgeClass: 'text-emerald-700 dark:text-emerald-400 border-emerald-400/30 bg-emerald-400/10',
     priority: 13,
@@ -341,7 +341,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     badgeKey: 'business',
     desc: 'Pass & Partenaires Pro',
     category: 'business',
-    categoryLabel: 'Wallet / Business',
+    categoryLabel: 'Boutique / Business',
     colorHex: '#D4AF37',
     badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
     priority: 14,
@@ -526,7 +526,7 @@ export const FOUNDER_MODULES: FounderModuleItem[] = [
     icon: FileText, 
     desc: 'Reçus après achat ou recharge : envoi auto, renvoi',
     category: 'finance',
-    categoryLabel: 'Wallet / Finance',
+    categoryLabel: 'Boutique / Finance',
     colorHex: '#D4AF37',
     badgeClass: 'text-[#8A6A12] dark:text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10',
     priority: 28
