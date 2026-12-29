@@ -141,7 +141,7 @@ export const FounderHeader: React.FC<FounderHeaderProps> = ({
   const sources = [
     {
       id: 'finance',
-      label: 'Recharges Wallet',
+      label: 'Recharges Boutique',
       count: counts.finance,
       tab: 'finance' as FounderTab,
       icon: Wallet,

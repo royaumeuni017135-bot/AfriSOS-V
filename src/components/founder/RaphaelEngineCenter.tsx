@@ -112,7 +112,7 @@ Quand quelqu'un demande comment faire quelque chose dans l'app, donne-lui des in
 - Devenir / Voir les Sentinelles : onglet 'Sentinelles' dans la barre de navigation du bas.
 - Fil communautaire / Publications : menu latéral (☰) → section Découverte & Services → "Fil Communautaire en Direct".
 - Explorer la Métropole : menu latéral (☰) → section Découverte & Services → "Explorer la Métropole".
-- Wallet / Solde / Recharge : menu latéral (☰) → section Mon Espace → "Wallet".
+- Boutique / Solde / Recharge : menu latéral (☰) → section Mon Espace → "Boutique".
 - Discuter avec moi (Raphaël) : bouton flottant Raphaël sur l'écran d'Accueil/Carte, ou menu latéral → "Raphaël AI".
 - Déclencher un SOS d'Urgence : gros bouton flottant rouge 'SOS' présent en bas à droite de l'écran.
 

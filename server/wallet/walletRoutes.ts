@@ -108,7 +108,7 @@ export function registerWalletRoutes(app: express.Express, deps: WalletRoutesDep
 
     const db = (req as any)._testDb || getAdminDb();
     if (!(req as any)._skipModuleCheck) {
-      const modCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
+      const modCheck = await assertModuleOperationalForCitizen(req, "wallet", "Boutique");
       if (!modCheck.allowed) {
         return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
       }
@@ -782,9 +782,9 @@ export function registerWalletRoutes(app: express.Express, deps: WalletRoutesDep
 
     // Contrôle du statut et de la visibilité du module wallet_recharge et du parent wallet (fail-closed, fondateur exempté)
     if (!(req as any)._skipModuleCheck) {
-      const modCheck = await assertModuleOperationalForCitizen(req, "wallet_recharge", "Recharge Wallet", {
+      const modCheck = await assertModuleOperationalForCitizen(req, "wallet_recharge", "Recharge Boutique", {
         parentId: "wallet",
-        parentDisplayName: "Wallet Souverain"
+        parentDisplayName: "Boutique"
       });
       if (!modCheck.allowed) {
         return res.status(modCheck.status || 403).json({ success: false, error: modCheck.error });
@@ -962,7 +962,7 @@ export function registerWalletRoutes(app: express.Express, deps: WalletRoutesDep
           const moduleRef = db.collection("systemModules").doc("wallet_recharge");
           const moduleSnap = await transaction.get(moduleRef);
           if (moduleSnap.exists && moduleSnap.data()?.active === false) {
-            throw new Error("MODULE_DISABLED: Le module de rechargement du Wallet est temporairement suspendu.");
+            throw new Error("MODULE_DISABLED: Le module de rechargement de la Boutique est temporairement suspendu.");
           }
         }
 
@@ -1315,7 +1315,7 @@ export function registerWalletRoutes(app: express.Express, deps: WalletRoutesDep
         id: auditLogId,
         targetType: "SYSTEM",
         targetId: "appConfig/wallet",
-        action: `Mise à jour configuration Wallet : Min ${minAmt} XOF, Max ${maxAmt} XOF, Info Bêta/Délai/Avertissement`,
+        action: `Mise à jour configuration Boutique : Min ${minAmt} XOF, Max ${maxAmt} XOF, Info Bêta/Délai/Avertissement`,
         performedBy: authUser.email,
         timestamp: new Date().toISOString(),
         category: "security"
@@ -1324,7 +1324,7 @@ export function registerWalletRoutes(app: express.Express, deps: WalletRoutesDep
       return res.status(200).json({
         success: true,
         config: updatedConfig,
-        message: "Configuration du Wallet mise à jour avec succès."
+        message: "Configuration de la Boutique mise à jour avec succès."
       });
     } catch (err: any) {
       console.error("[Update Wallet Config Error]:", err);
@@ -1361,7 +1361,7 @@ export function registerWalletRoutes(app: express.Express, deps: WalletRoutesDep
         return res.status(satchelCheck.status || 403).json({ success: false, error: satchelCheck.error });
       }
 
-      const walletCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
+      const walletCheck = await assertModuleOperationalForCitizen(req, "wallet", "Boutique");
       if (!walletCheck.allowed) {
         return res.status(walletCheck.status || 403).json({ success: false, error: walletCheck.error });
       }

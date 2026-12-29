@@ -18,7 +18,7 @@ export const NotificationsDiagnostic: React.FC = () => {
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   const categories = [
-    { key: 'finance', label: 'Recharges Wallet (Finance)', count: counts.finance, docs: counts.financeDocs, rawDocs: rawDocsByCategory.finance, activeDocs: activeDocsByCategory.finance, archivedDocs: archivedDocsByCategory.finance },
+    { key: 'finance', label: 'Recharges Boutique (Finance)', count: counts.finance, docs: counts.financeDocs, rawDocs: rawDocsByCategory.finance, activeDocs: activeDocsByCategory.finance, archivedDocs: archivedDocsByCategory.finance },
     { key: 'sentinels', label: 'Candidatures Sentinelles', count: counts.sentinels, docs: counts.sentinelsDocs, rawDocs: rawDocsByCategory.sentinels, activeDocs: activeDocsByCategory.sentinels, archivedDocs: archivedDocsByCategory.sentinels },
     { key: 'moderation', label: 'Publications signalées (Modération)', count: counts.moderation, docs: counts.moderationDocs, rawDocs: rawDocsByCategory.moderation, activeDocs: activeDocsByCategory.moderation, archivedDocs: archivedDocsByCategory.moderation },
     { key: 'emergency', label: 'Incidents critiques actifs (Urgences)', count: counts.emergency, docs: counts.emergencyDocs, rawDocs: rawDocsByCategory.emergency, activeDocs: activeDocsByCategory.emergency, archivedDocs: archivedDocsByCategory.emergency },

@@ -937,7 +937,7 @@ const PlanTab: React.FC<{ partner: MyPartner; plans: PartnerPlan[]; periodDays: 
       {onOpenWallet && (
         <button type="button" onClick={onOpenWallet} className={`${ghostBtn} w-full flex items-center justify-center gap-1.5`}>
           <WalletIcon className="w-3.5 h-3.5" />
-          Recharger mon Wallet
+          Acheter des jetons
         </button>
       )}
       <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]">
@@ -1290,7 +1290,7 @@ const TOUR_STEPS: { title: string; text: string; tab?: 'jobs' | 'stats' | 'profi
   { title: 'Passez « Disponible »', text: 'Touchez le bouton en haut pour recevoir les nouvelles demandes près de vous. Hors ligne, vous ne recevez rien.', tab: 'jobs' },
   { title: 'Acceptez et avancez', text: 'Dans « Demandes », touchez Accepter, puis suivez les boutons : Je pars, Je suis arrivé, Démarrer, Terminer.', tab: 'jobs' },
   { title: 'Soignez votre portfolio', text: 'Une photo, une présentation et 3 réalisations rassurent les clients et vous valent plus de demandes.', tab: 'profile' },
-  { title: 'Gardez du solde dans le Wallet', text: "La commission AfriSOS est prélevée après la confirmation du client. Gardez au moins ce montant dans votre Wallet pour pouvoir accepter.", tab: 'plan' },
+  { title: 'Gardez du solde dans la Boutique', text: "La commission AfriSOS est prélevée après la confirmation du client. Gardez au moins ce montant dans votre Wallet pour pouvoir accepter.", tab: 'plan' },
   { title: 'Votre offre', text: "Essentiel est gratuit. Pro et Premium baissent la commission, donnent plus de demandes en même temps et vous mettent en avant. Le reste, vous le découvrirez en chemin.", tab: 'plan' },
 ];
 

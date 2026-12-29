@@ -618,7 +618,7 @@ export function registerSecurityPackRoutes(app: Express, deps: SecurityPackDeps)
         return res.status(503).json({ success: false, error: "Base de données non disponible." });
       }
 
-      const walletCheck = await assertModuleOperationalForCitizen(req, "wallet", "Wallet Souverain");
+      const walletCheck = await assertModuleOperationalForCitizen(req, "wallet", "Boutique");
       if (!walletCheck.allowed) {
         return res.status(walletCheck.status || 403).json({ success: false, error: walletCheck.error });
       }

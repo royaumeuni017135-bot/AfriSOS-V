@@ -299,7 +299,7 @@ export const INITIAL_FAQ_DATA: FAQCategoryData[] = [
       {
         id: 'faq_notif_1',
         question: 'Pourquoi ai-je reçu cette notification ?',
-        answer: 'Vous recevez une notification lorsqu’un événement pertinent se produit : un incident critique à proximité de votre zone, une mise à jour d’une alerte que vous suivez, un crédit sur votre Wallet ou un message direct de l’assistance.',
+        answer: 'Vous recevez une notification lorsqu’un événement pertinent se produit : un incident critique à proximité de votre zone, une mise à jour d’une alerte que vous suivez, un crédit sur votre Boutique ou un message direct de l’assistance.',
         keywords: ['pourquoi notification', 'réception alerte', 'notification reçue', 'événement local']
       },
       {

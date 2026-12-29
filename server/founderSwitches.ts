@@ -21,7 +21,7 @@ export const FOUNDER_SWITCHES: SwitchDef[] = [
   { key: "googleLoginEnabled", label: "Connexion Google", help: "Bouton « Continuer avec Google ».", store: "config", defaultValue: true, sensitive: true },
   { key: "emailLoginEnabled", label: "Connexion e-mail", help: "E-mail et mot de passe.", store: "config", defaultValue: true, sensitive: true },
   { key: "signupEnabled", label: "Nouvelles inscriptions", help: "Création de nouveaux comptes.", store: "config", defaultValue: true, sensitive: true },
-  { key: "topupEnabled", label: "Recharge du Wallet", help: "Recharger son crédit.", store: "config", defaultValue: true },
+  { key: "topupEnabled", label: "Recharge de la Boutique", help: "Recharger son crédit.", store: "config", defaultValue: true },
   { key: "saspay", label: "Paiement Mobile Money", help: "Bouton de paiement automatique (SasPay).", store: "module", moduleId: "saspay_payments", defaultValue: false },
   { key: "maintenanceMode", label: "Mode maintenance", help: "ACTIVÉ = l'application est fermée aux citoyens.", store: "config", defaultValue: false, sensitive: true },
 ];
