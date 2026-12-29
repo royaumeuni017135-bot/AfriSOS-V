@@ -18,7 +18,11 @@ export interface PharmacyOsmDeps {
   fetchImpl?: typeof fetch;
 }
 
-const ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+const ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+];
 const QUERY = '[out:json][timeout:50];(node["amenity"="pharmacy"](5.15,-4.30,5.60,-3.75);way["amenity"="pharmacy"](5.15,-4.30,5.60,-3.75););out center tags;';
 const MAX_ITEMS = 900;
 
@@ -47,26 +51,36 @@ export function parseOverpass(json: any): { items: OsmPharmacy[]; skippedNoName:
   return { items, skippedNoName };
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Interroge chaque serveur Overpass (2 essais chacun) : ils sont souvent surchargés (erreurs 429, 502, 504). */
 async function fetchOverpass(fetchImpl: typeof fetch): Promise<any> {
-  let lastErr = "";
+  const errors: string[] = [];
+  const t0 = Date.now();
   for (const url of ENDPOINTS) {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 55000);
-      const r = await fetchImpl(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "AfriSOS/1.0 (annuaire pharmacies)" },
-        body: "data=" + encodeURIComponent(QUERY),
-        signal: ctrl.signal,
-      } as any);
-      clearTimeout(timer);
-      if (!r.ok) { lastErr = `HTTP ${r.status}`; continue; }
-      return await r.json();
-    } catch (e: any) {
-      lastErr = String(e?.message || e).slice(0, 80);
+    const host = url.split("/")[2];
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (Date.now() - t0 > 55000) break; // reste sous la limite de temps d'une requête web
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 28000);
+        const r = await fetchImpl(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "AfriSOS/1.0 (annuaire pharmacies; contact: afrisos.online)", Accept: "application/json" },
+          body: "data=" + encodeURIComponent(QUERY),
+          signal: ctrl.signal,
+        } as any);
+        clearTimeout(timer);
+        if (r.ok) return await r.json();
+        errors.push(`${host} : HTTP ${r.status}`);
+        if (![429, 502, 503, 504].includes(r.status)) break; // erreur définitive pour ce serveur
+      } catch (e: any) {
+        errors.push(`${host} : ${e?.name === "AbortError" ? "trop lent" : String(e?.message || e).slice(0, 40)}`);
+      }
+      await sleep(2500);
     }
   }
-  throw new Error(lastErr || "source indisponible");
+  throw new Error(errors.slice(-3).join(" ; ") || "source indisponible");
 }
 
 export async function importAllPharmacies(db: any, fetchImpl: typeof fetch, updatedBy: string) {
@@ -131,13 +145,12 @@ export function registerPharmacyOsmRoutes(app: express.Express, deps: PharmacyOs
     running = true;
     try {
       const r = await importAllPharmacies(db, deps.fetchImpl || fetch, f.uid || "");
-      lastRunAt = Date.now();
       if (!r.success) return res.status(502).json(r);
+      lastRunAt = Date.now();
       return res.json(r);
     } catch (e: any) {
-      lastRunAt = Date.now();
       console.warn("[Import pharmacies OSM] échec :", e?.message || e);
-      return res.status(502).json({ success: false, error: `Source OpenStreetMap injoignable (${String(e?.message || "erreur").slice(0, 60)}). Réessaie dans quelques minutes.` });
+      return res.status(502).json({ success: false, error: `Source OpenStreetMap saturée ou injoignable (${String(e?.message || "erreur").slice(0, 160)}). Réessaie dans quelques minutes.` });
     } finally {
       running = false;
     }
