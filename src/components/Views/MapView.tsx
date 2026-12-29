@@ -935,7 +935,8 @@ export const MapView: React.FC<MapViewProps> = ({
       if (pharmacyFitDoneRef.current !== fitKey && (withDistance.length || (isAllMode && hasUserPos && pharmacyRadiusKm))) {
         pharmacyFitDoneRef.current = fitKey;
         if (isAllMode && hasUserPos && pharmacyRadiusKm) {
-          const b = L.circle([coords!.latitude, coords!.longitude], { radius: pharmacyRadiusKm * 1000 }).getBounds();
+          // toBounds : carré de côté 2 × rayon (en mètres), sans avoir besoin que le cercle soit posé sur la carte.
+          const b = L.latLng(coords!.latitude, coords!.longitude).toBounds(pharmacyRadiusKm * 2000);
           mapInstanceRef.current.fitBounds(b, { padding: [30, 30], maxZoom: 16 });
         } else {
           const nearby = hasUserPos ? withDistance.slice(0, Math.min(5, withDistance.length)) : withDistance;
