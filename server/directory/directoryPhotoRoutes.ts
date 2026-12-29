@@ -1,5 +1,5 @@
 import express from "express";
-import { DIRECTORY_COLLECTION } from "./directoryRoutes";
+import { DIRECTORY_COLLECTION, clearDirectoryCache } from "./directoryRoutes";
 
 export interface DirectoryPhotoDeps {
   getAdminDb: () => any;
@@ -120,6 +120,7 @@ export function registerDirectoryPhotoRoutes(app: express.Express, deps: Directo
     await db.collection(GALLERY).doc(sid).set({ entryId: entryRef.id, data: s.data, mime: s.mime, createdAt: nowIso, approvedBy: f.uid || "" });
     await entryRef.set({ gallery: [...gallery, sid], updatedAt: nowIso }, { merge: true });
     await subRef.delete();
+    clearDirectoryCache();
     return res.json({ success: true });
   }));
 
@@ -147,6 +148,7 @@ export function registerDirectoryPhotoRoutes(app: express.Express, deps: Directo
     const gallery: string[] = Array.isArray(entry.data().gallery) ? entry.data().gallery.map(String) : [];
     await entryRef.set({ gallery: gallery.filter((g) => g !== pid) }, { merge: true });
     await db.collection(GALLERY).doc(pid).delete();
+    clearDirectoryCache();
     return res.json({ success: true });
   }));
 }
