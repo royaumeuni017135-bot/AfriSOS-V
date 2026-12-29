@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useFounderModeActive } from '../../hooks/useFounderMode';
 import { closeOnMap } from '../../services/MapClosureService';
 import { RoutingService } from '../../services/RoutingService';
+import { PharmacyPhotoSubmit } from '../shared/PharmacyPhotoSubmit';
 import { notDeployedMessage } from '../../utils/cityAccess';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
@@ -30,6 +31,7 @@ import {
   CheckCircle2, 
   WifiOff,
   Camera,
+  Pencil,
   Video,
   ArrowRight,
   ExternalLink,
@@ -234,9 +236,9 @@ export const MapView: React.FC<MapViewProps> = ({
 
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde'>('all');
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
-  const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string }>>([]);
+  const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; gallery?: string[] }>>([]);
   const [dutyLoaded, setDutyLoaded] = useState(false);
-  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; distanceKm?: number | null; isNearest?: boolean } | null>(null);
+  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; gallery?: string[]; distanceKm?: number | null; isNearest?: boolean } | null>(null);
   const dutyOnMap = dutyPharmacies.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
   const dutyNoPosition = dutyPharmacies.filter((p) => !(typeof p.lat === 'number' && typeof p.lng === 'number'));
   // Itinéraire vers une pharmacie, calculé et tracé sur NOTRE carte (moteur OSRM gratuit déjà utilisé par l'app).
@@ -291,7 +293,7 @@ export const MapView: React.FC<MapViewProps> = ({
         const entries = Array.isArray(d?.entries) ? d.entries : [];
         const list = entries
           .filter((e: any) => e.category === 'pharmacie' && e.onDuty && (!e.dutyUntil || e.dutyUntil >= new Date().toISOString().slice(0, 10)))
-          .map((e: any) => ({ id: e.id, name: e.name, phone: e.phone || '', address: e.address || '', ...(typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : {}), ...(e.photoV ? { photoV: String(e.photoV) } : {}) }));
+          .map((e: any) => ({ id: e.id, name: e.name, phone: e.phone || '', address: e.address || '', ...(typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : {}), ...(e.photoV ? { photoV: String(e.photoV) } : {}), ...(Array.isArray(e.gallery) && e.gallery.length ? { gallery: e.gallery.map(String) } : {}) }));
         setDutyPharmacies(list);
         setDutyLoaded(true);
       })
@@ -545,6 +547,42 @@ export const MapView: React.FC<MapViewProps> = ({
     activeAlertsCount,
     coords
   } = syncData;
+
+  // Photos proposées par les utilisateurs : fenêtre d'envoi + invitation quand on est tout près d'une pharmacie.
+  const [photoModalFor, setPhotoModalFor] = useState<{ id: string; name: string } | null>(null);
+  const [nearPrompt, setNearPrompt] = useState<{ id: string; name: string } | null>(null);
+  const askedThisSessionRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    // Seulement quand la carte est ouverte, avec la position déjà donnée à l'appli (aucun suivi en arrière-plan).
+    if (!isActive || !firebaseUser || photoModalFor || nearPrompt || selectedPharmacy) return;
+    if (!(locationStatus === 'AVAILABLE' && coords && typeof coords.latitude === 'number' && typeof coords.longitude === 'number')) return;
+    const meters = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+      const dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+    const weekMs = 7 * 24 * 3600 * 1000;
+    for (const ph of dutyPharmacies) {
+      if (typeof ph.lat !== 'number' || typeof ph.lng !== 'number') continue;
+      if (ph.photoV || (ph.gallery && ph.gallery.length)) continue;
+      if (askedThisSessionRef.current.has(ph.id)) continue;
+      if (meters(coords.latitude, coords.longitude, ph.lat, ph.lng) > 150) continue;
+      const key = `afrisos_photo_ask_${ph.id}`;
+      askedThisSessionRef.current.add(ph.id);
+      try {
+        const last = Number(localStorage.getItem(key) || 0);
+        if (last && Date.now() - last < weekMs) continue;
+        localStorage.setItem(key, String(Date.now()));
+      } catch { /* stockage indisponible : on propose quand même, une seule fois par ouverture */ }
+      setNearPrompt({ id: ph.id, name: ph.name });
+      try {
+        if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+          navigator.serviceWorker.ready.then((r) => r.showNotification(`Tu es près de ${ph.name}`, { body: 'Ajoute une photo de cette pharmacie pour aider les autres.', tag: 'afrisos_photo_ask' })).catch(() => {});
+        }
+      } catch { /* notification impossible : l'invitation dans l'appli suffit */ }
+      break;
+    }
+  }, [isActive, firebaseUser, locationStatus, coords?.latitude, coords?.longitude, dutyPharmacies, photoModalFor, nearPrompt, selectedPharmacy]);
 
   // Résolution certifiée de la hiérarchie territoriale réelle
   const resolvedHierarchy = React.useMemo(() => {
@@ -2155,11 +2193,22 @@ export const MapView: React.FC<MapViewProps> = ({
           {/* Fiche d'une pharmacie touchée sur la carte (comme pour les publications) */}
           {activeFilter === 'pharmacie_garde' && selectedPharmacy && (
             <div data-testid="map-pharmacy-card" className="absolute left-3 right-3 bottom-24 z-[480] rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-[0_8px_28px_rgba(0,0,0,0.4)] p-3.5">
-              {selectedPharmacy.photoV && (
-                <img src={`/api/directory/photo/${selectedPharmacy.id}?v=${encodeURIComponent(selectedPharmacy.photoV)}`} alt={`Photo : ${selectedPharmacy.name}`} loading="lazy"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                  className="w-full h-32 object-cover rounded-xl mb-2.5" />
-              )}
+              {(() => {
+                const urls: string[] = [
+                  ...(selectedPharmacy.photoV ? [`/api/directory/photo/${selectedPharmacy.id}?v=${encodeURIComponent(selectedPharmacy.photoV)}`] : []),
+                  ...((selectedPharmacy.gallery || []).map((g) => `/api/directory/gallery/${encodeURIComponent(g)}`)),
+                ];
+                if (!urls.length) return null;
+                return (
+                  <div data-testid="pharmacy-photos" className="flex gap-2 overflow-x-auto mb-2.5" style={{ scrollSnapType: 'x mandatory' }}>
+                    {urls.map((u) => (
+                      <img key={u} src={u} alt={`Photo : ${selectedPharmacy.name}`} loading="lazy"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                        className="h-32 rounded-xl object-cover shrink-0" style={{ width: urls.length === 1 ? '100%' : '78%', scrollSnapAlign: 'start' }} />
+                    ))}
+                  </div>
+                );
+              })()}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[10px] font-black uppercase tracking-wider text-[#8A6A12]">💊 Pharmacie de garde{selectedPharmacy.isNearest ? ' · ★ la plus proche' : ''}</p>
@@ -2167,9 +2216,14 @@ export const MapView: React.FC<MapViewProps> = ({
                   {selectedPharmacy.address && <p className="text-xs text-[#57524D] mt-0.5">📍 {selectedPharmacy.address}</p>}
                   {typeof selectedPharmacy.distanceKm === 'number' && <p className="text-xs font-black text-[#8A6A12] mt-0.5">{selectedPharmacy.distanceKm < 1 ? Math.round(selectedPharmacy.distanceKm * 1000) + ' m' : selectedPharmacy.distanceKm.toFixed(1) + ' km'} de toi</p>}
                 </div>
-                <button type="button" onClick={() => setSelectedPharmacy(null)} aria-label="Fermer" className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer" style={{ backgroundColor: '#171513' }}>
-                  <X className="w-4 h-4" color="#FFFFFF" />
-                </button>
+                <div className="flex gap-1.5 shrink-0">
+                  <button type="button" data-testid="pharmacy-add-photo" onClick={() => setPhotoModalFor({ id: selectedPharmacy.id, name: selectedPharmacy.name })} aria-label="Ajouter des photos" className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer" style={{ backgroundColor: '#D4AF37' }}>
+                    <Pencil className="w-4 h-4" color="#000000" />
+                  </button>
+                  <button type="button" onClick={() => setSelectedPharmacy(null)} aria-label="Fermer" className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer" style={{ backgroundColor: '#171513' }}>
+                    <X className="w-4 h-4" color="#FFFFFF" />
+                  </button>
+                </div>
               </div>
               <div className="mt-3 flex gap-2">
                 {selectedPharmacy.phone && (
@@ -2191,8 +2245,27 @@ export const MapView: React.FC<MapViewProps> = ({
                 </p>
               )}
               {pharmacyRouteMsg && <p className="mt-2 text-xs font-bold text-[#B45309]">{pharmacyRouteMsg}</p>}
+              {!selectedPharmacy.photoV && !(selectedPharmacy.gallery && selectedPharmacy.gallery.length) && (
+                <button type="button" data-testid="pharmacy-no-photo-hint" onClick={() => setPhotoModalFor({ id: selectedPharmacy.id, name: selectedPharmacy.name })} className="mt-2 text-xs font-bold text-[#8A6A12] underline cursor-pointer">
+                  📷 Pas encore de photo. Ajoutes-en une
+                </button>
+              )}
             </div>
           )}
+
+          {/* Invitation à ajouter une photo quand on est tout près d'une pharmacie sans photo */}
+          {nearPrompt && !photoModalFor && !selectedPharmacy && (
+            <div data-testid="pharmacy-near-prompt" className="absolute left-3 right-3 bottom-24 z-[490] rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-[0_8px_28px_rgba(0,0,0,0.4)] p-3.5">
+              <p className="text-sm font-black">📍 Tu es près de {nearPrompt.name}</p>
+              <p className="text-xs text-[#57524D] mt-0.5">Cette pharmacie n'a pas de photo. Peux-tu en ajouter une pour aider les autres ?</p>
+              <div className="mt-2.5 flex gap-2">
+                <button type="button" onClick={() => { setPhotoModalFor(nearPrompt); setNearPrompt(null); }} className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black text-sm cursor-pointer">Ajouter une photo</button>
+                <button type="button" onClick={() => setNearPrompt(null)} className="flex-1 min-h-[44px] rounded-xl border-2 border-[#171513] text-[#171513] font-black text-sm cursor-pointer">Plus tard</button>
+              </div>
+            </div>
+          )}
+
+          {photoModalFor && <PharmacyPhotoSubmit entryId={photoModalFor.id} name={photoModalFor.name} onClose={() => setPhotoModalFor(null)} />}
 
           {/* Pharmacies sans position : simple information (pas de liste) */}
           {activeFilter === 'pharmacie_garde' && dutyLoaded && !selectedPharmacy && (dutyNoPosition.length > 0 || dutyPharmacies.length === 0) && (

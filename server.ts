@@ -125,6 +125,7 @@ import { registerSentinelIdentityRoutes } from "./server/sentinel/identity";
 import { registerRechargeCodeRoutes } from "./server/wallet/rechargeCodes";
 import { registerGamificationRoutes, runSocialXpTick, type GamificationDeps } from "./server/gamification/gamificationRoutes";
 import { registerDirectoryRoutes } from "./server/directory/directoryRoutes";
+import { registerDirectoryPhotoRoutes } from "./server/directory/directoryPhotoRoutes";
 import { runPharmacyAutoFetch, checkPharmacyDutyCoverage } from "./server/directory/pharmacyAutoFetch";
 import { registerEngagementRoutes, runEngagementNotificationsTick } from "./server/engagement/engagementRoutes";
 import { registerFounderNotifLogRoutes } from "./server/founderNotifLog/founderNotifLogRoutes";
@@ -5525,6 +5526,7 @@ async function startServer() {
   registerEnvVaultRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth, sendAlerts: sendFounderIntrusionAlerts });
   registerGamificationRoutes(app, gamificationDeps);
   registerDirectoryRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth });
+  registerDirectoryPhotoRoutes(app, { getAdminDb: () => adminDb, verifyFounderAuth, authenticateUser: authenticateFirebaseRequest, rateLimit: consumeFirestoreRateLimit });
 
   // Pharmacies de garde : récupération automatique quotidienne depuis des sources publiques,
   // avec repli (notification insistante au Fondateur) si ça échoue — jamais de donnée inventée.
