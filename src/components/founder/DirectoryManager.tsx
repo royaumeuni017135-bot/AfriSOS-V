@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { CITY_PRESETS } from '../../data/locations';
 import { DIRECTORY_CATEGORIES, DirectoryEntry, categoryOf, isOnDutyNow, parseBulkLines, dutyReminder } from '../../shared/directory';
+import { OVERPASS_ENDPOINTS, OVERPASS_QUERY, parseOverpass } from '../../shared/osmPharmacies';
 import { InfoBubble } from '../ui/InfoBubble';
 
 const EMPTY = {
@@ -57,7 +58,28 @@ export default function DirectoryManager() {
     if (!window.confirm("Importer toutes les pharmacies d'Abidjan depuis OpenStreetMap ? Ça ajoute les fiches manquantes sans toucher à la garde ni à tes fiches existantes. Cela peut prendre jusqu'à une minute.")) return;
     setOsmBusy(true); setOsmMsg(null);
     try {
-      const d = await ServiceRequestService.authedCall('/api/admin/directory/pharmacy-osm-import', { method: 'POST', body: {} });
+      // 1) On lit la liste depuis ce téléphone (les serveurs gratuits d'OpenStreetMap refusent souvent notre hébergeur).
+      let body: any = {};
+      const errs: string[] = [];
+      for (const url of OVERPASS_ENDPOINTS) {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 35000);
+          let json: any;
+          try {
+            const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(OVERPASS_QUERY), signal: ctrl.signal });
+            if (!r.ok) { errs.push(`${new URL(url).host} : HTTP ${r.status}`); continue; }
+            json = await r.json();
+          } finally { clearTimeout(timer); }
+          const parsed = parseOverpass(json);
+          parsed.items = parsed.items.slice(0, 900);
+          if (parsed.items.length) { body = { items: parsed.items, skippedNoName: parsed.skippedNoName }; break; }
+          errs.push(`${new URL(url).host} : liste vide`);
+        } catch { errs.push(`${new URL(url).host} : injoignable`); }
+      }
+      // 2) Sinon, dernier recours : le serveur essaie lui-même.
+      const d = await ServiceRequestService.authedCall('/api/admin/directory/pharmacy-osm-import', { method: 'POST', body });
+      if (d && !d.success && !body.items && errs.length) d.error = `${d.error || ''} (Téléphone : ${errs.join(' ; ')})`;
       if (d?.success) setOsmMsg(`✅ ${d.found} pharmacies trouvées : ${d.created} ajoutée(s), ${d.updated} complétée(s), ${d.unchanged} déjà à jour${d.skippedNoName ? `, ${d.skippedNoName} ignorée(s) car sans nom` : ''}.`);
       else setOsmMsg(`⚠️ ${d?.error || "Échec de l'import."} Rien n'a été modifié.`);
       await load();

@@ -10,45 +10,12 @@
 import express from "express";
 import { sanitizeDirectoryInput, normName, ABIDJAN_COMMUNES } from "../../src/shared/directory";
 import { DIRECTORY_COLLECTION, clearDirectoryCache } from "./directoryRoutes";
-import { insideAbidjan } from "./pharmacyGeocode";
+import { OVERPASS_ENDPOINTS as ENDPOINTS, OVERPASS_QUERY as QUERY, OSM_MAX_ITEMS as MAX_ITEMS, parseOverpass, sanitizeOsmItems, type OsmPharmacy } from "../../src/shared/osmPharmacies";
 
 export interface PharmacyOsmDeps {
   getAdminDb: () => any;
   verifyFounderAuth: (req: express.Request) => Promise<{ authorized: boolean; error?: string; uid?: string }>;
   fetchImpl?: typeof fetch;
-}
-
-const ENDPOINTS = [
-  "https://overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.private.coffee/api/interpreter",
-];
-const QUERY = '[out:json][timeout:50];(node["amenity"="pharmacy"](5.15,-4.30,5.60,-3.75);way["amenity"="pharmacy"](5.15,-4.30,5.60,-3.75););out center tags;';
-const MAX_ITEMS = 900;
-
-export interface OsmPharmacy { osmId: string; name: string; phone: string; address: string; lat: number; lng: number }
-
-/** Transforme la réponse Overpass en liste propre (sans nom ou hors Abidjan : ignoré). */
-export function parseOverpass(json: any): { items: OsmPharmacy[]; skippedNoName: number } {
-  const items: OsmPharmacy[] = [];
-  let skippedNoName = 0;
-  const seen = new Set<string>();
-  for (const el of Array.isArray(json?.elements) ? json.elements : []) {
-    const t = el?.tags || {};
-    const name = String(t.name || t["name:fr"] || "").replace(/\s+/g, " ").trim();
-    const lat = Number(el?.lat ?? el?.center?.lat);
-    const lng = Number(el?.lon ?? el?.center?.lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !insideAbidjan(lat, lng)) continue;
-    if (name.length < 3) { skippedNoName++; continue; }
-    const id = `${el.type}${el.id}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const street = [t["addr:housenumber"], t["addr:street"]].filter(Boolean).join(" ");
-    const address = [street, t["addr:suburb"] || t["addr:neighbourhood"], t["addr:city"]].filter(Boolean).join(", ").slice(0, 160);
-    const phone = String(t.phone || t["contact:phone"] || "").split(/[;,]/)[0].trim().slice(0, 40);
-    items.push({ osmId: id, name: name.slice(0, 100), phone, address, lat, lng });
-  }
-  return { items, skippedNoName };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -83,9 +50,11 @@ async function fetchOverpass(fetchImpl: typeof fetch): Promise<any> {
   throw new Error(errors.slice(-3).join(" ; ") || "source indisponible");
 }
 
-export async function importAllPharmacies(db: any, fetchImpl: typeof fetch, updatedBy: string) {
-  const json = await fetchOverpass(fetchImpl);
-  const { items, skippedNoName } = parseOverpass(json);
+export async function importAllPharmacies(db: any, fetchImpl: typeof fetch, updatedBy: string, provided?: OsmPharmacy[]) {
+  // Liste déjà lue par le téléphone du Fondateur (évite le blocage des serveurs OSM envers notre hébergeur) ou lecture directe.
+  let items: OsmPharmacy[]; let skippedNoName = 0;
+  if (provided) { items = provided; }
+  else { const r0 = parseOverpass(await fetchOverpass(fetchImpl)); items = r0.items; skippedNoName = r0.skippedNoName; }
   if (!items.length) return { success: false as const, error: "Aucune pharmacie trouvée dans la source." };
   const list = items.slice(0, MAX_ITEMS);
   // Toutes les pharmacies déjà saisies à Abidjan ou dans une de ses communes (évite les doublons).
@@ -144,13 +113,17 @@ export function registerPharmacyOsmRoutes(app: express.Express, deps: PharmacyOs
     if (Date.now() - lastRunAt < 60_000) return res.status(429).json({ success: false, error: "Attends une minute avant de relancer." });
     running = true;
     try {
-      const r = await importAllPharmacies(db, deps.fetchImpl || fetch, f.uid || "");
+      const provided = Array.isArray(req.body?.items) ? sanitizeOsmItems(req.body.items) : undefined;
+      if (Array.isArray(req.body?.items) && !provided?.length) return res.status(400).json({ success: false, error: "Liste de pharmacies vide ou invalide." });
+      const skipped = Number(req.body?.skippedNoName) || 0;
+      const r = await importAllPharmacies(db, deps.fetchImpl || fetch, f.uid || "", provided);
+      if (r.success && provided && skipped) (r as any).skippedNoName = Math.max(0, Math.min(skipped, 5000));
       if (!r.success) return res.status(502).json(r);
       lastRunAt = Date.now();
       return res.json(r);
     } catch (e: any) {
       console.warn("[Import pharmacies OSM] échec :", e?.message || e);
-      return res.status(502).json({ success: false, error: `Source OpenStreetMap saturée ou injoignable (${String(e?.message || "erreur").slice(0, 160)}). Réessaie dans quelques minutes.` });
+      return res.status(502).json({ success: false, error: Array.isArray(req.body?.items) ? "Échec de l'enregistrement des pharmacies. Rien n'a été modifié, réessaie." : `Source OpenStreetMap saturée ou injoignable (${String(e?.message || "erreur").slice(0, 160)}). Réessaie dans quelques minutes.` });
     } finally {
       running = false;
     }
