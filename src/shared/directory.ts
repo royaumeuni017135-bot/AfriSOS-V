@@ -103,3 +103,40 @@ export function dutyReminder(entries: Pick<DirectoryEntry, 'category' | 'active'
   if (now.getUTCDay() === 1) return 'C\'est lundi : pense à vérifier les pharmacies de garde de la semaine.';
   return null;
 }
+
+
+/** Les 13 communes du District d'Abidjan : leurs fiches peuvent être saisies sous « abidjan » (liste de garde de toute la ville). */
+export const ABIDJAN_COMMUNES: { id: string; name: string }[] = [
+  { id: 'cocody', name: 'Cocody' }, { id: 'yopougon', name: 'Yopougon' }, { id: 'abobo', name: 'Abobo' },
+  { id: 'marcory', name: 'Marcory' }, { id: 'treichville', name: 'Treichville' }, { id: 'koumassi', name: 'Koumassi' },
+  { id: 'port_bouet', name: 'Port-Bouët' }, { id: 'adjame', name: 'Adjamé' }, { id: 'plateau', name: 'Plateau' },
+  { id: 'attecoube', name: 'Attécoubé' }, { id: 'bingerville', name: 'Bingerville' }, { id: 'anyama', name: 'Anyama' },
+  { id: 'songon', name: 'Songon' },
+];
+export const isAbidjanCommuneId = (id: string) => ABIDJAN_COMMUNES.some(c => c.id === id);
+
+/**
+ * Une fiche saisie pour « abidjan » appartient-elle à cette commune ?
+ * Oui si elle cite la commune ou un de ses quartiers ; non si elle cite clairement une autre commune
+ * ou si sa position est loin ; dans le doute (rien de précisé) on la garde, pour ne rien cacher à tort.
+ */
+export function entryFitsCommune(
+  e: { cityId?: string; name?: string; address?: string; description?: string; lat?: number; lng?: number },
+  city: { id: string; name: string; lat: number; lng: number; districts?: string[] },
+): boolean {
+  if (e.cityId === city.id) return true;
+  // Comparaison par mots entiers (« Deux Plateaux » ne correspond pas à « Plateau »).
+  const words = (t: string) => ' ' + String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const hay = words(`${e.name || ''} ${e.address || ''} ${e.description || ''}`);
+  const has = (phrase: string) => { const w = words(phrase); return w.trim().length >= 3 && hay.includes(w); };
+  if (has(city.name)) return true;
+  if (ABIDJAN_COMMUNES.some(c => c.id !== city.id && has(c.name))) return false;
+  if ((city.districts || []).some(d => d.trim().length >= 5 && has(d))) return true;
+  if (typeof e.lat === 'number' && typeof e.lng === 'number') {
+    const R = 6371;
+    const dLat = (e.lat - city.lat) * Math.PI / 180, dLon = (e.lng - city.lng) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(city.lat * Math.PI / 180) * Math.cos(e.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) <= 9;
+  }
+  return true;
+}

@@ -1,5 +1,5 @@
 import express from "express";
-import { sanitizeDirectoryInput, normName } from "../../src/shared/directory";
+import { sanitizeDirectoryInput, normName, isAbidjanCommuneId } from "../../src/shared/directory";
 
 export interface DirectoryRoutesDeps {
   getAdminDb: () => any;
@@ -70,7 +70,9 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     const cityId = String(req.query.cityId || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 60);
     if (!cityId) return res.json({ success: true, entries: [] });
     try {
-      const snap = await db.collection(COLLECTION).where("cityId", "==", cityId).limit(300).get();
+      // Une commune d'Abidjan voit aussi les fiches saisies pour « abidjan » (liste de toute la ville) ; l'appli trie ensuite.
+      const ids = isAbidjanCommuneId(cityId) ? [cityId, "abidjan"] : [cityId];
+      const snap = await db.collection(COLLECTION).where("cityId", "in", ids).limit(600).get();
       // Champs publics seulement (jamais l'identifiant de celui qui a modifié la fiche).
       const entries = snap.docs.map((d: any) => {
         const e = d.data();

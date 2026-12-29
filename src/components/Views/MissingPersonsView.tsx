@@ -392,7 +392,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
   onInitialMissingHandled
 }) => {
   const { isGuest, firebaseUser, triggerAuthRequiredModal, user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'guide'>('public');
+  const [activeTab, setActiveTab] = useState<'public' | 'mine' | 'guide' | 'wall'>('public');
   // « Nouvelle fiche » s'ouvre en fenêtre au centre de l'écran, par-dessus la page
   const [declareOpen, setDeclareOpen] = useState(false);
   const [serverCfg, setCfg] = useState<MissingPersonsConfig>({
@@ -939,7 +939,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
         ) : (
           <>
             {/* Navigation par onglets */}
-            <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => setActiveTab('public')}
                 className={`flex-auto min-w-0 px-2 sm:px-3 py-2 rounded-xl text-[10.5px] min-[400px]:text-xs font-bold leading-tight border transition-all text-center whitespace-nowrap ${
@@ -972,6 +972,19 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
                 <BookOpen className="w-3.5 h-3.5 shrink-0 hidden min-[390px]:inline" />
                 <span>Guide pratique</span>
               </button>
+              {cfg.wallEnabled && (
+                <button
+                  onClick={() => setActiveTab('wall')}
+                  data-testid="missing-tab-wall"
+                  className={`flex-auto min-w-0 px-2 sm:px-3 py-2 rounded-xl text-[10.5px] min-[400px]:text-xs font-bold leading-tight border transition-all text-center whitespace-nowrap ${
+                    activeTab === 'wall'
+                      ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                      : 'bg-white/5 light:bg-white border-white/10 light:border-[#E5E0D5] text-gray-300 light:text-[#171513]'
+                  }`}
+                >
+                  Mur des retrouvés ({foundCount})
+                </button>
+              )}
             </div>
 
             {feedbackMsg && (
@@ -1132,7 +1145,7 @@ export const MissingPersonsView: React.FC<MissingPersonsViewProps> = ({
               </div>
             )}
 
-            {activeTab === 'public' && <FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} onCount={setFoundCount} refreshKey={wallRefreshKey} />}
+            <div style={activeTab === 'wall' ? undefined : { display: 'none' }}><FoundWall cfg={cfg} getToken={getToken} simulate={isTestMode} onCount={setFoundCount} refreshKey={wallRefreshKey} showEmpty /></div>
 
             {/* ONGLET 3 : GUIDE D'URGENCE (premiers réflexes, numéros utiles & prévention arnaques) */}
             {activeTab === 'guide' && (

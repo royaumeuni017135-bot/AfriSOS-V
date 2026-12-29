@@ -27,7 +27,7 @@ import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { useModuleRegistry, useSubFeature } from '../../context/ModuleRegistryContext';
 import { getSafePublicAvatar } from '../../utils/publicIdentity';
-import { DirectoryEntry, categoryOf, isOnDutyNow } from '../../shared/directory';
+import { DirectoryEntry, categoryOf, isOnDutyNow, isAbidjanCommuneId, entryFitsCommune } from '../../shared/directory';
 import { CallButton } from '../shared/CallButton';
 
 interface ExploreViewProps {
@@ -67,7 +67,12 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
     setDirectoryLoaded(false);
     fetch(`/api/directory?cityId=${encodeURIComponent(selectedCity.id)}`)
       .then(r => r.json())
-      .then(d => { if (alive) setDirectory(Array.isArray(d?.entries) ? d.entries : []); })
+      .then(d => {
+        if (!alive) return;
+        const all: DirectoryEntry[] = Array.isArray(d?.entries) ? d.entries : [];
+        // Dans une commune d'Abidjan : ses fiches + celles d'Abidjan qui la concernent.
+        setDirectory(isAbidjanCommuneId(selectedCity.id) ? all.filter(e => entryFitsCommune(e, selectedCity as any)) : all);
+      })
       .catch(() => { if (alive) setDirectory([]); })
       .finally(() => { if (alive) setDirectoryLoaded(true); });
     return () => { alive = false; };

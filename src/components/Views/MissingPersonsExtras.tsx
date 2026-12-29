@@ -95,7 +95,7 @@ export const CommuneAlertCard: React.FC<{ cfg: MissingPersonsConfig; getToken: (
   );
 };
 
-export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean; onCount?: (count: number) => void; refreshKey?: number }> = ({ cfg, getToken, simulate, onCount, refreshKey }) => {
+export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Promise<string | null>; simulate?: boolean; onCount?: (count: number) => void; refreshKey?: number; showEmpty?: boolean }> = ({ cfg, getToken, simulate, onCount, refreshKey, showEmpty }) => {
   const [items, setItems] = useState<Array<{ id: string; firstNameOrUnknown: string; city: string }>>([]);
   useEffect(() => {
     if (simulate) { const examples = [{ id: 's1', firstNameOrUnknown: 'Exemple (test)', city: 'Abidjan' }, { id: 's2', firstNameOrUnknown: 'Exemple (test)', city: 'Bouaké' }]; setItems(examples); onCount?.(examples.length); return; }
@@ -109,7 +109,15 @@ export const FoundWall: React.FC<{ cfg: MissingPersonsConfig; getToken: () => Pr
       } catch { /* silencieux */ }
     })();
   }, [cfg.wallEnabled, getToken, simulate, onCount, refreshKey]);
-  if (!cfg.wallEnabled || items.length === 0) return null;
+  if (!cfg.wallEnabled) return null;
+  if (items.length === 0) {
+    return showEmpty ? (
+      <div className={card}>
+        <div className="flex items-center gap-2 text-sm font-black"><Heart className="w-4 h-4 text-emerald-300 light:text-[#0F5132]" /> Retrouvés grâce à la communauté</div>
+        <p className="text-xs opacity-80">Aucune personne retrouvée n'est affichée pour l'instant. Les bonnes nouvelles apparaîtront ici, avec l'accord de la famille.</p>
+      </div>
+    ) : null;
+  }
   return (
     <div className={card}>
       <div className="flex items-center gap-2 text-sm font-black"><Heart className="w-4 h-4 text-emerald-300 light:text-[#0F5132]" /> Retrouvés grâce à la communauté</div>
