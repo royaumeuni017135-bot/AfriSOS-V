@@ -284,6 +284,14 @@ export const MapView: React.FC<MapViewProps> = ({
   // pour ne pas recentrer sans arrêt la carte pendant que l'utilisateur la consulte.
   const pharmacyFitDoneRef = useRef<false | 'pos' | 'nopos'>(false);
   const pickedFromPharmacyRef = useRef(false);
+  // Le bandeau d'information des pharmacies s'efface tout seul après quelques secondes (ou d'un toucher).
+  const [pharmacyBannerVisible, setPharmacyBannerVisible] = useState(true);
+  useEffect(() => {
+    if (activeFilter !== 'pharmacie_garde') { setPharmacyBannerVisible(true); return; }
+    setPharmacyBannerVisible(true);
+    const t = setTimeout(() => setPharmacyBannerVisible(false), 6000);
+    return () => clearTimeout(t);
+  }, [activeFilter, dutyLoaded]);
   const prevFilterRef = useRef(activeFilter);
   useEffect(() => {
     if (activeFilter !== 'pharmacie_garde') pharmacyFitDoneRef.current = false;
@@ -2311,12 +2319,12 @@ export const MapView: React.FC<MapViewProps> = ({
           {photoModalFor && <PharmacyPhotoSubmit entryId={photoModalFor.id} name={photoModalFor.name} onClose={() => setPhotoModalFor(null)} />}
 
           {/* Pharmacies sans position : simple information (pas de liste) */}
-          {activeFilter === 'pharmacie_garde' && dutyLoaded && !selectedPharmacy && (dutyNoPosition.length > 0 || dutyPharmacies.length === 0) && (
-            <div data-testid="map-pharmacy-no-position" className="absolute left-3 right-3 bottom-24 z-[470]">
+          {activeFilter === 'pharmacie_garde' && dutyLoaded && pharmacyBannerVisible && !selectedPharmacy && (dutyNoPosition.length > 0 || dutyPharmacies.length === 0) && (
+            <div data-testid="map-pharmacy-no-position" onClick={() => setPharmacyBannerVisible(false)} className="absolute left-3 right-3 bottom-24 z-[470] pointer-events-none">
               {dutyPharmacies.length === 0 ? (
-                <div className="rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3 py-2.5 text-sm font-bold">Aucune pharmacie de garde n'est enregistrée pour le moment.</div>
+                <div className="pointer-events-auto rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3 py-2 text-xs font-bold">Aucune pharmacie de garde n'est enregistrée pour le moment.</div>
               ) : (
-                <div className="inline-block rounded-full bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3.5 py-2 text-xs font-bold">
+                <div className="pointer-events-auto inline-block rounded-full bg-white text-[#171513] border border-[#D4AF37] shadow-lg px-3 py-1.5 text-[11px] font-bold">
                   📍 {dutyNoPosition.length} pharmacie(s) pas encore placée(s) sur la carte
                 </div>
               )}
