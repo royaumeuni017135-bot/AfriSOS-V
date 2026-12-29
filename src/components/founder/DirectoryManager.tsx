@@ -117,6 +117,36 @@ export default function DirectoryManager() {
   };
   const currentPhotoV = entries.find(x => x.id === form.id)?.photoV;
 
+  // Photos proposées par les utilisateurs : en attente de validation.
+  const [pendingPhotos, setPendingPhotos] = useState<Array<{ id: string; entryId: string; entryName: string; dataUrl: string }>>([]);
+  const [pendingBusy, setPendingBusy] = useState(false);
+  const loadPending = async () => {
+    try {
+      const d = await ServiceRequestService.authedCall('/api/admin/directory/photo-submissions');
+      if (d?.success && mountedRef.current) setPendingPhotos(d.items || []);
+    } catch { /* réseau : on garde la liste actuelle */ }
+  };
+  useEffect(() => { void loadPending(); }, []);
+  const decidePhoto = async (id: string, action: 'approve' | 'reject') => {
+    setPendingBusy(true);
+    try {
+      const d = await ServiceRequestService.authedCall(`/api/admin/directory/photo-submissions/${id}/${action}`, { method: 'POST', body: {} });
+      setMsg(d?.success ? (action === 'approve' ? 'Photo validée : elle est visible.' : 'Photo refusée.') : (d?.error || 'Échec.'));
+      await loadPending();
+      await load();
+    } catch { setMsg('Échec (réseau). Réessaie.'); }
+    finally { setPendingBusy(false); }
+  };
+  const removeGalleryPhoto = async (entryId: string, photoId: string) => {
+    if (!window.confirm('Retirer cette photo ?')) return;
+    try {
+      const d = await ServiceRequestService.authedCall(`/api/admin/directory/${entryId}/gallery/${photoId}`, { method: 'DELETE' });
+      setMsg(d?.success ? 'Photo retirée.' : (d?.error || 'Échec.'));
+      await load();
+    } catch { setMsg('Échec (réseau). Réessaie.'); }
+  };
+  const currentGallery: string[] = ((entries.find(x => x.id === form.id) as any)?.gallery as string[] | undefined) || [];
+
   const toggle = async (e: DirectoryEntry) => {
     await ServiceRequestService.authedCall('/api/admin/directory', { method: 'POST', body: { entry: { ...e, active: !e.active } } });
     await load();
@@ -192,6 +222,22 @@ export default function DirectoryManager() {
           <span>⏰</span>
           <div className="flex-1"><p className="font-bold">Rappel Fondateur</p><p className="opacity-90 leading-snug">{reminder}</p></div>
           <button type="button" onClick={() => setBulkOpen(true)} className="px-2 py-1 rounded-lg bg-amber-400 text-black font-bold">Mettre à jour</button>
+        </div>
+      )}
+
+      {pendingPhotos.length > 0 && (
+        <div data-testid="pending-photos" className="rounded-2xl border border-[#D4AF37]/50 bg-[#D4AF37]/10 p-3 space-y-2.5">
+          <p className="font-bold">📷 Photos à valider ({pendingPhotos.length})</p>
+          {pendingPhotos.map(p => (
+            <div key={p.id} className="rounded-xl border border-white/15 p-2 space-y-2">
+              <p className="font-bold truncate">{p.entryName || 'Pharmacie'}</p>
+              <img src={p.dataUrl} alt="Photo proposée" className="w-full max-h-56 object-cover rounded-lg" />
+              <div className="flex gap-2">
+                <button type="button" disabled={pendingBusy} onClick={() => void decidePhoto(p.id, 'approve')} className="flex-1 py-2 rounded-lg bg-emerald-500 text-black font-bold">Valider</button>
+                <button type="button" disabled={pendingBusy} onClick={() => void decidePhoto(p.id, 'reject')} className="flex-1 py-2 rounded-lg border border-white/25 font-bold">Refuser</button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -280,6 +326,19 @@ export default function DirectoryManager() {
                 </label>
                 {currentPhotoV && <button type="button" disabled={photoBusy} onClick={() => void removePhoto()} className="px-3 py-2 rounded-lg border border-white/15">Retirer la photo</button>}
               </div>
+              {currentGallery.length > 0 && (
+                <div>
+                  <p className="opacity-70 text-[10.5px] mb-1">Photos des utilisateurs (validées)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {currentGallery.map(g => (
+                      <div key={g} className="relative">
+                        <img src={`/api/directory/gallery/${g}`} alt="Photo validée" className="w-20 h-20 object-cover rounded-lg" />
+                        <button type="button" onClick={() => void removeGalleryPhoto(form.id, g)} aria-label="Retirer cette photo" className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-red-600 text-white text-xs font-black">✕</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
