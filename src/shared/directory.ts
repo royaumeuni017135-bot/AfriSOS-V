@@ -124,7 +124,15 @@ export function entryFitsCommune(
   e: { cityId?: string; name?: string; address?: string; description?: string; lat?: number; lng?: number },
   city: { id: string; name: string; lat: number; lng: number; districts?: string[] },
 ): boolean {
-  if (e.cityId === city.id) return true;
+  const km = (): number | null => {
+    if (typeof e.lat !== 'number' || typeof e.lng !== 'number') return null;
+    const R = 6371;
+    const dLat = (e.lat - city.lat) * Math.PI / 180, dLon = (e.lng - city.lng) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(city.lat * Math.PI / 180) * Math.cos(e.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+  // Fiche rangée sous cette commune : gardée, sauf si sa position prouve qu'elle est ailleurs (erreur de saisie).
+  if (e.cityId === city.id) { const d = km(); return d === null || d <= 14; }
   // Comparaison par mots entiers (« Deux Plateaux » ne correspond pas à « Plateau »).
   const words = (t: string) => ' ' + String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   const hay = words(`${e.name || ''} ${e.address || ''} ${e.description || ''}`);
@@ -132,11 +140,8 @@ export function entryFitsCommune(
   if (has(city.name)) return true;
   if (ABIDJAN_COMMUNES.some(c => c.id !== city.id && has(c.name))) return false;
   if ((city.districts || []).some(d => d.trim().length >= 5 && has(d))) return true;
-  if (typeof e.lat === 'number' && typeof e.lng === 'number') {
-    const R = 6371;
-    const dLat = (e.lat - city.lat) * Math.PI / 180, dLon = (e.lng - city.lng) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(city.lat * Math.PI / 180) * Math.cos(e.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) <= 9;
-  }
-  return true;
+  const d = km();
+  if (d !== null) return d <= 9;
+  // Ni nom de commune/quartier, ni position : impossible de dire où elle est → on ne l'affiche pas ici (elle reste dans la liste d'Abidjan).
+  return false;
 }
