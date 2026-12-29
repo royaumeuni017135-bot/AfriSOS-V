@@ -237,8 +237,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde'>('all');
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
   const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; gallery?: string[] }>>([]);
+  const [allPharmacyPoints, setAllPharmacyPoints] = useState<Array<{ id: string; name: string; phone: string; address: string; lat: number; lng: number; photoV?: string; gallery?: string[] }>>([]);
   const [dutyLoaded, setDutyLoaded] = useState(false);
-  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; gallery?: string[]; distanceKm?: number | null; isNearest?: boolean } | null>(null);
+  const [selectedPharmacy, setSelectedPharmacy] = useState<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; gallery?: string[]; distanceKm?: number | null; isNearest?: boolean; onDuty?: boolean } | null>(null);
   const dutyOnMap = dutyPharmacies.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
   const dutyNoPosition = dutyPharmacies.filter((p) => !(typeof p.lat === 'number' && typeof p.lng === 'number'));
   // Itinéraire vers une pharmacie, calculé et tracé sur NOTRE carte (moteur OSRM gratuit déjà utilisé par l'app).
@@ -270,11 +271,11 @@ export const MapView: React.FC<MapViewProps> = ({
     const map = mapInstanceRef.current;
     if (pharmacyRouteLayerRef.current && map) { try { map.removeLayer(pharmacyRouteLayerRef.current); } catch { /* déjà retiré */ } }
     pharmacyRouteLayerRef.current = null;
-    if (!L || !map || !pharmacyRoute || activeFilter !== 'pharmacie_garde') return;
+    if (!L || !map || !pharmacyRoute) return;
     const layer = L.polyline(pharmacyRoute.geometry, { color: '#2563EB', weight: 6, opacity: 0.9, dashArray: pharmacyRoute.direct ? '8 10' : undefined }).addTo(map);
     pharmacyRouteLayerRef.current = layer;
     try { map.fitBounds(layer.getBounds(), { padding: [70, 70], maxZoom: 16 }); } catch { /* carte pas prête */ }
-  }, [pharmacyRoute, activeFilter]);
+  }, [pharmacyRoute]);
   useEffect(() => {
     if (!selectedPharmacy || (pharmacyRoute && pharmacyRoute.id !== selectedPharmacy.id)) setPharmacyRoute(null);
     setPharmacyRouteMsg('');
@@ -282,7 +283,14 @@ export const MapView: React.FC<MapViewProps> = ({
   // N'ajuste le cadrage de la carte qu'une fois par activation du filtre « Pharmacies de garde »,
   // pour ne pas recentrer sans arrêt la carte pendant que l'utilisateur la consulte.
   const pharmacyFitDoneRef = useRef<false | 'pos' | 'nopos'>(false);
-  useEffect(() => { if (activeFilter !== 'pharmacie_garde') pharmacyFitDoneRef.current = false; }, [activeFilter]);
+  const pickedFromPharmacyRef = useRef(false);
+  const prevFilterRef = useRef(activeFilter);
+  useEffect(() => {
+    if (activeFilter !== 'pharmacie_garde') pharmacyFitDoneRef.current = false;
+    // En quittant « Pharmacies de garde », la fiche ouverte automatiquement se ferme (sauf une pharmacie venue de la recherche).
+    if (prevFilterRef.current === 'pharmacie_garde' && activeFilter !== 'pharmacie_garde' && !pickedFromPharmacyRef.current) setSelectedPharmacy(null);
+    prevFilterRef.current = activeFilter;
+  }, [activeFilter]);
 
   useEffect(() => {
     let alive = true;
@@ -295,6 +303,9 @@ export const MapView: React.FC<MapViewProps> = ({
           .filter((e: any) => e.category === 'pharmacie' && e.onDuty && (!e.dutyUntil || e.dutyUntil >= new Date().toISOString().slice(0, 10)))
           .map((e: any) => ({ id: e.id, name: e.name, phone: e.phone || '', address: e.address || '', ...(typeof e.lat === 'number' && typeof e.lng === 'number' ? { lat: e.lat, lng: e.lng } : {}), ...(e.photoV ? { photoV: String(e.photoV) } : {}), ...(Array.isArray(e.gallery) && e.gallery.length ? { gallery: e.gallery.map(String) } : {}) }));
         setDutyPharmacies(list);
+        setAllPharmacyPoints(entries
+          .filter((e: any) => e.category === 'pharmacie' && e.active !== false && typeof e.lat === 'number' && typeof e.lng === 'number')
+          .map((e: any) => ({ id: e.id, name: String(e.name || ''), phone: e.phone || '', address: e.address || '', lat: e.lat, lng: e.lng, ...(e.photoV ? { photoV: String(e.photoV) } : {}), ...(Array.isArray(e.gallery) && e.gallery.length ? { gallery: e.gallery.map(String) } : {}) })));
         setDutyLoaded(true);
       })
       .catch(() => { if (alive) { setDutyPharmacies([]); setDutyLoaded(true); } });
@@ -345,6 +356,26 @@ export const MapView: React.FC<MapViewProps> = ({
     return () => { cancelled = true; clearTimeout(t); };
   }, [placeQuery, showPlaceSearch, selectedCity]);
 
+  // Pharmacies trouvées par leur nom (sans accents ni majuscules) : proposées avant les lieux.
+  const pharmacyHits = React.useMemo(() => {
+    const q = placeQuery.trim();
+    if (!showPlaceSearch || q.length < 2) return [] as typeof allPharmacyPoints;
+    const flat = (t: string) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const tokens = flat(q).split(' ').filter(Boolean);
+    if (!tokens.length) return [] as typeof allPharmacyPoints;
+    return allPharmacyPoints.filter((p) => { const h = flat(`${p.name} ${p.address}`); return tokens.every((t) => h.includes(t)); }).slice(0, 5);
+  }, [placeQuery, showPlaceSearch, allPharmacyPoints]);
+  // Le repère doré d'une pharmacie cherchée disparaît quand on ferme sa fiche.
+  useEffect(() => {
+    if (!selectedPharmacy && pickedFromPharmacyRef.current) { pickedFromPharmacyRef.current = false; setPickedPlace(null); setPlaceQuery(''); }
+  }, [selectedPharmacy]);
+  const pickPharmacy = (ph: (typeof allPharmacyPoints)[number]) => {
+    pickPlace({ name: ph.name, city: selectedCity.name, district: ph.address || undefined, lat: ph.lat, lng: ph.lng });
+    pickedFromPharmacyRef.current = true;
+    setSelectedPharmacy({ id: ph.id, name: ph.name, phone: ph.phone, address: ph.address, lat: ph.lat, lng: ph.lng, photoV: ph.photoV, gallery: ph.gallery, onDuty: dutyPharmacies.some((d) => d.id === ph.id) });
+    setShowPlaceSearch(false);
+  };
+
   // Repère doré sur le lieu cherché (retiré quand on efface la recherche)
   const placeMarkerRef = useRef<L.Marker | null>(null);
   useEffect(() => {
@@ -372,6 +403,7 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [pickedPlace]);
 
   const pickPlace = (pt: { name: string; city: string; district?: string; lat: number; lng: number }) => {
+    pickedFromPharmacyRef.current = false;
     setPickedPlace(pt);
     setPlaceResults([]);
     setPlaceQuery(pt.name);
@@ -848,7 +880,7 @@ export const MapView: React.FC<MapViewProps> = ({
         `;
         const icon = L.divIcon({ html: customHtml, className: 'custom-map-marker-pharmacy', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
         const marker = L.marker([ph.lat as number, ph.lng as number], { icon, zIndexOffset: isNearest ? 1000 : 0 }).addTo(group);
-        marker.on('click', () => setSelectedPharmacy({ ...ph, isNearest }));
+        marker.on('click', () => setSelectedPharmacy({ ...ph, isNearest, onDuty: true }));
       });
 
       // On recentre la carte sur l'utilisateur et les pharmacies les plus proches (jamais sur toute la ville
@@ -866,7 +898,7 @@ export const MapView: React.FC<MapViewProps> = ({
           mapInstanceRef.current.setView(points[0], 15);
         }
         // On propose directement la pharmacie la plus proche (fiche ouverte), sans attendre un clic.
-        if (hasUserPos) setSelectedPharmacy({ ...withDistance[0], isNearest: true });
+        if (hasUserPos) setSelectedPharmacy({ ...withDistance[0], isNearest: true, onDuty: true });
       }
       return;
     }
@@ -1607,31 +1639,42 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* RECHERCHE DE LIEUX */}
       {showPlaceSearch && !headerCollapsed && !isFormActive && (
-        <div data-testid="map-place-search-panel" className={`absolute ${T16} left-3 right-3 z-[450] p-2.5 rounded-2xl bg-[#0A0A0A]/95 light:bg-[#FAF8F5]/98 border border-[#D4AF37]/50 text-[#171513] dark:text-white shadow-2xl backdrop-blur-lg space-y-2`}>
-          <div className="flex items-center gap-2">
+        <div data-testid="map-place-search-panel" className="absolute top-3 left-3 right-3 z-[460] p-1.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FAF8F5] border border-[#D4AF37]/50 text-[#171513] dark:text-white shadow-2xl space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <Search className="w-4 h-4 shrink-0 ml-1.5 text-[#D4AF37]" />
             <input
               type="text"
               autoFocus
               value={placeQuery}
-              onChange={(e) => { setPlaceQuery(e.target.value); setPickedPlace(null); }}
-              placeholder="Rechercher un lieu (quartier, rue, site)…"
-              className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/40 light:bg-white border border-gray-700 light:border-[#E5E0D5] text-[14px]"
+              onChange={(e) => { setPlaceQuery(e.target.value); setPickedPlace(null); pickedFromPharmacyRef.current = false; }}
+              placeholder="Lieu, quartier ou pharmacie…"
+              className="flex-1 min-w-0 min-h-[40px] px-2.5 rounded-xl bg-black/40 light:bg-white border border-gray-700 light:border-[#E5E0D5] text-[14px]"
             />
-            <button type="button" onClick={() => setShowPlaceSearch(false)} className="shrink-0 min-h-[44px] min-w-[44px] rounded-xl text-gray-400 flex items-center justify-center cursor-pointer" title="Fermer la recherche">
+            <button type="button" onClick={() => setShowPlaceSearch(false)} className="shrink-0 min-h-[40px] min-w-[40px] rounded-xl text-gray-400 flex items-center justify-center cursor-pointer" title="Fermer la recherche">
               <X className="w-4 h-4" />
             </button>
           </div>
+          {!pickedPlace && pharmacyHits.length > 0 && (
+            <div data-testid="map-pharmacy-hits" className="max-h-44 overflow-y-auto overscroll-contain rounded-xl border border-gray-800 light:border-[#E5E0D5]">
+              {pharmacyHits.map((ph) => (
+                <button key={ph.id} type="button" onClick={() => pickPharmacy(ph)} className="w-full min-h-[40px] px-3 py-1.5 text-left text-[13px] border-b last:border-b-0 border-gray-800/60 light:border-[#E5E0D5] cursor-pointer">
+                  <span className="font-bold block truncate">💊 {ph.name}</span>
+                  {ph.address && <span className="text-[12px] text-gray-400 light:text-[#57524D] block truncate">{ph.address}</span>}
+                </button>
+              ))}
+            </div>
+          )}
           {!pickedPlace && placeResults.length > 0 && (
             <div className="max-h-52 overflow-y-auto overscroll-contain rounded-xl border border-gray-800 light:border-[#E5E0D5]">
               {placeResults.map((pt, i) => (
-                <button key={`${pt.name}-${pt.lat}-${pt.lng}-${i}`} type="button" onClick={() => pickPlace(pt)} className="w-full min-h-[44px] px-3 py-2 text-left text-[13px] border-b last:border-b-0 border-gray-800/60 light:border-[#E5E0D5] hover:bg-[#D4AF37]/15 cursor-pointer">
+                <button key={`${pt.name}-${pt.lat}-${pt.lng}-${i}`} type="button" onClick={() => pickPlace(pt)} className="w-full min-h-[40px] px-3 py-1.5 text-left text-[13px] border-b last:border-b-0 border-gray-800/60 light:border-[#E5E0D5] hover:bg-[#D4AF37]/15 cursor-pointer">
                   <span className="font-bold block truncate">{pt.name}</span>
                   {pt.district && <span className="text-[12px] text-gray-400 light:text-[#57524D] block truncate">{pt.district}, {pt.city}</span>}
                 </button>
               ))}
             </div>
           )}
-          {!pickedPlace && placeQuery.trim().length >= 2 && placeResults.length === 0 && (
+          {!pickedPlace && placeQuery.trim().length >= 2 && placeResults.length === 0 && pharmacyHits.length === 0 && (
             <p className="text-[12px] text-gray-400 light:text-[#57524D]">Aucun lieu trouvé. Essaie un autre nom.</p>
           )}
           {pickedPlace && (
@@ -2191,7 +2234,7 @@ export const MapView: React.FC<MapViewProps> = ({
           />
 
           {/* Fiche d'une pharmacie touchée sur la carte (comme pour les publications) */}
-          {activeFilter === 'pharmacie_garde' && selectedPharmacy && (
+          {selectedPharmacy && (
             <div data-testid="map-pharmacy-card" className="absolute left-3 right-3 bottom-24 z-[480] rounded-2xl bg-white text-[#171513] border border-[#D4AF37] shadow-[0_8px_28px_rgba(0,0,0,0.4)] p-3.5">
               {(() => {
                 const urls: string[] = [
@@ -2211,7 +2254,7 @@ export const MapView: React.FC<MapViewProps> = ({
               })()}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-[#8A6A12]">💊 Pharmacie de garde{selectedPharmacy.isNearest ? ' · ★ la plus proche' : ''}</p>
+                  <p className="text-[10px] font-black uppercase tracking-wider text-[#8A6A12]">💊 {selectedPharmacy.onDuty ? 'Pharmacie de garde' : 'Pharmacie'}{selectedPharmacy.isNearest ? ' · ★ la plus proche' : ''}</p>
                   <p className="text-base font-black leading-tight">{selectedPharmacy.name}</p>
                   {selectedPharmacy.address && <p className="text-xs text-[#57524D] mt-0.5">📍 {selectedPharmacy.address}</p>}
                   {typeof selectedPharmacy.distanceKm === 'number' && <p className="text-xs font-black text-[#8A6A12] mt-0.5">{selectedPharmacy.distanceKm < 1 ? Math.round(selectedPharmacy.distanceKm * 1000) + ' m' : selectedPharmacy.distanceKm.toFixed(1) + ' km'} de toi</p>}

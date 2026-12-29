@@ -7,6 +7,11 @@ export interface DirectoryRoutesDeps {
 }
 
 export const DIRECTORY_COLLECTION = "directoryEntries";
+
+// Mémoire de la lecture publique (2 min) : évite de relire des centaines de fiches à chaque ouverture de page.
+const publicCache = new Map<string, { at: number; entries: any[] }>();
+const PUBLIC_CACHE_MS = 120_000;
+export function clearDirectoryCache() { publicCache.clear(); }
 const COLLECTION = DIRECTORY_COLLECTION;
 const PHOTO_COLLECTION = "directoryPhotos";
 
@@ -59,6 +64,7 @@ export async function applyDirectoryBulk(db: any, b: DirectoryBulkInput): Promis
     snap.docs.forEach((d: any) => { const e = d.data(); if (e.category === first.category && e.onDuty && !touched.has(d.id)) { batch.set(d.ref, { onDuty: false, updatedAt: nowIso }, { merge: true }); cleared++; } });
   }
   await batch.commit();
+  clearDirectoryCache();
   return { success: true, created, updated, cleared };
 }
 
@@ -71,14 +77,21 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     if (!cityId) return res.json({ success: true, entries: [] });
     try {
       // Une commune d'Abidjan voit aussi les fiches saisies pour « abidjan » (liste de toute la ville) ; l'appli trie ensuite.
+      const hit = publicCache.get(cityId);
+      if (hit && Date.now() - hit.at < PUBLIC_CACHE_MS) {
+        res.set("Cache-Control", "public, max-age=60");
+        return res.json({ success: true, entries: hit.entries });
+      }
       const ids = isAbidjanCommuneId(cityId) ? [cityId, "abidjan"] : [cityId];
-      const snap = await db.collection(COLLECTION).where("cityId", "in", ids).limit(600).get();
+      const snap = await db.collection(COLLECTION).where("cityId", "in", ids).limit(2500).get();
       // Champs publics seulement (jamais l'identifiant de celui qui a modifié la fiche).
       const entries = snap.docs.map((d: any) => {
         const e = d.data();
         return { id: d.id, cityId: e.cityId, category: e.category, kind: e.kind, name: e.name, description: e.description || "", phone: e.phone || "", address: e.address || "", hours: e.hours || "", open24h: e.open24h === true, onDuty: e.onDuty === true, dutyUntil: e.dutyUntil || "", active: e.active !== false, order: e.order || 0, ...(typeof e.lat === "number" && typeof e.lng === "number" ? { lat: e.lat, lng: e.lng } : {}), ...(e.photoV ? { photoV: String(e.photoV) } : {}), ...(Array.isArray(e.gallery) && e.gallery.length ? { gallery: e.gallery.slice(0, 5).map(String) } : {}) };
       }).filter((e: any) => e.active !== false)
         .sort((a: any, b: any) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
+      if (publicCache.size > 40) publicCache.clear();
+      publicCache.set(cityId, { at: Date.now(), entries });
       res.set("Cache-Control", "public, max-age=60");
       return res.json({ success: true, entries });
     } catch {
@@ -127,6 +140,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
       const nowIso = new Date().toISOString();
       await db.collection(PHOTO_COLLECTION).doc(id).set({ data: m[2], mime: m[1], updatedAt: nowIso, updatedBy: f.uid || "" });
       await entryRef.set({ photoV: nowIso, updatedAt: nowIso }, { merge: true });
+      clearDirectoryCache();
       return res.json({ success: true, photoV: nowIso });
     } catch {
       return res.status(500).json({ success: false, error: "Erreur serveur." });
@@ -145,6 +159,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
       if (!(await entryRef.get()).exists) return res.status(404).json({ success: false, error: "Fiche introuvable." });
       await db.collection(PHOTO_COLLECTION).doc(id).delete();
       await entryRef.set({ photoV: "" }, { merge: true });
+      clearDirectoryCache();
       return res.json({ success: true });
     } catch {
       return res.status(500).json({ success: false, error: "Erreur serveur." });
@@ -184,6 +199,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     const rawId = String(req.body?.entry?.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
     const ref = rawId ? db.collection(COLLECTION).doc(rawId) : db.collection(COLLECTION).doc();
     await ref.set({ ...parsed.value, updatedAt: nowIso, updatedBy: f.uid || "", ...(rawId ? {} : { createdAt: nowIso }) }, { merge: true });
+    clearDirectoryCache();
     return res.json({ success: true, id: ref.id });
   });
 
@@ -208,6 +224,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     const id = String(req.params.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60);
     if (!id) return res.status(400).json({ success: false, error: "Fiche invalide." });
     await db.collection(COLLECTION).doc(id).delete();
+    clearDirectoryCache();
     await db.collection(PHOTO_COLLECTION).doc(id).delete().catch(() => {});
     try { const g = await db.collection("directoryPhotoGallery").where("entryId", "==", id).limit(10).get(); await Promise.all(g.docs.map((d: any) => d.ref.delete())); } catch { /* nettoyage facultatif */ }
     return res.json({ success: true });

@@ -50,6 +50,21 @@ export default function DirectoryManager() {
     [25000, 70000, 130000].forEach((ms) => { const t = setTimeout(() => { if (mountedRef.current) void load(); }, ms); timersRef.current.push(t); });
   };
 
+  // Import de TOUTES les pharmacies d'Abidjan (OpenStreetMap) : liste complète, séparée des pharmacies de garde.
+  const [osmBusy, setOsmBusy] = useState(false);
+  const [osmMsg, setOsmMsg] = useState<string | null>(null);
+  const runOsmImport = async () => {
+    if (!window.confirm("Importer toutes les pharmacies d'Abidjan depuis OpenStreetMap ? Ça ajoute les fiches manquantes sans toucher à la garde ni à tes fiches existantes. Cela peut prendre jusqu'à une minute.")) return;
+    setOsmBusy(true); setOsmMsg(null);
+    try {
+      const d = await ServiceRequestService.authedCall('/api/admin/directory/pharmacy-osm-import', { method: 'POST', body: {} });
+      if (d?.success) setOsmMsg(`✅ ${d.found} pharmacies trouvées : ${d.created} ajoutée(s), ${d.updated} complétée(s), ${d.unchanged} déjà à jour${d.skippedNoName ? `, ${d.skippedNoName} ignorée(s) car sans nom` : ''}.`);
+      else setOsmMsg(`⚠️ ${d?.error || "Échec de l'import."} Rien n'a été modifié.`);
+      await load();
+    } catch { setOsmMsg("⚠️ Échec (réseau). Rien n'a été modifié."); }
+    finally { setOsmBusy(false); }
+  };
+
   const runBulk = async () => {
     setBusy(true); setBulkMsg(null);
     const d = await ServiceRequestService.authedCall('/api/admin/directory/bulk', { method: 'POST', body: { ...bulk, rows: bulkRows } });
@@ -217,6 +232,14 @@ export default function DirectoryManager() {
           </InfoBubble>
         </div>
       )}
+      <div data-testid="pharmacy-osm-card" className="rounded-2xl border border-white/15 p-3 space-y-2">
+        <p className="font-bold">💊 Toutes les pharmacies d'Abidjan</p>
+        <p className="opacity-80 leading-snug">Importe la liste complète depuis OpenStreetMap (gratuit), avec leur position sur la carte. Elle reste séparée des pharmacies de garde. Les pharmacies sans nom sont ignorées. À refaire de temps en temps pour la mettre à jour.</p>
+        <button type="button" onClick={runOsmImport} disabled={osmBusy} data-testid="pharmacy-osm-import" className="min-h-[40px] px-3 rounded-xl bg-[#D4AF37] text-black font-bold disabled:opacity-60 cursor-pointer">
+          {osmBusy ? 'Import en cours…' : 'Importer toutes les pharmacies'}
+        </button>
+        {osmMsg && <p className="font-semibold">{osmMsg}</p>}
+      </div>
       {reminder && (
         <div data-testid="duty-reminder" className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-3 flex items-start gap-2">
           <span>⏰</span>

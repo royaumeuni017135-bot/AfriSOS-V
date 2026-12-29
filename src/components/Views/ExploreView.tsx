@@ -93,7 +93,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
 
   // Services utiles : uniquement les fiches saisies par le Fondateur pour cette ville
   const servicesList = directory
-    .filter(e => e.kind === 'service')
+    .filter(e => e.kind === 'service' && !(e.category === 'pharmacie' && !isOnDutyNow(e)))
     .sort((x, y) => Number(isOnDutyNow(y)) - Number(isOnDutyNow(x)))
     .map(e => ({
       name: e.name,
@@ -104,6 +104,17 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       hours: e.open24h ? 'Ouvert 24h/24' : e.hours,
       onDuty: isOnDutyNow(e),
     }));
+
+
+  // Liste complète des pharmacies (hors garde), séparée des services : recherche + affichage par paquets.
+  const [pharmacyQuery, setPharmacyQuery] = useState('');
+  const [pharmacyShown, setPharmacyShown] = useState(30);
+  const allPharmacies = directory
+    .filter(e => e.category === 'pharmacie' && !isOnDutyNow(e))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+    .map(e => ({ id: e.id, name: e.name, icon: '💊', desc: e.address || 'Pharmacie', phone: e.phone, address: e.address, hours: e.open24h ? 'Ouvert 24h/24' : e.hours, onDuty: false }));
+  const pq = pharmacyQuery.trim().toLowerCase();
+  const matchedPharmacies = pq ? allPharmacies.filter(p => `${p.name} ${p.address}`.toLowerCase().includes(pq)) : allPharmacies;
 
   const filteredServices = servicesList.filter(s =>
     s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -334,6 +345,43 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+
+      {/* 3 bis. Toutes les pharmacies (liste complète, séparée des pharmacies de garde) */}
+      {showServices && (selectedFilter === 'all' || selectedFilter === 'services') && allPharmacies.length > 0 && (
+        <div data-testid="all-pharmacies" className="space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-xs font-black text-gray-400 light:text-[#6B6661] uppercase tracking-wider flex items-center gap-2">
+              <span>💊</span><span>Toutes les pharmacies ({allPharmacies.length})</span>
+            </h2>
+          </div>
+          <input
+            data-testid="all-pharmacies-search"
+            value={pharmacyQuery}
+            onChange={(ev) => { setPharmacyQuery(ev.target.value); setPharmacyShown(30); }}
+            placeholder="Chercher une pharmacie ou un quartier…"
+            className="w-full rounded-xl border border-gray-800 light:border-[#E5E0D5] bg-[#0E0E0E] light:bg-white px-3 py-2.5 text-xs"
+          />
+          {matchedPharmacies.length === 0 && <p className="text-center text-[11px] text-gray-400 light:text-[#6B6661] py-4">Aucune pharmacie ne correspond.</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {matchedPharmacies.slice(0, pharmacyShown).map((p) => (
+              <div key={p.id} onClick={() => setActiveService(p)} className="p-3.5 rounded-2xl bg-[#0E0E0E] light:bg-[#FFFFFF] border border-gray-800/80 light:border-[#E5E0D5] flex items-center gap-3 cursor-pointer">
+                <div className="w-10 h-10 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-xl shrink-0">💊</div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-xs font-extrabold text-[#171513] dark:text-white truncate">{p.name}</h3>
+                  <p className="text-[11px] text-gray-400 light:text-[#6B6661] truncate">{p.desc}</p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-gray-500 light:text-[#8C867E] shrink-0" />
+              </div>
+            ))}
+          </div>
+          {matchedPharmacies.length > pharmacyShown && (
+            <button type="button" data-testid="all-pharmacies-more" onClick={() => setPharmacyShown(n => n + 30)} className="w-full min-h-[44px] rounded-xl border border-[#D4AF37]/50 text-[#D4AF37] light:text-[#8A6A12] font-bold text-xs cursor-pointer">
+              Afficher plus ({matchedPharmacies.length - pharmacyShown} restantes)
+            </button>
+          )}
         </div>
       )}
 
