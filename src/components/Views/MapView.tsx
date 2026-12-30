@@ -236,6 +236,8 @@ export const MapView: React.FC<MapViewProps> = ({
     PublicationService.isFounder(currentUserEmail, authUser || user));
   const effectiveMode: 'USER' | 'FOUNDER' = (mode === 'FOUNDER' && isFounderAuthorized) ? 'FOUNDER' : 'USER';
 
+  // Module « Pharmacies » : désactivé par défaut, seul le Fondateur le voit tant qu'il n'est pas activé.
+  const pharmaciesOn = useModuleRegistry().isModuleVisible('pharmacies');
   const [activeFilter, setActiveFilter] = useState<IncidentType | 'all' | 'publications' | 'pharmacie_garde' | 'pharmacie_toutes'>('all');
   // Pharmacies de garde géolocalisées (saisies par le Fondateur), pour le filtre spécial de la carte.
   const [dutyPharmacies, setDutyPharmacies] = useState<Array<{ id: string; name: string; phone: string; address: string; lat?: number; lng?: number; photoV?: string; gallery?: string[] }>>([]);
@@ -309,6 +311,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   useEffect(() => {
     let alive = true;
+    if (!pharmaciesOn) { setDutyPharmacies([]); setAllPharmacyPoints([]); setDutyLoaded(true); setActiveFilter((f) => (f === 'pharmacie_garde' || f === 'pharmacie_toutes') ? 'all' : f); return () => { alive = false; }; }
     fetch(`/api/directory?cityId=${encodeURIComponent(selectedCity.id)}`)
       .then(r => r.json())
       .then(d => {
@@ -325,11 +328,11 @@ export const MapView: React.FC<MapViewProps> = ({
       })
       .catch(() => { if (alive) { setDutyPharmacies([]); setDutyLoaded(true); } });
     return () => { alive = false; };
-  }, [selectedCity.id]);
+  }, [selectedCity.id, pharmaciesOn]);
 
   // Demande externe (depuis la page « Pharmacie de garde » de Services & Dépannage) d'activer ce filtre.
   useEffect(() => {
-    if (presetCategoryFilter) {
+    if (presetCategoryFilter && pharmaciesOn) {
       setActiveFilter(presetCategoryFilter);
       onPresetCategoryFilterApplied?.();
     }
@@ -1761,7 +1764,7 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 xs:grid-cols-3 gap-1 max-h-48 overflow-y-auto overscroll-contain pr-1">
-            {CATEGORY_FILTERS.map((f) => (
+            {CATEGORY_FILTERS.filter((f) => pharmaciesOn || !f.id.startsWith('pharmacie_')).map((f) => (
               <button
                 key={f.id}
                 onClick={() => {

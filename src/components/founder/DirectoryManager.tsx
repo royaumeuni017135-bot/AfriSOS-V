@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { CITY_PRESETS } from '../../data/locations';
 import { DIRECTORY_CATEGORIES, DirectoryEntry, categoryOf, isOnDutyNow, parseBulkLines, dutyReminder, ABIDJAN_COMMUNES, COMMUNE_CENTERS } from '../../shared/directory';
+import { createPortal } from 'react-dom';
 import PharmacyPlacePin from './PharmacyPlacePin';
 import { OVERPASS_ENDPOINTS, OVERPASS_QUERY, parseOverpass } from '../../shared/osmPharmacies';
 import { InfoBubble } from '../ui/InfoBubble';
@@ -53,6 +54,8 @@ export default function DirectoryManager() {
   };
 
   // Import de TOUTES les pharmacies d'Abidjan (OpenStreetMap) : liste complète, séparée des pharmacies de garde.
+  // Le formulaire s'ouvre en fenêtre au milieu de l'écran (plus de formulaire permanent en haut).
+  const [formOpen, setFormOpen] = useState(false);
   // Liste officielle (UNPPCI) + pose des positions à la main
   const [rosterBusy, setRosterBusy] = useState(false);
   const [rosterMsg, setRosterMsg] = useState<string | null>(null);
@@ -130,7 +133,7 @@ export default function DirectoryManager() {
     const entry = { ...form, lat: latNum, lng: lngNum };
     const d = await ServiceRequestService.authedCall('/api/admin/directory', { method: 'POST', body: { entry } });
     setBusy(false);
-    if (d?.success) { setMsg(form.id ? 'Fiche modifiée.' : 'Fiche ajoutée.'); setForm({ ...EMPTY, cityId: form.cityId }); await load(); }
+    if (d?.success) { setMsg(form.id ? 'Fiche modifiée.' : 'Fiche ajoutée.'); setFormOpen(false); setForm({ ...EMPTY, cityId: form.cityId }); await load(); }
     else setMsg(d?.error || 'Échec.');
   };
 
@@ -370,7 +373,12 @@ export default function DirectoryManager() {
         )}
       </div>
 
-      <div className="rounded-2xl border border-[#D4AF37]/30 bg-[#D4AF37]/5 p-4 space-y-3">
+      <button type="button" data-testid="dir-add-open" onClick={() => { setForm({ ...EMPTY, cityId: form.cityId }); setMsg(''); setFormOpen(true); }} className="w-full min-h-[44px] rounded-2xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 font-extrabold text-sm cursor-pointer">➕ Ajouter un lieu ou un service</button>
+      {msg && !formOpen && <p className="text-center font-semibold">{msg}</p>}
+
+      {formOpen && createPortal(
+      <div className="fixed inset-0 z-[1100] bg-black/70 flex items-center justify-center p-3" role="dialog" aria-label="Fiche annuaire" onClick={(ev) => { if (ev.target === ev.currentTarget) { setFormOpen(false); setForm({ ...EMPTY, cityId: form.cityId }); } }}>
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D4AF37]/40 bg-[#171513] text-white p-4 space-y-3 shadow-2xl">
         <p className="font-extrabold text-sm">{form.id ? '✏️ Modifier la fiche' : '➕ Ajouter un lieu ou un service'}</p>
         <p className="opacity-80 leading-snug">Ce que tu saisis ici s'affiche sur la page « Explorer la Métropole » des citoyens. Rien n'est inventé : sans fiche, la page indique « Bientôt disponible ».</p>
         <div className="grid grid-cols-2 gap-2">
@@ -452,11 +460,12 @@ export default function DirectoryManager() {
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.active} onChange={e => set('active', e.target.checked)} />Visible</label>
         </div>
         <div className="flex gap-2">
-          {form.id && <button type="button" onClick={() => setForm({ ...EMPTY, cityId: form.cityId })} className="flex-1 py-2.5 rounded-xl border border-white/15 font-bold">Annuler</button>}
+          <button type="button" onClick={() => { setFormOpen(false); setForm({ ...EMPTY, cityId: form.cityId }); }} className="flex-1 py-2.5 rounded-xl border border-white/15 font-bold cursor-pointer">Annuler</button>
           <button type="button" data-testid="dir-save" disabled={busy} onClick={save} className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold disabled:opacity-50">{form.id ? 'Enregistrer' : 'Ajouter'}</button>
         </div>
         {msg && <p className="text-center">{msg}</p>}
       </div>
+      </div>, document.body)}
 
       <div className="flex items-center justify-between gap-2">
         <p className="font-extrabold">Fiches ({shown.length})</p>
@@ -474,7 +483,7 @@ export default function DirectoryManager() {
               <p className="font-bold truncate">{e.name}{isOnDutyNow(e) && <span className="ml-1 text-[10px] text-emerald-400">de garde</span>}{typeof e.lat === 'number' && typeof e.lng === 'number' && <span className="ml-1 text-[10px] text-[#D4AF37]">📍 carte</span>}</p>
               <p className="text-[10px] opacity-70 truncate">{cityName(e.cityId)} · {categoryOf(e.category)?.label} · {e.phone || 'sans numéro'}</p>
             </div>
-            <button type="button" onClick={() => setForm({ ...EMPTY, ...e, lat: typeof e.lat === 'number' ? String(e.lat) : '', lng: typeof e.lng === 'number' ? String(e.lng) : '' } as Form)} className="px-2 py-1 rounded-lg border border-white/15">Modifier</button>
+            <button type="button" onClick={() => { setMsg(''); setForm({ ...EMPTY, ...e, lat: typeof e.lat === 'number' ? String(e.lat) : '', lng: typeof e.lng === 'number' ? String(e.lng) : '' } as Form); setFormOpen(true); }} className="px-2 py-1 rounded-lg border border-white/15">Modifier</button>
             <button type="button" onClick={() => toggle(e)} className="px-2 py-1 rounded-lg border border-white/15">{e.active ? 'Masquer' : 'Afficher'}</button>
             <button type="button" onClick={() => remove(e)} className="px-2 py-1 rounded-lg border border-red-500/40 text-red-400">Suppr.</button>
           </div>

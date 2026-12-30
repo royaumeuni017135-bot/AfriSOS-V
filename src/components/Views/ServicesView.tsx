@@ -711,6 +711,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </div>
 
             {/* Pharmacie de garde : toujours visible, informationnel — pointée directement sur la carte, pas une liste */}
+            {isModuleVisible('pharmacies') && (
             <button
               type="button"
               data-testid="services-pharmacy-duty-card"
@@ -734,6 +735,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               </div>
               <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" />
             </button>
+            )}
 
             {/* Espace prestataire : candidature ou tableau de bord */}
             <button

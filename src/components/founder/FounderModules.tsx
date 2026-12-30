@@ -554,7 +554,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             isDockedBar
               ? 'w-full bg-white/95 dark:bg-[#06080E]/95 backdrop-blur-xl border-t border-[#E5E0D5] dark:border-[#D4AF37]/25 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom,0px))] shadow-[0_-6px_22px_rgba(0,0,0,0.45)] flex items-center gap-1 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar whitespace-nowrap'
               : `w-[calc(100%-0.5rem)] max-w-xl bg-white/95 dark:bg-[#080B12]/95 backdrop-blur-xl border border-[#E5E0D5] dark:border-[#D4AF37]/35 rounded-full py-1 px-2.5 shadow-[0_14px_45px_rgba(0,0,0,0.85)] transition-all duration-200 overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar whitespace-nowrap ${
-                  isCollapsed ? 'hidden' : 'flex items-center gap-1 h-[54px]'
+                  isCollapsed ? 'hidden' : 'flex items-center gap-1 h-[60px]'
                 }`
           }
         >
@@ -583,14 +583,14 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
                   setIsPlusMenuOpen(false);
                 }}
                 className={`relative shrink-0 flex items-center gap-1 rounded-lg font-mono font-bold transition-all cursor-pointer active:scale-95 ${
-                  isDockedBar ? 'h-8 px-2.5 text-[11px]' : 'h-10 px-3 text-[11px]'
+                  isDockedBar ? 'h-10 px-3 text-[12px]' : 'h-11 px-3.5 text-[12px]'
                 } ${
                   isActive
                     ? 'bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/50 font-extrabold'
                     : 'text-[#57524D] dark:text-gray-300 border border-transparent hover:text-[#171513] dark:hover:text-white'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <Icon className="w-4 h-4 shrink-0" />
                 <span>{item.label}</span>
                 {Boolean(bCount > 0) && (
                   <span className="px-1 py-0.2 rounded-full text-[9px] font-black font-mono bg-red-500 text-white leading-none">
@@ -606,14 +606,14 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
             type="button"
             onClick={() => setIsPlusMenuOpen(!isPlusMenuOpen)}
             className={`shrink-0 flex items-center gap-1 rounded-lg font-mono font-bold transition-all cursor-pointer active:scale-95 ${
-              isDockedBar ? 'h-8 px-2.5 text-[11px]' : 'h-10 px-3 text-[11px]'
+              isDockedBar ? 'h-10 px-3 text-[12px]' : 'h-11 px-3.5 text-[12px]'
             } ${
               isPlusMenuOpen
                 ? 'bg-[#D4AF37] text-black border border-[#D4AF37]'
                 : 'text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30'
             }`}
           >
-            <MoreHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <MoreHorizontal className="w-4 h-4 shrink-0" />
             <span>Plus</span>
           </button>
 
@@ -624,11 +624,11 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
               data-testid="founder-bottom-signout-btn"
               onClick={onSignOut}
               className={`shrink-0 flex items-center gap-1 rounded-lg font-mono font-bold transition-all cursor-pointer active:scale-95 border border-red-500/35 bg-red-500/10 text-red-700 dark:text-red-300 ml-1 ${
-                isDockedBar ? 'h-8 px-2.5 text-[11px]' : 'h-10 px-3 text-[11px]'
+                isDockedBar ? 'h-10 px-3 text-[12px]' : 'h-11 px-3.5 text-[12px]'
               }`}
               aria-label="Se déconnecter"
             >
-              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <LogOut className="w-4 h-4 shrink-0" />
               <span>Déconnexion</span>
             </button>
           )}

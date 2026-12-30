@@ -41,7 +41,9 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   onOpenMonetization,
   onBack
 }) => {
-  const { isModuleOperationalForCitizen } = useModuleRegistry();
+  const { isModuleOperationalForCitizen, isModuleVisible } = useModuleRegistry();
+  // Module « Pharmacies » : désactivé par défaut, visible du Fondateur seul tant qu'il n'est pas activé.
+  const pharmaciesOn = isModuleVisible('pharmacies');
   const showSentinel = isModuleOperationalForCitizen('sentinel');
   const showServices = isModuleOperationalForCitizen('services');
   const showPro = isModuleOperationalForCitizen('pro_dashboard');
@@ -93,7 +95,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
 
   // Services utiles : uniquement les fiches saisies par le Fondateur pour cette ville
   const servicesList = directory
-    .filter(e => e.kind === 'service' && !(e.category === 'pharmacie' && !isOnDutyNow(e)))
+    .filter(e => e.kind === 'service' && (pharmaciesOn || e.category !== 'pharmacie') && !(e.category === 'pharmacie' && !isOnDutyNow(e)))
     .sort((x, y) => Number(isOnDutyNow(y)) - Number(isOnDutyNow(x)))
     .map(e => ({
       name: e.name,
@@ -110,7 +112,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   const [pharmacyQuery, setPharmacyQuery] = useState('');
   const [pharmacyShown, setPharmacyShown] = useState(30);
   const allPharmacies = directory
-    .filter(e => e.category === 'pharmacie' && !isOnDutyNow(e))
+    .filter(e => pharmaciesOn && e.category === 'pharmacie' && !isOnDutyNow(e))
     .sort((a, b) => String(a.name).localeCompare(String(b.name)))
     .map(e => ({ id: e.id, name: e.name, icon: '💊', desc: e.address || 'Pharmacie', phone: e.phone, address: e.address, hours: e.open24h ? 'Ouvert 24h/24' : e.hours, onDuty: false }));
   const pq = pharmacyQuery.trim().toLowerCase();
