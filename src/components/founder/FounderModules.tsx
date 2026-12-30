@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import {
   Crown,
   AlertOctagon,
@@ -72,6 +72,26 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
   const [moduleSearchOpen, setModuleSearchOpen] = useState(false);
   const [moduleQuery, setModuleQuery] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
+  // La barre du bas se cache quand on descend dans la page et revient quand on remonte (comme la barre de l'appli)
+  const [scrollHidden, setScrollHidden] = useState(false);
+  useEffect(() => {
+    const lastTop = new WeakMap<EventTarget, number>();
+    const onScroll = (e: Event) => {
+      const t = e.target as any;
+      const isDoc = t === document || t === document.documentElement || t === document.body;
+      const el: HTMLElement | null = isDoc ? null : (t as HTMLElement);
+      if (el && (el.clientHeight < window.innerHeight * 0.4 || el.scrollHeight - el.clientHeight < 120)) return;
+      const top = el ? el.scrollTop : (window.scrollY || document.documentElement.scrollTop || 0);
+      const key: EventTarget = el || document;
+      const prev = lastTop.get(key) ?? top;
+      const delta = top - prev;
+      if (top <= 24) { setScrollHidden(false); lastTop.set(key, top); return; }
+      if (delta > 10) { setScrollHidden(true); lastTop.set(key, top); }
+      else if (delta < -10) { setScrollHidden(false); lastTop.set(key, top); }
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', onScroll, { capture: true } as any);
+  }, []);
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'governance' | 'security' | 'territory' | 'support' | 'finance'>('all');
   const [sortBy, setSortBy] = useState<'priority' | 'alpha'>('priority');
 
@@ -544,6 +564,7 @@ export const FounderModulesNav: React.FC<FounderModulesProps> = ({
       <div
         data-testid="founder-bottom-nav"
         data-founder-bar-style={bottomBarStyle}
+        style={scrollHidden && !isPlusMenuOpen ? { transform: 'translateY(120%)', transition: 'transform 250ms ease', pointerEvents: 'none' } : { transform: 'translateY(0)', transition: 'transform 250ms ease' }}
         className={`md:hidden fixed bottom-0 left-0 right-0 z-40 flex flex-col items-center touch-pan-x overscroll-x-contain transition-all duration-200 ${
           isDockedBar ? 'pb-0' : isCollapsed ? 'pb-3' : 'pb-1.5'
         }`}
