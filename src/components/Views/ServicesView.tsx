@@ -605,9 +605,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     }
   };
 
-  const filteredServices = services.filter(s => 
+  const filteredServices = services.filter(s => (isModuleVisible('pharmacies') || String(s.category) !== 'PHARMACY') && (
     s.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    s.description.toLowerCase().includes(searchQuery.toLowerCase())
+    s.description.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   if (showPartnerSpace) {

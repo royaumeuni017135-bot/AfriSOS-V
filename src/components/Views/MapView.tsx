@@ -311,7 +311,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   useEffect(() => {
     let alive = true;
-    if (!pharmaciesOn) { setDutyPharmacies([]); setAllPharmacyPoints([]); setDutyLoaded(true); setActiveFilter((f) => (f === 'pharmacie_garde' || f === 'pharmacie_toutes') ? 'all' : f); return () => { alive = false; }; }
+    if (!pharmaciesOn) { setDutyPharmacies([]); setAllPharmacyPoints([]); setSelectedPharmacy(null); setDutyLoaded(true); setActiveFilter((f) => (f === 'pharmacie_garde' || f === 'pharmacie_toutes') ? 'all' : f); return () => { alive = false; }; }
     fetch(`/api/directory?cityId=${encodeURIComponent(selectedCity.id)}`)
       .then(r => r.json())
       .then(d => {
@@ -332,8 +332,8 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // Demande externe (depuis la page « Pharmacie de garde » de Services & Dépannage) d'activer ce filtre.
   useEffect(() => {
-    if (presetCategoryFilter && pharmaciesOn) {
-      setActiveFilter(presetCategoryFilter);
+    if (presetCategoryFilter) {
+      if (pharmaciesOn) setActiveFilter(presetCategoryFilter);
       onPresetCategoryFilterApplied?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

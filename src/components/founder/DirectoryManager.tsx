@@ -377,7 +377,7 @@ export default function DirectoryManager() {
       {msg && !formOpen && <p className="text-center font-semibold">{msg}</p>}
 
       {formOpen && createPortal(
-      <div className="fixed inset-0 z-[1100] bg-black/70 flex items-center justify-center p-3" role="dialog" aria-label="Fiche annuaire" onClick={(ev) => { if (ev.target === ev.currentTarget) { setFormOpen(false); setForm({ ...EMPTY, cityId: form.cityId }); } }}>
+      <div className="fixed inset-0 z-[1100] bg-black/70 flex items-center justify-center p-3" role="dialog" aria-label="Fiche annuaire" onClick={(ev) => { if (ev.target === ev.currentTarget && !busy) { setFormOpen(false); setMsg(''); setForm({ ...EMPTY, cityId: form.cityId }); } }}>
       <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[#D4AF37]/40 bg-[#171513] text-white p-4 space-y-3 shadow-2xl">
         <p className="font-extrabold text-sm">{form.id ? '✏️ Modifier la fiche' : '➕ Ajouter un lieu ou un service'}</p>
         <p className="opacity-80 leading-snug">Ce que tu saisis ici s'affiche sur la page « Explorer la Métropole » des citoyens. Rien n'est inventé : sans fiche, la page indique « Bientôt disponible ».</p>
@@ -460,7 +460,7 @@ export default function DirectoryManager() {
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.active} onChange={e => set('active', e.target.checked)} />Visible</label>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={() => { setFormOpen(false); setForm({ ...EMPTY, cityId: form.cityId }); }} className="flex-1 py-2.5 rounded-xl border border-white/15 font-bold cursor-pointer">Annuler</button>
+          <button type="button" onClick={() => { setFormOpen(false); setMsg(''); setForm({ ...EMPTY, cityId: form.cityId }); }} className="flex-1 py-2.5 rounded-xl border border-white/15 font-bold cursor-pointer">Annuler</button>
           <button type="button" data-testid="dir-save" disabled={busy} onClick={save} className="flex-1 py-2.5 rounded-xl bg-[#D4AF37] text-black font-extrabold disabled:opacity-50">{form.id ? 'Enregistrer' : 'Ajouter'}</button>
         </div>
         {msg && <p className="text-center">{msg}</p>}
