@@ -29,14 +29,14 @@ export interface ScamAnalysis {
 export const OFFICIAL_DOMAINS: string[] = [
   'wave.com', 'orange.ci', 'orange.com', 'orangemoney.ci', 'mtn.ci', 'mtn.com', 'moov-africa.ci', 'moov-africa.com',
   'societegenerale.ci', 'sgbci.ci', 'ecobank.com', 'bicici.com', 'nsiabanque.ci', 'coris.bank', 'uba.africa', 'bridgebank.ci',
-  'cnps.ci', 'impots.gouv.ci', 'gouv.ci', 'douanes.ci', 'artci.ci', 'cie.ci', 'sodeci.ci',
+  'bceao.int', 'cnps.ci', 'impots.gouv.ci', 'gouv.ci', 'douanes.ci', 'artci.ci', 'cie.ci', 'sodeci.ci',
   'google.com', 'facebook.com', 'whatsapp.com', 'tiktok.com', 'youtube.com', 'afrisos.com', 'afrisos.online',
 ];
 
 /** Marques souvent imitées par les faux liens. */
 const BRAND_WORDS = [
   'wave', 'orange', 'orangemoney', 'mtn', 'momo', 'moov', 'moovmoney', 'sgbci', 'societegenerale', 'ecobank', 'nsia', 'bici',
-  'cnps', 'impots', 'douane', 'cie', 'sodeci', 'whatsapp', 'facebook', 'paypal', 'binance', 'western', 'ria',
+  'bceao', 'cnps', 'impots', 'douane', 'cie', 'sodeci', 'whatsapp', 'facebook', 'paypal', 'binance', 'western', 'ria',
 ];
 
 const URL_SHORTENERS = [
@@ -63,7 +63,7 @@ const TEXT_RULES: TextRule[] = [
     id: 'fake_urgency',
     label: 'Fausse urgence ou menace (compte bloqué, délai très court)',
     weight: 20,
-    test: /(urgent|urgence|immediatement|immédiatement|dans\s*les?\s*\d+\s*(minutes?|heures?|h)\b|derniere\s*chance|dernière\s*chance|sera\s*(bloque|bloqué|suspendu|ferme|fermé)|compte\s*(bloque|bloqué|suspendu|desactive|désactivé)|avant\s*ce\s*soir)/i,
+    test: /(urgent|urgence|immediatement|immédiatement|dans\s*les?\s*\d+\s*(minutes?|heures?|h)\b|derniere\s*chance|dernière\s*chance|sera\s*(bloque|bloqué|suspendu|ferme|fermé)|compte\s*(bloque|bloqué|suspendu|desactive|désactivé)|avant\s*ce\s*soir|sous\s*\d+\s*(h\b|heures?))/i,
   },
   {
     id: 'fake_prize',
@@ -87,7 +87,7 @@ const TEXT_RULES: TextRule[] = [
     id: 'impersonate_operator',
     label: 'Se fait passer pour un opérateur, une banque ou une administration',
     weight: 20,
-    test: /(service\s*client(ele|èle)?|agent\s*(orange|mtn|moov|wave)|(orange|mtn|moov|wave)\s*(money)?\s*(vous|informe|service)|votre\s*banque|support\s*technique|la\s*cnps|les?\s*impots|les?\s*imp[oô]ts|douane)/i,
+    test: /(bceao|banque\s*centrale|minist[eè]re|tr[eé]sor\s*public|service\s*client(ele|èle)?|agent\s*(orange|mtn|moov|wave)|(orange|mtn|moov|wave)\s*(money)?\s*(vous|informe|service)|votre\s*banque|support\s*technique|la\s*cnps|les?\s*impots|les?\s*imp[oô]ts|douane)/i,
   },
   {
     id: 'secrecy',
@@ -142,6 +142,60 @@ const TEXT_RULES: TextRule[] = [
     label: 'Demande de pièces d\'identité, carte bancaire ou photos privées',
     weight: 25,
     test: /(envoy(er|ez)\s*(une\s*)?(copie|photo)\s*de\s*(votre\s*)?(cni|carte|passeport|piece|pièce)|numero\s*de\s*(votre\s*)?carte|cvv|date\s*d['’]expiration)/i,
+  },
+  {
+    id: 'fake_breach',
+    label: 'Prétend que votre compte est piraté ou compromis pour vous faire cliquer ou donner un code',
+    weight: 30,
+    test: /(compte\s*(a\s*[eé]t[eé]\s*)?(pirat[eé]|compromis|hack)|connexion\s*(suspecte|inhabituelle)|activit[eé]\s*suspecte|fuite\s*de\s*donn[eé]es|s[eé]curis(er|ez)\s*(votre|maintenant)|v[eé]rifi(er|ez)\s*(votre\s*)?(compte|identit[eé]))/i,
+  },
+  {
+    id: 'kyc_update',
+    label: 'Demande de « mise à jour » ou de « vérification » de compte (faux contrôle d\'identité)',
+    weight: 25,
+    test: /(mise\s*[aà]\s*jour\s*(de\s*)?(votre\s*)?(compte|kyc|identit|donn[eé]es)|\bkyc\b|actualis(er|ez)\s*(votre\s*)?(compte|identit))/i,
+  },
+  {
+    id: 'remote_access',
+    label: 'Veut installer une application ou prendre le contrôle de votre téléphone',
+    weight: 40,
+    test: /(anydesk|teamviewer|rustdesk|\.apk\b|partage(r|z)\s*(votre\s*)?[eé]cran)/i,
+  },
+  {
+    id: 'qr_receive_money',
+    label: 'Demande de scanner un code QR ou de valider un paiement pour « recevoir » de l\'argent',
+    weight: 35,
+    test: /(scann(er|ez)\s*(ce|le|ci[- ]dessous)?\s*(code\s*)?qr[\s\S]{0,80}(recev|encaiss|gagn|rembours)|(recev|encaiss|rembours)[\s\S]{0,80}scann(er|ez)\s*(ce|le)\s*(code\s*)?qr)/i,
+  },
+  {
+    id: 'fake_authority',
+    label: 'Se fait passer pour la police, la gendarmerie ou la justice et réclame de l\'argent',
+    weight: 35,
+    test: /((police|gendarmerie|justice|tribunal|interpol|procureur)[\s\S]{0,120}(amende|payer|paiement|caution|frais|virement)|(amende|infraction)[\s\S]{0,80}(payer|paiement)[\s\S]{0,60}(lien|wave|orange|momo|mtn|moov))/i,
+  },
+  {
+    id: 'loan_fee',
+    label: 'Prêt rapide sans garantie qui demande des frais avant de verser l\'argent',
+    weight: 30,
+    test: /(pr[eê]t\s*(rapide|imm[eé]diat|sans\s*(garantie|justificatif))|cr[eé]dit\s*(rapide|imm[eé]diat|sans\s*garantie)|obtenez?\s*un\s*pr[eê]t)[\s\S]{0,160}(frais|dossier|assurance|caution|avance|payer)/i,
+  },
+  {
+    id: 'visa_scholarship',
+    label: 'Visa, bourse ou voyage « garanti » contre paiement',
+    weight: 25,
+    test: /(visa|bourse|immigration|green\s*card|loterie\s*am[eé]ricaine|canada|travail\s*[aà]\s*l['’][eé]tranger)[\s\S]{0,120}(garanti|frais|payer|paiement|avance|dossier\s*(urgent|prioritaire))/i,
+  },
+  {
+    id: 'delivery_smish',
+    label: 'Faux message de livraison de colis avec frais ou lien',
+    weight: 20,
+    test: /((colis|livraison|commande)[\s\S]{0,100}(frais|retenu|bloqu[eé]|en\s*attente|[eé]chec|reprogramm)[\s\S]{0,100}(lien|cliquez|payer|http|www)|(cliquez|lien)[\s\S]{0,60}(colis|livraison))/i,
+  },
+  {
+    id: 'fake_unpaid',
+    label: 'Fausse facture ou fausse dette avec menace de coupure ou de poursuites',
+    weight: 25,
+    test: /((facture|imp[aä]y[eé]|arri[eé]r[eé]|dette)[\s\S]{0,100}(coupure|suspension|poursuite|huissier|saisie|derni[eè]re\s*relance)|(coupure|suspension|saisie)[\s\S]{0,80}(sous\s*\d+\s*(h|heures?|jours?)))/i,
   },
 ];
 
@@ -223,6 +277,43 @@ export function canonicalScamValue(type: string, value: string): string {
   return raw.replace(/\s+/g, ' ');
 }
 
+function editDistance(a: string, b: string): number {
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0]; dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = dp[j];
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return dp[b.length];
+}
+
+function hasDoubledLetter(label: string, base: string): boolean {
+  for (let i = 0; i < label.length; i++) {
+    if (label.slice(0, i) + label.slice(i + 1) === base && (label[i] === label[i - 1] || label[i] === label[i + 1])) return true;
+  }
+  return false;
+}
+
+/** Retourne le site officiel imité si le nom du domaine n'en diffère que d'une ou deux lettres (noms de 5 lettres ou plus). */
+function typoOfOfficial(host: string): string | null {
+  const parts = host.split('.');
+  if (parts.length < 2) return null;
+  const label = parts.length >= 3 && ['co', 'com', 'org', 'net', 'gouv'].includes(parts[parts.length - 2]) ? parts[parts.length - 3] : parts[parts.length - 2];
+  for (const d of OFFICIAL_DOMAINS) {
+    const base = d.split('.').filter(x => !['com', 'ci', 'gouv', 'org', 'net', 'int', 'bank', 'africa', 'online'].includes(x))[0] || '';
+    if (base.length < 5 || label === base) continue;
+    const dist = editDistance(label, base);
+    if (dist < 1) continue;
+    // Noms courts (5-6 lettres) : seulement une lettre doublée (« orrange »), pour ne pas accuser « tiktokv » ou « doris ».
+    if (base.length < 7) { if (label.length === base.length + 1 && dist === 1 && hasDoubledLetter(label, base)) return d; continue; }
+    if (dist <= (base.length >= 10 ? 2 : 1)) return d;
+  }
+  return null;
+}
+
 function analyzeUrl(url: string): ScamSignal[] {
   const signals: ScamSignal[] = [];
   const host = hostnameOf(url);
@@ -240,6 +331,9 @@ function analyzeUrl(url: string): ScamSignal[] {
     return signals;
   }
 
+  if (/\.apk(\?|#|$)/i.test(String(url || '').split('?')[0] + (String(url).includes('?') ? '?' : ''))) {
+    signals.push({ id: 'url_apk', label: 'Le lien télécharge une application (.apk) : elle peut voler vos codes et votre argent', weight: 40 });
+  }
   if (URL_SHORTENERS.includes(host)) {
     signals.push({ id: 'url_shortener', label: `Lien raccourci (${host}) : impossible de voir la vraie destination`, weight: 20 });
   }
@@ -274,6 +368,11 @@ function analyzeUrl(url: string): ScamSignal[] {
       signals.push({ id: 'url_lookalike', label: 'Nom de site avec des lettres d\'un autre alphabet, souvent utilisées pour imiter une marque', weight: 35 });
     }
   }
+  if (!brand) {
+    // Faute de frappe sur un site officiel : « orrange.ci », « societegenrale.ci »…
+    const typo = typoOfOfficial(host);
+    if (typo) signals.push({ id: 'url_typosquat', label: `Ressemble beaucoup au site officiel ${typo} sans être le même (${host})`, weight: 50 });
+  }
   if (RISKY_TLDS.includes(tld)) {
     signals.push({ id: 'url_risky_tld', label: `Terminaison de site souvent utilisée pour les arnaques (.${tld})`, weight: 15 });
   }
@@ -299,6 +398,18 @@ function adviceFor(level: ScamLevel, signalIds: Set<string>): string[] {
   }
   if ([...signalIds].some(s => s.startsWith('url_'))) {
     advice.push('Ne cliquez pas sur le lien. Pour un service officiel, tapez vous-même l\'adresse ou utilisez l\'application officielle.');
+  }
+  if (signalIds.has('fake_breach') || signalIds.has('kyc_update')) {
+    advice.push('Un vrai service ne vous demande jamais de « vérifier » ou « sécuriser » votre compte par un lien reçu par message. Ouvrez l\'application officielle vous-même.');
+  }
+  if (signalIds.has('remote_access') || signalIds.has('url_apk')) {
+    advice.push('N\'installez aucune application reçue par message ou par appel, et ne laissez personne prendre le contrôle de votre téléphone.');
+  }
+  if (signalIds.has('qr_receive_money')) {
+    advice.push('Pour RECEVOIR de l\'argent, vous n\'avez jamais à scanner un code QR, taper votre PIN ou valider un paiement.');
+  }
+  if (signalIds.has('fake_authority')) {
+    advice.push('La police, la gendarmerie et la justice ne réclament jamais d\'amende par Mobile Money ou par un lien reçu par message.');
   }
   if (signalIds.has('impersonate_operator')) {
     advice.push('Raccrochez et rappelez le service client officiel de l\'opérateur, avec le numéro indiqué sur son site ou son application, depuis votre propre téléphone.');
@@ -336,11 +447,13 @@ export function analyzeScamInput(input: string): ScamAnalysis {
   const signals: ScamSignal[] = [];
 
   // Un message qui met EN GARDE (« ne donnez jamais votre code ») n'est pas une demande de code.
-  const WARNING = /(ne\s+(?:donnez|donne|communiquez|communique|partagez|partage|divulguez|divulgue|transmettez|transmets)\s+(?:jamais|pas)|jamais\s+(?:donner|communiquer|partager|divulguer|transmettre)|ne\s+(?:le|la|les)\s+(?:donnez|communiquez|partagez)\s+(?:jamais|pas))/i;
+  const WARNING = /(ne\s+(?:donnez|donne|communiquez|communique|partagez|partage|divulguez|divulgue|transmettez|transmets)\s+(?:jamais|pas)|jamais\s+(?:donner|communiquer|partager|divulguer|transmettre)|n['’]installez\s+(?:jamais|pas)|ne\s+(?:cliquez|scannez|installez|le\s+faites)\s+(?:jamais|pas)|ne\s+(?:le|la|les)\s+(?:donnez|communiquez|partagez)\s+(?:jamais|pas))/i;
   const textWithoutWarnings = text.split(/(?<=[.!?\n])/).filter(part => !WARNING.test(part)).join(' ');
 
+  const FEES_WAIVED = /(frais[^.\n]{0,30}(offerts?|gratuits?)|sans\s*frais|gratuit(ement)?[^.\n]{0,20}frais)/i;
   for (const rule of TEXT_RULES) {
-    const subject = rule.id === 'ask_pin' || rule.id === 'fake_urgency' ? textWithoutWarnings : text;
+    if ((rule.id === 'loan_fee' || rule.id === 'advance_fee') && FEES_WAIVED.test(text)) continue;
+    const subject = ['ask_pin', 'fake_urgency', 'remote_access', 'qr_receive_money'].includes(rule.id) ? textWithoutWarnings : text;
     if (rule.test.test(subject)) {
       signals.push({ id: rule.id, label: rule.label, weight: rule.weight });
     }
@@ -369,6 +482,8 @@ export function analyzeScamInput(input: string): ScamAnalysis {
   if (ids.has('ask_pin') && (ids.has('impersonate_operator') || ids.has('fake_urgency'))) score += 20;
   if (ids.has('url_brand_fake') && (ids.has('ask_pin') || ids.has('fake_urgency'))) score += 15;
   if (ids.has('family_in_distress') && ids.has('fake_urgency')) score += 15;
+  if (ids.has('fake_authority') && ids.has('fake_urgency')) score += 15;
+  if ((ids.has('fake_breach') || ids.has('kyc_update')) && [...ids].some(i => i.startsWith('url_'))) score += 15;
   if (ids.has('url_shortener') && [...ids].some(i => ['fake_prize', 'advance_fee', 'ask_pin', 'fake_sale', 'gift_fee', 'guaranteed_returns'].includes(i))) score += 15;
   if (ids.has('url_lookalike') && (ids.has('ask_pin') || ids.has('fake_urgency'))) score += 15;
   score = Math.max(0, Math.min(100, score));
