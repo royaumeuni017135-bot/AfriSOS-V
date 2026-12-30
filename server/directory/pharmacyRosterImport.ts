@@ -17,6 +17,9 @@ export interface PharmacyRosterDeps {
   verifyFounderAuth: (req: express.Request) => Promise<{ authorized: boolean; error?: string; uid?: string }>;
 }
 
+/** Clé de rapprochement : sans accents, sans « (nouvelle) », « (gde) », « sarl »… pour ne pas créer de doublon. */
+const matchKey = (name: string) => normName(String(name || "").replace(/\([^)]*\)/g, " ").replace(/\b(sarlu?|s\.a\.r\.l\.?|grande?|gde|nouvelle|nvlle|nlle)\b/gi, " "));
+
 const km = (aLat: number, aLng: number, bLat: number, bLng: number) => {
   const dLat = (bLat - aLat) * Math.PI / 180, dLon = (bLng - aLng) * Math.PI / 180;
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
@@ -27,25 +30,28 @@ export async function importPharmacyRoster(db: any, updatedBy: string) {
   const cityOk = new Set<string>(["abidjan", ...ABIDJAN_COMMUNES.map((c) => c.id)]);
   const snap = await db.collection(DIRECTORY_COLLECTION).where("category", "==", "pharmacie").limit(4000).get();
   const existing = new Map<string, any[]>();
-  snap.docs.forEach((d: any) => { const e = d.data(); if (cityOk.has(e.cityId)) { const k = normName(e.name); existing.set(k, [...(existing.get(k) || []), d]); } });
+  snap.docs.forEach((d: any) => { const e = d.data(); if (cityOk.has(e.cityId)) { const k = matchKey(e.name); existing.set(k, [...(existing.get(k) || []), d]); } });
   // Communes où chaque nom apparaît dans la liste officielle (pour départager).
   const communesOfName = new Map<string, string[]>();
-  for (const [name, commune] of UNPPCI_ROSTER) { const k = normName(name); communesOfName.set(k, [...(communesOfName.get(k) || []), commune]); }
+  for (const [name, commune] of UNPPCI_ROSTER) { const k = matchKey(name); communesOfName.set(k, [...(communesOfName.get(k) || []), commune]); }
   const nowIso = new Date().toISOString();
   let created = 0, updated = 0, unchanged = 0, invalid = 0;
   let batch = db.batch(); let ops = 0;
   const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; } };
   const used = new Set<string>();
   for (const [name, commune, phone, hint] of UNPPCI_ROSTER) {
-    const key = normName(name);
+    const key = matchKey(name);
     const rivals = communesOfName.get(key) || [commune];
     // Une fiche existante correspond si : même commune déjà connue, ou (sans commune connue) position plus proche de cette commune que des autres du même nom.
     const doc = (existing.get(key) || []).find((d: any) => {
       if (used.has(d.id)) return false;
       const e = d.data();
       if (e.commune) return e.commune === commune;
+      const hasPos = typeof e.lat === "number" && typeof e.lng === "number";
+      // Même nom mais position loin de la commune : c'est une autre pharmacie (ou une erreur), on ne l'étiquette pas.
+      if (hasPos && COMMUNE_CENTERS[commune] && km(e.lat, e.lng, COMMUNE_CENTERS[commune][0], COMMUNE_CENTERS[commune][1]) > 15) return false;
       if (rivals.length <= 1) return true;
-      if (typeof e.lat === "number" && typeof e.lng === "number") {
+      if (hasPos) {
         const best = rivals.map((c) => ({ c, d: COMMUNE_CENTERS[c] ? km(e.lat, e.lng, COMMUNE_CENTERS[c][0], COMMUNE_CENTERS[c][1]) : 999 })).sort((a, b) => a.d - b.d)[0];
         return best?.c === commune;
       }

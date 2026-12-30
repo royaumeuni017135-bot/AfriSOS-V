@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
 import { createPortal } from 'react-dom';
 
 /** Fenêtre carte : le Fondateur touche l'endroit exact de la pharmacie, puis valide. Position de départ = centre de la commune. */
@@ -11,9 +12,9 @@ export default function PharmacyPlacePin({ name, hint, center, onCancel, onSave 
   const [pos, setPos] = useState<[number, number] | null>(null);
   const [busy, setBusy] = useState(false);
   const [noMap, setNoMap] = useState(false);
+  const [err, setErr] = useState('');
 
   useEffect(() => {
-    const L = (window as any).L;
     if (!L || !boxRef.current) { setNoMap(true); return; }
     const map = L.map(boxRef.current, { zoomControl: true }).setView(center, 15);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
@@ -33,9 +34,10 @@ export default function PharmacyPlacePin({ name, hint, center, onCancel, onSave 
         {hint && <p className="text-[11px] opacity-80 leading-snug">Repère : {hint}</p>}
         <p className="text-[11px] opacity-70">Touche la carte à l'endroit exact de la pharmacie (zoome pour être précis).</p>
         {noMap ? <p className="text-xs text-red-300">La carte n'est pas disponible. Réessaie.</p> : <div ref={boxRef} className="w-full h-[52vh] rounded-2xl overflow-hidden border border-white/15" />}
+        {err && <p className="text-xs font-bold text-red-300">{err}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={onCancel} className="flex-1 min-h-[44px] rounded-xl border border-white/20 font-bold cursor-pointer">Annuler</button>
-          <button type="button" disabled={!pos || busy} onClick={async () => { if (!pos) return; setBusy(true); try { await onSave(pos[0], pos[1]); } finally { setBusy(false); } }}
+          <button type="button" disabled={!pos || busy} onClick={async () => { if (!pos) return; setBusy(true); setErr(''); try { await onSave(pos[0], pos[1]); } catch (e: any) { setErr(String(e?.message || 'Échec, réessaie.')); } finally { setBusy(false); } }}
             className="flex-1 min-h-[44px] rounded-xl bg-[#D4AF37] text-black font-black disabled:opacity-50 cursor-pointer">{busy ? 'Envoi…' : 'Valider la position'}</button>
         </div>
       </div>

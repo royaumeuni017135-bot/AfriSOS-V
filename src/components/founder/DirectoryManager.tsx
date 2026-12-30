@@ -72,7 +72,7 @@ export default function DirectoryManager() {
     if (!placing) return;
     const d = await ServiceRequestService.authedCall(`/api/admin/directory/${placing.id}/position`, { method: 'POST', body: { lat, lng } });
     if (d?.success) { setPlaceMsg(`✅ ${placing.name} placée.`); setPlacing(null); await load(); }
-    else setPlaceMsg(d?.error || 'Échec, réessaie.');
+    else throw new Error(d?.error || 'Échec, réessaie.');
   };
   const [osmBusy, setOsmBusy] = useState(false);
   const [osmMsg, setOsmMsg] = useState<string | null>(null);
@@ -222,7 +222,7 @@ export default function DirectoryManager() {
   const set = (k: keyof Form, v: any) => setForm(f => ({ ...f, [k]: v }));
 
   const toPlace = useMemo(() => entries.filter((e) => e.category === 'pharmacie' && e.active !== false && !(typeof e.lat === 'number' && typeof e.lng === 'number') && ((e as any).commune || e.cityId) === placeCommune), [entries, placeCommune]);
-  const toPlaceTotal = useMemo(() => entries.filter((e) => e.category === 'pharmacie' && e.active !== false && !(typeof e.lat === 'number' && typeof e.lng === 'number')).length, [entries]);
+  const toPlaceTotal = useMemo(() => entries.filter((e) => e.category === 'pharmacie' && e.active !== false && !(typeof e.lat === 'number' && typeof e.lng === 'number') && (e.cityId === 'abidjan' || ABIDJAN_COMMUNES.some((c) => c.id === ((e as any).commune || e.cityId)))).length, [entries]);
   const noPositionDuty = useMemo(() => entries.filter((e) => e.category === 'pharmacie' && isOnDutyNow(e) && !(typeof e.lat === 'number' && typeof e.lng === 'number')), [entries]);
 
   const autoStatusText = (() => {
@@ -303,6 +303,7 @@ export default function DirectoryManager() {
           ))}
         </div>
         {placeMsg && <p className="font-semibold">{placeMsg}</p>}
+        {toPlace.length > 80 && <p className="opacity-70">80 premières sur {toPlace.length} (les autres apparaissent au fur et à mesure).</p>}
         {toPlace.length === 0 ? <p className="opacity-70">Aucune pharmacie à placer dans cette commune.</p> : (
           <ul className="space-y-1.5 max-h-72 overflow-y-auto">
             {toPlace.slice(0, 80).map((e) => (
