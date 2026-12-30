@@ -62,6 +62,30 @@ const LEVEL_UI: Record<ScamLevel, { title: string; box: string; badge: string }>
   PEU_DE_SIGNAUX: { title: 'Peu de signaux détectés', box: 'border-emerald-500/40 bg-emerald-500/10', badge: 'bg-emerald-500 text-black' },
 };
 
+/** Appel réseau avec délai maximum, corps de la réponse compris : le bouton ne peut plus tourner indéfiniment. */
+async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<{ ok: boolean; status: number; json: () => Promise<any> }> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, json: async () => JSON.parse(text) };
+  } catch (e: any) {
+    if (e?.name === 'AbortError') throw new Error('TIMEOUT');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Promesse avec délai maximum (lecture de QR code, décodage de photo…). `message` : texte de l'erreur au bout du délai. */
+function withTimeout<T>(p: Promise<T>, ms: number, message = 'TIMEOUT'): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(message)), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
+
 export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   const { isAuthenticated, triggerAuthRequiredModal } = useAuth();
   const { isModuleVisible } = useModuleRegistry();
@@ -82,6 +106,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
   const [checkResult, setCheckResult] = useState<CheckResult | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const photoKeyRef = React.useRef<string | null>(null);
+  const photoSigRef = React.useRef<string | null>(null);
   const [trending, setTrending] = useState<Array<{ category: string; count: number }>>([]);
   const [qrBusy, setQrBusy] = useState(false);
 
@@ -108,22 +133,30 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
     return () => { alive = false; };
   }, []);
 
-  // Scanner de QR code : lit la photo d'un QR (si le téléphone sait le faire) puis remplit le champ
+  // Scanner de QR code : lit la photo d'un QR (si le téléphone sait le faire), remplit le champ puis lance l'analyse tout de suite
   const handleQr = async (file: File | undefined) => {
     if (!file) return;
     setCheckError(null);
     setCheckResult(null);
     const Detector = (window as any).BarcodeDetector;
-    if (!Detector) { setCheckError("Ce téléphone ne sait pas lire les QR codes ici. Copiez le lien et collez-le."); return; }
+    const HELP = "Astuce : ouvrez l'appareil photo du téléphone, visez le QR code, puis copiez le lien affiché et collez-le ici.";
+    if (!Detector) { setCheckError(`Ce téléphone ne sait pas lire les QR codes dans l'application. ${HELP}`); return; }
     setQrBusy(true);
     try {
-      const bmp = await createImageBitmap(file);
-      const codes = await new Detector({ formats: ['qr_code'] }).detect(bmp);
+      try {
+        const formats: string[] = await withTimeout(Detector.getSupportedFormats?.() ?? Promise.resolve(['qr_code']), 4000);
+        if (Array.isArray(formats) && !formats.includes('qr_code')) throw new Error('NO_QR');
+      } catch (e: any) {
+        if (e?.message === 'NO_QR' || e?.message === 'TIMEOUT') throw new Error(`La lecture de QR code n'est pas disponible sur ce téléphone. ${HELP}`);
+      }
+      const bmp = await withTimeout(createImageBitmap(file), 10000);
+      const codes = await withTimeout(new Detector({ formats: ['qr_code'] }).detect(bmp), 8000);
       const value = String(codes?.[0]?.rawValue || '').trim();
-      if (!value) throw new Error("Aucun QR code lisible sur cette photo.");
+      if (!value) throw new Error("Aucun QR code lisible sur cette photo. Rapprochez-vous, évitez les reflets, et recommencez.");
       setCheckInput(value.slice(0, 2000));
+      await runCheck(value.slice(0, 2000));
     } catch (err: any) {
-      setCheckError(err?.message || "Lecture du QR code impossible.");
+      setCheckError(err?.message === 'TIMEOUT' ? `La lecture du QR code a pris trop de temps. ${HELP}` : (err?.message || `Lecture du QR code impossible. ${HELP}`));
     } finally {
       setQrBusy(false);
     }
@@ -143,9 +176,12 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
       setCheckError("Format non accepté. Utilisez une photo JPEG, PNG ou WebP.");
       return;
     }
+    // Une clé d'envoi par fichier : une autre photo ne reprend jamais le résultat de la précédente.
+    const sig = `${file.name}|${file.size}|${file.lastModified}`;
+    if (photoSigRef.current !== sig) { photoSigRef.current = sig; photoKeyRef.current = null; }
     setPhotoBusy(true);
     try {
-      const bmp = await createImageBitmap(file);
+      const bmp = await withTimeout(createImageBitmap(file), 15000, "Cette image met trop de temps à s'ouvrir. Essayez avec une capture d'écran plus petite.");
       const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bmp.width * scale));
@@ -161,11 +197,11 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
       const token = await (auth.currentUser as any)?.getIdToken?.();
       if (!token) throw new Error("Connexion requise.");
       if (!photoKeyRef.current) photoKeyRef.current = `scamphoto_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-      const res = await fetch('/api/scam/check-image', {
+      const res = await fetchWithTimeout('/api/scam/check-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ idempotencyKey: photoKeyRef.current, mimeType: 'image/jpeg', imageBase64: dataUrl.split(',')[1] })
-      });
+      }, 50000);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.message || "Analyse impossible pour le moment. Vous n'êtes pas débité.");
       photoKeyRef.current = null;
@@ -175,7 +211,10 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
         phones: data.phones || [], urls: data.urls || [], community: data.community || null, offline: false
       });
     } catch (err: any) {
-      setCheckError(err?.message || "Analyse impossible pour le moment.");
+      // Même photo, même clé : un nouvel essai ne vous débite jamais deux fois.
+      setCheckError(err?.message === 'TIMEOUT'
+        ? "Le serveur met trop de temps à répondre. Réessayez dans une minute : si vous avez été débité, le nouvel essai ne vous débitera pas une deuxième fois."
+        : (err?.message || "Analyse impossible pour le moment."));
     } finally {
       setPhotoBusy(false);
     }
@@ -185,9 +224,13 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
 
   const handleCheck = async (e: React.FormEvent) => {
     e.preventDefault();
+    await runCheck(checkInput);
+  };
+
+  const runCheck = async (raw: string) => {
     setCheckError(null);
     setCheckResult(null);
-    const input = checkInput.trim();
+    const input = String(raw || '').trim();
     if (!input) {
       setCheckError("Collez un message, un numéro ou un lien à vérifier.");
       return;
@@ -196,11 +239,11 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
     try {
       const token = await (auth.currentUser as any)?.getIdToken?.();
       if (!token) throw new Error('NO_AUTH');
-      const res = await fetch('/api/scam/check', {
+      const res = await fetchWithTimeout('/api/scam/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ input })
-      });
+      }, 20000);
       const data = await res.json().catch(() => ({}));
       if (res.status === 429) throw new Error(data.message || "Trop de vérifications. Réessayez dans un moment.");
       if (!res.ok || !data.success) throw new Error('SERVER');
@@ -217,7 +260,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
         offline: false
       });
     } catch (err: any) {
-      if (err?.message && err.message !== 'NO_AUTH' && err.message !== 'SERVER' && !/fetch|network/i.test(err.message)) {
+      if (err?.message && err.message !== 'NO_AUTH' && err.message !== 'SERVER' && err.message !== 'TIMEOUT' && !/fetch|network/i.test(err.message)) {
         setCheckError(err.message);
       } else {
         // Secours : le même moteur tourne sur le téléphone, sans la base communautaire.
@@ -363,7 +406,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
               )}
               <button
                 type="submit"
-                disabled={checking || !checkInput.trim()}
+                disabled={checking || qrBusy || photoBusy || !checkInput.trim()}
                 className="w-full py-3.5 px-4 rounded-2xl bg-[#D4AF37] hover:bg-[#C29E30] text-black font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 transition-all cursor-pointer"
               >
                 {checking ? (<><Loader2 className="w-4 h-4 animate-spin" /><span>Analyse en cours…</span></>) : (<><Search className="w-4 h-4" /><span>Analyser</span></>)}
@@ -374,7 +417,7 @@ export const ScamReportView: React.FC<ScamReportViewProps> = ({ onBack }) => {
                   <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => { void handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
               )}
-              <label className={`w-full min-h-[44px] py-3 px-4 rounded-2xl border border-[#D4AF37] text-[#8a6d12] dark:text-[#D4AF37] font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer ${qrBusy ? 'opacity-50 pointer-events-none' : ''}`} data-testid="scam-qr-scan">
+              <label className={`w-full min-h-[44px] py-3 px-4 rounded-2xl border border-[#D4AF37] text-[#8a6d12] dark:text-[#D4AF37] font-mono font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer ${qrBusy || checking ? 'opacity-50 pointer-events-none' : ''}`} data-testid="scam-qr-scan">
                 {qrBusy ? (<><Loader2 className="w-4 h-4 animate-spin" /><span>Lecture du QR code…</span></>) : (<><Search className="w-4 h-4" /><span>Scanner un QR code (photo)</span></>)}
                 <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { void handleQr(e.target.files?.[0]); e.target.value = ''; }} />
               </label>
