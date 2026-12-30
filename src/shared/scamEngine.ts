@@ -199,7 +199,7 @@ const TEXT_RULES: TextRule[] = [
   },
 ];
 
-const URL_REGEX = /\b((?:https?:\/\/|www\.)[^\s<>"'()]+|(?:bit\.ly|cutt\.ly|tinyurl\.com|rb\.gy|is\.gd|shorturl\.at|ow\.ly|tiny\.cc|rebrand\.ly|wa\.link|t\.co|lnkd\.in)\/[^\s<>"'()]+|(?:[a-z0-9-]+\.)+(?:com|net|org|info|xyz|top|click|icu|tk|ml|ga|cf|gq|buzz|cyou|ci|site|online|shop|live|work|link|me|co|app)(?:\/[^\s<>"'()]*)?)/gi;
+const URL_REGEX = /(?<![\p{L}\p{N}])((?:https?:\/\/|www\.)[^\s<>"'()]+|(?:bit\.ly|cutt\.ly|tinyurl\.com|rb\.gy|is\.gd|shorturl\.at|ow\.ly|tiny\.cc|rebrand\.ly|wa\.link|t\.co|lnkd\.in)\/[^\s<>"'()]+|(?:[\p{L}\p{N}-]+\.)+(?:com|net|org|info|xyz|top|click|icu|tk|ml|ga|cf|gq|buzz|cyou|ci|site|online|shop|live|work|link|me|co|app)(?:\/[^\s<>"'()]*)?)/giu;
 
 const PHONE_REGEX = /(?:\+|00)?\s*(?:225[\s.-]?)?(?:\d[\s.-]?){8,10}/g;
 
@@ -245,13 +245,47 @@ export function hostnameOf(url: string): string {
 /** Services publics où n'importe qui peut créer une page : une marque officielle n'y est pas garantie. */
 const USER_CONTENT_HOSTS = ['sites.google.com', 'forms.gle', 'forms.google.com', 'docs.google.com', 'drive.google.com', 'linktr.ee', 'wixsite.com', 'blogspot.com', 'weebly.com', 'web.app', 'firebaseapp.com', 'github.io', 'netlify.app', 'vercel.app'];
 
+/** Lettres d'autres alphabets qui ressemblent à une lettre latine (cyrillique, grec, arménien, etc.). */
+const LOOKALIKE_LETTERS: Record<string, string> = {
+  'а': 'a', 'в': 'b', 'с': 'c', 'ԁ': 'd', 'е': 'e', 'ё': 'e', 'һ': 'h', 'і': 'i', 'ї': 'i', 'ј': 'j', 'к': 'k', 'ӏ': 'l', 'м': 'm', 'н': 'h', 'о': 'o', 'р': 'p', 'ԛ': 'q', 'г': 'r', 'ѕ': 's', 'т': 't', 'ү': 'y', 'у': 'y', 'х': 'x', 'ѡ': 'w', 'ԝ': 'w',
+  'α': 'a', 'β': 'b', 'γ': 'y', 'ε': 'e', 'ι': 'i', 'κ': 'k', 'μ': 'u', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x', 'ω': 'w',
+  'ɑ': 'a', 'ɡ': 'g', 'ı': 'i', 'ⅼ': 'l', 'ℓ': 'l', 'ɩ': 'i', 'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ɢ': 'g', 'ʜ': 'h', 'ɪ': 'i', 'ᴊ': 'j', 'ᴋ': 'k', 'ʟ': 'l', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ʀ': 'r', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z',
+  'ո': 'n', 'ս': 'u', 'օ': 'o', 'ց': 'g', 'զ': 'q', 'ԍ': 'g', 'ʋ': 'v', 'ɱ': 'm',
+};
+const INVISIBLE_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad\u034f\u180e]/g;
+const NON_LATIN_LETTER = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Cherokee}\p{Script=Georgian}\p{Script=Coptic}]/u;
+const SCRIPT_NAMES: Array<[RegExp, string]> = [
+  [/\p{Script=Cyrillic}/u, 'cyrillique'], [/\p{Script=Greek}/u, 'grec'], [/\p{Script=Armenian}/u, 'arménien'],
+  [/\p{Script=Cherokee}/u, 'cherokee'], [/\p{Script=Georgian}/u, 'géorgien'], [/\p{Script=Coptic}/u, 'copte'],
+];
+
+/** Ramène les lettres jumelles et les caractères invisibles à leur forme latine, pour que les règles ne soient pas contournées. */
+export function foldLookalikes(text: string): string {
+  const t = String(text || '').normalize('NFKC').replace(INVISIBLE_CHARS, '');
+  return Array.from(t).map(ch => (ch.charCodeAt(0) > 127 ? (LOOKALIKE_LETTERS[ch.toLowerCase()] ?? ch) : ch)).join('');
+}
+
+/** Caractères d'un mot qui sont d'un autre alphabet alors que le mot contient aussi des lettres latines (ex. « Оrange » avec un O cyrillique). */
+export function mixedScriptChars(word: string): string[] {
+  const w = String(word || '');
+  if (!/[a-zA-Z]/.test(w)) return [];
+  const odd: string[] = [];
+  for (const ch of Array.from(w)) {
+    if (NON_LATIN_LETTER.test(ch)) {
+      const name = SCRIPT_NAMES.find(([re]) => re.test(ch))?.[1] || 'autre alphabet';
+      const d = `« ${ch} » (${name})`;
+      if (!odd.includes(d)) odd.push(d);
+    }
+  }
+  return odd;
+}
+
 /** Remplace les chiffres et lettres d'autres alphabets utilisés pour imiter une marque (0range, paypa1, оrange). */
 export function deobfuscate(token: string): string {
   const map: Record<string, string> = {
     '0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's',
-    'о': 'o', 'а': 'a', 'е': 'e', 'р': 'p', 'с': 'c', 'х': 'x', 'і': 'i', 'ѕ': 's', 'ј': 'j', 'ο': 'o', 'ɑ': 'a',
   };
-  return Array.from(String(token || '').toLowerCase()).map(ch => map[ch] ?? ch).join('');
+  return Array.from(String(token || '').normalize('NFKC').replace(INVISIBLE_CHARS, '').toLowerCase()).map(ch => map[ch] ?? LOOKALIKE_LETTERS[ch] ?? ch).join('');
 }
 
 function isUserContentHost(host: string): boolean {
@@ -334,6 +368,24 @@ function analyzeUrl(url: string): ScamSignal[] {
   if (/\.apk(\?|#|$)/i.test(String(url || '').split('?')[0] + (String(url).includes('?') ? '?' : ''))) {
     signals.push({ id: 'url_apk', label: 'Le lien télécharge une application (.apk) : elle peut voler vos codes et votre argent', weight: 40 });
   }
+  let mixedFlagged = false;
+  if (/[^\x00-\x7f]/.test(host)) {
+    if (INVISIBLE_CHARS.test(host)) {
+      signals.push({ id: 'url_invisible', label: 'Nom de site contenant des caractères invisibles (technique pour tromper l\'œil)', weight: 40 });
+    }
+    INVISIBLE_CHARS.lastIndex = 0;
+    const odd = Array.from(new Set(host.split('.').flatMap(l => mixedScriptChars(l))));
+    if (odd.length) {
+      mixedFlagged = true;
+      signals.push({ id: 'url_mixed_script', label: `Nom de site écrit avec des lettres d'un autre alphabet qui ressemblent aux nôtres : ${odd.slice(0, 3).join(', ')}. À l'œil nu, ça paraît normal`, weight: 55 });
+    }
+    // Faux jumeau exact d'un site officiel, écrit avec des lettres déguisées
+    const folded = deobfuscate(host.replace(/^www\./, ''));
+    const twin = OFFICIAL_DOMAINS.find(d => folded === d || folded.endsWith('.' + d));
+    if (twin && !isOfficialHost(host)) {
+      signals.push({ id: 'url_homograph_official', label: `Faux jumeau du site officiel ${twin} : le nom est écrit avec des lettres déguisées (${host})`, weight: 70 });
+    }
+  }
   if (URL_SHORTENERS.includes(host)) {
     signals.push({ id: 'url_shortener', label: `Lien raccourci (${host}) : impossible de voir la vraie destination`, weight: 20 });
   }
@@ -364,7 +416,7 @@ function analyzeUrl(url: string): ScamSignal[] {
     );
     if (disguised) {
       signals.push({ id: 'url_lookalike', label: `Imite « ${disguised} » avec des lettres ou chiffres déguisés (${host})`, weight: 50 });
-    } else if (/[^\x00-\x7f]/.test(host)) {
+    } else if ((NON_LATIN_LETTER.test(host) || Array.from(host).some(c => LOOKALIKE_LETTERS[c])) && !mixedFlagged) {
       signals.push({ id: 'url_lookalike', label: 'Nom de site avec des lettres d\'un autre alphabet, souvent utilisées pour imiter une marque', weight: 35 });
     }
   }
@@ -398,6 +450,9 @@ function adviceFor(level: ScamLevel, signalIds: Set<string>): string[] {
   }
   if ([...signalIds].some(s => s.startsWith('url_'))) {
     advice.push('Ne cliquez pas sur le lien. Pour un service officiel, tapez vous-même l\'adresse ou utilisez l\'application officielle.');
+  }
+  if (signalIds.has('url_mixed_script') || signalIds.has('url_homograph_official') || signalIds.has('text_homograph') || signalIds.has('text_homoglyph')) {
+    advice.push('Certains faux sites ont exactement l\'air du vrai : une lettre (le « a », le « o »…) vient d\'un autre alphabet et ne se voit pas à l\'œil. Ne suivez aucun lien reçu : tapez vous-même l\'adresse officielle, ou utilisez l\'application.');
   }
   if (signalIds.has('fake_breach') || signalIds.has('kyc_update')) {
     advice.push('Un vrai service ne vous demande jamais de « vérifier » ou « sécuriser » votre compte par un lien reçu par message. Ouvrez l\'application officielle vous-même.');
@@ -443,7 +498,9 @@ export function levelFromScore(score: number): ScamLevel {
 
 /** Analyse un texte libre (message, numéro, lien) et renvoie les signaux d'arnaque détectés. */
 export function analyzeScamInput(input: string): ScamAnalysis {
-  const text = String(input || '').slice(0, 4000);
+  const original = String(input || '').slice(0, 4000);
+  // Les règles lisent le texte « remis à plat » : un escroc qui écrit « Оrаnge » avec des lettres cyrilliques ne leur échappe plus.
+  const text = foldLookalikes(original);
   const signals: ScamSignal[] = [];
 
   // Un message qui met EN GARDE (« ne donnez jamais votre code ») n'est pas une demande de code.
@@ -459,14 +516,27 @@ export function analyzeScamInput(input: string): ScamAnalysis {
     }
   }
 
-  const urls = extractUrls(text);
+  // Mots écrits avec des alphabets mélangés, ou lettres invisibles glissées dans un mot
+  const oddWords: string[] = [];
+  for (const w of original.match(/[\p{L}\p{N}]{3,}/gu) || []) {
+    const odd = mixedScriptChars(w);
+    if (odd.length && !oddWords.includes(`« ${w} » : ${odd.slice(0, 2).join(', ')}`)) oddWords.push(`« ${w} » : ${odd.slice(0, 2).join(', ')}`);
+  }
+  if (oddWords.length) {
+    signals.push({ id: 'text_homoglyph', label: `Mot écrit avec des lettres d'un autre alphabet mélangées aux nôtres (${oddWords.slice(0, 2).join(' ; ')}) : technique pour tromper l'œil`, weight: 30 });
+  }
+  if (/\p{L}[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad\u034f\u180e]+\p{L}/u.test(original)) {
+    signals.push({ id: 'text_invisible', label: 'Caractères invisibles glissés dans les mots (technique pour échapper aux filtres)', weight: 20 });
+  }
+
+  const urls = extractUrls(original);
   for (const u of urls) {
     for (const s of analyzeUrl(u)) {
       if (!signals.some(x => x.id === s.id)) signals.push(s);
     }
   }
 
-  const phones = extractPhones(text);
+  const phones = extractPhones(original);
   const foreignPhone = phones.find(p => !p.startsWith('+225'));
   if (foreignPhone && /(orange|mtn|moov|wave|banque|service\s*client)/i.test(text)) {
     signals.push({
@@ -486,6 +556,7 @@ export function analyzeScamInput(input: string): ScamAnalysis {
   if ((ids.has('fake_breach') || ids.has('kyc_update')) && [...ids].some(i => i.startsWith('url_'))) score += 15;
   if (ids.has('url_shortener') && [...ids].some(i => ['fake_prize', 'advance_fee', 'ask_pin', 'fake_sale', 'gift_fee', 'guaranteed_returns'].includes(i))) score += 15;
   if (ids.has('url_lookalike') && (ids.has('ask_pin') || ids.has('fake_urgency'))) score += 15;
+  if ((ids.has('url_mixed_script') || ids.has('url_homograph_official')) && signals.some(x => x.id !== 'url_mixed_script' && x.id !== 'url_homograph_official' && x.weight >= 20)) score += 15;
   score = Math.max(0, Math.min(100, score));
 
   const level = levelFromScore(score);
