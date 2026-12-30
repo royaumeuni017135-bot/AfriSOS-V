@@ -260,7 +260,9 @@ export const MapView: React.FC<MapViewProps> = ({
     try {
       const r = await RoutingService.calculateRoute({ lat: coords.latitude, lng: coords.longitude } as any, { lat: ph.lat, lng: ph.lng } as any);
       if (!r || !r.geometry || r.geometry.length < 2) { setPharmacyRouteMsg("Itinéraire indisponible pour l'instant."); return; }
-      setPharmacyRoute({ id: ph.id, geometry: r.geometry, km: r.distanceKm, minutes: r.estimatedMinutes, direct: r.status !== 'REAL_ROUTING' });
+      // Sécurité : jamais de ligne droite (elle peut traverser bâtiments ou lagune). Pas de vraie route = pas de trait.
+      if (r.status !== 'REAL_ROUTING') { setPharmacyRoute(null); setPharmacyRouteMsg("Impossible de calculer la route pour l'instant (réseau). Touche « Itinéraire » pour réessayer."); return; }
+      setPharmacyRoute({ id: ph.id, geometry: r.geometry, km: r.distanceKm, minutes: r.estimatedMinutes, direct: false });
     } catch {
       setPharmacyRouteMsg("Itinéraire indisponible pour l'instant.");
     } finally {
