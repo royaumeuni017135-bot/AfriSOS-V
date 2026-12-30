@@ -136,6 +136,7 @@ export function registerEarlySecurityMiddleware(app: express.Express): void {
                   "https://overpass.kumi.systems",
                   "https://overpass.private.coffee",
                   "https://router.project-osrm.org",
+                  "https://routing.openstreetmap.de",
                   "https://api.open-meteo.com",
                   "https://api.dicebear.com",
                   "https://*.tile.openstreetmap.org",

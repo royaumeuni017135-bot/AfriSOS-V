@@ -47,15 +47,23 @@ export class RoutingService {
     }
 
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000); // 4s timeout
+      // Deux services gratuits, essayés l'un après l'autre (réseau mobile lent : 9 s chacun).
+      const coordsPath = `${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson&alternatives=true`;
+      const urls = [
+        `https://router.project-osrm.org/route/v1/driving/${coordsPath}`,
+        `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coordsPath}`,
+      ];
+      let response: Response | null = null;
+      for (const url of urls) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 9000);
+        try {
+          const r = await fetch(url, { signal: controller.signal });
+          if (r.ok) { response = r; break; }
+        } catch { /* on essaie le service suivant */ } finally { clearTimeout(timeoutId); }
+      }
 
-      const url = `https://router.project-osrm.org/route/v1/driving/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson&alternatives=true`;
-      
-      const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
+      if (!response) {
         return this.generateCorridorFallback(origin, destination, directKm, 'Service de routage externe temporairement injoignable');
       }
 
