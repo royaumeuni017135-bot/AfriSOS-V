@@ -38,6 +38,8 @@ export interface DirectoryEntry {
   /** Coordonnées GPS optionnelles, saisies à la main par le Fondateur, pour afficher la fiche sur la carte. */
   lat?: number;
   lng?: number;
+  /** Commune d'Abidjan (id) quand on la connaît de source officielle (liste UNPPCI) : prime sur le calcul par la position. */
+  commune?: string;
   /** Version de la photo (date d'envoi) : présent seulement si le Fondateur a ajouté une photo. */
   photoV?: string;
   updatedAt?: string;
@@ -113,6 +115,12 @@ export const ABIDJAN_COMMUNES: { id: string; name: string }[] = [
   { id: 'attecoube', name: 'Attécoubé' }, { id: 'bingerville', name: 'Bingerville' }, { id: 'anyama', name: 'Anyama' },
   { id: 'songon', name: 'Songon' },
 ];
+/** Centres approximatifs des communes (sert seulement à départager deux pharmacies de même nom). */
+export const COMMUNE_CENTERS: Record<string, [number, number]> = {
+  cocody: [5.3600, -3.9900], yopougon: [5.3400, -4.0900], abobo: [5.4200, -4.0200], marcory: [5.3000, -3.9800],
+  treichville: [5.2900, -4.0000], koumassi: [5.2900, -3.9500], port_bouet: [5.2500, -3.9300], adjame: [5.3650, -4.0250],
+  plateau: [5.3250, -4.0200], attecoube: [5.3400, -4.0400], bingerville: [5.3550, -3.8900], anyama: [5.4950, -4.0500], songon: [5.3200, -4.2700],
+};
 export const isAbidjanCommuneId = (id: string) => ABIDJAN_COMMUNES.some(c => c.id === id);
 
 /**
@@ -121,7 +129,7 @@ export const isAbidjanCommuneId = (id: string) => ABIDJAN_COMMUNES.some(c => c.i
  * ou si sa position est loin ; dans le doute (rien de précisé) on la garde, pour ne rien cacher à tort.
  */
 export function entryFitsCommune(
-  e: { cityId?: string; name?: string; address?: string; description?: string; lat?: number; lng?: number },
+  e: { cityId?: string; commune?: string; name?: string; address?: string; description?: string; lat?: number; lng?: number },
   city: { id: string; name: string; lat: number; lng: number; districts?: string[] },
 ): boolean {
   const km = (): number | null => {
@@ -132,6 +140,8 @@ export function entryFitsCommune(
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   };
   // Fiche rangée sous cette commune : gardée, sauf si sa position prouve qu'elle est ailleurs (erreur de saisie).
+  // Commune connue de source officielle : on s'y fie.
+  if (e.commune) return e.commune === city.id;
   if (e.cityId === city.id) { const d = km(); return d === null || d <= 14; }
   // Comparaison par mots entiers (« Deux Plateaux » ne correspond pas à « Plateau »).
   const words = (t: string) => ' ' + String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';

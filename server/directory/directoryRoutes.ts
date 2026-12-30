@@ -87,7 +87,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
       // Champs publics seulement (jamais l'identifiant de celui qui a modifié la fiche).
       const entries = snap.docs.map((d: any) => {
         const e = d.data();
-        return { id: d.id, cityId: e.cityId, category: e.category, kind: e.kind, name: e.name, description: e.description || "", phone: e.phone || "", address: e.address || "", hours: e.hours || "", open24h: e.open24h === true, onDuty: e.onDuty === true, dutyUntil: e.dutyUntil || "", active: e.active !== false, order: e.order || 0, ...(typeof e.lat === "number" && typeof e.lng === "number" ? { lat: e.lat, lng: e.lng } : {}), ...(e.photoV ? { photoV: String(e.photoV) } : {}), ...(Array.isArray(e.gallery) && e.gallery.length ? { gallery: e.gallery.slice(0, 5).map(String) } : {}) };
+        return { id: d.id, cityId: e.cityId, category: e.category, kind: e.kind, name: e.name, description: e.description || "", phone: e.phone || "", address: e.address || "", hours: e.hours || "", open24h: e.open24h === true, onDuty: e.onDuty === true, dutyUntil: e.dutyUntil || "", active: e.active !== false, order: e.order || 0, ...(typeof e.lat === "number" && typeof e.lng === "number" ? { lat: e.lat, lng: e.lng } : {}), ...(e.photoV ? { photoV: String(e.photoV) } : {}), ...(e.commune ? { commune: String(e.commune) } : {}), ...(Array.isArray(e.gallery) && e.gallery.length ? { gallery: e.gallery.slice(0, 5).map(String) } : {}) };
       }).filter((e: any) => e.active !== false)
         .sort((a: any, b: any) => (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name)));
       if (publicCache.size > 40) publicCache.clear();
@@ -182,7 +182,7 @@ export function registerDirectoryRoutes(app: express.Express, deps: DirectoryRou
     if (!f.authorized) return res.status(403).json({ success: false, error: f.error || "Réservé au Fondateur." });
     const db = deps.getAdminDb();
     if (!db) return res.status(503).json({ success: false, error: "Base de données indisponible." });
-    const snap = await db.collection(COLLECTION).limit(1000).get();
+    const snap = await db.collection(COLLECTION).limit(3000).get();
     const entries = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }))
       .sort((a: any, b: any) => String(a.cityId).localeCompare(String(b.cityId)) || (a.order || 0) - (b.order || 0));
     return res.json({ success: true, entries });

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ServiceRequestService } from '../../services/ServiceRequestService';
 import { CITY_PRESETS } from '../../data/locations';
-import { DIRECTORY_CATEGORIES, DirectoryEntry, categoryOf, isOnDutyNow, parseBulkLines, dutyReminder } from '../../shared/directory';
+import { DIRECTORY_CATEGORIES, DirectoryEntry, categoryOf, isOnDutyNow, parseBulkLines, dutyReminder, ABIDJAN_COMMUNES, COMMUNE_CENTERS } from '../../shared/directory';
+import PharmacyPlacePin from './PharmacyPlacePin';
 import { OVERPASS_ENDPOINTS, OVERPASS_QUERY, parseOverpass } from '../../shared/osmPharmacies';
 import { InfoBubble } from '../ui/InfoBubble';
 
@@ -52,6 +53,27 @@ export default function DirectoryManager() {
   };
 
   // Import de TOUTES les pharmacies d'Abidjan (OpenStreetMap) : liste complète, séparée des pharmacies de garde.
+  // Liste officielle (UNPPCI) + pose des positions à la main
+  const [rosterBusy, setRosterBusy] = useState(false);
+  const [rosterMsg, setRosterMsg] = useState<string | null>(null);
+  const runRosterImport = async () => {
+    setRosterBusy(true); setRosterMsg(null);
+    try {
+      const d = await ServiceRequestService.authedCall('/api/admin/directory/pharmacy-roster-import', { method: 'POST', body: {} });
+      if (d?.success) { setRosterMsg(`✅ ${d.total} pharmacies lues : ${d.created} ajoutées, ${d.updated} complétées, ${d.unchanged} déjà à jour.`); await load(); }
+      else setRosterMsg(d?.error || 'Échec de l\'import.');
+    } catch { setRosterMsg('Échec de l\'import, réessaie.'); }
+    setRosterBusy(false);
+  };
+  const [placeCommune, setPlaceCommune] = useState<string>('port_bouet');
+  const [placing, setPlacing] = useState<DirectoryEntry | null>(null);
+  const [placeMsg, setPlaceMsg] = useState<string | null>(null);
+  const savePosition = async (lat: number, lng: number) => {
+    if (!placing) return;
+    const d = await ServiceRequestService.authedCall(`/api/admin/directory/${placing.id}/position`, { method: 'POST', body: { lat, lng } });
+    if (d?.success) { setPlaceMsg(`✅ ${placing.name} placée.`); setPlacing(null); await load(); }
+    else setPlaceMsg(d?.error || 'Échec, réessaie.');
+  };
   const [osmBusy, setOsmBusy] = useState(false);
   const [osmMsg, setOsmMsg] = useState<string | null>(null);
   const runOsmImport = async () => {
@@ -199,6 +221,8 @@ export default function DirectoryManager() {
   const cityName = (id: string) => CITY_PRESETS.find(c => c.id === id)?.name || id;
   const set = (k: keyof Form, v: any) => setForm(f => ({ ...f, [k]: v }));
 
+  const toPlace = useMemo(() => entries.filter((e) => e.category === 'pharmacie' && e.active !== false && !(typeof e.lat === 'number' && typeof e.lng === 'number') && ((e as any).commune || e.cityId) === placeCommune), [entries, placeCommune]);
+  const toPlaceTotal = useMemo(() => entries.filter((e) => e.category === 'pharmacie' && e.active !== false && !(typeof e.lat === 'number' && typeof e.lng === 'number')).length, [entries]);
   const noPositionDuty = useMemo(() => entries.filter((e) => e.category === 'pharmacie' && isOnDutyNow(e) && !(typeof e.lat === 'number' && typeof e.lng === 'number')), [entries]);
 
   const autoStatusText = (() => {
@@ -262,6 +286,35 @@ export default function DirectoryManager() {
         </button>
         {osmMsg && <p className="font-semibold">{osmMsg}</p>}
       </div>
+      <div data-testid="pharmacy-roster-card" className="rounded-2xl border border-white/15 p-3 space-y-2">
+        <p className="font-bold">📋 Liste officielle des pharmacies (UNPPCI, janvier 2026)</p>
+        <p className="opacity-80 leading-snug">Ajoute les 475 pharmacies d'Abidjan avec leur commune, leur téléphone et un repère d'adresse. Ce n'est PAS un tour de garde (la liste date de janvier). Elle complète les fiches déjà présentes sans rien écraser. Les nouvelles fiches n'ont pas de position : place-les ensuite sur la carte ci-dessous.</p>
+        <button type="button" onClick={runRosterImport} disabled={rosterBusy} data-testid="pharmacy-roster-import" className="min-h-[40px] px-3 rounded-xl bg-[#D4AF37] text-black font-bold disabled:opacity-60 cursor-pointer">
+          {rosterBusy ? 'Import en cours…' : 'Importer la liste officielle'}
+        </button>
+        {rosterMsg && <p className="font-semibold">{rosterMsg}</p>}
+      </div>
+      <div data-testid="pharmacy-place-card" className="rounded-2xl border border-white/15 p-3 space-y-2">
+        <p className="font-bold">📍 Pharmacies à placer sur la carte ({toPlaceTotal})</p>
+        <p className="opacity-80 leading-snug">Choisis une commune, touche « Placer », puis touche la carte à l'endroit exact. C'est la méthode la plus précise.</p>
+        <div className="flex flex-wrap gap-1.5">
+          {ABIDJAN_COMMUNES.map((c) => (
+            <button key={c.id} type="button" onClick={() => setPlaceCommune(c.id)} className={`px-2.5 py-1.5 rounded-full border text-[11px] font-bold cursor-pointer ${placeCommune === c.id ? 'bg-[#D4AF37] text-black border-[#D4AF37]' : 'border-white/20'}`}>{c.name}</button>
+          ))}
+        </div>
+        {placeMsg && <p className="font-semibold">{placeMsg}</p>}
+        {toPlace.length === 0 ? <p className="opacity-70">Aucune pharmacie à placer dans cette commune.</p> : (
+          <ul className="space-y-1.5 max-h-72 overflow-y-auto">
+            {toPlace.slice(0, 80).map((e) => (
+              <li key={e.id} className="flex items-center gap-2 rounded-xl border border-white/10 p-2">
+                <div className="min-w-0 flex-1"><p className="font-bold truncate">{e.name}</p><p className="opacity-70 truncate text-[10.5px]">{e.address || e.phone}</p></div>
+                <button type="button" onClick={() => { setPlaceMsg(null); setPlacing(e); }} className="min-h-[36px] px-3 rounded-lg bg-[#D4AF37] text-black font-bold cursor-pointer">Placer</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {placing && <PharmacyPlacePin name={placing.name} hint={placing.address} center={COMMUNE_CENTERS[placeCommune] || [5.33, -4.02]} onCancel={() => setPlacing(null)} onSave={savePosition} />}
       {reminder && (
         <div data-testid="duty-reminder" className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-3 flex items-start gap-2">
           <span>⏰</span>
