@@ -184,7 +184,7 @@ import {
   buildCopilotVisibilityDirective,
   isCopilotModuleOperationalForUser,
   DEFAULT_PRIMARY_GEMINI_MODEL,
-  DEFAULT_GEMINI_FALLBACK_MODELS: [...DEFAULT_GEMINI_FALLBACK_MODELS],
+  DEFAULT_GEMINI_FALLBACK_MODELS,
   getPrimaryGeminiModel,
   buildGeminiModelsFallbackChain,
   executeWithGeminiModelFallback,
