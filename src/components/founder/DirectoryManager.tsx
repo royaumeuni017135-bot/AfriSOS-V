@@ -41,11 +41,19 @@ export default function DirectoryManager() {
   const [autoRunning, setAutoRunning] = useState(false);
   const [autoRunMsg, setAutoRunMsg] = useState<string | null>(null);
   const runAutoNow = async () => {
-    if (!window.confirm("Récupérer maintenant la liste de garde sur les sites publics ? Elle remplacera la liste de garde actuelle si elle est trouvée.")) return;
+    if (!window.confirm("Récupérer maintenant la liste de garde sur les deux sites publics ? Elle remplacera la liste de garde automatique actuelle si elle est trouvée.")) return;
     setAutoRunning(true); setAutoRunMsg(null);
     const d = await ServiceRequestService.authedCall('/api/admin/directory/pharmacy-auto-run', { method: 'POST', body: {} });
     setAutoRunning(false);
-    if (d?.success) setAutoRunMsg(`✅ ${d.rowsFound ?? '?'} pharmacies trouvées (source : ${d.source || '?'}) : ${d.created ?? 0} ajoutée(s), ${d.updated ?? 0} mise(s) à jour${d.cleared ? `, ${d.cleared} retirée(s) de la garde` : ''}.`);
+    if (d?.success) {
+      const skipped: string[] = Array.isArray(d.skipped) ? d.skipped : [];
+      const srcErr: string[] = Array.isArray(d.sourceErrors) ? d.sourceErrors : [];
+      setAutoRunMsg(
+        `✅ ${d.rowsFound ?? '?'} pharmacies de garde trouvées (${d.source || '?'}${d.bothSources ? `, ${d.bothSources} confirmées par les deux sites` : ''}) : ${d.updated ?? 0} mise(s) à jour, ${d.created ?? 0} ajoutée(s)${d.cleared ? `, ${d.cleared} retirée(s) de la garde` : ''}.`
+        + (srcErr.length ? ` ⚠️ ${srcErr.join(' ')}` : '')
+        + (skipped.length ? ` ${skipped.length} à vérifier à la main : ${skipped.slice(0, 6).join(', ')}${skipped.length > 6 ? '…' : ''}.` : '')
+      );
+    }
     else setAutoRunMsg(`⚠️ Pas de mise à jour : ${d?.error || 'échec'}. La liste actuelle n'a pas été touchée.`);
     await loadAutoStatus();
     await load();
