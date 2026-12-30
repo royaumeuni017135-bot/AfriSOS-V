@@ -365,6 +365,28 @@ export const CANONICAL_DEFAULT_MODULES: SystemModuleConfig[] = [
     updatedBy: 'SYSTEM_BOOTSTRAP'
   },
   {
+    id: 'pharmacies',
+    name: 'Pharmacies (carte, liste et garde)',
+    shortDescription: 'Pharmacies de garde, toutes les pharmacies, photos et itinéraire.',
+    description: 'Affichage des pharmacies pour les citoyens : filtres de la carte, recherche, liste dans Explorer et carte Services. Désactivé par défaut : seul le Fondateur le voit tant qu\'il n\'est pas activé.',
+    category: 'community',
+    status: 'HIDDEN',
+    isCitizenVisible: false,
+    route: 'map',
+    componentName: 'MapView',
+    allowGuest: false,
+    allowUser: true,
+    allowedRoles: ['USER', 'SENTINEL', 'ADMIN', 'FOUNDER'],
+    showInNav: false,
+    showInDrawer: false,
+    showInExplore: false,
+    showInProfile: false,
+    showInHome: false,
+    dependencies: ['MapView', 'ExploreView', 'ServicesView', 'directoryRoutes'],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'SYSTEM_BOOTSTRAP'
+  },
+  {
     id: 'lost_found',
     name: 'Objets perdus et retrouvés',
     shortDescription: 'Annonces de quartier pour retrouver ou restituer des objets.',

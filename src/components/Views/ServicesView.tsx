@@ -605,9 +605,9 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     }
   };
 
-  const filteredServices = services.filter(s => 
+  const filteredServices = services.filter(s => (isModuleVisible('pharmacies') || String(s.category) !== 'PHARMACY') && (
     s.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    s.description.toLowerCase().includes(searchQuery.toLowerCase())
+    s.description.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   if (showPartnerSpace) {
@@ -711,6 +711,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </div>
 
             {/* Pharmacie de garde : toujours visible, informationnel — pointée directement sur la carte, pas une liste */}
+            {isModuleVisible('pharmacies') && (
             <button
               type="button"
               data-testid="services-pharmacy-duty-card"
@@ -734,6 +735,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
               </div>
               <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" />
             </button>
+            )}
 
             {/* Espace prestataire : candidature ou tableau de bord */}
             <button
