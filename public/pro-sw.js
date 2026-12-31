@@ -1,6 +1,6 @@
 // Service worker de l'Espace Pro (portée limitée à /espace-pro). Même principe que founder-sw.js.
 // Il ne met en cache AUCUNE donnée privée : seulement la coquille de la page.
-const CACHE_NAME = 'afrisos-pro-v2';
+const CACHE_NAME = 'afrisos-pro-v3';
 const SHELL = ['/espace-pro', '/index.html', '/pro-manifest.json', '/icons/pro-icon-192.png', '/icons/pro-icon-512.png'];
 
 self.addEventListener('install', (event) => {
