@@ -6055,6 +6055,20 @@ async function startServer() {
     next();
   });
 
+  // Espace Pro séparé (PWA installable) : manifeste et service worker dédiés
+  app.get("/pro-manifest.json", (_req, res, next) => {
+    res.setHeader("Content-Type", "application/manifest+json");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    next();
+  });
+
+  app.get("/pro-sw.js", (_req, res, next) => {
+    res.setHeader("Content-Type", "application/javascript");
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.setHeader("Service-Worker-Allowed", "/espace-pro");
+    next();
+  });
+
   // Digital Asset Links TWA (Android APK/AAB via PWABuilder)
   app.get("/.well-known/assetlinks.json", handleAssetLinksJson);
 
@@ -6110,6 +6124,19 @@ async function startServer() {
             .replace(/<link rel="icon"[^>]*>\s*/g, '')
             .replace(/(<link rel="apple-touch-icon"[^>]*href=")[^"]*(")/, '$1/icons/discreet-notes-192.png$2')
             .replace('</head>', '    <link rel="icon" type="image/png" sizes="192x192" href="/icons/discreet-notes-192.png" />\n  </head>');
+          res.setHeader('Cache-Control', 'no-store');
+          return res.type('text/html; charset=utf-8').send(html);
+        } catch { /* repli : page normale */ }
+      }
+      // Espace Pro : nom et manifeste dédiés dès le chargement de la page (installation Android et iOS), jamais indexé
+      if (String(_req.path || '').toLowerCase().replace(/\/+$/, '') === '/espace-pro') {
+        try {
+          let html = fs.readFileSync(path.join(distPath, 'index.html'), 'utf8');
+          html = html
+            .replace(/<title>[\s\S]*?<\/title>/, '<title>AfriSOS Pro</title>')
+            .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, '$1AfriSOS Pro$2')
+            .replace(/<link rel="manifest"[^>]*>/, '<link rel="manifest" href="/pro-manifest.json" />')
+            .replace('</head>', '    <meta name="robots" content="noindex, nofollow" />\n  </head>');
           res.setHeader('Cache-Control', 'no-store');
           return res.type('text/html; charset=utf-8').send(html);
         } catch { /* repli : page normale */ }

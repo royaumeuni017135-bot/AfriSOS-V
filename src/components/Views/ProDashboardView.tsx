@@ -86,9 +86,12 @@ interface ProDashboardViewProps {
   incidents?: import('../../types').Incident[];
   /** Chauffeur indépendant : raccourci vers le Trajet protégé. */
   onOpenTripProtection?: () => void;
+  /** Vrai quand on est déjà dans l'Espace Pro séparé (/espace-pro) : le bouton d'accès n'a plus lieu d'être. */
+  standalone?: boolean;
 }
 
 export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
+  standalone,
   onBack,
   onOpenPlans,
   incidents,
@@ -555,6 +558,17 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           className="mt-2"
         />
       </div>
+
+      {!standalone && (
+        <a
+          href="/espace-pro"
+          data-testid="pro-open-standalone"
+          className="min-h-[44px] px-4 py-2 rounded-2xl border border-[#D4AF37]/50 bg-white dark:bg-[#121620] text-[#171513] dark:text-white flex items-center justify-between gap-3 no-underline"
+        >
+          <span className="text-sm font-black">Ouvrir l'Espace Pro</span>
+          <span className="text-[11px] text-[#57524D] dark:text-[#CBD5E1] text-right">Page à part, rapide à installer sur le téléphone</span>
+        </a>
+      )}
 
       {/* (b) Barre de mode test (UNIQUEMENT si fondateur et mode test activé) */}
       {isTestMode && (
