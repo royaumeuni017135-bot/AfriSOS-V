@@ -7,6 +7,7 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isMaintenanceActive } from './utils/maintenance';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { ProDashboardView } from './components/Views/ProDashboardView';
+import { InfoBubble } from './components/ui/InfoBubble';
 import { ProLoginScreen } from './components/pro/ProLoginScreen';
 import { PartnerSpaceView } from './components/Partner/PartnerSpaceView';
 import { applyThemeSynchronously } from './utils/theme';
@@ -37,20 +38,39 @@ const writeSpace = (v: ProSpace | null) => {
 const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) => (
   <div className="max-w-md mx-auto pt-6 space-y-4 text-[#171513] dark:text-white" data-testid="pro-space-chooser">
     <h1 className="text-xl font-serif font-black text-center">AfriSOS Pro</h1>
-    <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">Choisissez votre espace.</p>
+    <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">Choisissez votre espace. Le « ? » explique la différence.</p>
     {([
-      { id: 'entreprise' as const, icon: Building2, title: 'Entreprise', desc: 'Équipe, véhicules, carte et alertes de votre flotte.' },
-      { id: 'prestataire' as const, icon: Wrench, title: 'Prestataire / Partenaire', desc: 'Vos demandes, interventions, profil et abonnement.' }
+      { id: 'entreprise' as const, icon: Building2, title: 'Entreprise', desc: 'Équipe, véhicules, carte et alertes de votre flotte.',
+        help: (
+          <>
+            <p><strong>Choisissez Entreprise si vous dirigez une société ou une organisation avec une équipe.</strong></p>
+            <p>Vous suivez vos agents et vos véhicules sur la carte, vous recevez les alertes de votre équipe et les signalements citoyens près de vous.</p>
+            <p>Exemples : société de transport, taxis ou VTC, société de sécurité, livraison.</p>
+            <p>Ce n'est pas pour une personne seule qui rend service à des clients : dans ce cas, choisissez Prestataire.</p>
+          </>
+        ) },
+      { id: 'prestataire' as const, icon: Wrench, title: 'Prestataire / Partenaire', desc: 'Vos demandes, interventions, profil et abonnement.',
+        help: (
+          <>
+            <p><strong>Choisissez Prestataire si vous rendez des services aux clients d'AfriSOS.</strong></p>
+            <p>Les clients vous trouvent dans l'application AfriSOS. Ici, vous gérez votre candidature, vos demandes, vos interventions, votre profil et votre abonnement.</p>
+            <p>Exemples : dépanneur, mécanicien, remorquage, chauffeur, serrurier, médical, pharmacie.</p>
+            <p>Si vous gérez une équipe et une flotte de véhicules, choisissez plutôt Entreprise.</p>
+          </>
+        ) }
     ]).map((o) => (
-      <button key={o.id} type="button" data-testid={`pro-space-${o.id}`} onClick={() => onPick(o.id)}
-        className="w-full min-h-[72px] p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform">
-        <div className="w-11 h-11 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shrink-0"><o.icon className="w-5 h-5" /></div>
-        <div className="min-w-0 flex-1">
-          <span className="block text-sm font-black">{o.title}</span>
-          <span className="block text-xs text-[#57524D] dark:text-[#CBD5E1]">{o.desc}</span>
-        </div>
-        <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
-      </button>
+      <div key={o.id} className="flex items-center gap-2">
+        <button type="button" data-testid={`pro-space-${o.id}`} onClick={() => onPick(o.id)}
+          className="flex-1 min-w-0 min-h-[72px] p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform">
+          <div className="w-11 h-11 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shrink-0"><o.icon className="w-5 h-5" /></div>
+          <div className="min-w-0 flex-1">
+            <span className="block text-sm font-black">{o.title}</span>
+            <span className="block text-xs text-[#57524D] dark:text-[#CBD5E1]">{o.desc}</span>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+        </button>
+        <InfoBubble variant="icon" title={o.title} long testId={`pro-space-help-${o.id}`}>{o.help}</InfoBubble>
+      </div>
     ))}
     <button type="button" onClick={goHome} className="w-full text-xs font-bold underline text-[#57524D] dark:text-[#CBD5E1] min-h-[44px] cursor-pointer">Ouvrir l'application AfriSOS</button>
   </div>

@@ -81,6 +81,8 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     expect(a).toContain("PartnerSpaceView onBack={() => setSpace(null)}");
     expect(a).toContain("onBack={() => setSpace(null)} onOpenPlans");
     expect(a).toContain("'prestataire'");
+    expect(a).toContain('<InfoBubble variant="icon"');
+    expect(a).toContain('pro-space-help-');
   });
   it('l’adresse et les fichiers Fondateur ne changent pas', () => {
     expect(read('server/routes/seoAndHostRoutes.ts')).toContain('"/The_Throne_Of_Sylvester_Founder"');
