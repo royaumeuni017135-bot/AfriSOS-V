@@ -43,7 +43,8 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     expect(srv).toContain('href="/pro-manifest.json"');
     const p = read('src/ProApp.tsx');
     expect(p).toContain('isMaintenanceActive(systemConfig');
-    expect(p).toContain('authError');
+    expect(read('src/components/pro/ProLoginScreen.tsx')).toContain('authError');
+    expect(p).toContain('<ProLoginScreen');
     expect(p).toContain('<MonetizationDrawer');
   });
   it('un bouton d’accès existe dans l’espace Pro de l’appli, caché dans l’Espace Pro séparé', () => {
@@ -62,6 +63,24 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     const a = read('src/ProApp.tsx');
     expect(a).toContain('IncidentRepository.subscribe(load)');
     expect(a).toContain('incidents={liveIncidents}');
+  });
+  it('icône Pro propre (image fournie, fond noir) et page de connexion copie du pop-up', () => {
+    const m = JSON.parse(read('public/pro-manifest.json'));
+    expect(m.background_color).toBe('#000000');
+    expect(m.icons.map((i: any) => i.src)).toContain('/icons/pro-icon-maskable-512.png');
+    for (const f of ['pro-icon-192', 'pro-icon-512', 'pro-icon-maskable-192', 'pro-icon-maskable-512', 'pro-apple-touch-icon']) expect(fs.existsSync(`public/icons/${f}.png`)).toBe(true);
+    const l = read('src/components/pro/ProLoginScreen.tsx');
+    expect(l).toContain('signInOrSignUpWithEmail');
+    expect(l).toContain('sendPasswordReset');
+    expect(l).toContain('Compte AfriSOS Requis');
+    expect(read('server.ts')).toContain('/icons/pro-apple-touch-icon.png');
+  });
+  it('l’Espace Pro propose Entreprise ou Prestataire / Partenaire', () => {
+    const a = read('src/ProApp.tsx');
+    expect(a).toContain('data-testid="pro-space-chooser"');
+    expect(a).toContain("PartnerSpaceView onBack={() => setSpace(null)}");
+    expect(a).toContain("onBack={() => setSpace(null)} onOpenPlans");
+    expect(a).toContain("'prestataire'");
   });
   it('l’adresse et les fichiers Fondateur ne changent pas', () => {
     expect(read('server/routes/seoAndHostRoutes.ts')).toContain('"/The_Throne_Of_Sylvester_Founder"');

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Download, Lock } from 'lucide-react';
+import { Building2, Download, Wrench, ChevronRight } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
@@ -7,6 +7,8 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isMaintenanceActive } from './utils/maintenance';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { ProDashboardView } from './components/Views/ProDashboardView';
+import { ProLoginScreen } from './components/pro/ProLoginScreen';
+import { PartnerSpaceView } from './components/Partner/PartnerSpaceView';
 import { applyThemeSynchronously } from './utils/theme';
 import { getStoredTheme, getStoredIncidents } from './utils/storage';
 import { IncidentRepository, isMockIncident } from './repositories/IncidentRepository';
@@ -24,45 +26,45 @@ export const PRO_PAGE_PATH = '/espace-pro';
 
 const goHome = () => { window.location.assign('/'); };
 
+type ProSpace = 'entreprise' | 'prestataire';
+const SPACE_KEY = 'afrisos_pro_space';
+const readSpace = (): ProSpace | null => {
+  try { const v = localStorage.getItem(SPACE_KEY); return v === 'entreprise' || v === 'prestataire' ? v : null; } catch { return null; }
+};
+const writeSpace = (v: ProSpace | null) => {
+  try { if (v) localStorage.setItem(SPACE_KEY, v); else localStorage.removeItem(SPACE_KEY); } catch { /* ignoré */ }
+};
+
+/** Choix de l'espace : Entreprise (équipe, flotte) ou Prestataire / Partenaire (interventions individuelles). */
+const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) => (
+  <div className="max-w-md mx-auto pt-6 space-y-4 text-[#171513] dark:text-white" data-testid="pro-space-chooser">
+    <h1 className="text-xl font-serif font-black text-center">AfriSOS Pro</h1>
+    <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">Choisissez votre espace.</p>
+    {([
+      { id: 'entreprise' as const, icon: Building2, title: 'Entreprise', desc: 'Équipe, véhicules, carte et alertes de votre flotte.' },
+      { id: 'prestataire' as const, icon: Wrench, title: 'Prestataire / Partenaire', desc: 'Vos demandes, interventions, profil et abonnement.' }
+    ]).map((o) => (
+      <button key={o.id} type="button" data-testid={`pro-space-${o.id}`} onClick={() => onPick(o.id)}
+        className="w-full min-h-[72px] p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform">
+        <div className="w-11 h-11 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shrink-0"><o.icon className="w-5 h-5" /></div>
+        <div className="min-w-0 flex-1">
+          <span className="block text-sm font-black">{o.title}</span>
+          <span className="block text-xs text-[#57524D] dark:text-[#CBD5E1]">{o.desc}</span>
+        </div>
+        <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+      </button>
+    ))}
+    <button type="button" onClick={goHome} className="w-full text-xs font-bold underline text-[#57524D] dark:text-[#CBD5E1] min-h-[44px] cursor-pointer">Ouvrir l'application AfriSOS</button>
+  </div>
+);
+
 const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="min-h-screen flex items-center justify-center p-4 bg-[#FAF7F0] dark:bg-[#05070B]">
+  <div className="min-h-screen flex items-center justify-center p-4 bg-black">
     <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 shadow-sm p-6 space-y-4 text-center text-[#171513] dark:text-white">
       {children}
     </div>
   </div>
 );
-
-const ProLogin: React.FC = () => {
-  const { signInWithGoogle, signInWithEmail, authError } = useAuth();
-  const { t } = useProLanguage();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const run = async (fn: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true); setError('');
-    try { await fn(); } catch (e: any) { setError(e?.message || t('Connexion impossible pour le moment.', 'Unable to sign in right now.')); } finally { setBusy(false); }
-  };
-
-  return (
-    <Centered>
-      <ProLanguageToggle />
-      <div className="w-14 h-14 mx-auto rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37]"><Building2 className="w-7 h-7" /></div>
-      <h1 className="text-xl font-serif font-black">AfriSOS Pro</h1>
-      <p className="text-sm text-[#57524D] dark:text-[#CBD5E1]">{t("Connectez-vous avec le même compte que l'application AfriSOS.", 'Sign in with the same account as the AfriSOS app.')}</p>
-      <button type="button" disabled={busy} onClick={() => run(() => signInWithGoogle())} data-testid="pro-login-google" className="w-full min-h-[48px] rounded-xl bg-[#D4AF37] text-[#171513] font-black disabled:opacity-50 cursor-pointer">{t('Continuer avec Google', 'Continue with Google')}</button>
-      <form className="space-y-2 text-left" onSubmit={(e) => { e.preventDefault(); if (email.trim() && password) void run(() => signInWithEmail(email.trim(), password)); }}>
-        <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('Adresse e-mail', 'Email address')} className="w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121620] text-[#171513] dark:text-white" />
-        <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('Mot de passe', 'Password')} className="w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121620] text-[#171513] dark:text-white" />
-        <button type="submit" disabled={busy || !email.trim() || !password} className="w-full min-h-[48px] rounded-xl border border-[#D4AF37]/60 text-[#171513] dark:text-white font-bold disabled:opacity-50 cursor-pointer">{t('Se connecter par e-mail', 'Sign in by email')}</button>
-      </form>
-      {(error || authError) && <p role="alert" className="text-xs font-bold text-red-700 dark:text-red-300">{error || authError}</p>}
-      <button type="button" onClick={goHome} className="text-xs font-bold underline text-[#57524D] dark:text-[#CBD5E1] min-h-[44px] cursor-pointer">{t('Pas encore de compte ? Ouvrir AfriSOS', 'No account yet? Open AfriSOS')}</button>
-    </Centered>
-  );
-};
 
 const InstallBar: React.FC = () => {
   const { t } = useProLanguage();
@@ -112,6 +114,8 @@ const ProShell: React.FC = () => {
   const { isSuperFounder } = useModuleRegistry();
   const { t } = useProLanguage();
   const [plansOpen, setPlansOpen] = useState(false);
+  const [space, setSpaceState] = useState<ProSpace | null>(readSpace);
+  const setSpace = (v: ProSpace | null) => { writeSpace(v); setSpaceState(v); };
   const liveIncidents = useLiveIncidents(firebaseUser?.uid, Boolean(firebaseUser) && !isGuest);
 
   if (loading) {
@@ -121,16 +125,24 @@ const ProShell: React.FC = () => {
   if (isMaintenanceActive(systemConfig, Date.now()) && !isSuperFounder) {
     return <MaintenanceScreen message={/maintenance souveraine/i.test(systemConfig?.maintenanceMessage || '') ? '' : systemConfig?.maintenanceMessage} startAt={systemConfig?.maintenanceStartAt} endAt={systemConfig?.maintenanceEndAt} now={Date.now()} onSOS={goHome} />;
   }
-  if (!firebaseUser || isGuest) return <ProLogin />;
+  if (!firebaseUser || isGuest) return <ProLoginScreen onOpenApp={goHome} />;
 
   return (
     <div className="min-h-screen bg-[#FAF7F0] dark:bg-[#05070B] px-3 pt-3">
       <div className="max-w-5xl mx-auto">
         <ProLanguageToggle />
         <InstallBar />
-        <ModuleStatusGuard moduleId="pro_dashboard" onBack={goHome} onGoHome={goHome}>
-          <ProDashboardView standalone incidents={liveIncidents} onBack={goHome} onOpenPlans={() => setPlansOpen(true)} />
-        </ModuleStatusGuard>
+        {space === null && <SpaceChooser onPick={setSpace} />}
+        {space === 'entreprise' && (
+          <ModuleStatusGuard moduleId="pro_dashboard" onBack={() => setSpace(null)} onGoHome={goHome}>
+            <ProDashboardView standalone incidents={liveIncidents} onBack={() => setSpace(null)} onOpenPlans={() => setPlansOpen(true)} />
+          </ModuleStatusGuard>
+        )}
+        {space === 'prestataire' && (
+          <div className="max-w-xl mx-auto" data-testid="pro-partner-space">
+            <PartnerSpaceView onBack={() => setSpace(null)} onOpenWallet={goHome} />
+          </div>
+        )}
         <MonetizationDrawer isOpen={plansOpen} onOpenFamily={goHome} onClose={() => setPlansOpen(false)} />
       </div>
     </div>
@@ -143,7 +155,8 @@ export default function ProApp() {
     applyThemeSynchronously(getStoredTheme(), false);
     document.title = 'AfriSOS Pro';
     document.querySelector('link[rel="manifest"]')?.setAttribute('href', '/pro-manifest.json');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#D4AF37');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#000000');
+    document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', '/icons/pro-apple-touch-icon.png');
     const robots = document.createElement('meta');
     robots.name = 'robots'; robots.content = 'noindex, nofollow';
     document.head.appendChild(robots);
