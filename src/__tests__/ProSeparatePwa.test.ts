@@ -51,6 +51,18 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     expect(d).toContain('data-testid="pro-open-standalone"');
     expect(d).toContain('{!standalone && (');
   });
+  it('menu latéral / barre du bas et carte en direct dans l’Espace Pro séparé', () => {
+    const d = read('src/components/Views/ProDashboardView.tsx');
+    expect(d).toContain('data-testid={standalone ? \'pro-native-layout\' : undefined}');
+    expect(d).toContain('md:grid-cols-[200px_minmax(0,1fr)]');
+    expect(d).toContain('liveIncidents={standalone ? incidents : undefined}');
+    const m = read('src/components/pro/ProMapTab.tsx');
+    expect(m).toContain('data-testid="pro-live-incidents"');
+    expect(m).toContain("incendie: { emoji: '🔥'");
+    const a = read('src/ProApp.tsx');
+    expect(a).toContain('IncidentRepository.subscribe(load)');
+    expect(a).toContain('incidents={liveIncidents}');
+  });
   it('l’adresse et les fichiers Fondateur ne changent pas', () => {
     expect(read('server/routes/seoAndHostRoutes.ts')).toContain('"/The_Throne_Of_Sylvester_Founder"');
     expect(read('public/founder-manifest.json')).toContain('/The_Throne_Of_Sylvester_Founder');

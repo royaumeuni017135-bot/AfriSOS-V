@@ -526,7 +526,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
       data-testid="pro-dashboard-root"
       data-text-scale={proTextScale}
       style={proTextScale !== 'normal' ? ({ zoom: proTextZoom(proTextScale) } as React.CSSProperties) : undefined}
-      className="w-full max-w-xl mx-auto pb-36 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200"
+      className={`w-full ${standalone ? 'max-w-5xl' : 'max-w-xl'} mx-auto pb-36 space-y-4 text-[#171513] dark:text-white animate-in fade-in duration-200`}
     >
       
       {/* (a) En-tête commun PageHeader : titre en or + petit bouton retour flèche seule */}
@@ -776,10 +776,12 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
         </div>
       ) : (
         /* ESPACE FLOTTE À PART : Bandeau de commandement + 6 Onglets dédiés */
-        <div className="space-y-4">
-          {/* Barre de 6 onglets dédiés à l'univers Flotte Pro */}
+        <div className={standalone ? 'space-y-4 md:space-y-0 md:grid md:grid-cols-[200px_minmax(0,1fr)] md:gap-4 md:items-start' : 'space-y-4'} data-testid={standalone ? 'pro-native-layout' : undefined}>
+          {/* Barre de 6 onglets dédiés à l'univers Flotte Pro (Espace Pro séparé : menu latéral sur grand écran, barre en bas sur téléphone) */}
           <div
-            className="p-1.5 rounded-2xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/60 grid grid-cols-3 sm:grid-cols-6 gap-1"
+            className={standalone
+              ? 'fixed bottom-0 inset-x-0 z-40 flex gap-1 p-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] bg-white dark:bg-[#0F141F] border-t border-[#D4AF37]/60 md:sticky md:top-4 md:bottom-auto md:inset-x-auto md:flex-col md:rounded-2xl md:border md:pb-1.5'
+              : 'p-1.5 rounded-2xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/60 grid grid-cols-3 sm:grid-cols-6 gap-1'}
             role="tablist"
             aria-label="Navigation Espace Flotte Pro"
             data-testid="pro-workspace-tabs"
@@ -809,7 +811,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                   aria-selected={isActive}
                   data-testid={`pro-tab-${tab.id}`}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  className={`min-h-[42px] px-2 py-1.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${standalone ? 'flex-1 min-w-0 flex-col md:flex-row md:justify-start md:flex-none' : ''} ${
                     isActive
                       ? 'bg-[#D4AF37] text-[#0A0D14] shadow-xs font-black'
                       : 'text-[#171513] dark:text-[#CBD5E1] hover:bg-black/5 dark:hover:bg-white/5'
@@ -835,6 +837,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             })}
           </div>
 
+          <div className="min-w-0 space-y-4" data-testid="pro-workspace-content">
           {/* ONGLET 1 : ACCUEIL */}
           {activeTab === 'accueil' && (
             <div className="space-y-4">
@@ -1224,6 +1227,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               positions={livePositions}
               alerts={fleetAlerts}
               riskIncidents={hasFeature(effectivePlanId, 'canAccessAdvancedZones') ? incidents : undefined}
+              liveIncidents={standalone ? incidents : undefined}
               radiusKm={radiusKm}
               myRole={myRole}
               isOnDuty={isOnDuty}
@@ -1302,6 +1306,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             />
             </div>
           )}
+          </div>
         </div>
       )}
 
