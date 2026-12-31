@@ -6,6 +6,18 @@ Branche : `claude-a-decoupage`, mise à jour sur `origin/main` au commit `1551de
 
 « Petite précision » du Fondateur : l'Espace Pro (celui déjà séparé en PWA à part sur `main`, à l'adresse `/espace-pro`, c'est-à-dire `ProApp.tsx` / `ProDashboardView.tsx`) doit pouvoir être traduit en anglais, avec un réglage totalement dédié à l'Espace Pro. Rien d'autre dans l'application ne doit être concerné.
 
+## Mise à jour (même jour) : réglage rendu commun aux deux espaces
+
+Entre-temps, `main` a évolué : l'Espace Pro et l'Espace Prestataire/Partenaire ont été réunis dans **une seule** PWA séparée (`/espace-pro`), avec un écran de choix (`SpaceChooser`) au départ et une page de connexion commune (`ProLoginScreen`). La branche a été remise à jour sur ce nouveau `main` (fusion, un seul petit conflit résolu dans `src/ProApp.tsx` : mon ancien écran de connexion `ProLogin` a été supprimé car remplacé par `ProLoginScreen`).
+
+Le réglage FR/EN est maintenant **un seul réglage commun** à tout `/espace-pro` :
+- Le bouton FR/EN apparaît dès l'écran de connexion (`ProLoginScreen`), avant même le choix Entreprise/Prestataire.
+- Il reste affiché après connexion, au-dessus de l'écran de choix (`SpaceChooser`) et de l'espace choisi.
+- Un seul réglage (`localStorage: afrisos_pro_lang`), pas de réglage séparé par sous-espace.
+- Traduit en plus de ce qui était déjà fait : l'écran de connexion complet (`ProLoginScreen.tsx` : Google/Apple/e-mail/téléphone, erreurs, conditions d'utilisation) et l'écran de choix d'espace (`SpaceChooser`).
+
+**Ce qui reste en français** : le contenu propre à l'espace **Prestataire/Partenaire** (`PartnerSpaceView.tsx`, ~1350 lignes, fichier séparé) n'a pas encore été traduit — seule son ouverture/fermeture passe par le réglage commun, pas son contenu interne. Comme pour les onglets profonds de l'Espace Entreprise déjà listés plus bas, l'infrastructure (`useProLanguage()`) est prête pour l'étendre.
+
 ## Ce qui a été fait
 
 ### 1. Réglage de langue dédié (nouveau, isolé)
