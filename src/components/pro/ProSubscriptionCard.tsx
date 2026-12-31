@@ -7,6 +7,7 @@ import { priceWithFees } from '../../config/securityPacks';
 import { payOfferWithSaspay } from '../../services/offerCheckout';
 import { splitInvoice } from '../../utils/proBilling';
 import { netWithLaunch } from '../../hooks/useLaunchPricing';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 interface ProSubscriptionCardProps {
   userPlan: UserPlan;
@@ -22,6 +23,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
   canRenew = false,
   onRenewed
 }) => {
+  const { t, lang } = useProLanguage();
   const [renewBusy, setRenewBusy] = useState(false);
   const [renewMsg, setRenewMsg] = useState<string | null>(null);
   const planInfo = BUSINESS_PLANS[userPlan.planId] || BUSINESS_PLANS.FREE;
@@ -58,16 +60,16 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
           </div>
           <div className="min-w-0">
             <span className="text-xs font-mono text-[#57524D] dark:text-[#CBD5E1] font-bold uppercase tracking-wider block">
-              Statut d'abonnement
+              {t("Statut d'abonnement", 'Subscription status')}
             </span>
             <h3 className="text-sm font-serif font-black text-[#171513] dark:text-white truncate">
-              {isPaidPlan ? `Vous êtes ${planInfo.name}` : 'Aucun abonnement payant (Découverte gratuit)'}
+              {isPaidPlan ? t(`Vous êtes ${planInfo.name}`, `You are ${planInfo.name}`) : t('Aucun abonnement payant (Découverte gratuit)', 'No paid subscription (Free Discovery)')}
             </h3>
           </div>
         </div>
 
         <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30 shrink-0">
-          {isPaidPlan ? (userPlan.billingPeriod === 'yearly' ? 'Annuel' : 'Mensuel') : 'Gratuit'}
+          {isPaidPlan ? (userPlan.billingPeriod === 'yearly' ? t('Annuel', 'Yearly') : t('Mensuel', 'Monthly')) : t('Gratuit', 'Free')}
         </span>
       </div>
 
@@ -76,8 +78,8 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
         <div className="p-3 rounded-xl bg-red-100 dark:bg-red-950/40 border border-red-500/40 text-[#991B1B] dark:text-[#FF8A80] text-xs flex items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 shrink-0 text-red-600 dark:text-red-400" />
           <div>
-            <strong className="block font-bold">Expiration imminente</strong>
-            <span>Il reste {daysRemaining} jour(s). Renouvelez pour éviter l'interruption.</span>
+            <strong className="block font-bold">{t('Expiration imminente', 'Expiring soon')}</strong>
+            <span>{t(`Il reste ${daysRemaining} jour(s). Renouvelez pour éviter l'interruption.`, `${daysRemaining} day(s) left. Renew to avoid any interruption.`)}</span>
           </div>
         </div>
       )}
@@ -86,8 +88,8 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
         <div className="p-3 rounded-xl bg-amber-100 dark:bg-amber-950/40 border border-amber-500/40 text-[#92400E] dark:text-[#FCD34D] text-xs flex items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
-            <strong className="block font-bold">Échéance proche ({daysRemaining} jours restants)</strong>
-            <span>Pensez à renouveler votre abonnement.</span>
+            <strong className="block font-bold">{t(`Échéance proche (${daysRemaining} jours restants)`, `Due date approaching (${daysRemaining} days left)`)}</strong>
+            <span>{t('Pensez à renouveler votre abonnement.', 'Remember to renew your subscription.')}</span>
           </div>
         </div>
       )}
@@ -96,9 +98,9 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
       {isPaidPlan && (
         <div className="space-y-1.5">
           <div className="flex justify-between items-center text-xs">
-            <span className="text-[#57524D] dark:text-[#CBD5E1]">Période de validité :</span>
+            <span className="text-[#57524D] dark:text-[#CBD5E1]">{t('Période de validité :', 'Validity period:')}</span>
             <span className="font-mono font-bold text-[#8A6A12] dark:text-[#D4AF37]">
-              {daysRemaining === 0 ? 'Expiré' : `${daysRemaining} jour(s) restant(s)`}
+              {daysRemaining === 0 ? t('Expiré', 'Expired') : t(`${daysRemaining} jour(s) restant(s)`, `${daysRemaining} day(s) left`)}
             </span>
           </div>
           <div className="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden">
@@ -124,7 +126,11 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
         return (
           <div className="space-y-2" data-testid="pro-renew-block">
             <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]" data-testid="pro-renew-breakdown">
-              Prochain paiement : {inv.netXof.toLocaleString('fr-FR')} F + frais de paiement {inv.feesXof.toLocaleString('fr-FR')} F = <strong className="text-[#171513] dark:text-white">{inv.totalXof.toLocaleString('fr-FR')} F</strong>. Pas de prélèvement automatique : vous renouvelez quand vous le souhaitez, les jours restants sont conservés.
+              {lang === 'en' ? (
+                <>Next payment: {inv.netXof.toLocaleString('en-GB')} F + payment fees {inv.feesXof.toLocaleString('en-GB')} F = <strong className="text-[#171513] dark:text-white">{inv.totalXof.toLocaleString('en-GB')} F</strong>. No automatic debit: you renew whenever you want, remaining days are kept.</>
+              ) : (
+                <>Prochain paiement : {inv.netXof.toLocaleString('fr-FR')} F + frais de paiement {inv.feesXof.toLocaleString('fr-FR')} F = <strong className="text-[#171513] dark:text-white">{inv.totalXof.toLocaleString('fr-FR')} F</strong>. Pas de prélèvement automatique : vous renouvelez quand vous le souhaitez, les jours restants sont conservés.</>
+              )}
             </p>
             {canRenew && (
               <ProButton
@@ -138,8 +144,8 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
                     { type: 'PLAN_SUBSCRIPTION', itemId: userPlan.planId, billingPeriod: userPlan.billingPeriod === 'yearly' ? 'yearly' : 'monthly' },
                     inv.totalXof,
                     {
-                      onWaiting: () => setRenewMsg("Page de paiement ouverte. Votre abonnement sera prolongé tout seul après le paiement."),
-                      onPaid: () => { setRenewMsg('Abonnement prolongé. Merci !'); onRenewed?.(); },
+                      onWaiting: () => setRenewMsg(t("Page de paiement ouverte. Votre abonnement sera prolongé tout seul après le paiement.", 'Payment page opened. Your subscription will be extended automatically once paid.')),
+                      onPaid: () => { setRenewMsg(t('Abonnement prolongé. Merci !', 'Subscription extended. Thank you!')); onRenewed?.(); },
                       onError: (m) => setRenewMsg(m)
                     }
                   );
@@ -147,7 +153,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
                 }}
                 className="w-full min-h-[44px]"
               >
-                <span>Renouveler maintenant ({inv.totalXof.toLocaleString('fr-FR')} F)</span>
+                <span>{t(`Renouveler maintenant (${inv.totalXof.toLocaleString('fr-FR')} F)`, `Renew now (${inv.totalXof.toLocaleString('en-GB')} F)`)}</span>
               </ProButton>
             )}
             {renewMsg && (
@@ -165,7 +171,7 @@ export const ProSubscriptionCard: React.FC<ProSubscriptionCardProps> = ({
         rightIcon={<ArrowRight className="w-4 h-4" />}
         className="w-full"
       >
-        <span>{isPaidPlan ? 'Changer ou prolonger mon forfait' : 'Souscrire à une offre'}</span>
+        <span>{isPaidPlan ? t('Changer ou prolonger mon forfait', 'Change or extend my plan') : t('Souscrire à une offre', 'Subscribe to a plan')}</span>
       </ProButton>
     </div>
   );

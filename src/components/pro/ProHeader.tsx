@@ -5,6 +5,7 @@ import { BusinessAccount } from '../../types';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { PLAN_DISPLAY_NAMES } from '../../shared/proLimits';
 import { ProButton } from './ProButton';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 interface ProHeaderProps {
   business: BusinessAccount;
@@ -20,6 +21,7 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
   isSubmitting = false
 }) => {
   const { planId } = useEffectivePlan();
+  const { t } = useProLanguage();
   const isProOrUltra = planId === 'PRO' || planId === 'ENTERPRISE';
   const status = business.verificationStatus || 'none';
 
@@ -28,7 +30,7 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
       return (
         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-[#D9D5CC] dark:bg-[#2A2F3A] text-[#57524D] dark:text-[#CBD5E1] border border-gray-300 dark:border-gray-700 uppercase tracking-widest">
           <ShieldAlert className="w-3.5 h-3.5" />
-          <span>Équipe non vérifiée</span>
+          <span>{t('Équipe non vérifiée', 'Team not verified')}</span>
         </span>
       );
     }
@@ -38,21 +40,21 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 uppercase tracking-widest">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Pro Vérifié</span>
+            <span>{t('Pro Vérifié', 'Pro Verified')}</span>
           </span>
         );
       case 'pending':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border border-blue-500/40 uppercase tracking-widest">
             <Clock className="w-3.5 h-3.5" />
-            <span>Vérification en cours</span>
+            <span>{t('Vérification en cours', 'Verification in progress')}</span>
           </span>
         );
       default:
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-500/40 uppercase tracking-widest">
             <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Non Vérifiée</span>
+            <span>{t('Non Vérifiée', 'Not Verified')}</span>
           </span>
         );
     }
@@ -75,7 +77,7 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
                 {displaySector(business.sector, business.sectorLabel)}
               </span>
               <span className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono">
-                {business.rccm || 'Sans RCCM'}
+                {business.rccm || t('Sans RCCM', 'No RCCM')}
               </span>
             </div>
           </div>
@@ -84,8 +86,8 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
         <button
           onClick={onEditBusiness}
           className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 flex items-center justify-center text-[#57524D] dark:text-[#CBD5E1] hover:text-[#D4AF37] transition-all shrink-0 cursor-pointer"
-          aria-label="Modifier les informations de l'équipe"
-          title="Modifier l'équipe"
+          aria-label={t("Modifier les informations de l'équipe", 'Edit team information')}
+          title={t("Modifier l'équipe", 'Edit team')}
         >
           <Edit3 className="w-4 h-4" />
         </button>
@@ -102,7 +104,7 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
             }`}
           >
             <Crown className="w-3.5 h-3.5" />
-            <span>{planId === 'FREE' ? 'Découverte (Gratuit)' : `Vous êtes ${PLAN_DISPLAY_NAMES[planId]}`}</span>
+            <span>{planId === 'FREE' ? t('Découverte (Gratuit)', 'Discovery (Free)') : t(`Vous êtes ${PLAN_DISPLAY_NAMES[planId]}`, `You are ${PLAN_DISPLAY_NAMES[planId]}`)}</span>
           </span>
           {renderBadge()}
         </div>
@@ -114,7 +116,7 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
             disabled={isSubmitting}
             className="h-9 min-h-[44px] text-xs px-3.5"
           >
-            Demander la vérification
+            {t('Demander la vérification', 'Request verification')}
           </ProButton>
         )}
       </div>

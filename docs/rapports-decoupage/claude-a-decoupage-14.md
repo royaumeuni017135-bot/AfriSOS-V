@@ -28,11 +28,15 @@ Demande explicite : traduire « tout, jusqu'au mot le plus insignifiant », sans
 - `ProStats.tsx` (4 tuiles : Membres, Véhicules, Flottes, Zone)
 - `ProTeamMessage.tsx` (message à l'équipe)
 - `ProMonthlyReport.tsx` (rapport mensuel + export CSV)
+- `ProHeader.tsx` (badges de vérification, bouton modifier, badge de forfait, bouton « Demander la vérification »)
+- `ProTestModeBar.tsx` (bandeau Fondateur « Mode Test », 7 états simulés, boutons de navigation du parcours)
+- `ProInvoices.tsx` (liste des factures, dates et montants formatés en FR/EN)
+- `ProSubscriptionCard.tsx` (statut d'abonnement, alertes d'expiration, détail de renouvellement, boutons de changement de forfait)
 - `ProDashboardSkeleton.tsx` : vérifié, aucun texte (uniquement des blocs de chargement visuels) — rien à traduire.
 
-**Pas encore traduits** (texte encore en français uniquement) : `ProHeader.tsx`, `ProTestModeBar.tsx`, `ProSubscriptionCard.tsx`, `ProInvoices.tsx`, `ProTeam.tsx`, `ProFleet.tsx`, `ProMapTab.tsx`, `ProAlertsTab.tsx`, `ProSettings.tsx`, `ProModals.tsx`, `ProVerificationModal.tsx`, `PartnerSpaceView.tsx`. Au total il reste environ 4700 lignes à traiter sur ces fichiers (sur ~5500 lignes de code Pro au total).
+**Pas encore traduits** (texte encore en français uniquement) : `ProTeam.tsx`, `ProFleet.tsx`, `ProMapTab.tsx`, `ProAlertsTab.tsx`, `ProSettings.tsx`, `ProModals.tsx`, `ProVerificationModal.tsx`, `PartnerSpaceView.tsx`. Au total il reste environ 3900 lignes à traiter sur ces fichiers (sur ~5500 lignes de code Pro au total).
 
-Le travail n'est donc **pas terminé** à ce stade. L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place, validée, et le même procédé peut être répété sur chacun de ces fichiers lors d'une prochaine session pour achever la traduction complète demandée.
+Le travail n'est donc **pas terminé** à ce stade. L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place, validée, et le même procédé continue d'être appliqué fichier par fichier jusqu'à couverture complète.
 
 ## Ce qui a été fait
 
