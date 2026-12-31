@@ -8,7 +8,10 @@ import { isMaintenanceActive } from './utils/maintenance';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { ProDashboardView } from './components/Views/ProDashboardView';
 import { applyThemeSynchronously } from './utils/theme';
-import { getStoredTheme } from './utils/storage';
+import { getStoredTheme, getStoredIncidents } from './utils/storage';
+import { IncidentRepository, isMockIncident } from './repositories/IncidentRepository';
+import { isIncidentExpired } from './services/IncidentExpirationService';
+import type { Incident } from './types';
 
 /**
  * Espace Pro séparé (PWA installable), sur le modèle de l'adresse Fondateur.
@@ -81,10 +84,29 @@ const InstallBar: React.FC = () => {
   return null;
 };
 
+/** Mêmes signalements citoyens en direct que la carte de l'application (écoute Firestore + copie locale). */
+function useLiveIncidents(uid?: string | null, enabled = true): Incident[] {
+  const [list, setList] = useState<Incident[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    const load = () => {
+      try {
+        const demo = IncidentRepository.isDemoMode();
+        setList(getStoredIncidents(uid || undefined).filter((i) => !isIncidentExpired(i) && (demo || !isMockIncident(i))));
+      } catch { setList([]); }
+    };
+    load();
+    const unsub = IncidentRepository.subscribe(load);
+    return () => { try { unsub(); } catch { /* ignoré */ } };
+  }, [uid, enabled]);
+  return list;
+}
+
 const ProShell: React.FC = () => {
   const { firebaseUser, isGuest, loading, systemConfig } = useAuth();
   const { isSuperFounder } = useModuleRegistry();
   const [plansOpen, setPlansOpen] = useState(false);
+  const liveIncidents = useLiveIncidents(firebaseUser?.uid, Boolean(firebaseUser) && !isGuest);
 
   if (loading) {
     return <Centered><p className="text-sm font-bold">Chargement…</p></Centered>;
@@ -97,10 +119,10 @@ const ProShell: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF7F0] dark:bg-[#05070B] px-3 pt-3">
-      <div className="max-w-xl mx-auto">
+      <div className="max-w-5xl mx-auto">
         <InstallBar />
         <ModuleStatusGuard moduleId="pro_dashboard" onBack={goHome} onGoHome={goHome}>
-          <ProDashboardView standalone incidents={[]} onBack={goHome} onOpenPlans={() => setPlansOpen(true)} />
+          <ProDashboardView standalone incidents={liveIncidents} onBack={goHome} onOpenPlans={() => setPlansOpen(true)} />
         </ModuleStatusGuard>
         <MonetizationDrawer isOpen={plansOpen} onOpenFamily={goHome} onClose={() => setPlansOpen(false)} />
       </div>

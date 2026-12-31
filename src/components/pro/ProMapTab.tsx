@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { MapPin, Shield, Power, RefreshCw, Car, AlertTriangle, Clock } from 'lucide-react';
 import { FleetLivePosition, FleetAlert, MemberRole, Incident } from '../../types';
@@ -11,6 +11,8 @@ interface ProMapTabProps {
   alerts: FleetAlert[];
   /** Incidents citoyens (zones à risque avancées, plans Pro/Ultra/Chauffeur). Absent = couche masquée. */
   riskIncidents?: Incident[];
+  /** Signalements citoyens en direct (mêmes que la carte de l'application). */
+  liveIncidents?: Incident[];
   /** Rayon du forfait : seuls les incidents à moins de ce rayon d'un agent en service ou d'une alerte sont montrés. */
   radiusKm?: number;
   myRole: MemberRole;
@@ -20,10 +22,20 @@ interface ProMapTabProps {
   onRefresh: () => void;
 }
 
+const LIVE_TYPES: Record<string, { emoji: string; label: string; color: string }> = {
+  incendie: { emoji: '🔥', label: 'Incendies', color: '#DC2626' },
+  accident: { emoji: '🚗', label: 'Accidents', color: '#EA580C' },
+  inondation: { emoji: '🌧️', label: 'Inondations', color: '#2563EB' },
+  route_bloquee: { emoji: '🚧', label: 'Routes bloquées', color: '#CA8A04' },
+  autre: { emoji: '⚡', label: 'Autres', color: '#7C3AED' }
+};
+const liveTypeOf = (t: string) => (LIVE_TYPES[t] ? t : 'autre');
+
 export const ProMapTab: React.FC<ProMapTabProps> = ({
   positions,
   alerts,
   riskIncidents,
+  liveIncidents,
   radiusKm,
   myRole,
   isOnDuty,
@@ -53,6 +65,21 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
     })
     .slice(0, 40);
   const riskZonesKey = riskZones.map((z) => z.id).join(',');
+
+  const [liveFilter, setLiveFilter] = useState<string>('all');
+  const liveAll = (liveIncidents || [])
+    .filter((i) => {
+      if (!i || !i.location || !Number.isFinite(i.location.lat) || !Number.isFinite(i.location.lng)) return false;
+      if ((i as any).status === 'rejected' || (i as any).status === 'resolved') return false;
+      const t = Date.parse(i.createdAt);
+      return Number.isFinite(t) && Date.now() - t < 48 * 3600 * 1000;
+    })
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, 150);
+  const liveShown = liveFilter === 'all' ? liveAll : liveAll.filter((i) => liveTypeOf(i.type) === liveFilter);
+  const liveKey = liveShown.map((i) => `${i.id}:${i.type}:${i.location.lat}:${i.location.lng}`).join(',');
+  const liveCounts: Record<string, number> = {};
+  liveAll.forEach((i) => { const k = liveTypeOf(i.type); liveCounts[k] = (liveCounts[k] || 0) + 1; });
 
   const isManager = myRole === 'OWNER' || myRole === 'ADMIN' || myRole === 'FIELD_ORGANIZER';
   const openAlertsWithCoords = alerts.filter(
@@ -109,6 +136,21 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         circle.addTo(layer);
       });
 
+      liveShown.forEach((inc) => {
+        const meta = LIVE_TYPES[liveTypeOf(inc.type)];
+        const fire = inc.type === 'incendie';
+        const size = fire ? 38 : 30;
+        const icon = L.divIcon({
+          className: 'afrisos-pro-live-marker',
+          html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${meta.color};border:2px solid #FFFFFF;box-shadow:0 3px 10px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;font-size:${fire ? 18 : 14}px;">${meta.emoji}</div>`,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2]
+        });
+        const marker = L.marker([inc.location.lat, inc.location.lng], { icon, zIndexOffset: fire ? 500 : 0 });
+        marker.bindPopup(`<div style="font-family: sans-serif; font-size: 12px; color: #171513;"><strong>${meta.emoji} ${escapeHtml(inc.title || meta.label)}</strong><br/><span style="font-size:10px;color:#57524D;">${new Date(inc.createdAt).toLocaleString('fr-FR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</span></div>`);
+        marker.addTo(layer);
+      });
+
       positions.forEach((pos) => {
         const icon = L.divIcon({
           className: 'afrisos-pro-agent-marker',
@@ -160,7 +202,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
     } catch {
       // Ignore marker layer errors in JSDOM
     }
-  }, [positions, openAlertsWithCoords, riskZonesKey]);
+  }, [positions, openAlertsWithCoords, riskZonesKey, liveKey]);
 
   useEffect(() => {
     return () => {
@@ -234,6 +276,21 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           className="w-full h-72 sm:h-80 z-0"
           data-testid="pro-leaflet-map"
         />
+        {liveIncidents && (
+          <div className="px-3 py-2 bg-white dark:bg-[#0A0D14] space-y-2" data-testid="pro-live-incidents">
+            <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
+              Signalements citoyens en direct (48 h) : <strong>{liveAll.length}</strong>{liveCounts.incendie ? ` dont ${liveCounts.incendie} incendie(s)` : ''}.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {[['all', 'Tous', liveAll.length] as const, ...Object.keys(LIVE_TYPES).filter((k) => liveCounts[k]).map((k) => [k, `${LIVE_TYPES[k].emoji} ${LIVE_TYPES[k].label}`, liveCounts[k]] as const)].map(([k, label, n]) => (
+                <button key={k} type="button" onClick={() => setLiveFilter(k)} aria-pressed={liveFilter === k}
+                  className={`min-h-[36px] px-3 rounded-full text-xs font-bold border cursor-pointer ${liveFilter === k ? 'bg-[#D4AF37] text-[#171513] border-[#D4AF37]' : 'bg-white dark:bg-[#121620] text-[#171513] dark:text-white border-gray-300 dark:border-gray-700'}`}>
+                  {label} ({n})
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {riskIncidents && (
           <p className="px-3 py-2 text-xs text-[#57524D] dark:text-[#CBD5E1] bg-white dark:bg-[#0A0D14]" data-testid="pro-risk-zones-legend">
             Zones à risque{radiusKm ? ` (à moins de ${radiusKm} km de vos agents en service)` : ''} : {riskZones.length > 0 ? `${riskZones.length} signalement(s) élevés ou critiques des dernières 48 h (orange = élevé, rouge = critique).` : 'aucun signalement élevé ou critique ces dernières 48 h.'}
