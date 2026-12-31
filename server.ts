@@ -6136,7 +6136,10 @@ async function startServer() {
             .replace(/<title>[\s\S]*?<\/title>/, '<title>AfriSOS Pro</title>')
             .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*(")/, '$1AfriSOS Pro$2')
             .replace(/<link rel="manifest"[^>]*>/, '<link rel="manifest" href="/pro-manifest.json" />')
-            .replace('</head>', '    <meta name="robots" content="noindex, nofollow" />\n  </head>');
+            .replace(/<link rel="icon"[^>]*>\s*/g, '')
+            .replace(/(<link rel="apple-touch-icon"[^>]*href=")[^"]*(")/, '$1/icons/pro-apple-touch-icon.png$2')
+            .replace(/(<meta name="theme-color" content=")[^"]*(")/, '$1#000000$2')
+            .replace('</head>', '    <link rel="icon" type="image/png" sizes="192x192" href="/icons/pro-icon-192.png" />\n    <meta name="robots" content="noindex, nofollow" />\n  </head>');
           res.setHeader('Cache-Control', 'no-store');
           return res.type('text/html; charset=utf-8').send(html);
         } catch { /* repli : page normale */ }
