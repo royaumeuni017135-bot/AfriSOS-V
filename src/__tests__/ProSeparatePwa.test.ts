@@ -63,6 +63,13 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     expect(a).toContain('IncidentRepository.subscribe(load)');
     expect(a).toContain('incidents={liveIncidents}');
   });
+  it('l’Espace Pro propose Entreprise ou Prestataire / Partenaire', () => {
+    const a = read('src/ProApp.tsx');
+    expect(a).toContain('data-testid="pro-space-chooser"');
+    expect(a).toContain("PartnerSpaceView onBack={() => setSpace(null)}");
+    expect(a).toContain("onBack={() => setSpace(null)} onOpenPlans");
+    expect(a).toContain("'prestataire'");
+  });
   it('l’adresse et les fichiers Fondateur ne changent pas', () => {
     expect(read('server/routes/seoAndHostRoutes.ts')).toContain('"/The_Throne_Of_Sylvester_Founder"');
     expect(read('public/founder-manifest.json')).toContain('/The_Throne_Of_Sylvester_Founder');

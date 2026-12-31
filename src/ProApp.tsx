@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Download, Lock } from 'lucide-react';
+import { Building2, Download, Wrench, ChevronRight } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ModuleRegistryProvider, useModuleRegistry } from './context/ModuleRegistryContext';
 import { MonetizationDrawer } from './components/MonetizationDrawer';
@@ -7,6 +7,7 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isMaintenanceActive } from './utils/maintenance';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { ProDashboardView } from './components/Views/ProDashboardView';
+import { PartnerSpaceView } from './components/Partner/PartnerSpaceView';
 import { applyThemeSynchronously } from './utils/theme';
 import { getStoredTheme, getStoredIncidents } from './utils/storage';
 import { IncidentRepository, isMockIncident } from './repositories/IncidentRepository';
@@ -21,6 +22,38 @@ import type { Incident } from './types';
 export const PRO_PAGE_PATH = '/espace-pro';
 
 const goHome = () => { window.location.assign('/'); };
+
+type ProSpace = 'entreprise' | 'prestataire';
+const SPACE_KEY = 'afrisos_pro_space';
+const readSpace = (): ProSpace | null => {
+  try { const v = localStorage.getItem(SPACE_KEY); return v === 'entreprise' || v === 'prestataire' ? v : null; } catch { return null; }
+};
+const writeSpace = (v: ProSpace | null) => {
+  try { if (v) localStorage.setItem(SPACE_KEY, v); else localStorage.removeItem(SPACE_KEY); } catch { /* ignoré */ }
+};
+
+/** Choix de l'espace : Entreprise (équipe, flotte) ou Prestataire / Partenaire (interventions individuelles). */
+const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) => (
+  <div className="max-w-md mx-auto pt-6 space-y-4 text-[#171513] dark:text-white" data-testid="pro-space-chooser">
+    <h1 className="text-xl font-serif font-black text-center">AfriSOS Pro</h1>
+    <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">Choisissez votre espace.</p>
+    {([
+      { id: 'entreprise' as const, icon: Building2, title: 'Entreprise', desc: 'Équipe, véhicules, carte et alertes de votre flotte.' },
+      { id: 'prestataire' as const, icon: Wrench, title: 'Prestataire / Partenaire', desc: 'Vos demandes, interventions, profil et abonnement.' }
+    ]).map((o) => (
+      <button key={o.id} type="button" data-testid={`pro-space-${o.id}`} onClick={() => onPick(o.id)}
+        className="w-full min-h-[72px] p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform">
+        <div className="w-11 h-11 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shrink-0"><o.icon className="w-5 h-5" /></div>
+        <div className="min-w-0 flex-1">
+          <span className="block text-sm font-black">{o.title}</span>
+          <span className="block text-xs text-[#57524D] dark:text-[#CBD5E1]">{o.desc}</span>
+        </div>
+        <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
+      </button>
+    ))}
+    <button type="button" onClick={goHome} className="w-full text-xs font-bold underline text-[#57524D] dark:text-[#CBD5E1] min-h-[44px] cursor-pointer">Ouvrir l'application AfriSOS</button>
+  </div>
+);
 
 const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="min-h-screen flex items-center justify-center p-4 bg-[#FAF7F0] dark:bg-[#05070B]">
@@ -106,6 +139,8 @@ const ProShell: React.FC = () => {
   const { firebaseUser, isGuest, loading, systemConfig } = useAuth();
   const { isSuperFounder } = useModuleRegistry();
   const [plansOpen, setPlansOpen] = useState(false);
+  const [space, setSpaceState] = useState<ProSpace | null>(readSpace);
+  const setSpace = (v: ProSpace | null) => { writeSpace(v); setSpaceState(v); };
   const liveIncidents = useLiveIncidents(firebaseUser?.uid, Boolean(firebaseUser) && !isGuest);
 
   if (loading) {
@@ -121,9 +156,17 @@ const ProShell: React.FC = () => {
     <div className="min-h-screen bg-[#FAF7F0] dark:bg-[#05070B] px-3 pt-3">
       <div className="max-w-5xl mx-auto">
         <InstallBar />
-        <ModuleStatusGuard moduleId="pro_dashboard" onBack={goHome} onGoHome={goHome}>
-          <ProDashboardView standalone incidents={liveIncidents} onBack={goHome} onOpenPlans={() => setPlansOpen(true)} />
-        </ModuleStatusGuard>
+        {space === null && <SpaceChooser onPick={setSpace} />}
+        {space === 'entreprise' && (
+          <ModuleStatusGuard moduleId="pro_dashboard" onBack={() => setSpace(null)} onGoHome={goHome}>
+            <ProDashboardView standalone incidents={liveIncidents} onBack={() => setSpace(null)} onOpenPlans={() => setPlansOpen(true)} />
+          </ModuleStatusGuard>
+        )}
+        {space === 'prestataire' && (
+          <div className="max-w-xl mx-auto" data-testid="pro-partner-space">
+            <PartnerSpaceView onBack={() => setSpace(null)} onOpenWallet={goHome} />
+          </div>
+        )}
         <MonetizationDrawer isOpen={plansOpen} onOpenFamily={goHome} onClose={() => setPlansOpen(false)} />
       </div>
     </div>
