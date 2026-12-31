@@ -5,8 +5,7 @@ import { proTextZoom } from '../../config/proTextScale';
 import { 
   Building2, Car, Users, Sparkles, Plus, Settings,
   AlertCircle, WifiOff, Lock, ArrowRight, Download, Mail, UserPlus, Layers, ChevronDown, ChevronUp, RefreshCw,
-  MapPin, ShieldAlert, Home, Power, KeyRound
-} from 'lucide-react';
+  MapPin, ShieldAlert, Home, Power, KeyRound, Crown } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { PaywallModal } from '../PaywallModal';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
@@ -38,6 +37,7 @@ import { ProMonthlyReport } from '../pro/ProMonthlyReport';
 import { ProRoleSwitcher } from '../pro/ProRoleSwitcher';
 import { ProSettings } from '../pro/ProSettings';
 import { ProMapTab } from '../pro/ProMapTab';
+import { ProOffersTab } from '../pro/ProOffersTab';
 import { ProAlertsTab } from '../pro/ProAlertsTab';
 import { ProVerificationModal } from '../pro/ProVerificationModal';
 import { 
@@ -77,7 +77,7 @@ import {
   exportProDataToCSV
 } from '../../services/proBusinessService';
 
-export type ProWorkspaceTab = 'accueil' | 'equipe' | 'vehicules' | 'carte' | 'alertes' | 'reglages';
+export type ProWorkspaceTab = 'accueil' | 'equipe' | 'vehicules' | 'carte' | 'alertes' | 'offres' | 'reglages';
 
 interface ProDashboardViewProps {
   onBack: () => void;
@@ -146,7 +146,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   const myRole: MemberRole = isTestMode && simRole ? simRole : realRole;
   useEffect(() => {
     // Si l'onglet courant n'existe pas pour ce rôle, retour à l'accueil
-    if ((myRole === 'MEMBER' && activeTab === 'equipe') || ((myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') && activeTab === 'reglages')) {
+    if ((myRole === 'MEMBER' && activeTab === 'equipe') || ((myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') && activeTab === 'reglages') || (activeTab === 'offres' && myRole !== 'OWNER' && myRole !== 'ADMIN')) {
       setActiveTab('accueil');
     }
   }, [myRole, activeTab]);
@@ -781,7 +781,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           <div
             className={standalone
               ? 'fixed bottom-0 inset-x-0 z-40 flex gap-1 p-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] bg-white dark:bg-[#0F141F] border-t border-[#D4AF37]/60 md:sticky md:top-4 md:bottom-auto md:inset-x-auto md:flex-col md:rounded-2xl md:border md:pb-1.5'
-              : 'p-1.5 rounded-2xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/60 grid grid-cols-3 sm:grid-cols-6 gap-1'}
+              : 'p-1.5 rounded-2xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/60 grid grid-cols-4 sm:grid-cols-7 gap-1'}
             role="tablist"
             aria-label="Navigation Espace Flotte Pro"
             data-testid="pro-workspace-tabs"
@@ -793,9 +793,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 { id: 'vehicules', label: getSectorVocab(businessAccount?.sector).limitsLabel || 'Véhicules', icon: Car, badge: vehicles.length },
                 { id: 'carte', label: 'Carte', icon: MapPin, badge: onDutyCount },
                 { id: 'alertes', label: 'Alertes', icon: ShieldAlert, badge: openAlertsCount },
+                { id: 'offres', label: 'Offres', icon: Crown },
                 { id: 'reglages', label: 'Réglages', icon: Settings }
               ] as const
             ).filter((tab) => {
+              if (tab.id === 'offres' && myRole !== 'OWNER' && myRole !== 'ADMIN') return false;
               if (isChauffeur) return tab.id !== 'equipe';
               if (myRole === 'MEMBER') return tab.id !== 'equipe';
               if (myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') return tab.id !== 'reglages';
@@ -1235,6 +1237,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               onToggleDuty={handleToggleDuty}
               onRefresh={loadProData}
             />
+          )}
+
+          {/* ONGLET : OFFRES */}
+          {activeTab === 'offres' && (
+            <ProOffersTab currentPlanId={effectivePlanId} canBuy={myRole === 'OWNER' || myRole === 'ADMIN'} onOpenPlans={onOpenPlans} />
           )}
 
           {/* ONGLET 5 : ALERTES */}
