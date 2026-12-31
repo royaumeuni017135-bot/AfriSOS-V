@@ -7,6 +7,7 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isMaintenanceActive } from './utils/maintenance';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { ProDashboardView } from './components/Views/ProDashboardView';
+import { ProLoginScreen } from './components/pro/ProLoginScreen';
 import { PartnerSpaceView } from './components/Partner/PartnerSpaceView';
 import { applyThemeSynchronously } from './utils/theme';
 import { getStoredTheme, getStoredIncidents } from './utils/storage';
@@ -56,42 +57,12 @@ const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) =
 );
 
 const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="min-h-screen flex items-center justify-center p-4 bg-[#FAF7F0] dark:bg-[#05070B]">
+  <div className="min-h-screen flex items-center justify-center p-4 bg-black">
     <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 shadow-sm p-6 space-y-4 text-center text-[#171513] dark:text-white">
       {children}
     </div>
   </div>
 );
-
-const ProLogin: React.FC = () => {
-  const { signInWithGoogle, signInWithEmail, authError } = useAuth();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const run = async (fn: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true); setError('');
-    try { await fn(); } catch (e: any) { setError(e?.message || 'Connexion impossible pour le moment.'); } finally { setBusy(false); }
-  };
-
-  return (
-    <Centered>
-      <div className="w-14 h-14 mx-auto rounded-2xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37]"><Building2 className="w-7 h-7" /></div>
-      <h1 className="text-xl font-serif font-black">AfriSOS Pro</h1>
-      <p className="text-sm text-[#57524D] dark:text-[#CBD5E1]">Connectez-vous avec le même compte que l'application AfriSOS.</p>
-      <button type="button" disabled={busy} onClick={() => run(() => signInWithGoogle())} data-testid="pro-login-google" className="w-full min-h-[48px] rounded-xl bg-[#D4AF37] text-[#171513] font-black disabled:opacity-50 cursor-pointer">Continuer avec Google</button>
-      <form className="space-y-2 text-left" onSubmit={(e) => { e.preventDefault(); if (email.trim() && password) void run(() => signInWithEmail(email.trim(), password)); }}>
-        <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Adresse e-mail" className="w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121620] text-[#171513] dark:text-white" />
-        <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mot de passe" className="w-full min-h-[48px] px-3 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#121620] text-[#171513] dark:text-white" />
-        <button type="submit" disabled={busy || !email.trim() || !password} className="w-full min-h-[48px] rounded-xl border border-[#D4AF37]/60 text-[#171513] dark:text-white font-bold disabled:opacity-50 cursor-pointer">Se connecter par e-mail</button>
-      </form>
-      {(error || authError) && <p role="alert" className="text-xs font-bold text-red-700 dark:text-red-300">{error || authError}</p>}
-      <button type="button" onClick={goHome} className="text-xs font-bold underline text-[#57524D] dark:text-[#CBD5E1] min-h-[44px] cursor-pointer">Pas encore de compte ? Ouvrir AfriSOS</button>
-    </Centered>
-  );
-};
 
 const InstallBar: React.FC = () => {
   const [prompt, setPrompt] = useState<any>(() => (window as any).deferredPWAInstallPrompt || null);
@@ -150,7 +121,7 @@ const ProShell: React.FC = () => {
   if (isMaintenanceActive(systemConfig, Date.now()) && !isSuperFounder) {
     return <MaintenanceScreen message={/maintenance souveraine/i.test(systemConfig?.maintenanceMessage || '') ? '' : systemConfig?.maintenanceMessage} startAt={systemConfig?.maintenanceStartAt} endAt={systemConfig?.maintenanceEndAt} now={Date.now()} onSOS={goHome} />;
   }
-  if (!firebaseUser || isGuest) return <ProLogin />;
+  if (!firebaseUser || isGuest) return <ProLoginScreen onOpenApp={goHome} />;
 
   return (
     <div className="min-h-screen bg-[#FAF7F0] dark:bg-[#05070B] px-3 pt-3">
@@ -179,7 +150,8 @@ export default function ProApp() {
     applyThemeSynchronously(getStoredTheme(), false);
     document.title = 'AfriSOS Pro';
     document.querySelector('link[rel="manifest"]')?.setAttribute('href', '/pro-manifest.json');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#D4AF37');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#000000');
+    document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', '/icons/pro-apple-touch-icon.png');
     const robots = document.createElement('meta');
     robots.name = 'robots'; robots.content = 'noindex, nofollow';
     document.head.appendChild(robots);
