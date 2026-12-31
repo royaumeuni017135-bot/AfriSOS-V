@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
 import { Eye } from 'lucide-react';
 import type { MemberRole } from '../../types';
+import { useProLanguage } from '../../context/ProLanguageContext';
+
+export const ROLE_SIM_OPTIONS_EN: Array<{ role: MemberRole; label: string }> = [
+  { role: 'OWNER', label: 'Owner' },
+  { role: 'ADMIN', label: 'Administrator' },
+  { role: 'FIELD_ORGANIZER', label: 'Field lead' },
+  { role: 'MEMBER', label: 'Agent' },
+  { role: 'LECTEUR', label: 'Reader' }
+];
 
 export const ROLE_SIM_OPTIONS: Array<{ role: MemberRole; label: string }> = [
   { role: 'OWNER', label: 'Propriétaire' },
@@ -17,13 +26,15 @@ interface Props {
 
 // Bouton Fondateur (mode test) : voir l'espace Pro avec les yeux de chaque rôle.
 export const ProRoleSwitcher: React.FC<Props> = ({ value, onChange }) => {
+  const { lang } = useProLanguage();
   const [open, setOpen] = useState(false);
-  const current = ROLE_SIM_OPTIONS.find((o) => o.role === value)?.label || 'Propriétaire';
+  const options = lang === 'en' ? ROLE_SIM_OPTIONS_EN : ROLE_SIM_OPTIONS;
+  const current = options.find((o) => o.role === value)?.label || options[0].label;
   return (
     <div className="fixed bottom-24 right-3 z-[250]" data-testid="pro-role-switcher">
       {open && (
         <div className="mb-2 w-52 rounded-2xl bg-[#0F141F] border border-[#D4AF37]/60 p-1.5 shadow-xl" role="menu">
-          {ROLE_SIM_OPTIONS.map((o) => (
+          {options.map((o) => (
             <button
               key={o.role}
               type="button"
@@ -44,7 +55,7 @@ export const ProRoleSwitcher: React.FC<Props> = ({ value, onChange }) => {
         aria-expanded={open}
         className="min-h-[44px] px-4 rounded-full bg-[#0F141F] text-[#D4AF37] border border-[#D4AF37] text-xs font-black flex items-center gap-2 shadow-lg"
       >
-        <Eye className="w-4 h-4" /> Vue : {current}
+        <Eye className="w-4 h-4" /> {lang === 'en' ? `View: ${current}` : `Vue : ${current}`}
       </button>
     </div>
   );

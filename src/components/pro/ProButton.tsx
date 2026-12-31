@@ -1,5 +1,6 @@
 import React from 'react';
 import { Trash2 } from 'lucide-react';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 type ProButtonVariant = 'primary' | 'secondary' | 'danger' | 'dangerOutline' | 'ghost';
 
@@ -54,10 +55,11 @@ export const ProButton: React.FC<ProButtonProps> = ({
 };
 
 export const ProTrashButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({ className = '', ...props }) => {
+  const { t } = useProLanguage();
   return (
     <button
       className={`w-11 h-11 min-h-[44px] rounded-2xl bg-[#C62828] dark:bg-[#D32F2F] text-white flex items-center justify-center hover:bg-[#B71C1C] dark:hover:bg-[#E53935] active:scale-95 transition-all cursor-pointer ${className}`}
-      aria-label="Supprimer"
+      aria-label={t('Supprimer', 'Delete')}
       {...props}
     >
       <Trash2 className="w-5 h-5" />

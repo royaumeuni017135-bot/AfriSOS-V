@@ -18,6 +18,22 @@ Le réglage FR/EN est maintenant **un seul réglage commun** à tout `/espace-pr
 
 **Ce qui reste en français** : le contenu propre à l'espace **Prestataire/Partenaire** (`PartnerSpaceView.tsx`, ~1350 lignes, fichier séparé) n'a pas encore été traduit — seule son ouverture/fermeture passe par le réglage commun, pas son contenu interne. Comme pour les onglets profonds de l'Espace Entreprise déjà listés plus bas, l'infrastructure (`useProLanguage()`) est prête pour l'étendre.
 
+## Mise à jour 2 : le Fondateur demande une traduction complète, mot à mot
+
+Demande explicite : traduire « tout, jusqu'au mot le plus insignifiant », sans traducteur automatique (aucun service payant n'est autorisé par la mission), donc traduction manuelle fichier par fichier.
+
+**État réel à ce stade (honnête, pas de fausse promesse de complétude)** — petits composants traduits intégralement :
+- `ProButton.tsx` (bouton supprimer)
+- `ProRoleSwitcher.tsx` (outil de simulation de rôle, visible Fondateur/mode test uniquement)
+- `ProStats.tsx` (4 tuiles : Membres, Véhicules, Flottes, Zone)
+- `ProTeamMessage.tsx` (message à l'équipe)
+- `ProMonthlyReport.tsx` (rapport mensuel + export CSV)
+- `ProDashboardSkeleton.tsx` : vérifié, aucun texte (uniquement des blocs de chargement visuels) — rien à traduire.
+
+**Pas encore traduits** (texte encore en français uniquement) : `ProHeader.tsx`, `ProTestModeBar.tsx`, `ProSubscriptionCard.tsx`, `ProInvoices.tsx`, `ProTeam.tsx`, `ProFleet.tsx`, `ProMapTab.tsx`, `ProAlertsTab.tsx`, `ProSettings.tsx`, `ProModals.tsx`, `ProVerificationModal.tsx`, `PartnerSpaceView.tsx`. Au total il reste environ 4700 lignes à traiter sur ces fichiers (sur ~5500 lignes de code Pro au total).
+
+Le travail n'est donc **pas terminé** à ce stade. L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place, validée, et le même procédé peut être répété sur chacun de ces fichiers lors d'une prochaine session pour achever la traduction complète demandée.
+
 ## Ce qui a été fait
 
 ### 1. Réglage de langue dédié (nouveau, isolé)
