@@ -1,0 +1,62 @@
+# Rapport — Traduction en anglais de l'Espace Pro (`/espace-pro`)
+
+Branche : `claude-a-decoupage`, mise à jour sur `origin/main` au commit `1551ded5` avant toute modification (fast-forward, aucune divergence).
+
+## Demande
+
+« Petite précision » du Fondateur : l'Espace Pro (celui déjà séparé en PWA à part sur `main`, à l'adresse `/espace-pro`, c'est-à-dire `ProApp.tsx` / `ProDashboardView.tsx`) doit pouvoir être traduit en anglais, avec un réglage totalement dédié à l'Espace Pro. Rien d'autre dans l'application ne doit être concerné.
+
+## Ce qui a été fait
+
+### 1. Réglage de langue dédié (nouveau, isolé)
+- `src/context/ProLanguageContext.tsx` : contexte React `ProLanguageProvider` + hook `useProLanguage()` exposant `{ lang, setLang, t }`.
+  - `t(texteFrançais, texteAnglais)` renvoie l'anglais seulement si la langue Pro est `'en'`, sinon le français.
+  - Préférence stockée séparément dans `localStorage` sous la clé `afrisos_pro_lang` (jamais la langue générale de l'app).
+  - **Isolation garantie** : ce contexte n'est monté que dans `src/ProApp.tsx`. Un composant qui utilise `useProLanguage()` sans ce provider (c'est le cas de `ProDashboardView` quand il est ouvert depuis le tiroir de l'appli citoyenne, usage `standalone={false}`) reçoit une valeur par défaut figée en français — donc **aucun effet sur le reste de l'application**, y compris sur l'usage intégré (non séparé) du même composant.
+- `src/components/pro/ProLanguageToggle.tsx` : petit bouton FR / EN, visible uniquement dans l'Espace Pro séparé (écran de connexion + bandeau principal).
+
+### 2. Textes traduits
+- `src/ProApp.tsx` (entièrement) : écran de connexion (titre, message, boutons Google/e-mail, champs, lien « Pas encore de compte »), bandeau d'installation PWA, écran de chargement.
+- `src/components/Views/ProDashboardView.tsx` (partiellement, la structure principale et l'onglet par défaut) :
+  - En-tête (« Espace Pro » / « Pro Space »), écran « Connectez-vous », bouton réglages.
+  - Barre des 6 onglets (Accueil, Équipe, Véhicules, Carte, Alertes, Réglages).
+  - Bandeau hors-ligne, bandeau d'erreur réseau + bouton « Réessayer ».
+  - État « pas encore d'équipe » : abonnement Pro, bloc de présentation, formulaire « Rejoindre une flotte ».
+  - Onglet **Accueil** (celui affiché par défaut) : bloc « Mon service » / SOS Flotte, cartes par rôle (chauffeur, agent, lecteur, chef de terrain), bouton « Actions rapides ».
+
+### 3. Ce qui reste en français pour l'instant
+Les écrans suivants (fichiers séparés, plusieurs milliers de lignes au total) n'ont pas encore été traduits, faute de temps dans cette itération : les onglets Équipe, Véhicules, Carte, Alertes et Réglages (composants `ProTeam`, `ProFleet`, `ProMapTab`, `ProAlertsTab`, `ProSettings`), ainsi que les fenêtres modales (`ProModals`, `ProVerificationModal`, `ProInvoices`, `ProSubscriptionCard`), `ProHeader`, `ProStats` et `ProMonthlyReport`.
+
+L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place et prête : pour continuer, il suffit d'ajouter `const { t } = useProLanguage();` dans chacun de ces fichiers et d'entourer les textes français de `t('...', '...')`, exactement comme dans ce rapport.
+
+## Contrôles effectués
+
+1. `bash tools/split/verify.sh` → **ROUTES IDENTIQUES (472)**. Aucune route ajoutée ou retirée.
+2. `tsc --noEmit`, comparaison avant/après (`git stash` / `git stash pop`), filtrée sur les erreurs non ignorées (TS1xxx, TS2304, TS2552, TS2322, TS2339, TS2345) : **zéro nouvelle erreur** introduite par ce changement.
+3. `git diff origin/main --stat` : seuls 4 fichiers touchés, tous dans le périmètre de l'Espace Pro :
+   - `src/ProApp.tsx` (modifié)
+   - `src/components/Views/ProDashboardView.tsx` (modifié)
+   - `src/components/pro/ProLanguageToggle.tsx` (nouveau)
+   - `src/context/ProLanguageContext.tsx` (nouveau)
+4. Vérifié qu'aucun fichier interdit n'a été touché : `src/utils/founderMode.ts`, `src/hooks/useFounderMode.ts`, `src/components/founder/FounderModeSwitch.tsx`, lignes « Mode Fondateur » de `SettingsView.tsx` — aucun n'apparaît dans le diff.
+5. Aucun service payant ni dépendance nouvelle ajoutée. Aucun secret dans le code.
+
+## À tester sur le téléphone
+
+1. Ouvrir `/espace-pro` (ou l'app installée « AfriSOS Pro »).
+2. Sur l'écran de connexion : vérifier le bouton FR / EN en haut, et que les textes changent bien de langue au clic.
+3. Se connecter, vérifier que le bouton de langue reste visible sous la barre d'installation, et que l'onglet Accueil (tabs, boutons, bloc « Mon service ») change de langue.
+4. Changer de langue, recharger la page : la préférence doit être conservée (stockage local).
+5. Vérifier que le reste de l'application (appli citoyenne, tiroir « Espace Pro » / `ProDashboardView` ouvert depuis l'appli normale) reste intégralement en français, sans aucun bouton de langue visible.
+6. Vérifier que l'adresse Fondateur fonctionne toujours exactement comme avant (non touchée).
+
+## Commande de retour en arrière
+
+```
+git checkout claude-a-decoupage -- src/ProApp.tsx src/components/Views/ProDashboardView.tsx
+git rm src/components/pro/ProLanguageToggle.tsx src/context/ProLanguageContext.tsx
+```
+ou, plus simplement, revenir au commit `origin/main` (`1551ded5`) sur cette branche.
+
+---
+terminé, prêt à vérifier

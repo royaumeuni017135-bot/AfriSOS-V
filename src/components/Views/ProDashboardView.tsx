@@ -20,6 +20,7 @@ import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { ProTeamMessage } from '../pro/ProTeamMessage';
 import { sectorChoices, getSectorVocab } from '../../shared/businessSectors';
 import { ProSimulationService, ProSimulationState } from '../../utils/proSimulation';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 import { 
   BusinessAccount, Fleet, Vehicle, BusinessMember, 
@@ -98,6 +99,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   onOpenTripProtection
 }) => {
   const { firebaseUser, user } = useAuth();
+  const { t, lang } = useProLanguage();
   const proTextScale = useProTextScale();
   const { planId: realPlanId, userPlan: realUserPlan, isFounder, clearSimulatedPlan } = useEffectivePlan();
   const { isModuleActive, isSuperFounder: isRegistrySuperFounder } = useModuleRegistry();
@@ -500,21 +502,21 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   if (!firebaseUser && !simData) {
     return (
       <div className="w-full max-w-xl mx-auto pb-36 space-y-4 animate-in fade-in duration-200">
-        <PageHeader title="Espace Pro" subtitle="Équipe, flotte & sécurité professionnelle" icon={Building2} onBack={onBack} />
+        <PageHeader title={t('Espace Pro', 'Pro Space')} subtitle={t('Équipe, flotte & sécurité professionnelle', 'Team, fleet & professional security')} icon={Building2} onBack={onBack} />
         <div className="p-8 text-center rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 shadow-xs space-y-4">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-[#D4AF37]/15 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/30">
             <Lock className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-serif font-black text-[#171513] dark:text-white">Connectez-vous</h2>
+          <h2 className="text-xl font-serif font-black text-[#171513] dark:text-white">{t('Connectez-vous', 'Sign in')}</h2>
           <p className="text-sm text-[#57524D] dark:text-[#CBD5E1]">
-            Connectez-vous pour créer votre équipe, gérer vos véhicules et accéder aux statistiques professionnelles.
+            {t('Connectez-vous pour créer votre équipe, gérer vos véhicules et accéder aux statistiques professionnelles.', 'Sign in to create your team, manage your vehicles and access professional statistics.')}
           </p>
           <ProButton
             onClick={() => window.dispatchEvent(new CustomEvent('afrisos_open_auth'))}
             variant="primary"
             className="w-full h-12"
           >
-            Se connecter / Créer un compte
+            {t('Se connecter / Créer un compte', 'Sign in / Create an account')}
           </ProButton>
         </div>
       </div>
@@ -532,8 +534,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
       {/* (a) En-tête commun PageHeader : titre en or + petit bouton retour flèche seule */}
       <div className="contents">
         <PageHeader
-          title="Espace Pro"
-          subtitle="Équipe, flotte & sécurité professionnelle"
+          title={t('Espace Pro', 'Pro Space')}
+          subtitle={t('Équipe, flotte & sécurité professionnelle', 'Team, fleet & professional security')}
           icon={Building2}
           onBack={onBack}
           className="!mb-2"
@@ -542,8 +544,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               <button
                 onClick={() => setActiveTab('reglages')}
                 className="relative before:absolute before:-inset-[7px] before:content-[''] w-[30px] h-[30px] rounded-[10px] bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 flex items-center justify-center text-[#57524D] dark:text-[#CBD5E1] hover:text-[#D4AF37] transition-all shrink-0 cursor-pointer"
-                aria-label="Paramètres de l'équipe"
-                title="Paramètres de l'équipe"
+                aria-label={t("Paramètres de l'équipe", 'Team settings')}
+                title={t("Paramètres de l'équipe", 'Team settings')}
               >
                 <Settings className="w-[14px] h-[14px]" />
               </button>
@@ -605,7 +607,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
       {isOffline && !simData && (
         <div className="p-3 rounded-2xl bg-amber-100 dark:bg-amber-950/60 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs font-bold flex items-center gap-2">
           <WifiOff className="w-4 h-4 shrink-0" />
-          <span>Données locales (Mode hors-ligne)</span>
+          <span>{t('Données locales (Mode hors-ligne)', 'Local data (Offline mode)')}</span>
         </div>
       )}
 
@@ -616,11 +618,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
-          <button 
-            onClick={loadProData} 
+          <button
+            onClick={loadProData}
             className="min-h-[44px] px-3 bg-white text-[#C62828] rounded-xl font-black text-xs shrink-0 cursor-pointer"
           >
-            Réessayer
+            {t('Réessayer', 'Retry')}
           </button>
         </div>
       )}
@@ -674,21 +676,21 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           >
             <div>
               <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#57524D] dark:text-[#CBD5E1] block">
-                Mon abonnement Pro
+                {t('Mon abonnement Pro', 'My Pro subscription')}
               </span>
               <p className="text-sm font-serif font-black text-[#171513] dark:text-white">
                 {realPlanId === 'FREE'
-                  ? 'Aucun abonnement payant actif (Découverte gratuit)'
-                  : `Vous êtes ${PLAN_DISPLAY_NAMES[realPlanId] || realPlanId}`}
+                  ? t('Aucun abonnement payant actif (Découverte gratuit)', 'No active paid subscription (Free Discovery)')
+                  : t(`Vous êtes ${PLAN_DISPLAY_NAMES[realPlanId] || realPlanId}`, `You are ${PLAN_DISPLAY_NAMES[realPlanId] || realPlanId}`)}
               </p>
               {realPlanId !== 'FREE' && realUserPlan.expiresAt && (
                 <p className="text-xs text-[#8A6A12] dark:text-[#D4AF37] font-mono">
-                  Actif jusqu'au {new Date(realUserPlan.expiresAt).toLocaleDateString('fr-FR')}
+                  {t("Actif jusqu'au", 'Active until')} {new Date(realUserPlan.expiresAt).toLocaleDateString(lang === 'en' ? 'en-GB' : 'fr-FR')}
                 </p>
               )}
             </div>
             <ProButton variant="secondary" onClick={onOpenPlans} className="min-h-[40px] text-xs px-3.5">
-              <span>{realPlanId === 'FREE' ? 'Souscrire' : 'Gérer mon forfait'}</span>
+              <span>{realPlanId === 'FREE' ? t('Souscrire', 'Subscribe') : t('Gérer mon forfait', 'Manage my plan')}</span>
             </ProButton>
           </div>
 
@@ -698,13 +700,13 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             </div>
             <div className="space-y-1.5">
               <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40 uppercase">
-                Poste de Commandement Flotte
+                {t('Poste de Commandement Flotte', 'Fleet Command Post')}
               </span>
               <h2 className="text-base font-serif font-black text-white">
-                Mon équipe & flotte professionnelle
+                {t('Mon équipe & flotte professionnelle', 'My team & professional fleet')}
               </h2>
               <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] leading-relaxed">
-                Taxis, écoles, sociétés de gardiennage, coursiers et livraison : centralisez la sécurité de vos agents et véhicules dans un espace dédié.
+                {t('Taxis, écoles, sociétés de gardiennage, coursiers et livraison : centralisez la sécurité de vos agents et véhicules dans un espace dédié.', 'Taxis, schools, security companies, couriers and delivery: centralize the safety of your agents and vehicles in one dedicated space.')}
               </p>
             </div>
             <ProButton
@@ -713,7 +715,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               leftIcon={<Plus className="w-5 h-5" />}
               className="w-full min-h-[44px]"
             >
-              <span>Créer mon équipe (gratuit)</span>
+              <span>{t('Créer mon équipe (gratuit)', 'Create my team (free)')}</span>
             </ProButton>
 
             {isTestMode && simState === 1 && (
@@ -737,10 +739,10 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           >
             <div className="flex items-center gap-2 text-[#8A6A12] dark:text-[#D4AF37]">
               <KeyRound className="w-4 h-4" />
-              <h3 className="text-xs font-bold uppercase">Rejoindre une flotte existante</h3>
+              <h3 className="text-xs font-bold uppercase">{t('Rejoindre une flotte existante', 'Join an existing fleet')}</h3>
             </div>
             <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
-              Votre patron ou chef de terrain vous a remis un code d'équipe (ex: <span className="font-mono font-bold">AFS-PRO-XXXX</span>) ? Entrez-le ci-dessous.
+              {t("Votre patron ou chef de terrain vous a remis un code d'équipe (ex:", 'Has your manager or field lead given you a team code (e.g.')} <span className="font-mono font-bold">AFS-PRO-XXXX</span>{t(') ? Entrez-le ci-dessous.', ')? Enter it below.')}
             </p>
             <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] border-l-2 border-[#D4AF37]/50 pl-2" data-testid="pro-join-gps-info">
               {GPS_CONSENT_JOIN_INFO}
@@ -750,14 +752,14 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 type="text"
                 value={joinName}
                 onChange={(e) => setJoinName(e.target.value)}
-                placeholder="Votre nom (ex: Kouassi Chauffeur)"
+                placeholder={t('Votre nom (ex: Kouassi Chauffeur)', 'Your name (e.g. Kouassi Driver)')}
                 className="min-h-[44px] px-3.5 rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 text-xs outline-none focus:border-[#D4AF37]"
               />
               <input
                 type="text"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                placeholder="Code équipe (AFS-PRO-...)"
+                placeholder={t('Code équipe (AFS-PRO-...)', 'Team code (AFS-PRO-...)')}
                 className="min-h-[44px] px-3.5 rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 text-xs font-mono uppercase outline-none focus:border-[#D4AF37]"
                 data-testid="pro-join-code-input"
               />
@@ -770,7 +772,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               className="w-full min-h-[44px]"
               data-testid="pro-join-team-btn"
             >
-              <span>Rejoindre l'équipe</span>
+              <span>{t("Rejoindre l'équipe", 'Join the team')}</span>
             </ProButton>
           </form>
         </div>
@@ -783,17 +785,17 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               ? 'fixed bottom-0 inset-x-0 z-40 flex gap-1 p-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] bg-white dark:bg-[#0F141F] border-t border-[#D4AF37]/60 md:sticky md:top-4 md:bottom-auto md:inset-x-auto md:flex-col md:rounded-2xl md:border md:pb-1.5'
               : 'p-1.5 rounded-2xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/60 grid grid-cols-3 sm:grid-cols-6 gap-1'}
             role="tablist"
-            aria-label="Navigation Espace Flotte Pro"
+            aria-label={t('Navigation Espace Flotte Pro', 'Pro Fleet Space navigation')}
             data-testid="pro-workspace-tabs"
           >
             {(
               [
-                { id: 'accueil', label: 'Accueil', icon: Home },
-                { id: 'equipe', label: 'Équipe', icon: Users, badge: members.length },
-                { id: 'vehicules', label: getSectorVocab(businessAccount?.sector).limitsLabel || 'Véhicules', icon: Car, badge: vehicles.length },
-                { id: 'carte', label: 'Carte', icon: MapPin, badge: onDutyCount },
-                { id: 'alertes', label: 'Alertes', icon: ShieldAlert, badge: openAlertsCount },
-                { id: 'reglages', label: 'Réglages', icon: Settings }
+                { id: 'accueil', label: t('Accueil', 'Home'), icon: Home },
+                { id: 'equipe', label: t('Équipe', 'Team'), icon: Users, badge: members.length },
+                { id: 'vehicules', label: (lang === 'en' ? null : getSectorVocab(businessAccount?.sector).limitsLabel) || t('Véhicules', 'Vehicles'), icon: Car, badge: vehicles.length },
+                { id: 'carte', label: t('Carte', 'Map'), icon: MapPin, badge: onDutyCount },
+                { id: 'alertes', label: t('Alertes', 'Alerts'), icon: ShieldAlert, badge: openAlertsCount },
+                { id: 'reglages', label: t('Réglages', 'Settings'), icon: Settings }
               ] as const
             ).filter((tab) => {
               if (isChauffeur) return tab.id !== 'equipe';
@@ -890,17 +892,17 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     />
                     <div>
                       <p className="text-xs font-bold text-white">
-                        Mon service :{' '}
+                        {t('Mon service', 'My duty')} :{' '}
                         <span className={isOnDuty ? 'text-emerald-400' : 'text-gray-400'}>
-                          {isOnDuty ? 'EN SERVICE' : 'HORS SERVICE'}
+                          {isOnDuty ? t('EN SERVICE', 'ON DUTY') : t('HORS SERVICE', 'OFF DUTY')}
                         </span>
                       </p>
                       <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
-                        {onDutyCount} agent(s) en service • {openAlertsCount} alerte(s) ouverte(s)
+                        {t(`${onDutyCount} agent(s) en service • ${openAlertsCount} alerte(s) ouverte(s)`, `${onDutyCount} agent(s) on duty • ${openAlertsCount} open alert(s)`)}
                       </p>
                       {myGpsConsent && !simData && (
                         <button type="button" onClick={() => handleGpsConsent(false)} data-testid="gps-consent-withdraw" className="min-h-[44px] text-xs underline text-gray-300">
-                          Retirer mon accord GPS
+                          {t('Retirer mon accord GPS', 'Withdraw my GPS consent')}
                         </button>
                       )}
                     </div>
@@ -915,7 +917,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                       className="min-h-[40px] text-xs px-3"
                       data-testid="pro-home-duty-toggle-btn"
                     >
-                      <span>{isOnDuty ? 'Passer Hors service' : 'Prendre mon service'}</span>
+                      <span>{isOnDuty ? t('Passer Hors service', 'Go off duty') : t('Prendre mon service', 'Go on duty')}</span>
                     </ProButton>)}
                     {!isReadOnly && (<ProButton
                       variant="danger"
@@ -924,7 +926,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                       className="min-h-[40px] text-xs px-3"
                       data-testid="pro-home-sos-btn"
                     >
-                      <span>SOS Flotte</span>
+                      <span>{t('SOS Flotte', 'Fleet SOS')}</span>
                     </ProButton>)}
                   </div>
                 </div>
@@ -943,14 +945,14 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               {/* Chauffeur indépendant : ses outils */}
               {isChauffeur && (
                 <div className="p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 space-y-3" data-testid="chauffeur-home-card">
-                  <p className="text-sm font-bold text-[#171513] dark:text-white">Mon espace chauffeur</p>
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">{t('Mon espace chauffeur', 'My driver space')}</p>
                   <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
-                    {vehicles.length > 0 ? `${vehicles.length} véhicule(s) enregistré(s).` : 'Ajoutez votre véhicule dans l’onglet Véhicules.'}
+                    {vehicles.length > 0 ? t(`${vehicles.length} véhicule(s) enregistré(s).`, `${vehicles.length} vehicle(s) registered.`) : t('Ajoutez votre véhicule dans l’onglet Véhicules.', 'Add your vehicle in the Vehicles tab.')}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => setActiveTab('alertes')} className="min-h-[44px] rounded-2xl bg-red-600 text-white text-xs font-black" data-testid="chauffeur-sos">SOS en un geste</button>
+                    <button type="button" onClick={() => setActiveTab('alertes')} className="min-h-[44px] rounded-2xl bg-red-600 text-white text-xs font-black" data-testid="chauffeur-sos">{t('SOS en un geste', 'One-tap SOS')}</button>
                     {onOpenTripProtection && (
-                      <button type="button" onClick={onOpenTripProtection} className="min-h-[44px] rounded-2xl border border-[#D4AF37] text-[#171513] dark:text-white text-xs font-black" data-testid="chauffeur-trip">Trajet protégé</button>
+                      <button type="button" onClick={onOpenTripProtection} className="min-h-[44px] rounded-2xl border border-[#D4AF37] text-[#171513] dark:text-white text-xs font-black" data-testid="chauffeur-trip">{t('Trajet protégé', 'Protected trip')}</button>
                     )}
                   </div>
                 </div>
@@ -959,12 +961,12 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               {/* Agent : sa fiche du jour */}
               {myRole === 'MEMBER' && (
                 <div className="p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 space-y-1" data-testid="agent-home-card">
-                  <p className="text-sm font-bold text-[#171513] dark:text-white">Ma journée</p>
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">{t('Ma journée', 'My day')}</p>
                   <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
-                    {myMemberRecord?.assignedVehicleName ? `Mon véhicule : ${myMemberRecord.assignedVehicleName}` : "Aucun véhicule ne vous est attribué."}
+                    {myMemberRecord?.assignedVehicleName ? t(`Mon véhicule : ${myMemberRecord.assignedVehicleName}`, `My vehicle: ${myMemberRecord.assignedVehicleName}`) : t('Aucun véhicule ne vous est attribué.', 'No vehicle is assigned to you.')}
                   </p>
                   <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
-                    {myGpsConsent ? 'Position partagée seulement quand je suis en service.' : 'Position non partagée (accord GPS non donné).'}
+                    {myGpsConsent ? t('Position partagée seulement quand je suis en service.', 'Location shared only while on duty.') : t('Position non partagée (accord GPS non donné).', 'Location not shared (GPS consent not given).')}
                   </p>
                 </div>
               )}
@@ -972,7 +974,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               {/* Lecteur : bandeau lecture seule */}
               {myRole === 'LECTEUR' && (
                 <div className="p-3 rounded-2xl bg-gray-100 dark:bg-[#121620] text-xs text-[#171513] dark:text-white" data-testid="reader-home-note">
-                  Vous consultez cet espace en lecture seule.
+                  {t('Vous consultez cet espace en lecture seule.', 'You are viewing this space in read-only mode.')}
                 </div>
               )}
 
@@ -980,8 +982,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               {myRole === 'FIELD_ORGANIZER' && (
                 <button type="button" onClick={() => setActiveTab('carte')} data-testid="field-home-card"
                   className="w-full text-left p-4 rounded-3xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/40 min-h-[44px]">
-                  <p className="text-sm font-bold text-[#171513] dark:text-white">Terrain maintenant</p>
-                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">{onDutyCount} agent(s) en service • {openAlertsCount} alerte(s) ouverte(s). Ouvrir la carte.</p>
+                  <p className="text-sm font-bold text-[#171513] dark:text-white">{t('Terrain maintenant', 'Field now')}</p>
+                  <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">{t(`${onDutyCount} agent(s) en service • ${openAlertsCount} alerte(s) ouverte(s). Ouvrir la carte.`, `${onDutyCount} agent(s) on duty • ${openAlertsCount} open alert(s). Open the map.`)}</p>
                 </button>
               )}
 
@@ -999,7 +1001,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
               {/* Actions rapides en grille 2x2 (propriétaire et administrateur) */}
               {!isChauffeur && (myRole === 'OWNER' || myRole === 'ADMIN') && (<div className="space-y-2">
-                <h4 className="text-sm font-bold text-[#171513] dark:text-white px-1">Actions rapides</h4>
+                <h4 className="text-sm font-bold text-[#171513] dark:text-white px-1">{t('Actions rapides', 'Quick actions')}</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <ProButton
                     variant="secondary"
@@ -1010,7 +1012,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     leftIcon={<UserPlus className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />}
                     className="justify-start text-xs py-3.5 h-auto min-h-[44px]"
                   >
-                    <span>Ajouter un membre</span>
+                    <span>{t('Ajouter un membre', 'Add a member')}</span>
                   </ProButton>
 
                   <ProButton
@@ -1031,7 +1033,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     leftIcon={<Mail className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />}
                     className="justify-start text-xs py-3.5 h-auto min-h-[44px]"
                   >
-                    <span>Inviter</span>
+                    <span>{t('Inviter', 'Invite')}</span>
                   </ProButton>
 
                   <ProButton
@@ -1046,7 +1048,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                     leftIcon={<Download className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />}
                     className="justify-start text-xs py-3.5 h-auto min-h-[44px]"
                   >
-                    <span>Exporter (CSV)</span>
+                    <span>{t('Exporter (CSV)', 'Export (CSV)')}</span>
                   </ProButton>
                 </div>
               </div>)}
