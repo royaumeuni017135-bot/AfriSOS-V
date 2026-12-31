@@ -1,6 +1,7 @@
-import {StrictMode} from 'react';
+import {StrictMode, Suspense, lazy} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+const ProApp = lazy(() => import('./ProApp.tsx'));
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { purgeLocalTestItems } from './utils/storageCleanup.ts';
 import './index.css';
@@ -37,10 +38,13 @@ window.addEventListener('unhandledrejection', (event) => {
   }
 });
 
+// Espace Pro : entrée légère à part (adresse /espace-pro), sans charger le reste de l'application
+const isProPage = /^\/espace-pro(\/|$)/i.test(window.location.pathname);
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      {isProPage ? <Suspense fallback={null}><ProApp /></Suspense> : <App />}
     </ErrorBoundary>
   </StrictMode>,
 );
