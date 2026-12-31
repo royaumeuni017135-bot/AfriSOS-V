@@ -7,11 +7,11 @@ import { activateFounderMode, founderModeExpiresAt } from '../../utils/founderMo
 
 /**
  * « Prolonger le mode Fondateur » : visible seulement pour le vrai Fondateur, quand le mode est actif.
- * On choisit la durée à AJOUTER, puis on redonne le code Fondateur. Le total ne dépasse jamais 48 h à partir de maintenant.
+ * On choisit la durée à AJOUTER, puis on redonne le code Fondateur. Le total ne dépasse jamais 168 h (7 jours) à partir de maintenant.
  * N'utilise que les fonctions existantes de founderMode.ts (aucune modification de ce fichier).
  */
-const CHOICES = [1, 3, 6, 12, 24];
-const MAX_TOTAL_H = 48;
+const CHOICES = [1, 3, 6, 12, 24, 48, 72, 120];
+const MAX_TOTAL_H = 168;
 
 const fmtEnd = (ms: number) =>
   new Date(ms).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -122,7 +122,7 @@ export const FounderModeExtend: React.FC = () => {
               <input
                 inputMode="numeric"
                 value={custom}
-                onChange={(e) => setCustom(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
+                onChange={(e) => setCustom(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
                 placeholder="heures"
                 className="w-24 min-h-[44px] px-3 rounded-xl bg-black light:bg-white border border-[#D4AF37]/50 text-center text-base text-gray-100 light:text-[#171513]"
               />

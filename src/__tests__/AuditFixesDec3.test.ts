@@ -2425,10 +2425,10 @@ describe('Mode discret : explication en 3 étapes simples', () => {
 });
 
 describe('Prolonger le mode Fondateur : durée choisie + code redemandé', () => {
-  it('demande le code, plafonne à 48 h et n’agit que pour le vrai Fondateur actif', () => {
+  it('demande le code, plafonne à 168 h (7 jours) et n’agit que pour le vrai Fondateur actif', () => {
     const f = read('src/components/founder/FounderModeExtend.tsx');
     expect(f).toContain('verifyFounderPasscode(code)');
-    expect(f).toContain('MAX_TOTAL_H = 48');
+    expect(f).toContain('MAX_TOTAL_H = 168');
     expect(f).toContain('if (!isRealFounder || !active || !hasCode) return null;');
     expect(f).toContain('activateFounderMode(Date.now()');
     expect(read('src/components/Views/SettingsView.tsx')).toContain('<FounderModeExtend />');
