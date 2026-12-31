@@ -158,6 +158,15 @@ const ProShell: React.FC = () => {
             <PartnerSpaceView onBack={() => setSpace(null)} onOpenWallet={goHome} />
           </div>
         )}
+        {space !== null && (
+          <div className="max-w-xl mx-auto mt-6 pb-40 md:pb-8" data-testid="pro-offers-footer">
+            <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 space-y-2 text-[#171513] dark:text-white">
+              <h3 className="text-sm font-black">Plus de fonctions ? Découvrez les offres</h3>
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">L'offre gratuite reste disponible. Les offres payantes ajoutent plus de capacité et de fonctions.</p>
+              <button type="button" data-testid="pro-offers-footer-btn" onClick={() => setPlansOpen(true)} className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-[#171513] text-sm font-black cursor-pointer">Voir les offres</button>
+            </div>
+          </div>
+        )}
         <MonetizationDrawer isOpen={plansOpen} onOpenFamily={goHome} onClose={() => setPlansOpen(false)} />
       </div>
     </div>
