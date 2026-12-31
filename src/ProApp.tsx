@@ -15,6 +15,8 @@ import { getStoredTheme, getStoredIncidents } from './utils/storage';
 import { IncidentRepository, isMockIncident } from './repositories/IncidentRepository';
 import { isIncidentExpired } from './services/IncidentExpirationService';
 import type { Incident } from './types';
+import { ProLanguageProvider, useProLanguage } from './context/ProLanguageContext';
+import { ProLanguageToggle } from './components/pro/ProLanguageToggle';
 
 /**
  * Espace Pro séparé (PWA installable), sur le modèle de l'adresse Fondateur.
@@ -35,27 +37,29 @@ const writeSpace = (v: ProSpace | null) => {
 };
 
 /** Choix de l'espace : Entreprise (équipe, flotte) ou Prestataire / Partenaire (interventions individuelles). */
-const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) => (
+const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) => {
+  const { t } = useProLanguage();
+  return (
   <div className="max-w-md mx-auto pt-6 space-y-4 text-[#171513] dark:text-white" data-testid="pro-space-chooser">
     <h1 className="text-xl font-serif font-black text-center">AfriSOS Pro</h1>
-    <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">Choisissez votre espace. Le « ? » explique la différence.</p>
+    <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">{t('Choisissez votre espace. Le « ? » explique la différence.', 'Choose your space. The “?” explains the difference.')}</p>
     {([
-      { id: 'entreprise' as const, icon: Building2, title: 'Entreprise', desc: 'Équipe, véhicules, carte et alertes de votre flotte.',
+      { id: 'entreprise' as const, icon: Building2, title: t('Entreprise', 'Business'), desc: t('Équipe, véhicules, carte et alertes de votre flotte.', 'Team, vehicles, map and alerts for your fleet.'),
         help: (
           <>
-            <p><strong>Choisissez Entreprise si vous dirigez une société ou une organisation avec une équipe.</strong></p>
-            <p>Vous suivez vos agents et vos véhicules sur la carte, vous recevez les alertes de votre équipe et les signalements citoyens près de vous.</p>
-            <p>Exemples : société de transport, taxis ou VTC, société de sécurité, livraison.</p>
-            <p>Ce n'est pas pour une personne seule qui rend service à des clients : dans ce cas, choisissez Prestataire.</p>
+            <p><strong>{t('Choisissez Entreprise si vous dirigez une société ou une organisation avec une équipe.', 'Choose Business if you run a company or organisation with a team.')}</strong></p>
+            <p>{t("Vous suivez vos agents et vos véhicules sur la carte, vous recevez les alertes de votre équipe et les signalements citoyens près de vous.", 'You follow your agents and vehicles on the map and receive your team’s alerts and nearby citizen reports.')}</p>
+            <p>{t('Exemples : société de transport, taxis ou VTC, société de sécurité, livraison.', 'Examples: transport company, taxis or ride-hailing, security company, delivery.')}</p>
+            <p>{t("Ce n'est pas pour une personne seule qui rend service à des clients : dans ce cas, choisissez Prestataire.", 'This is not for a single person serving customers: in that case, choose Provider.')}</p>
           </>
         ) },
-      { id: 'prestataire' as const, icon: Wrench, title: 'Prestataire / Partenaire', desc: 'Vos demandes, interventions, profil et abonnement.',
+      { id: 'prestataire' as const, icon: Wrench, title: t('Prestataire / Partenaire', 'Provider / Partner'), desc: t('Vos demandes, interventions, profil et abonnement.', 'Your requests, jobs, profile and subscription.'),
         help: (
           <>
-            <p><strong>Choisissez Prestataire si vous rendez des services aux clients d'AfriSOS.</strong></p>
-            <p>Les clients vous trouvent dans l'application AfriSOS. Ici, vous gérez votre candidature, vos demandes, vos interventions, votre profil et votre abonnement.</p>
-            <p>Exemples : dépanneur, mécanicien, remorquage, chauffeur, serrurier, médical, pharmacie.</p>
-            <p>Si vous gérez une équipe et une flotte de véhicules, choisissez plutôt Entreprise.</p>
+            <p><strong>{t("Choisissez Prestataire si vous rendez des services aux clients d'AfriSOS.", 'Choose Provider if you offer services to AfriSOS customers.')}</strong></p>
+            <p>{t("Les clients vous trouvent dans l'application AfriSOS. Ici, vous gérez votre candidature, vos demandes, vos interventions, votre profil et votre abonnement.", 'Customers find you in the AfriSOS app. Here you manage your application, requests, jobs, profile and subscription.')}</p>
+            <p>{t('Exemples : dépanneur, mécanicien, remorquage, chauffeur, serrurier, médical, pharmacie.', 'Examples: breakdown assistance, mechanic, towing, driver, locksmith, medical, pharmacy.')}</p>
+            <p>{t('Si vous gérez une équipe et une flotte de véhicules, choisissez plutôt Entreprise.', 'If you manage a team and a fleet of vehicles, choose Business instead.')}</p>
           </>
         ) }
     ]).map((o) => (
@@ -72,9 +76,10 @@ const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) =
         <InfoBubble variant="icon" title={o.title} long testId={`pro-space-help-${o.id}`}>{o.help}</InfoBubble>
       </div>
     ))}
-    <button type="button" onClick={goHome} className="w-full text-xs font-bold underline text-[#57524D] dark:text-[#CBD5E1] min-h-[44px] cursor-pointer">Ouvrir l'application AfriSOS</button>
+    <button type="button" onClick={goHome} className="w-full text-xs font-bold underline text-[#57524D] dark:text-[#CBD5E1] min-h-[44px] cursor-pointer">{t("Ouvrir l'application AfriSOS", 'Open the AfriSOS app')}</button>
   </div>
-);
+  );
+};
 
 const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="min-h-screen flex items-center justify-center p-4 bg-black">
@@ -85,6 +90,7 @@ const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 const InstallBar: React.FC = () => {
+  const { t } = useProLanguage();
   const [prompt, setPrompt] = useState<any>(() => (window as any).deferredPWAInstallPrompt || null);
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -98,12 +104,12 @@ const InstallBar: React.FC = () => {
     return (
       <button type="button" data-testid="pro-install" onClick={async () => { try { await prompt.prompt(); } catch { /* ignoré */ } (window as any).deferredPWAInstallPrompt = null; setPrompt(null); }}
         className="w-full min-h-[44px] mb-2 rounded-xl border border-[#D4AF37]/50 bg-white dark:bg-[#121620] text-[#171513] dark:text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer">
-        <Download className="w-4 h-4" /> Installer AfriSOS Pro sur ce téléphone
+        <Download className="w-4 h-4" /> {t('Installer AfriSOS Pro sur ce téléphone', 'Install AfriSOS Pro on this phone')}
       </button>
     );
   }
   if (isIos) {
-    return <p className="mb-2 text-xs text-center text-[#57524D] dark:text-[#CBD5E1]">Pour installer : bouton Partager, puis « Sur l'écran d'accueil ».</p>;
+    return <p className="mb-2 text-xs text-center text-[#57524D] dark:text-[#CBD5E1]">{t("Pour installer : bouton Partager, puis « Sur l'écran d'accueil ».", "To install: tap Share, then “Add to Home Screen”.")}</p>;
   }
   return null;
 };
@@ -129,13 +135,14 @@ function useLiveIncidents(uid?: string | null, enabled = true): Incident[] {
 const ProShell: React.FC = () => {
   const { firebaseUser, isGuest, loading, systemConfig } = useAuth();
   const { isSuperFounder } = useModuleRegistry();
+  const { t } = useProLanguage();
   const [plansOpen, setPlansOpen] = useState(false);
   const [space, setSpaceState] = useState<ProSpace | null>(readSpace);
   const setSpace = (v: ProSpace | null) => { writeSpace(v); setSpaceState(v); };
   const liveIncidents = useLiveIncidents(firebaseUser?.uid, Boolean(firebaseUser) && !isGuest);
 
   if (loading) {
-    return <Centered><p className="text-sm font-bold">Chargement…</p></Centered>;
+    return <Centered><p className="text-sm font-bold">{t('Chargement…', 'Loading…')}</p></Centered>;
   }
   // Maintenance : mêmes règles que l'application (seul le Fondateur passe)
   if (isMaintenanceActive(systemConfig, Date.now()) && !isSuperFounder) {
@@ -146,6 +153,7 @@ const ProShell: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#FAF7F0] dark:bg-[#05070B] px-3 pt-3">
       <div className="max-w-5xl mx-auto">
+        <ProLanguageToggle />
         <InstallBar />
         {space === null && <SpaceChooser onPick={setSpace} />}
         {space === 'entreprise' && (
@@ -161,9 +169,9 @@ const ProShell: React.FC = () => {
         {space !== null && (
           <div className="max-w-xl mx-auto mt-6 pb-40 md:pb-8" data-testid="pro-offers-footer">
             <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 space-y-2 text-[#171513] dark:text-white">
-              <h3 className="text-sm font-black">Plus de fonctions ? Découvrez les offres</h3>
-              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">L'offre gratuite reste disponible. Les offres payantes ajoutent plus de capacité et de fonctions.</p>
-              <button type="button" data-testid="pro-offers-footer-btn" onClick={() => setPlansOpen(true)} className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-[#171513] text-sm font-black cursor-pointer">Voir les offres</button>
+              <h3 className="text-sm font-black">{t('Plus de fonctions ? Découvrez les offres', 'Want more features? See the plans')}</h3>
+              <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">{t("L'offre gratuite reste disponible. Les offres payantes ajoutent plus de capacité et de fonctions.", 'The free plan stays available. Paid plans add more capacity and features.')}</p>
+              <button type="button" data-testid="pro-offers-footer-btn" onClick={() => setPlansOpen(true)} className="w-full min-h-[44px] rounded-xl bg-[#D4AF37] text-[#171513] text-sm font-black cursor-pointer">{t('Voir les offres', 'See plans')}</button>
             </div>
           </div>
         )}
@@ -191,10 +199,12 @@ export default function ProApp() {
   }, []);
 
   return (
-    <AuthProvider>
-      <ModuleRegistryProvider>
-        <ProShell />
-      </ModuleRegistryProvider>
-    </AuthProvider>
+    <ProLanguageProvider>
+      <AuthProvider>
+        <ModuleRegistryProvider>
+          <ProShell />
+        </ModuleRegistryProvider>
+      </AuthProvider>
+    </ProLanguageProvider>
   );
 }
