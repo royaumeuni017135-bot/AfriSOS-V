@@ -7,6 +7,7 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isMaintenanceActive } from './utils/maintenance';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { ProDashboardView } from './components/Views/ProDashboardView';
+import { FounderModeSwitch } from './components/founder/FounderModeSwitch';
 import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { ProBackdrop, ProBrandHeader } from './components/pro/ProBrand';
 import { InfoBubble } from './components/ui/InfoBubble';
@@ -44,7 +45,7 @@ const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) =
   return (
   <div className="max-w-md mx-auto pt-6 space-y-4 text-[#171513] dark:text-white" data-testid="pro-space-chooser">
     <ProBrandHeader />
-    <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">{t('Choisissez votre espace. Le « ? » explique la différence.', 'Choose your space. The “?” explains the difference.')}</p>
+    <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">{t('Choisissez votre espace.', 'Choose your space.')}</p>
     {([
       { id: 'entreprise' as const, icon: Building2, title: t('Entreprise', 'Business'), desc: t('Équipe, véhicules, carte et alertes de votre flotte.', 'Team, vehicles, map and alerts for your fleet.'),
         help: (
@@ -177,6 +178,7 @@ const ProShell: React.FC = () => {
             </div>
           </div>
         )}
+        <div className="max-w-xl mx-auto px-2" data-testid="pro-founder-switch"><FounderModeSwitch /></div>
         <div className="flex justify-end px-2 pb-28 md:pb-6 opacity-80" data-testid="pro-real-logo">
           <AfriSOSLogo variant="symbol" size="xs" showTagline={false} />
         </div>
