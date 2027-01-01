@@ -31,10 +31,9 @@ export const ProLanguageToggle: React.FC = () => {
   return (
     <div ref={ref} className="relative flex justify-end mb-2" data-testid="pro-language-toggle">
       <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={(lang === 'en' ? 'Language: ' : 'Langue : ') + lang.toUpperCase()} data-testid="pro-language-button" onClick={() => setOpen((o) => !o)}
-        className="min-h-[36px] px-2.5 rounded-lg bg-white/90 dark:bg-[#121620]/90 border border-[#D4AF37]/50 text-[#171513] dark:text-white flex items-center gap-1.5 text-xs font-black cursor-pointer shadow-sm">
+        className="w-10 h-10 rounded-lg bg-white/90 dark:bg-[#121620]/90 border border-[#D4AF37]/50 text-[#171513] dark:text-white flex flex-col items-center justify-center gap-0 cursor-pointer shadow-sm">
         <Languages className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
-        <span>{lang.toUpperCase()}</span>
-        <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <span className="text-[10px] font-black leading-tight flex items-center">{lang.toUpperCase()}<ChevronDown className={`w-2.5 h-2.5 transition-transform ${open ? 'rotate-180' : ''}`} /></span>
       </button>
       {open && (
         <div role="listbox" className="absolute right-0 top-full mt-1 z-50 w-32 rounded-lg overflow-hidden border border-[#D4AF37]/50 bg-white dark:bg-[#121620] shadow-lg animate-in fade-in duration-150">

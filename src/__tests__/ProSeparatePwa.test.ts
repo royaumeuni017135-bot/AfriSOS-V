@@ -104,6 +104,9 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     expect(l).toContain('data-testid="pro-language-button"');
     expect(l).toContain("aria-haspopup=\"listbox\"");
     expect(l).toContain('justify-end');
+    expect(l).toContain('w-10 h-10');
+    expect(read('src/ProApp.tsx')).not.toContain('explique la différence');
+    expect(read('src/ProApp.tsx')).toContain('<FounderModeSwitch />');
   });
   it('l’adresse et les fichiers Fondateur ne changent pas', () => {
     expect(read('server/routes/seoAndHostRoutes.ts')).toContain('"/The_Throne_Of_Sylvester_Founder"');
