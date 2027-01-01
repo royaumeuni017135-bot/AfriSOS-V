@@ -137,3 +137,16 @@ describe('Devis sur mesure et alertes de danger de l’Espace Pro', () => {
     expect(read('src/components/founder/BusinessCenter.tsx')).toContain('<QuoteRequestsPanel />');
   });
 });
+
+describe('Espace prestataire : le tableau de bord vit dans l’Espace Pro', () => {
+  it('le bouton de l’application normale ouvre l’Espace Pro, espace prestataire', () => {
+    const v = read('src/components/Views/ServicesView.tsx');
+    expect(v).toContain("window.location.assign('/espace-pro?space=prestataire')");
+    expect(v).not.toContain('PartnerSpaceView');
+  });
+  it('l’Espace Pro lit le lien ?space= et le retire de l’adresse', () => {
+    const a = read('src/ProApp.tsx');
+    expect(a).toContain("get('space')");
+    expect(a).toContain("searchParams.delete('space')");
+  });
+});

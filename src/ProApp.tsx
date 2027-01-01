@@ -34,6 +34,11 @@ const goHome = () => { window.location.assign('/'); };
 type ProSpace = 'entreprise' | 'prestataire';
 const SPACE_KEY = 'afrisos_pro_space';
 const readSpace = (): ProSpace | null => {
+  // Lien depuis l'application (/espace-pro?space=prestataire) : ouvre directement l'espace demandé
+  try {
+    const q = new URLSearchParams(window.location.search).get('space');
+    if (q === 'entreprise' || q === 'prestataire') { writeSpace(q); return q; }
+  } catch { /* ignoré */ }
   try { const v = localStorage.getItem(SPACE_KEY); return v === 'entreprise' || v === 'prestataire' ? v : null; } catch { return null; }
 };
 const writeSpace = (v: ProSpace | null) => {
@@ -143,6 +148,12 @@ const ProShell: React.FC = () => {
   const [plansOpen, setPlansOpen] = useState(false);
   const [space, setSpaceState] = useState<ProSpace | null>(readSpace);
   const setSpace = (v: ProSpace | null) => { writeSpace(v); setSpaceState(v); };
+  useEffect(() => {
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.has('space')) { u.searchParams.delete('space'); window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash); }
+    } catch { /* ignoré */ }
+  }, []);
   const liveIncidents = useLiveIncidents(firebaseUser?.uid, Boolean(firebaseUser) && !isGuest);
 
   if (loading) {
