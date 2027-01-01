@@ -18,6 +18,7 @@ import { VerificationLevel, VerificationRequest } from '../../types/verification
 import { VerificationService } from '../../services/verificationService';
 import { MediaUploadService } from '../../services/MediaUploadService';
 import { auth } from '../../config/firebase';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 interface ProVerificationModalProps {
   isOpen: boolean;
@@ -34,6 +35,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
   businessName,
   onSuccess
 }) => {
+  const { t, lang } = useProLanguage();
   const [level, setLevel] = useState<VerificationLevel>('IDENTITY');
   const [step, setStep] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(false);
@@ -92,14 +94,14 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
     setErrorMsg('');
     if (!existingRequest) return;
     if (!supplementMessage.trim() && !supplementIdFrontKey && !supplementIdBackKey && !supplementSelfieKey && !supplementRccmDocKey) {
-      setErrorMsg("Veuillez saisir un message explicatif ou téléverser les documents demandés.");
+      setErrorMsg(t("Veuillez saisir un message explicatif ou téléverser les documents demandés.", 'Please enter an explanatory message or upload the requested documents.'));
       return;
     }
     setSubmittingSupplement(true);
     try {
       const user = auth.currentUser;
       if (!user) {
-        setErrorMsg("Authentification requise.");
+        setErrorMsg(t("Authentification requise.", 'Authentication required.'));
         setSubmittingSupplement(false);
         return;
       }
@@ -125,7 +127,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
 
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) {
-        setErrorMsg(data.error || "Erreur lors de l'envoi du complément.");
+        setErrorMsg(data.error || t("Erreur lors de l'envoi du complément.", 'Error while sending the supplement.'));
       } else {
         setSupplementMessage('');
         setSupplementIdFrontKey('');
@@ -136,7 +138,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
         if (onSuccess) onSuccess();
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "Erreur lors de la transmission du complément.");
+      setErrorMsg(err.message || t("Erreur lors de la transmission du complément.", 'Error while transmitting the supplement.'));
     } finally {
       setSubmittingSupplement(false);
     }
@@ -157,10 +159,10 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
       if (result.success && result.objectKey) {
         fieldSetter(result.objectKey);
       } else {
-        setErrorMsg(result.error || `Échec du téléversement pour ${fieldName}`);
+        setErrorMsg(result.error || t(`Échec du téléversement pour ${fieldName}`, `Upload failed for ${fieldName}`));
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Erreur lors de l\'envoi du fichier');
+      setErrorMsg(err.message || t('Erreur lors de l\'envoi du fichier', 'Error while sending the file'));
     } finally {
       setUploadingField(null);
     }
@@ -171,17 +173,17 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
     setErrorMsg('');
 
     if (!proofKey) {
-      setErrorMsg('Veuillez téléverser la preuve de paiement (reçu de virement).');
+      setErrorMsg(t('Veuillez téléverser la preuve de paiement (reçu de virement).', 'Please upload proof of payment (transfer receipt).'));
       return;
     }
 
     if (!idFrontKey || !idBackKey || !selfieKey) {
-      setErrorMsg('Veuillez téléverser tous les documents d\'identité requis (Recto, Verso et Selfie).');
+      setErrorMsg(t('Veuillez téléverser tous les documents d\'identité requis (Recto, Verso et Selfie).', 'Please upload all required identity documents (Front, Back and Selfie).'));
       return;
     }
 
     if (level === 'COMPANY' && (!rccmNumber || !rccmDocKey)) {
-      setErrorMsg('Veuillez remplir le numéro RCCM et téléverser le registre de commerce.');
+      setErrorMsg(t('Veuillez remplir le numéro RCCM et téléverser le registre de commerce.', 'Please fill in the RCCM number and upload the business registry document.'));
       return;
     }
 
@@ -218,7 +220,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
       await loadMyRequest();
       if (onSuccess) onSuccess();
     } else {
-      setErrorMsg(res.error || 'Erreur lors de la soumission.');
+      setErrorMsg(res.error || t('Erreur lors de la soumission.', 'Error while submitting.'));
     }
   };
 
@@ -232,7 +234,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-black text-base leading-tight">Vérification Officielle Pro</h3>
+              <h3 className="font-black text-base leading-tight">{t('Vérification Officielle Pro', 'Official Pro Verification')}</h3>
               <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">{businessName}</p>
             </div>
           </div>
@@ -247,7 +249,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
         {fetchingRequest ? (
           <div className="py-12 text-center text-gray-500 dark:text-gray-400 flex flex-col items-center gap-3">
             <div className="w-8 h-8 border-2 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
-            <p className="text-xs font-semibold">Chargement des données de vérification...</p>
+            <p className="text-xs font-semibold">{t('Chargement des données de vérification...', 'Loading verification data...')}</p>
           </div>
         ) : existingRequest && (existingRequest.status === 'SUBMITTED' || existingRequest.status === 'APPROVED' || existingRequest.status === 'NEEDS_INFO') ? (
           /* Existing Request Status View */
@@ -256,9 +258,9 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
               <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-start gap-3">
                 <Clock className="w-6 h-6 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-bold text-sm">Dossier en cours d'examen</h4>
+                  <h4 className="font-bold text-sm">{t("Dossier en cours d'examen", 'Application under review')}</h4>
                   <p className="text-xs mt-1 leading-relaxed">
-                    Votre demande de vérification est en cours d'analyse par l'équipe d'audit. Les pièces sont vérifiées en toute sécurité.
+                    {t("Votre demande de vérification est en cours d'analyse par l'équipe d'audit. Les pièces sont vérifiées en toute sécurité.", 'Your verification request is being reviewed by the audit team. The documents are being checked securely.')}
                   </p>
                 </div>
               </div>
@@ -268,14 +270,14 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
               <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-start gap-3">
                 <CheckCircle2 className="w-6 h-6 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-bold text-sm">Établissement Certifié & Vérifié</h4>
+                  <h4 className="font-bold text-sm">{t('Établissement Certifié & Vérifié', 'Certified & Verified Business')}</h4>
                   <p className="text-xs mt-1 leading-relaxed">
-                    Félicitations ! Votre entreprise bénéficie du badge officiel certifié. 
-                    Niveau : <span className="font-black uppercase">{existingRequest.level}</span>.
+                    {t('Félicitations ! Votre entreprise bénéficie du badge officiel certifié.', 'Congratulations! Your business now has the official certified badge.')}{' '}
+                    {t('Niveau', 'Level')} : <span className="font-black uppercase">{existingRequest.level}</span>.
                   </p>
                   {existingRequest.timestamps.expiresAt && (
                     <p className="text-xs mt-2 text-gray-500 dark:text-gray-400">
-                      Valide jusqu'au : {new Date(existingRequest.timestamps.expiresAt).toLocaleDateString('fr-FR')}
+                      {t("Valide jusqu'au", 'Valid until')} : {new Date(existingRequest.timestamps.expiresAt).toLocaleDateString(lang === 'en' ? 'en-GB' : 'fr-FR')}
                     </p>
                   )}
                 </div>
@@ -287,13 +289,13 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                 <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-start gap-3">
                   <Info className="w-6 h-6 shrink-0 mt-0.5" />
                   <div className="flex-1">
-                    <h4 className="font-bold text-sm">Complément d'information requis</h4>
+                    <h4 className="font-bold text-sm">{t("Complément d'information requis", 'Additional information required')}</h4>
                     <p className="text-xs mt-1 leading-relaxed">
-                      L'auditeur demande des clarifications ou pièces complémentaires sur votre dossier :
+                      {t("L'auditeur demande des clarifications ou pièces complémentaires sur votre dossier :", 'The auditor is requesting clarifications or additional documents for your application:')}
                     </p>
                     {existingRequest.review?.noteToUser && (
                       <div className="mt-2.5 p-3 rounded-xl bg-white dark:bg-[#1A1F2E] border border-blue-500/30 text-xs font-sans text-gray-800 dark:text-gray-100 shadow-sm">
-                        <span className="font-bold text-blue-600 dark:text-blue-400 block mb-1">Note du fondateur :</span>
+                        <span className="font-bold text-blue-600 dark:text-blue-400 block mb-1">{t('Note du fondateur :', 'Note from the founder:')}</span>
                         "{existingRequest.review.noteToUser}"
                       </div>
                     )}
@@ -304,32 +306,32 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                 <div className="p-4 rounded-2xl bg-white dark:bg-[#1A1F2E] border border-[#E5DFD5] dark:border-[#2A303C] space-y-3.5 text-xs">
                   <div className="flex items-center gap-2 text-sm font-bold text-[#171513] dark:text-white">
                     <FileText className="w-4 h-4 text-[#D4AF37]" />
-                    <span>Compléter mon dossier</span>
+                    <span>{t('Compléter mon dossier', 'Complete my application')}</span>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                      Votre réponse / Explications (500 caractères maximum)
+                      {t('Votre réponse / Explications (500 caractères maximum)', 'Your response / Explanations (500 characters maximum)')}
                     </label>
                     <textarea
                       value={supplementMessage}
                       onChange={(e) => setSupplementMessage(e.target.value.slice(0, 500))}
                       rows={3}
-                      placeholder="Précisez ici les informations ou clarifications demandées..."
+                      placeholder={t('Précisez ici les informations ou clarifications demandées...', 'Provide the requested information or clarifications here...')}
                       className="w-full px-3 py-2 rounded-xl border border-[#E5DFD5] dark:border-[#2A303C] bg-white dark:bg-[#121620] text-xs focus:outline-none focus:border-[#D4AF37]"
                     />
                     <div className="text-xs text-right text-gray-400 mt-0.5">
-                      {supplementMessage.length} / 500 caractères
+                      {t(`${supplementMessage.length} / 500 caractères`, `${supplementMessage.length} / 500 characters`)}
                     </div>
                   </div>
 
                   <div className="pt-2 border-t border-gray-100 dark:border-white/5 space-y-2">
                     <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 block">
-                      Nouvelles pièces justificatives (si de nouveaux documents sont demandés) :
+                      {t('Nouvelles pièces justificatives (si de nouveaux documents sont demandés) :', 'New supporting documents (if new documents are requested):')}
                     </span>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="text-xs text-gray-500 block mb-1">Pièce d'identité (Recto)</label>
+                        <label className="text-xs text-gray-500 block mb-1">{t("Pièce d'identité (Recto)", 'ID document (Front)')}</label>
                         <input
                           type="file"
                           accept="image/*,application/pdf"
@@ -339,10 +341,10 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                           }}
                           className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
                         />
-                        {supplementIdFrontKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ Document téléversé</span>}
+                        {supplementIdFrontKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ {t('Document téléversé', 'Document uploaded')}</span>}
                       </div>
                       <div>
-                        <label className="text-xs text-gray-500 block mb-1">Pièce d'identité (Verso)</label>
+                        <label className="text-xs text-gray-500 block mb-1">{t("Pièce d'identité (Verso)", 'ID document (Back)')}</label>
                         <input
                           type="file"
                           accept="image/*,application/pdf"
@@ -352,10 +354,10 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                           }}
                           className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
                         />
-                        {supplementIdBackKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ Document téléversé</span>}
+                        {supplementIdBackKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ {t('Document téléversé', 'Document uploaded')}</span>}
                       </div>
                       <div>
-                        <label className="text-xs text-gray-500 block mb-1">Photo Selfie avec pièce</label>
+                        <label className="text-xs text-gray-500 block mb-1">{t('Photo Selfie avec pièce', 'Selfie photo with ID')}</label>
                         <input
                           type="file"
                           accept="image/*"
@@ -365,11 +367,11 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                           }}
                           className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
                         />
-                        {supplementSelfieKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ Photo téléversée</span>}
+                        {supplementSelfieKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ {t('Photo téléversée', 'Photo uploaded')}</span>}
                       </div>
                       {existingRequest.level === 'COMPANY' && (
                         <div>
-                          <label className="text-xs text-gray-500 block mb-1">Registre RCCM</label>
+                          <label className="text-xs text-gray-500 block mb-1">{t('Registre RCCM', 'RCCM registry')}</label>
                           <input
                             type="file"
                             accept="image/*,application/pdf"
@@ -379,19 +381,19 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                             }}
                             className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-[#D4AF37]/15 file:text-[#D4AF37] file:font-semibold file:cursor-pointer"
                           />
-                          {supplementRccmDocKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ Document RCCM téléversé</span>}
+                          {supplementRccmDocKey && <span className="text-xs text-emerald-500 font-bold block mt-0.5">✓ {t('Document RCCM téléversé', 'RCCM document uploaded')}</span>}
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <ProButton 
+                  <ProButton
                     onClick={handleSupplementSubmit}
                     disabled={submittingSupplement || !!uploadingField}
                     isLoading={submittingSupplement}
                     className="w-full mt-2"
                   >
-                    Compléter mon dossier
+                    {t('Compléter mon dossier', 'Complete my application')}
                   </ProButton>
                 </div>
               </div>
@@ -400,29 +402,29 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
             {/* Request Summary Card */}
             <div className="p-4 rounded-2xl bg-white dark:bg-[#1A1F2E] border border-[#E5DFD5] dark:border-[#2A303C] space-y-3 text-xs">
               <div className="flex justify-between border-b border-gray-100 dark:border-white/5 pb-2">
-                <span className="text-gray-500">Référence demande :</span>
+                <span className="text-gray-500">{t('Référence demande :', 'Request reference:')}</span>
                 <span className="font-mono font-bold">{existingRequest.id}</span>
               </div>
               <div className="flex justify-between border-b border-gray-100 dark:border-white/5 pb-2">
-                <span className="text-gray-500">Niveau visé :</span>
-                <span className="font-bold">{existingRequest.level === 'COMPANY' ? 'Entreprise & RCCM' : 'Identité Pro'}</span>
+                <span className="text-gray-500">{t('Niveau visé :', 'Target level:')}</span>
+                <span className="font-bold">{existingRequest.level === 'COMPANY' ? t('Entreprise & RCCM', 'Business & RCCM') : t('Identité Pro', 'Pro Identity')}</span>
               </div>
               <div className="flex justify-between border-b border-gray-100 dark:border-white/5 pb-2">
-                <span className="text-gray-500">Paiement :</span>
+                <span className="text-gray-500">{t('Paiement :', 'Payment:')}</span>
                 <span className="font-mono">{existingRequest.payment.method.toUpperCase()} ({existingRequest.payment.transactionRef})</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-500">Date soumission :</span>
-                <span>{new Date(existingRequest.timestamps.submittedAt).toLocaleDateString('fr-FR')}</span>
+                <span className="text-gray-500">{t('Date soumission :', 'Submission date:')}</span>
+                <span>{new Date(existingRequest.timestamps.submittedAt).toLocaleDateString(lang === 'en' ? 'en-GB' : 'fr-FR')}</span>
               </div>
             </div>
 
-            <ProButton 
-              variant="secondary" 
+            <ProButton
+              variant="secondary"
               onClick={onClose}
               className="w-full"
             >
-              Fermer
+              {t('Fermer', 'Close')}
             </ProButton>
           </div>
         ) : (
@@ -437,18 +439,18 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
 
             {/* Stepper Header */}
             <div className="flex items-center justify-between text-xs font-bold px-1">
-              <span className={step === 1 ? "text-[#D4AF37]" : "text-gray-400"}>1. Niveau</span>
+              <span className={step === 1 ? "text-[#D4AF37]" : "text-gray-400"}>{t('1. Niveau', '1. Level')}</span>
               <ChevronRight className="w-3 h-3 text-gray-400" />
-              <span className={step === 2 ? "text-[#D4AF37]" : "text-gray-400"}>2. Documents</span>
+              <span className={step === 2 ? "text-[#D4AF37]" : "text-gray-400"}>{t('2. Documents', '2. Documents')}</span>
               <ChevronRight className="w-3 h-3 text-gray-400" />
-              <span className={step === 3 ? "text-[#D4AF37]" : "text-gray-400"}>3. Règlement</span>
+              <span className={step === 3 ? "text-[#D4AF37]" : "text-gray-400"}>{t('3. Règlement', '3. Payment')}</span>
             </div>
 
             {/* STEP 1: Level Selection */}
             {step === 1 && (
               <div className="space-y-4">
                 <label className="block text-xs font-bold uppercase tracking-wider text-gray-500">
-                  Choisissez le niveau de certification
+                  {t('Choisissez le niveau de certification', 'Choose the certification level')}
                 </label>
 
                 <div 
@@ -463,8 +465,8 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                     <div className="flex items-center gap-3">
                       <UserCheck className="w-6 h-6 text-[#D4AF37]" />
                       <div>
-                        <h4 className="font-bold text-sm">Vérification Identité Pro</h4>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">Valide 12 mois • Badge Indépendant Certifié</p>
+                        <h4 className="font-bold text-sm">{t('Vérification Identité Pro', 'Pro Identity Verification')}</h4>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">{t('Valide 12 mois • Badge Indépendant Certifié', 'Valid 12 months • Certified Independent Badge')}</p>
                       </div>
                     </div>
                     <span className="font-black text-sm text-[#D4AF37]">5 000 XOF</span>
@@ -483,8 +485,8 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                     <div className="flex items-center gap-3">
                       <Building2 className="w-6 h-6 text-[#D4AF37]" />
                       <div>
-                        <h4 className="font-bold text-sm">Vérification Entreprise & RCCM</h4>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">Valide 1 an • Registre du Commerce & NIF</p>
+                        <h4 className="font-bold text-sm">{t('Vérification Entreprise & RCCM', 'Business & RCCM Verification')}</h4>
+                        <p className="text-xs text-gray-500 dark:text-gray-400">{t('Valide 1 an • Registre du Commerce & NIF', 'Valid 1 year • Business Registry & Tax ID')}</p>
                       </div>
                     </div>
                     <span className="font-black text-sm text-[#D4AF37]">5 000 XOF</span>
@@ -498,7 +500,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                   className="w-full mt-4"
                   rightIcon={<ChevronRight className="w-4 h-4" />}
                 >
-                  Continuer vers les documents
+                  {t('Continuer vers les documents', 'Continue to documents')}
                 </ProButton>
               </div>
             )}
@@ -507,7 +509,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
             {step === 2 && (
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-500 uppercase">Nom Légal du Responsable</label>
+                  <label className="block text-xs font-bold text-gray-500 uppercase">{t('Nom Légal du Responsable', 'Legal Name of the Representative')}</label>
                   <input 
                     type="text"
                     required
@@ -520,7 +522,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
 
                 {/* Upload ID Front */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-500 uppercase">Pièce d'Identité (Recto)</label>
+                  <label className="block text-xs font-bold text-gray-500 uppercase">{t("Pièce d'Identité (Recto)", 'ID Document (Front)')}</label>
                   <div className="flex items-center gap-2">
                     <input 
                       type="file"
@@ -536,7 +538,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                       htmlFor="idFrontInput" 
                       className="flex-1 h-11 px-4 rounded-xl bg-white dark:bg-[#1A1F2E] border border-dashed border-[#D4AF37]/50 flex items-center justify-between text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
                     >
-                      <span className="truncate text-gray-500">{idFrontKey ? "✅ Recto chargé" : "Sélectionner Recto (CNI/Passeport)"}</span>
+                      <span className="truncate text-gray-500">{idFrontKey ? t('✅ Recto chargé', '✅ Front uploaded') : t('Sélectionner Recto (CNI/Passeport)', 'Select Front (ID card/Passport)')}</span>
                       <Upload className="w-4 h-4 text-[#D4AF37]" />
                     </label>
                   </div>
@@ -544,7 +546,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
 
                 {/* Upload ID Back */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-500 uppercase">Pièce d'Identité (Verso)</label>
+                  <label className="block text-xs font-bold text-gray-500 uppercase">{t("Pièce d'Identité (Verso)", 'ID Document (Back)')}</label>
                   <div className="flex items-center gap-2">
                     <input 
                       type="file"
@@ -560,7 +562,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                       htmlFor="idBackInput" 
                       className="flex-1 h-11 px-4 rounded-xl bg-white dark:bg-[#1A1F2E] border border-dashed border-[#D4AF37]/50 flex items-center justify-between text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
                     >
-                      <span className="truncate text-gray-500">{idBackKey ? "✅ Verso chargé" : "Sélectionner Verso"}</span>
+                      <span className="truncate text-gray-500">{idBackKey ? t('✅ Verso chargé', '✅ Back uploaded') : t('Sélectionner Verso', 'Select Back')}</span>
                       <Upload className="w-4 h-4 text-[#D4AF37]" />
                     </label>
                   </div>
@@ -568,7 +570,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
 
                 {/* Upload Selfie */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-500 uppercase">Selfie tenant la pièce</label>
+                  <label className="block text-xs font-bold text-gray-500 uppercase">{t('Selfie tenant la pièce', 'Selfie holding the ID')}</label>
                   <div className="flex items-center gap-2">
                     <input 
                       type="file"
@@ -584,7 +586,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                       htmlFor="selfieInput" 
                       className="flex-1 h-11 px-4 rounded-xl bg-white dark:bg-[#1A1F2E] border border-dashed border-[#D4AF37]/50 flex items-center justify-between text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
                     >
-                      <span className="truncate text-gray-500">{selfieKey ? "✅ Selfie chargé" : "Sélectionner Selfie avec pièce"}</span>
+                      <span className="truncate text-gray-500">{selfieKey ? t('✅ Selfie chargé', '✅ Selfie uploaded') : t('Sélectionner Selfie avec pièce', 'Select Selfie with ID')}</span>
                       <Upload className="w-4 h-4 text-[#D4AF37]" />
                     </label>
                   </div>
@@ -594,7 +596,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                 {level === 'COMPANY' && (
                   <>
                     <div className="space-y-1 border-t border-[#E5DFD5] dark:border-[#2A303C] pt-3">
-                      <label className="block text-xs font-bold text-gray-500 uppercase">Numéro RCCM (Registre Commerce)</label>
+                      <label className="block text-xs font-bold text-gray-500 uppercase">{t('Numéro RCCM (Registre Commerce)', 'RCCM Number (Business Registry)')}</label>
                       <input 
                         type="text"
                         required
@@ -606,7 +608,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block text-xs font-bold text-gray-500 uppercase">Document Officiel RCCM (PDF/Photo)</label>
+                      <label className="block text-xs font-bold text-gray-500 uppercase">{t('Document Officiel RCCM (PDF/Photo)', 'Official RCCM Document (PDF/Photo)')}</label>
                       <input 
                         type="file"
                         id="rccmDocInput"
@@ -621,13 +623,13 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                         htmlFor="rccmDocInput" 
                         className="flex-1 h-11 px-4 rounded-xl bg-white dark:bg-[#1A1F2E] border border-dashed border-[#D4AF37]/50 flex items-center justify-between text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
                       >
-                        <span className="truncate text-gray-500">{rccmDocKey ? "✅ Registre RCCM chargé" : "Sélectionner Scan RCCM"}</span>
+                        <span className="truncate text-gray-500">{rccmDocKey ? t('✅ Registre RCCM chargé', '✅ RCCM registry uploaded') : t('Sélectionner Scan RCCM', 'Select RCCM Scan')}</span>
                         <Upload className="w-4 h-4 text-[#D4AF37]" />
                       </label>
                     </div>
 
                     <div className="space-y-1">
-                      <label className="block text-xs font-bold text-gray-500 uppercase">Numéro NIF (Optionnel)</label>
+                      <label className="block text-xs font-bold text-gray-500 uppercase">{t('Numéro NIF (Optionnel)', 'Tax ID Number (Optional)')}</label>
                       <input 
                         type="text"
                         placeholder="Ex: NIF-987654321"
@@ -646,14 +648,14 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                     onClick={() => setStep(1)}
                     className="w-1/3"
                   >
-                    Retour
+                    {t('Retour', 'Back')}
                   </ProButton>
-                  <ProButton 
+                  <ProButton
                     variant="primary"
                     type="button"
                     onClick={() => {
                       if (!legalName || !idFrontKey || !idBackKey || !selfieKey) {
-                        setErrorMsg('Veuillez remplir le nom et téléverser toutes les pièces d\'identité.');
+                        setErrorMsg(t('Veuillez remplir le nom et téléverser toutes les pièces d\'identité.', 'Please fill in the name and upload all identity documents.'));
                         return;
                       }
                       setStep(3);
@@ -661,7 +663,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                     className="w-2/3"
                     rightIcon={<ChevronRight className="w-4 h-4" />}
                   >
-                    Procéder au Paiement
+                    {t('Procéder au Paiement', 'Proceed to Payment')}
                   </ProButton>
                 </div>
               </div>
@@ -671,14 +673,14 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
             {step === 3 && (
               <div className="space-y-4">
                 <div className="p-3 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs flex justify-between items-center">
-                  <span className="font-bold">Frais de Vérification :</span>
+                  <span className="font-bold">{t('Frais de Vérification :', 'Verification Fee:')}</span>
                   <span className="font-black text-sm text-[#D4AF37]">
                     5 000 XOF
                   </span>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-500 uppercase">Mode de Règlement</label>
+                  <label className="block text-xs font-bold text-gray-500 uppercase">{t('Mode de Règlement', 'Payment Method')}</label>
                   <select
                     value={paymentMethod}
                     onChange={(e) => setPaymentMethod(e.target.value)}
@@ -692,7 +694,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-500 uppercase">Téléphone Émetteur</label>
+                  <label className="block text-xs font-bold text-gray-500 uppercase">{t('Téléphone Émetteur', 'Sender Phone Number')}</label>
                   <input 
                     type="tel"
                     required
@@ -704,7 +706,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-500 uppercase">Référence de Transaction Opérateur</label>
+                  <label className="block text-xs font-bold text-gray-500 uppercase">{t('Référence de Transaction Opérateur', 'Operator Transaction Reference')}</label>
                   <input 
                     type="text"
                     required
@@ -717,7 +719,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
 
                 {/* Payment Proof upload */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-gray-500 uppercase">Capture d'écran du Reçu de Paiement</label>
+                  <label className="block text-xs font-bold text-gray-500 uppercase">{t("Capture d'écran du Reçu de Paiement", 'Screenshot of the Payment Receipt')}</label>
                   <input 
                     type="file"
                     id="proofDocInput"
@@ -732,7 +734,7 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                     htmlFor="proofDocInput" 
                     className="flex-1 h-11 px-4 rounded-xl bg-white dark:bg-[#1A1F2E] border border-dashed border-[#D4AF37]/50 flex items-center justify-between text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
                   >
-                    <span className="truncate text-gray-500">{proofKey ? "✅ Capture du reçu chargée" : "Sélectionner Reçu de virement"}</span>
+                    <span className="truncate text-gray-500">{proofKey ? t('✅ Capture du reçu chargée', '✅ Receipt screenshot uploaded') : t('Sélectionner Reçu de virement', 'Select Transfer Receipt')}</span>
                     <Upload className="w-4 h-4 text-[#D4AF37]" />
                   </label>
                 </div>
@@ -744,15 +746,15 @@ export const ProVerificationModal: React.FC<ProVerificationModalProps> = ({
                     onClick={() => setStep(2)}
                     className="w-1/3"
                   >
-                    Retour
+                    {t('Retour', 'Back')}
                   </ProButton>
-                  <ProButton 
+                  <ProButton
                     variant="primary"
                     type="submit"
                     isLoading={loading || uploadingField !== null}
                     className="w-2/3"
                   >
-                    Soumettre le Dossier
+                    {t('Soumettre le Dossier', 'Submit the Application')}
                   </ProButton>
                 </div>
               </div>

@@ -39,8 +39,9 @@ Demande explicite : traduire « tout, jusqu'au mot le plus insignifiant », sans
 - `ProAlertsTab.tsx` (onglet Alertes : centre d'alertes, formulaire de déclenchement (types SOS/ACCIDENT/PANNE→BREAKDOWN/DANGER), badges de statut, historique, prise en charge et clôture, export CSV).
 - `ProSettings.tsx` (onglet Réglages : informations de l'équipe, abonnement, membres et rôles, vérification, export de données, zone sensible — quitter/supprimer l'équipe, avec tous les `confirm`/`alert`/`prompt` natifs traduits).
 - `ProModals.tsx` (les 5 modales : création de compte pro, demande de vérification, ajout de véhicule, invitation de membre, confirmation de suppression) + les 2 appels à `ConfirmDeleteModal` dans `ProDashboardView.tsx` (titres/messages de suppression véhicule/membre).
+- `ProVerificationModal.tsx` (flux complet de vérification officielle : statuts en cours/approuvé/complément demandé, formulaire de complément de dossier, étapes 1-3 — niveau, documents d'identité/entreprise, paiement — messages d'erreur).
 
-**Pas encore traduits** (texte encore en français uniquement) : `ProVerificationModal.tsx`, `PartnerSpaceView.tsx`. Au total il reste environ 1600 lignes à traiter sur ces fichiers (sur ~5500 lignes de code Pro au total).
+**Pas encore traduit** (texte encore en français uniquement) : `PartnerSpaceView.tsx` (le plus gros fichier restant, ~1357 lignes — tout le contenu interne de l'espace Prestataire/Partenaire).
 
 Le travail n'est donc **pas terminé** à ce stade. L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place, validée, et le même procédé continue d'être appliqué fichier par fichier jusqu'à couverture complète.
 
