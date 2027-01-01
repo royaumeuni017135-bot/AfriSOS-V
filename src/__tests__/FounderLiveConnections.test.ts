@@ -699,15 +699,15 @@ describe('Services : modèle VTC (tous les proches reçoivent, le premier accept
 });
 
 describe('Choix payant du prestataire (jetons) + messagerie + mode client', () => {
-  it('prix à 4 F le jeton avec ancien prix barré, délais 10 / 3 min', async () => {
+  it('prix sur base 5 F le jeton (100 / 200 / 300), sans prix barré, délais 10 / 3 min', async () => {
     const m = await import('../shared/partnerChoice');
     const d = m.DEFAULT_CHOICE_SETTINGS;
     expect(d.enabled).toBe(false);
-    expect([d.prices.NEW.tokens, d.prices.RELIABLE.tokens, d.prices.EXCELLENT.tokens]).toEqual([125, 175, 250]);
-    expect([d.prices.NEW.crossedTokens, d.prices.RELIABLE.crossedTokens, d.prices.EXCELLENT.crossedTokens]).toEqual([150, 200, 300]);
+    expect([d.prices.NEW.tokens, d.prices.RELIABLE.tokens, d.prices.EXCELLENT.tokens]).toEqual([100, 200, 300]);
+    expect([d.prices.NEW.crossedTokens, d.prices.RELIABLE.crossedTokens, d.prices.EXCELLENT.crossedTokens]).toEqual([0, 0, 0]);
     expect(m.choiceWindowMs('NORMAL', d)).toBe(10 * 60 * 1000);
     expect(m.choiceWindowMs('CRITICAL', d)).toBe(3 * 60 * 1000);
-    expect(m.choicePriceFor('VERY_RELIABLE', d).tokens).toBe(175);
+    expect(m.choicePriceFor('VERY_RELIABLE', d).tokens).toBe(200);
     expect(m.choiceSecondsLeft(new Date(Date.now() - 5000).toISOString())).toBe(0);
   });
   it('le serveur débite les jetons, ne rend rien, limite la messagerie aux deux participants et cache le choix aux autres', () => {
