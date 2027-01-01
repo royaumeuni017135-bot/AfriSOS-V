@@ -1,49 +1,47 @@
-import React from 'react';
-import { Languages } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Languages, ChevronDown } from 'lucide-react';
 import { useProLanguage } from '../../context/ProLanguageContext';
 
 /**
- * Réglage de langue dédié à l'Espace Pro séparé uniquement (/espace-pro).
- * N'apparaît nulle part ailleurs dans l'application.
+ * Choix de langue de l'Espace Pro séparé (/espace-pro) uniquement : un petit rectangle en haut à droite
+ * qui se déplie légèrement au toucher pour proposer Français / English.
  */
 export const ProLanguageToggle: React.FC = () => {
   const { lang, setLang } = useProLanguage();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: Event) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+
+  const pick = (l: 'fr' | 'en') => { setLang(l); setOpen(false); };
+  const item = (l: 'fr' | 'en', label: string) => (
+    <button type="button" role="option" aria-selected={lang === l} data-testid={`pro-language-${l}`} onClick={() => pick(l)}
+      className={`w-full min-h-[40px] px-3 text-left text-xs font-bold cursor-pointer ${lang === l ? 'bg-[#D4AF37] text-[#0A0D14]' : 'text-[#171513] dark:text-white hover:bg-[#D4AF37]/15'}`}>
+      {label}
+    </button>
+  );
 
   return (
-    <div
-      role="group"
-      aria-label="Langue de l'Espace Pro / Espace Pro language"
-      data-testid="pro-language-toggle"
-      className="w-full mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#121620] border border-[#D4AF37]/40 text-[#171513] dark:text-white"
-    >
-      <span className="flex items-center gap-1.5 text-xs font-bold text-[#57524D] dark:text-[#CBD5E1]">
-        <Languages className="w-3.5 h-3.5 shrink-0" />
-        {lang === 'en' ? 'Language' : 'Langue'}
-      </span>
-      <div className="flex rounded-lg overflow-hidden border border-[#D4AF37]/40">
-        <button
-          type="button"
-          data-testid="pro-language-fr"
-          aria-pressed={lang === 'fr'}
-          onClick={() => setLang('fr')}
-          className={`min-h-[32px] px-3 text-xs font-black cursor-pointer ${
-            lang === 'fr' ? 'bg-[#D4AF37] text-[#0A0D14]' : 'bg-transparent text-[#57524D] dark:text-[#CBD5E1]'
-          }`}
-        >
-          FR
-        </button>
-        <button
-          type="button"
-          data-testid="pro-language-en"
-          aria-pressed={lang === 'en'}
-          onClick={() => setLang('en')}
-          className={`min-h-[32px] px-3 text-xs font-black cursor-pointer ${
-            lang === 'en' ? 'bg-[#D4AF37] text-[#0A0D14]' : 'bg-transparent text-[#57524D] dark:text-[#CBD5E1]'
-          }`}
-        >
-          EN
-        </button>
-      </div>
+    <div ref={ref} className="relative flex justify-end mb-2" data-testid="pro-language-toggle">
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={(lang === 'en' ? 'Language: ' : 'Langue : ') + lang.toUpperCase()} data-testid="pro-language-button" onClick={() => setOpen((o) => !o)}
+        className="min-h-[36px] px-2.5 rounded-lg bg-white/90 dark:bg-[#121620]/90 border border-[#D4AF37]/50 text-[#171513] dark:text-white flex items-center gap-1.5 text-xs font-black cursor-pointer shadow-sm">
+        <Languages className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
+        <span>{lang.toUpperCase()}</span>
+        <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div role="listbox" className="absolute right-0 top-full mt-1 z-50 w-32 rounded-lg overflow-hidden border border-[#D4AF37]/50 bg-white dark:bg-[#121620] shadow-lg animate-in fade-in duration-150">
+          {item('fr', 'Français')}
+          {item('en', 'English')}
+        </div>
+      )}
     </div>
   );
 };

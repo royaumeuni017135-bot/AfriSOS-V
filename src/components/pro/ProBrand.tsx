@@ -24,15 +24,15 @@ const SPARKS = [
 
 /** Fond blanc-or (clair) / noir-or (sombre) avec de petites étincelles dorées qui montent. */
 export const ProBackdrop: React.FC<{ children: React.ReactNode; className?: string; center?: boolean }> = ({ children, className = '', center = false }) => (
-  <div className={`relative min-h-screen overflow-x-clip bg-gradient-to-b from-white via-[#FBF6E6] to-[#F1E2AE] dark:from-black dark:via-[#0B0905] dark:to-[#1C1606] ${className}`}>
+  <div className={`relative h-[100dvh] overflow-y-auto overflow-x-hidden overscroll-contain [-webkit-overflow-scrolling:touch] bg-gradient-to-b from-white via-[#FBF6E6] to-[#F1E2AE] dark:from-black dark:via-[#0B0905] dark:to-[#1C1606] ${className}`}>
     <style>{PRO_ANIM_CSS}</style>
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
       <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[120%] h-64 rounded-full bg-[#D4AF37]/15 dark:bg-[#D4AF37]/10 blur-3xl" />
       {SPARKS.map((p, i) => (
         <span key={i} className="proanim-spark" style={{ left: p.left, width: p.size, height: p.size, animationDuration: `${p.dur}s`, animationDelay: `${p.delay}s` }} />
       ))}
     </div>
-    <div className={center ? 'relative min-h-screen flex items-center justify-center p-4' : 'relative'}>{children}</div>
+    <div className={center ? 'relative min-h-full flex items-center justify-center p-4' : 'relative min-h-full'}>{children}</div>
   </div>
 );
 
