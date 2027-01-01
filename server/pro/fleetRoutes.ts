@@ -1298,4 +1298,97 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       return res.status(500).json({ success: false, error: "Erreur lors de la mise à jour du statut de vérification." });
     }
   });
+
+  // 17. POST /api/pro/quote-request : une entreprise demande une offre sur mesure à AfriSOS (propriétaire ou administrateur seulement)
+  app.post("/api/pro/quote-request", async (req, res) => {
+    try {
+      const gate = await proGate(req, res);
+      if (!gate) return;
+      const { authUser, db } = gate;
+      const b = (req.body || {}) as Record<string, any>;
+      const businessId = typeof b.businessId === "string" ? b.businessId.trim() : "";
+      if (!businessId || businessId.length > 128 || businessId.includes("/")) {
+        return res.status(400).json({ success: false, error: "Entreprise invalide." });
+      }
+      const need = typeof b.need === "string" ? b.need.trim().slice(0, 1500) : "";
+      const contact = typeof b.contact === "string" ? b.contact.trim().slice(0, 120) : "";
+      const toCount = (v: unknown) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, 100000) : 0; };
+      const vehicles = toCount(b.vehicles);
+      const people = toCount(b.people);
+      if (need.length < 10) {
+        return res.status(400).json({ success: false, error: "Décris ton besoin en quelques mots (10 caractères minimum)." });
+      }
+      if (contact.length < 5) {
+        return res.status(400).json({ success: false, error: "Indique un téléphone ou un e-mail pour te répondre." });
+      }
+      const bizSnap = await db.collection("businesses").doc(businessId).get();
+      if (!bizSnap.exists) {
+        return res.status(404).json({ success: false, error: "Entreprise introuvable." });
+      }
+      const biz = bizSnap.data() || {};
+      const uid = authUser.uid;
+      const isManager = biz.ownerUserId === uid || (Array.isArray(biz.managerUids) && biz.managerUids.includes(uid));
+      if (!isManager) {
+        return res.status(403).json({ success: false, error: "Seul le propriétaire ou un administrateur peut demander un devis." });
+      }
+      if (!(await proRateLimit(res, db, uid, "pro_quote_request", 3, 24 * 60 * 60 * 1000))) return;
+      const ref = db.collection("proQuoteRequests").doc();
+      await ref.set({
+        businessId,
+        businessName: typeof biz.name === "string" ? biz.name.slice(0, 120) : "",
+        requesterUid: uid,
+        requesterEmail: typeof authUser.email === "string" ? authUser.email.slice(0, 120) : "",
+        vehicles,
+        people,
+        need,
+        contact,
+        status: "new",
+        createdAt: new Date().toISOString()
+      });
+      return res.json({ success: true, id: ref.id });
+    } catch (err) {
+      console.error("[Pro Quote Request Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors de l'envoi de la demande." });
+    }
+  });
+
+  // 18. GET /api/pro/admin/quote-requests : liste des demandes de devis (Fondateur seulement)
+  app.get("/api/pro/admin/quote-requests", async (req, res) => {
+    try {
+      const founderCheck = await deps.verifyFounderAuth(req);
+      if (!founderCheck.authorized) {
+        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur." });
+      }
+      const db = (req as any)._testDb || deps.getAdminDb();
+      if (!db) return res.status(500).json({ success: false, error: "Base de données non disponible." });
+      const snap = await db.collection("proQuoteRequests").orderBy("createdAt", "desc").limit(100).get();
+      return res.json({ success: true, requests: snap.docs.map((d: any) => ({ id: d.id, ...d.data() })) });
+    } catch (err) {
+      console.error("[Pro Quote List Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors du chargement des demandes." });
+    }
+  });
+
+  // 19. POST /api/pro/admin/quote-status : le Fondateur marque une demande « traitée » ou « nouvelle »
+  app.post("/api/pro/admin/quote-status", async (req, res) => {
+    try {
+      const founderCheck = await deps.verifyFounderAuth(req);
+      if (!founderCheck.authorized) {
+        return res.status(403).json({ success: false, error: "Accès réservé au Fondateur." });
+      }
+      const db = (req as any)._testDb || deps.getAdminDb();
+      if (!db) return res.status(500).json({ success: false, error: "Base de données non disponible." });
+      const { id, status } = req.body || {};
+      if (typeof id !== "string" || !id || id.includes("/") || !["new", "done"].includes(status)) {
+        return res.status(400).json({ success: false, error: "Paramètres invalides." });
+      }
+      const ref = db.collection("proQuoteRequests").doc(id);
+      if (!(await ref.get()).exists) return res.status(404).json({ success: false, error: "Demande introuvable." });
+      await ref.update({ status, updatedAt: new Date().toISOString() });
+      return res.json({ success: true });
+    } catch (err) {
+      console.error("[Pro Quote Status Error]:", err);
+      return res.status(500).json({ success: false, error: "Erreur lors de la mise à jour." });
+    }
+  });
 }

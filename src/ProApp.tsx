@@ -16,6 +16,7 @@ import { PartnerSpaceView } from './components/Partner/PartnerSpaceView';
 import { applyThemeSynchronously } from './utils/theme';
 import { getStoredTheme, getStoredIncidents } from './utils/storage';
 import { IncidentRepository, isMockIncident } from './repositories/IncidentRepository';
+import { ProDangerAlerts } from './components/pro/ProDangerAlerts';
 import { isIncidentExpired } from './services/IncidentExpirationService';
 import type { Incident } from './types';
 import { ProLanguageProvider, useProLanguage } from './context/ProLanguageContext';
@@ -158,6 +159,7 @@ const ProShell: React.FC = () => {
       <div className="max-w-5xl mx-auto">
         <ProLanguageToggle />
         <InstallBar />
+        <ProDangerAlerts incidents={liveIncidents} />
         {space === null && <SpaceChooser onPick={setSpace} />}
         {space === 'entreprise' && (
           <ModuleStatusGuard moduleId="pro_dashboard" onBack={() => setSpace(null)} onGoHome={goHome}>

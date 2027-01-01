@@ -1243,7 +1243,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
           {/* ONGLET : OFFRES */}
           {activeTab === 'offres' && (
-            <ProOffersTab currentPlanId={effectivePlanId} canBuy={myRole === 'OWNER' || myRole === 'ADMIN'} onOpenPlans={onOpenPlans} />
+            <ProOffersTab businessId={businessAccount?.id} currentPlanId={effectivePlanId} canBuy={myRole === 'OWNER' || myRole === 'ADMIN'} onOpenPlans={onOpenPlans} />
           )}
 
           {/* ONGLET 5 : ALERTES */}
