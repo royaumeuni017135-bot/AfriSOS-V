@@ -1,6 +1,6 @@
 import type { Express } from "express";
 import type express from "express";
-import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector, isNewVehicleType, cleanSectorLabel } from "../../src/shared/businessSectors";
+import { ALL_PRO_SECTORS, ALL_VEHICLE_TYPES, isNewProSector, isNewVehicleType, cleanSectorLabel, cleanExtraSectors } from "../../src/shared/businessSectors";
 import { PLAN_LIMITS as SERVER_PLAN_LIMITS } from "../../src/shared/proLimits";
 import { generateProInviteCode } from "./fleetRoutes";
 
@@ -129,7 +129,9 @@ export function registerProBusinessRoutes(app: Express, deps: ProBusinessRoutesD
       if (accountType === "CHAUFFEUR" && !["Taxi", "VTC", "Livraison", "Transport"].includes(String(sector))) {
         return res.status(400).json({ error: "Secteur non valide pour un chauffeur indépendant." });
       }
-      const sectorLabelCheck = cleanSectorLabel(sector === "Autre" ? req.body?.sectorLabel : null);
+      const extraSectors = cleanExtraSectors(req.body?.extraSectors, typeof sector === "string" ? sector : null);
+      const hasAutre = sector === "Autre" || extraSectors.includes("Autre");
+      const sectorLabelCheck = cleanSectorLabel(hasAutre ? req.body?.sectorLabel : null);
       if (!sectorLabelCheck.ok) {
         return res.status(400).json({ error: (sectorLabelCheck as any).error });
       }
@@ -150,6 +152,16 @@ export function registerProBusinessRoutes(app: Express, deps: ProBusinessRoutesD
         const sectorGate = await assertModuleOperationalForCitizen(req, "business_sectors", "Secteurs entreprise", { defaultStatus: "HIDDEN" });
         if (!sectorGate.allowed) {
           return res.status(sectorGate.status || 403).json({ error: sectorGate.error || "Ce secteur n'est pas encore disponible." });
+        }
+      }
+
+      if (accountType === "CHAUFFEUR" && extraSectors.length > 0) {
+        return res.status(400).json({ error: "Un chauffeur indépendant n'a qu'un seul secteur." });
+      }
+      if (extraSectors.some((s) => isNewProSector(s))) {
+        const extraGate = await assertModuleOperationalForCitizen(req, "business_sectors", "Secteurs entreprise", { defaultStatus: "HIDDEN" });
+        if (!extraGate.allowed) {
+          return res.status(extraGate.status || 403).json({ error: extraGate.error || "Ce secteur n'est pas encore disponible." });
         }
       }
 
@@ -215,6 +227,8 @@ export function registerProBusinessRoutes(app: Express, deps: ProBusinessRoutesD
           accountType,
           sector,
           sectorLabel: sectorLabelCheck.value,
+          sectorLabelStatus: sectorLabelCheck.value ? "pending" : null,
+          extraSectors,
           rccm: trimmedRccm,
           ownerUserId: uid,
           contactEmail: trimmedEmail,

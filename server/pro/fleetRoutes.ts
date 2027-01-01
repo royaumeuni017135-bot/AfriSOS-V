@@ -1,7 +1,7 @@
 import { GPS_CONSENT_VERSION, GPS_ALERT_TYPES_WITHOUT_CONSENT } from "../../src/shared/proGpsConsent";
 import express from "express";
 import { PLAN_LIMITS } from "../../src/shared/proLimits";
-import { ALL_PRO_SECTORS, isNewProSector, cleanSectorLabel } from "../../src/shared/businessSectors";
+import { ALL_PRO_SECTORS, isNewProSector, cleanSectorLabel, cleanExtraSectors } from "../../src/shared/businessSectors";
 
 export const LIVE_POSITION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours maximum
 const ALLOWED_PRO_SECTORS = ALL_PRO_SECTORS;
@@ -365,22 +365,41 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
         updates.nameKey = nameKey;
       }
 
-      if (sector !== undefined) {
-        if (!ALLOWED_PRO_SECTORS.includes(sector)) {
+      const extraBody = Array.isArray(req.body?.extraSectors) ? req.body.extraSectors : undefined;
+      if (sector !== undefined || extraBody !== undefined) {
+        const newPrimary = sector !== undefined ? sector : access.biz.sector;
+        if (typeof newPrimary !== "string" || !ALLOWED_PRO_SECTORS.includes(newPrimary)) {
           return res.status(400).json({ success: false, error: "Secteur d'activité non valide." });
         }
-        if (isNewProSector(sector)) {
+        const newExtras = cleanExtraSectors(
+          extraBody !== undefined ? extraBody : access.biz.extraSectors,
+          newPrimary
+        );
+        if (access.biz.accountType === "CHAUFFEUR" && newExtras.length > 0) {
+          return res.status(400).json({ success: false, error: "Un chauffeur indépendant n'a qu'un seul secteur." });
+        }
+        const alreadyHad = new Set<string>([access.biz.sector, ...(Array.isArray(access.biz.extraSectors) ? access.biz.extraSectors : [])]);
+        if ([newPrimary, ...newExtras].some((s) => isNewProSector(s) && !alreadyHad.has(s))) {
           const sectorGate = await deps.assertModuleOperationalForCitizen(req, "business_sectors", "Secteurs entreprise", { defaultStatus: "HIDDEN" });
           if (!sectorGate.allowed) {
             return res.status(sectorGate.status || 403).json({ success: false, error: sectorGate.error || "Ce secteur n'est pas encore disponible." });
           }
         }
-        updates.sector = sector;
-        const labelCheck = cleanSectorLabel(sector === "Autre" ? req.body?.sectorLabel : null);
+        const hasAutre = newPrimary === "Autre" || newExtras.includes("Autre");
+        const rawLabel = req.body?.sectorLabel !== undefined ? req.body.sectorLabel : access.biz.sectorLabel;
+        const labelCheck = cleanSectorLabel(hasAutre ? rawLabel : null);
         if (!labelCheck.ok) {
           return res.status(400).json({ success: false, error: (labelCheck as any).error });
         }
+        updates.sector = newPrimary;
+        updates.extraSectors = newExtras;
         updates.sectorLabel = labelCheck.value;
+        if (!labelCheck.value) {
+          updates.sectorLabelStatus = null;
+        } else if (labelCheck.value !== access.biz.sectorLabel || !access.biz.sectorLabelStatus) {
+          // Nouveau nom de secteur : il doit être validé par le Fondateur.
+          updates.sectorLabelStatus = "pending";
+        }
       }
 
       if (description !== undefined) {
@@ -1252,8 +1271,10 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
         return res.status(500).json({ success: false, error: "Base de données non disponible." });
       }
 
-      const { businessId, status } = req.body || {};
-      if (!businessId || !["none", "pending", "verified", "rejected"].includes(status)) {
+      const { businessId, status, sectorLabelStatus } = req.body || {};
+      const sectorDecision = ["approved", "rejected"].includes(sectorLabelStatus) ? sectorLabelStatus : null;
+      const statusOk = ["none", "pending", "verified", "rejected"].includes(status);
+      if (!businessId || typeof businessId !== "string" || (!statusOk && !sectorDecision)) {
         return res.status(400).json({ success: false, error: "Paramètres invalides." });
       }
 
@@ -1262,13 +1283,16 @@ export function registerProFleetRoutes(app: express.Express, deps: ProFleetRoute
       if (!bizSnap.exists) {
         return res.status(404).json({ success: false, error: "Entreprise introuvable." });
       }
+      if (sectorDecision && !(bizSnap.data() || {}).sectorLabel) {
+        return res.status(400).json({ success: false, error: "Cette entreprise n'a pas de nom d'activité à valider." });
+      }
 
-      await bizRef.update({
-        verificationStatus: status,
-        updatedAt: new Date().toISOString()
-      });
+      const adminUpdates: Record<string, any> = { updatedAt: new Date().toISOString() };
+      if (statusOk) adminUpdates.verificationStatus = status;
+      if (sectorDecision) adminUpdates.sectorLabelStatus = sectorDecision;
+      await bizRef.update(adminUpdates);
 
-      return res.json({ success: true, businessId, verificationStatus: status });
+      return res.json({ success: true, businessId, verificationStatus: statusOk ? status : undefined, sectorLabelStatus: sectorDecision || undefined });
     } catch (err) {
       console.error("[Pro Admin Verification Status Error]:", err);
       return res.status(500).json({ success: false, error: "Erreur lors de la mise à jour du statut de vérification." });
