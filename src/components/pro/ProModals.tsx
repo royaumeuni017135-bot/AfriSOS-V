@@ -6,7 +6,8 @@ import {
 import { SectorType, VehicleType, MemberRole, Vehicle, BusinessMember, SubscriptionPlanId } from '../../types';
 import { ProButton } from './ProButton';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
-import { getSectorVocab, sectorCards } from '../../shared/businessSectors';
+import { getSectorVocab, sectorCards, sectorChoices } from '../../shared/businessSectors';
+import { SectorMultiPicker } from './SectorMultiPicker';
 
 // ==========================================
 // 1. CREATE BUSINESS MODAL
@@ -14,7 +15,7 @@ import { getSectorVocab, sectorCards } from '../../shared/businessSectors';
 interface CreateBusinessModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType?: 'CHAUFFEUR' | 'ENTREPRISE') => Promise<void>;
+  onSubmit: (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType?: 'CHAUFFEUR' | 'ENTREPRISE', extraSectors?: SectorType[]) => Promise<void>;
   initialData?: {
     companyName: string;
     sector: SectorType;
@@ -37,6 +38,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   const [contactEmail, setContactEmail] = React.useState(initialData?.contactEmail || '');
   const [rccm, setRccm] = React.useState(initialData?.rccm || '');
   const [sectorLabel, setSectorLabel] = React.useState(initialData?.sectorLabel || '');
+  const [extraSectors, setExtraSectors] = React.useState<SectorType[]>([]);
   const [error, setError] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [accountType, setAccountType] = React.useState<'CHAUFFEUR' | 'ENTREPRISE'>('ENTREPRISE');
@@ -67,7 +69,9 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
     setError('');
     setIsSubmitting(true);
     try {
-      await onSubmit(companyName, sector, contactEmail, isChauffeur ? undefined : rccm, sector === 'Autre' ? sectorLabel.trim() : undefined, isChauffeur ? 'CHAUFFEUR' : 'ENTREPRISE');
+      const extras = isChauffeur ? [] : extraSectors.filter((x) => x !== sector);
+      const needLabel = sector === 'Autre' || extras.includes('Autre' as SectorType);
+      await onSubmit(companyName, sector, contactEmail, isChauffeur ? undefined : rccm, needLabel ? sectorLabel.trim() : undefined, isChauffeur ? 'CHAUFFEUR' : 'ENTREPRISE', extras);
       onClose();
     } catch (err) {
       setError("Une erreur est survenue lors de la création du compte pro.");
@@ -141,7 +145,17 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
               })}
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 px-1">{getSectorVocab(sector).tagline}</p>
-            {sector === 'Autre' && (
+            {!isChauffeur && !initialData && (
+              <SectorMultiPicker
+                options={sectorChoices(sectorsOpen, null)}
+                primary={sector}
+                extras={extraSectors}
+                onExtrasChange={setExtraSectors}
+                sectorLabel={sectorLabel}
+                onSectorLabelChange={setSectorLabel}
+              />
+            )}
+            {(isChauffeur || initialData) && sector === 'Autre' && (
               <input
                 type="text"
                 value={sectorLabel}

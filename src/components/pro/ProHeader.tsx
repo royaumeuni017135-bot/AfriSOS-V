@@ -74,6 +74,14 @@ export const ProHeader: React.FC<ProHeaderProps> = ({
               <span className="px-2 py-0.5 rounded-md bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] text-xs font-black uppercase tracking-wider border border-[#D4AF37]/30">
                 {displaySector(business.sector, business.sectorLabel)}
               </span>
+              {(business.extraSectors || []).map((x) => (
+                <span key={x} className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-white/10 text-[#57524D] dark:text-[#CBD5E1] text-xs font-bold border border-gray-200 dark:border-gray-700">
+                  {displaySector(x, business.sectorLabel)}
+                </span>
+              ))}
+              {business.sectorLabel && business.sectorLabelStatus === 'pending' && (
+                <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold border border-amber-500/30">Activité en cours de validation</span>
+              )}
               <span className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono">
                 {business.rccm || 'Sans RCCM'}
               </span>

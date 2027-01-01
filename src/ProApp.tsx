@@ -7,6 +7,7 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isMaintenanceActive } from './utils/maintenance';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { ProDashboardView } from './components/Views/ProDashboardView';
+import { AfriSOSLogo } from './components/branding/AfriSOSLogo';
 import { ProBackdrop, ProBrandHeader } from './components/pro/ProBrand';
 import { InfoBubble } from './components/ui/InfoBubble';
 import { ProLoginScreen } from './components/pro/ProLoginScreen';
@@ -176,6 +177,9 @@ const ProShell: React.FC = () => {
             </div>
           </div>
         )}
+        <div className="flex justify-end px-2 pb-28 md:pb-6 opacity-80" data-testid="pro-real-logo">
+          <AfriSOSLogo variant="symbol" size="xs" showTagline={false} />
+        </div>
         <MonetizationDrawer isOpen={plansOpen} onOpenFamily={goHome} onClose={() => setPlansOpen(false)} />
       </div>
     </ProBackdrop>

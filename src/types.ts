@@ -668,6 +668,10 @@ export interface BusinessAccount {
   sector: SectorType;
   /** Nom du secteur écrit par l'utilisateur quand le secteur est « Autre » */
   sectorLabel?: string;
+  /** Validation du nom de secteur « Autre » par le Fondateur */
+  sectorLabelStatus?: 'pending' | 'approved' | 'rejected';
+  /** Secteurs supplémentaires (en plus du secteur principal) */
+  extraSectors?: SectorType[];
   rccm?: string;
   taxId?: string;
   fleetSize: number;

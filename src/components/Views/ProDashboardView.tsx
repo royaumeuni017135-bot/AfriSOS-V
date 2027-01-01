@@ -298,9 +298,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   }, [simSector, simData, businessAccount?.sector]);
 
   // Handlers
-  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE') => {
+  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE', extraSectors: SectorType[] = []) => {
     try {
-      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel, accountType);
+      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel, accountType, extraSectors);
       setBusinessAccount(newBiz);
       await loadProData();
     } catch (err: any) {
