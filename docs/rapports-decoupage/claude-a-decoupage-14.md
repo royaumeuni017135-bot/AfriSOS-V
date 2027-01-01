@@ -37,8 +37,9 @@ Demande explicite : traduire « tout, jusqu'au mot le plus insignifiant », sans
 - `ProDashboardSkeleton.tsx` : vérifié, aucun texte (uniquement des blocs de chargement visuels) — rien à traduire.
 - `ProMapTab.tsx` (onglet Carte : carte Leaflet et ses popups, filtre des signalements citoyens en direct, légende des zones à risque, liste des positions en service, bandeau d'alertes flotte) — dates/heures formatées en `en-GB` quand la langue est anglaise.
 - `ProAlertsTab.tsx` (onglet Alertes : centre d'alertes, formulaire de déclenchement (types SOS/ACCIDENT/PANNE→BREAKDOWN/DANGER), badges de statut, historique, prise en charge et clôture, export CSV).
+- `ProSettings.tsx` (onglet Réglages : informations de l'équipe, abonnement, membres et rôles, vérification, export de données, zone sensible — quitter/supprimer l'équipe, avec tous les `confirm`/`alert`/`prompt` natifs traduits).
 
-**Pas encore traduits** (texte encore en français uniquement) : `ProSettings.tsx`, `ProModals.tsx`, `ProVerificationModal.tsx`, `PartnerSpaceView.tsx`. Au total il reste environ 2800 lignes à traiter sur ces fichiers (sur ~5500 lignes de code Pro au total).
+**Pas encore traduits** (texte encore en français uniquement) : `ProModals.tsx`, `ProVerificationModal.tsx`, `PartnerSpaceView.tsx`. Au total il reste environ 2250 lignes à traiter sur ces fichiers (sur ~5500 lignes de code Pro au total).
 
 Le travail n'est donc **pas terminé** à ce stade. L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place, validée, et le même procédé continue d'être appliqué fichier par fichier jusqu'à couverture complète.
 
