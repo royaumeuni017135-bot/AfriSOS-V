@@ -187,7 +187,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
         onBack={onBack}
         keepBackOnDesktop
         className="mx-0 mt-0 rounded-none mb-0"
-        rightAction={(isFounderUser || reserveRight) ? <div className="flex items-center gap-2">{isFounderUser && <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span>}{reserveRight && <span className="w-11 shrink-0" aria-hidden="true" />}</div> : undefined}
+        rightAction={isFounderUser || reserveRight ? <div className="flex items-center gap-2">{isFounderUser && <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span>}{reserveRight && <span className="w-11 shrink-0" aria-hidden="true" />}</div> : undefined}
       />
       <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad">
         {showE2E && <PartnerSimulationBar state={simState} onSetState={changeSim} />}
