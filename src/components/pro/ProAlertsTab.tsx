@@ -3,6 +3,14 @@ import { AlertTriangle, ShieldAlert, CheckCircle2, Clock, Plus, Send } from 'luc
 import { FleetAlert, MemberRole } from '../../types';
 import { ProButton } from './ProButton';
 import { buildAlertsCsv } from '../../utils/csvExport';
+import { useProLanguage } from '../../context/ProLanguageContext';
+
+const ALERT_TYPE_LABELS_EN: Record<'SOS' | 'ACCIDENT' | 'PANNE' | 'DANGER', string> = {
+  SOS: 'SOS',
+  ACCIDENT: 'ACCIDENT',
+  PANNE: 'BREAKDOWN',
+  DANGER: 'DANGER'
+};
 
 interface ProAlertsTabProps {
   alerts: FleetAlert[];
@@ -24,6 +32,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
   onAcknowledgeAlert,
   onCloseAlert
 }) => {
+  const { t, lang } = useProLanguage();
   const [showNewAlertForm, setShowNewAlertForm] = useState(false);
   const [alertType, setAlertType] = useState<'SOS' | 'ACCIDENT' | 'PANNE' | 'DANGER'>('SOS');
   const [alertMessage, setAlertMessage] = useState('');
@@ -40,7 +49,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
     try {
       await onTriggerAlert(
         alertType,
-        alertMessage.trim() || `Alerte ${alertType} déclenchée par un membre de la flotte`
+        alertMessage.trim() || t(`Alerte ${alertType} déclenchée par un membre de la flotte`, `${alertType} alert triggered by a fleet member`)
       );
       setAlertMessage('');
       setShowNewAlertForm(false);
@@ -52,7 +61,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
   const handleConfirmClose = async (alertId: string) => {
     setIsSubmitting(true);
     try {
-      await onCloseAlert(alertId, closingNote.trim() || 'Situation résolue');
+      await onCloseAlert(alertId, closingNote.trim() || t('Situation résolue', 'Situation resolved'));
       setClosingAlertId(null);
       setClosingNote('');
     } finally {
@@ -64,20 +73,20 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
     if (alertItem.status === 'OPEN') {
       return (
         <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-red-100 dark:bg-red-950/70 text-red-700 dark:text-red-300 border border-red-500/40 flex items-center gap-1">
-          <ShieldAlert className="w-3 h-3" /> OUVERTE
+          <ShieldAlert className="w-3 h-3" /> {t('OUVERTE', 'OPEN')}
         </span>
       );
     }
     if (alertItem.status === 'ACKNOWLEDGED') {
       return (
         <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1">
-          <Clock className="w-3 h-3" /> PRISE EN CHARGE
+          <Clock className="w-3 h-3" /> {t('PRISE EN CHARGE', 'ACKNOWLEDGED')}
         </span>
       );
     }
     return (
       <span className="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
-        <CheckCircle2 className="w-3 h-3" /> CLÔTURÉE
+        <CheckCircle2 className="w-3 h-3" /> {t('CLÔTURÉE', 'CLOSED')}
       </span>
     );
   };
@@ -94,14 +103,14 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch { /* export impossible : rien ne casse */ }
+    } catch { /* export impossible : rien ne casse (commentaire interne, non affiché) */ }
   };
 
   return (
     <div className="space-y-4" data-testid="pro-alerts-tab">
       {canExport && (
         <button type="button" onClick={exportCsv} data-testid="export-alerts-csv" className="w-full min-h-[44px] rounded-2xl border border-[#D4AF37]/50 text-xs font-bold text-[#8A6A12] dark:text-[#D4AF37] cursor-pointer">
-          Exporter le rapport des alertes (CSV, ouvre dans Excel)
+          {t('Exporter le rapport des alertes (CSV, ouvre dans Excel)', 'Export the alerts report (CSV, opens in Excel)')}
         </button>
       )}
       {/* Header & Quick Trigger */}
@@ -110,10 +119,13 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-[#D4AF37]" />
-              Centre d'alertes Flotte ({alerts.filter((a) => a.status !== 'CLOSED').length} active(s))
+              {t(
+                `Centre d'alertes Flotte (${alerts.filter((a) => a.status !== 'CLOSED').length} active(s))`,
+                `Fleet Alert Center (${alerts.filter((a) => a.status !== 'CLOSED').length} active)`
+              )}
             </h3>
             <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] mt-0.5">
-              Suivi en 3 étapes : Ouverte → Prise en charge → Clôturée avec rapport.
+              {t('Suivi en 3 étapes : Ouverte → Prise en charge → Clôturée avec rapport.', 'Tracked in 3 steps: Open → Acknowledged → Closed with a report.')}
             </p>
           </div>
           <ProButton
@@ -123,7 +135,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
             className="min-h-[44px] text-xs px-3 shrink-0"
             data-testid="pro-open-alert-form-btn"
           >
-            <span>Lancer une alerte</span>
+            <span>{t('Lancer une alerte', 'Trigger an alert')}</span>
           </ProButton>
         </div>
 
@@ -133,18 +145,18 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
             className="p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-3 pt-3"
           >
             <div className="grid grid-cols-4 gap-2">
-              {(['SOS', 'ACCIDENT', 'PANNE', 'DANGER'] as const).map((t) => (
+              {(['SOS', 'ACCIDENT', 'PANNE', 'DANGER'] as const).map((typeOpt) => (
                 <button
-                  key={t}
+                  key={typeOpt}
                   type="button"
-                  onClick={() => setAlertType(t)}
+                  onClick={() => setAlertType(typeOpt)}
                   className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                    alertType === t
+                    alertType === typeOpt
                       ? 'bg-red-600 text-white border-red-400'
                       : 'bg-black/5 dark:bg-white/5 text-[#383531] dark:text-[#CBD5E1] border-gray-300 dark:border-white/10 hover:bg-black/10 dark:hover:bg-white/10'
                   }`}
                 >
-                  {t}
+                  {lang === 'en' ? ALERT_TYPE_LABELS_EN[typeOpt] : typeOpt}
                 </button>
               ))}
             </div>
@@ -152,7 +164,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
               type="text"
               value={alertMessage}
               onChange={(e) => setAlertMessage(e.target.value)}
-              placeholder="Précisez la situation (ex: Panne moteur pont HKB, besoin d'assistance)..."
+              placeholder={t("Précisez la situation (ex: Panne moteur pont HKB, besoin d'assistance)...", 'Describe the situation (e.g. Engine breakdown on HKB bridge, need assistance)...')}
               className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0A0D14] border border-gray-700 text-xs text-white outline-none focus:border-[#D4AF37]"
               data-testid="pro-alert-message-input"
             />
@@ -163,7 +175,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                 onClick={() => setShowNewAlertForm(false)}
                 className="min-h-[40px] text-xs px-3"
               >
-                Annuler
+                {t('Annuler', 'Cancel')}
               </ProButton>
               <ProButton
                 type="submit"
@@ -173,7 +185,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                 className="min-h-[40px] text-xs px-4"
                 data-testid="pro-submit-alert-btn"
               >
-                Envoyer l'alerte à la flotte
+                {t("Envoyer l'alerte à la flotte", 'Send the alert to the fleet')}
               </ProButton>
             </div>
           </form>
@@ -186,10 +198,10 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
           <div className="p-6 text-center rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 space-y-2">
             <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
             <h4 className="text-xs font-bold text-[#171513] dark:text-white">
-              Aucune alerte en cours dans votre flotte
+              {t('Aucune alerte en cours dans votre flotte', 'No ongoing alerts in your fleet')}
             </h4>
             <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
-              Toutes les équipes sont opérationnelles. En cas d'urgence terrain, les alertes apparaissent ici.
+              {t("Toutes les équipes sont opérationnelles. En cas d'urgence terrain, les alertes apparaissent ici.", 'All teams are operational. In case of a field emergency, alerts will appear here.')}
             </p>
           </div>
         ) : (
@@ -205,7 +217,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="px-2 py-0.5 rounded text-xs font-mono font-black bg-red-600 text-white">
-                        {a.type}
+                        {lang === 'en' ? ALERT_TYPE_LABELS_EN[a.type] : a.type}
                       </span>
                       <span className="text-xs font-bold text-[#171513] dark:text-white">
                         {a.triggeredByName}
@@ -226,9 +238,9 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                 {/* History / Status Details */}
                 <div className="text-xs text-[#57524D] dark:text-[#CBD5E1] space-y-1 pt-2 border-t border-gray-100 dark:border-gray-800">
                   <div>
-                    Déclenchée le{' '}
+                    {t('Déclenchée le', 'Triggered on')}{' '}
                     <span className="font-mono">
-                      {new Date(a.createdAt).toLocaleString('fr-FR', {
+                      {new Date(a.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'fr-FR', {
                         day: '2-digit',
                         month: 'short',
                         hour: '2-digit',
@@ -238,13 +250,13 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                   </div>
                   {a.acknowledgedByName && (
                     <div className="text-amber-700 dark:text-amber-300 font-medium">
-                      Prise en charge par <strong>{a.acknowledgedByName}</strong>
+                      {t('Prise en charge par', 'Acknowledged by')} <strong>{a.acknowledgedByName}</strong>
                     </div>
                   )}
                   {a.status === 'CLOSED' && (
                     <div className="text-emerald-700 dark:text-emerald-300 font-medium">
-                      Clôturée par <strong>{a.closedByName || 'Superviseur'}</strong>
-                      {a.closingNote ? ` — Note : « ${a.closingNote} »` : ''}
+                      {t('Clôturée par', 'Closed by')} <strong>{a.closedByName || t('Superviseur', 'Supervisor')}</strong>
+                      {a.closingNote ? t(` — Note : « ${a.closingNote} »`, ` — Note: "${a.closingNote}"`) : ''}
                     </div>
                   )}
                 </div>
@@ -260,7 +272,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                         className="min-h-[40px] text-xs px-3"
                         data-testid={`pro-ack-alert-${a.id}`}
                       >
-                        Prendre en charge
+                        {t('Prendre en charge', 'Acknowledge')}
                       </ProButton>
                     )}
 
@@ -272,7 +284,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                         className="min-h-[40px] text-xs px-3"
                         data-testid={`pro-open-close-alert-${a.id}`}
                       >
-                        Clôturer l'alerte
+                        {t("Clôturer l'alerte", 'Close the alert')}
                       </ProButton>
                     )}
 
@@ -282,7 +294,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                           type="text"
                           value={closingNote}
                           onChange={(e) => setClosingNote(e.target.value)}
-                          placeholder="Note de clôture (ex: Dépanneuse arrivée, chauffeur en sécurité)..."
+                          placeholder={t('Note de clôture (ex: Dépanneuse arrivée, chauffeur en sécurité)...', 'Closing note (e.g. Tow truck arrived, driver safe)...')}
                           className="flex-1 min-h-[40px] px-3 rounded-xl bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-700 text-xs outline-none"
                           data-testid={`pro-close-note-input-${a.id}`}
                         />
@@ -293,7 +305,7 @@ export const ProAlertsTab: React.FC<ProAlertsTabProps> = ({
                           className="min-h-[40px] text-xs px-3"
                           data-testid={`pro-confirm-close-alert-${a.id}`}
                         >
-                          Confirmer la clôture
+                          {t('Confirmer la clôture', 'Confirm closing')}
                         </ProButton>
                       </div>
                     )}
