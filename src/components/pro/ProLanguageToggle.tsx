@@ -3,7 +3,7 @@ import { Languages, ChevronDown } from 'lucide-react';
 import { useProLanguage } from '../../context/ProLanguageContext';
 
 /**
- * Choix de langue de l'Espace Pro séparé (/espace-pro) uniquement : un petit rectangle en haut à droite
+ * Choix de langue de l'Espace Pro séparé (/espace-pro) uniquement : un petit carré fixe posé PAR-DESSUS l'entête, en haut à droite (il ne décale rien et suit l'entête collé en haut)
  * qui se déplie légèrement au toucher pour proposer Français / English.
  */
 export const ProLanguageToggle: React.FC = () => {
@@ -29,7 +29,7 @@ export const ProLanguageToggle: React.FC = () => {
   );
 
   return (
-    <div ref={ref} className="relative flex justify-end mb-2" data-testid="pro-language-toggle">
+    <div ref={ref} className="fixed right-2 z-50" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }} data-testid="pro-language-toggle">
       <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={(lang === 'en' ? 'Language: ' : 'Langue : ') + lang.toUpperCase()} data-testid="pro-language-button" onClick={() => setOpen((o) => !o)}
         className="w-10 h-10 rounded-lg bg-white/90 dark:bg-[#121620]/90 border border-[#D4AF37]/50 text-[#171513] dark:text-white flex flex-col items-center justify-center gap-0 cursor-pointer shadow-sm">
         <Languages className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />

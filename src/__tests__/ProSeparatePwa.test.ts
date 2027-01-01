@@ -78,7 +78,7 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
   it('l’Espace Pro propose Entreprise ou Prestataire / Partenaire', () => {
     const a = read('src/ProApp.tsx');
     expect(a).toContain('data-testid="pro-space-chooser"');
-    expect(a).toContain("PartnerSpaceView onBack={() => setSpace(null)}");
+    expect(a).toContain("PartnerSpaceView reserveRight onBack={() => setSpace(null)}");
     expect(a).toContain("onBack={() => setSpace(null)} onOpenPlans");
     expect(a).toContain("'prestataire'");
     expect(a).toContain('<InfoBubble variant="icon"');
@@ -103,7 +103,7 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     const l = read('src/components/pro/ProLanguageToggle.tsx');
     expect(l).toContain('data-testid="pro-language-button"');
     expect(l).toContain("aria-haspopup=\"listbox\"");
-    expect(l).toContain('justify-end');
+    expect(l).toContain('fixed right-2');
     expect(l).toContain('w-10 h-10');
     expect(read('src/ProApp.tsx')).not.toContain('explique la différence');
     expect(read('src/ProApp.tsx')).toContain('<FounderModeSwitch />');
