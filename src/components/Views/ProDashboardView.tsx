@@ -1357,16 +1357,22 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
 
       <ConfirmDeleteModal
         isOpen={Boolean(vehicleToDelete)}
-        title="Supprimer le véhicule"
-        message={`Êtes-vous sûr de vouloir retirer le véhicule "${vehicleToDelete?.name}" de votre flotte ?`}
+        title={t('Supprimer le véhicule', 'Delete the vehicle')}
+        message={t(
+          `Êtes-vous sûr de vouloir retirer le véhicule "${vehicleToDelete?.name}" de votre flotte ?`,
+          `Are you sure you want to remove the vehicle "${vehicleToDelete?.name}" from your fleet?`
+        )}
         onClose={() => setVehicleToDelete(null)}
         onConfirm={handleDeleteVehicleConfirm}
       />
 
       <ConfirmDeleteModal
         isOpen={Boolean(memberToDelete)}
-        title="Retirer le membre"
-        message={`Êtes-vous sûr de vouloir retirer "${memberToDelete?.name}" (${memberToDelete?.email}) de l'équipe ?`}
+        title={t('Retirer le membre', 'Remove the member')}
+        message={t(
+          `Êtes-vous sûr de vouloir retirer "${memberToDelete?.name}" (${memberToDelete?.email}) de l'équipe ?`,
+          `Are you sure you want to remove "${memberToDelete?.name}" (${memberToDelete?.email}) from the team?`
+        )}
         onClose={() => setMemberToDelete(null)}
         onConfirm={handleDeleteMemberConfirm}
       />

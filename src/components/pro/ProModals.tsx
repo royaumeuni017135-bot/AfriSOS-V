@@ -7,6 +7,7 @@ import { SectorType, VehicleType, MemberRole, Vehicle, BusinessMember, Subscript
 import { ProButton } from './ProButton';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { getSectorVocab, sectorCards } from '../../shared/businessSectors';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 // ==========================================
 // 1. CREATE BUSINESS MODAL
@@ -31,6 +32,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   initialData
 }) => {
   const { isModuleVisible } = useModuleRegistry();
+  const { t } = useProLanguage();
   const sectorsOpen = isModuleVisible('business_sectors');
   const [companyName, setCompanyName] = React.useState(initialData?.companyName || '');
   const [sector, setSector] = React.useState<SectorType>(initialData?.sector || 'Transport');
@@ -56,11 +58,11 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyName.trim()) {
-      setError(isChauffeur ? "Veuillez saisir votre nom." : "Veuillez saisir le nom de votre entreprise.");
+      setError(isChauffeur ? t('Veuillez saisir votre nom.', 'Please enter your name.') : t('Veuillez saisir le nom de votre entreprise.', 'Please enter your company name.'));
       return;
     }
     if (!contactEmail.trim() || !contactEmail.includes('@')) {
-      setError("Veuillez saisir une adresse email de contact valide.");
+      setError(t('Veuillez saisir une adresse email de contact valide.', 'Please enter a valid contact email address.'));
       return;
     }
 
@@ -70,7 +72,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
       await onSubmit(companyName, sector, contactEmail, isChauffeur ? undefined : rccm, sector === 'Autre' ? sectorLabel.trim() : undefined, isChauffeur ? 'CHAUFFEUR' : 'ENTREPRISE');
       onClose();
     } catch (err) {
-      setError("Une erreur est survenue lors de la création du compte pro.");
+      setError(t('Une erreur est survenue lors de la création du compte pro.', 'An error occurred while creating the pro account.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -82,7 +84,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
         <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
             <Building2 className="w-5 h-5" />
-            <h3 className="font-serif font-black text-sm uppercase">Configuration Pro</h3>
+            <h3 className="font-serif font-black text-sm uppercase">{t('Configuration Pro', 'Pro Setup')}</h3>
           </div>
           <button onClick={onClose} className="p-2 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-red-500 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center">
             <X className="w-5 h-5" />
@@ -98,10 +100,10 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {!initialData && (
-            <div role="radiogroup" aria-label="Je suis" className="grid grid-cols-2 gap-2" data-testid="account-type-choice">
+            <div role="radiogroup" aria-label={t('Je suis', 'I am')} className="grid grid-cols-2 gap-2" data-testid="account-type-choice">
               {([
-                { v: 'CHAUFFEUR', emoji: '🚗', title: 'Chauffeur indépendant', hint: 'Je travaille seul' },
-                { v: 'ENTREPRISE', emoji: '🏢', title: 'Entreprise', hint: 'J’ai une équipe' }
+                { v: 'CHAUFFEUR', emoji: '🚗', title: t('Chauffeur indépendant', 'Independent driver'), hint: t('Je travaille seul', 'I work alone') },
+                { v: 'ENTREPRISE', emoji: '🏢', title: t('Entreprise', 'Business'), hint: t('J’ai une équipe', 'I have a team') }
               ] as const).map((o) => (
                 <button
                   key={o.v}
@@ -120,8 +122,8 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
             </div>
           )}
           <div className="space-y-1">
-            <label className="block text-xs font-black uppercase text-gray-400 px-1">Choisis ton secteur</label>
-            <div role="radiogroup" aria-label="Choisis ton secteur" className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto p-1 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-[#070B14]">
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{t('Choisis ton secteur', 'Choose your sector')}</label>
+            <div role="radiogroup" aria-label={t('Choisis ton secteur', 'Choose your sector')} className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto p-1 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-[#070B14]">
               {sectorCards(sectorsOpen, initialData?.sector).filter((o) => !isChauffeur || ['Taxi', 'VTC', 'Livraison', 'Transport'].includes(o.value)).map((o) => {
                 const on = sector === o.value;
                 return (
@@ -147,15 +149,15 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
                 value={sectorLabel}
                 onChange={(e) => setSectorLabel(e.target.value.slice(0, 40))}
                 maxLength={40}
-                placeholder="Écris le nom de ton secteur (ex: Pharmacie)"
-                aria-label="Nom de ton secteur"
+                placeholder={t('Écris le nom de ton secteur (ex: Pharmacie)', 'Enter your sector name (e.g. Pharmacy)')}
+                aria-label={t('Nom de ton secteur', 'Your sector name')}
                 className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] outline-none text-sm"
               />
             )}
           </div>
 
           <div className="space-y-1">
-            <label className="block text-xs font-black uppercase text-gray-400 px-1">{isChauffeur ? 'Votre nom *' : "Nom de l'entreprise *"}</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{isChauffeur ? t('Votre nom *', 'Your name *') : t("Nom de l'entreprise *", 'Company name *')}</label>
             <input
               type="text"
               value={companyName}
@@ -166,7 +168,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-xs font-black uppercase text-gray-400 px-1">Email professionnel *</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{t('Email professionnel *', 'Business email *')}</label>
             <input
               type="email"
               value={contactEmail}
@@ -177,7 +179,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
           </div>
 
           {!isChauffeur && (<div className="space-y-1">
-            <label className="block text-xs font-black uppercase text-gray-400 px-1">RCCM (Optionnel)</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{t('RCCM (Optionnel)', 'RCCM (Optional)')}</label>
             <input
               type="text"
               value={rccm}
@@ -189,7 +191,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
 
           <div className="pt-4 flex gap-3">
             <ProButton variant="secondary" onClick={onClose} className="flex-1">
-              Annuler
+              {t('Annuler', 'Cancel')}
             </ProButton>
             <ProButton
               type="submit"
@@ -198,7 +200,7 @@ export const CreateBusinessModal: React.FC<CreateBusinessModalProps> = ({
               leftIcon={<Sparkles className="w-4 h-4" />}
               className="flex-1 shadow-lg shadow-[#D4AF37]/20"
             >
-              Créer l'Espace
+              {t("Créer l'Espace", 'Create the Space')}
             </ProButton>
           </div>
         </form>
@@ -223,6 +225,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
   currentRccm = '',
   onSubmit
 }) => {
+  const { t } = useProLanguage();
   const [rccm, setRccm] = useState(currentRccm);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -232,7 +235,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!rccm.trim()) {
-      setError("Veuillez renseigner votre numéro RCCM officiel pour la vérification.");
+      setError(t('Veuillez renseigner votre numéro RCCM officiel pour la vérification.', 'Please provide your official RCCM number for verification.'));
       return;
     }
 
@@ -242,7 +245,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
       await onSubmit(rccm.trim());
       onClose();
     } catch (err) {
-      setError("Échec de l'envoi de la demande de vérification.");
+      setError(t("Échec de l'envoi de la demande de vérification.", 'Failed to send the verification request.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -254,7 +257,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
         <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
             <ShieldCheck className="w-5 h-5" />
-            <h3 className="font-serif font-black text-sm uppercase">Vérification Officielle</h3>
+            <h3 className="font-serif font-black text-sm uppercase">{t('Vérification Officielle', 'Official Verification')}</h3>
           </div>
           <button onClick={onClose} className="p-2 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-red-500 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center">
             <X className="w-5 h-5" />
@@ -262,7 +265,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
         </div>
 
         <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed italic">
-          La vérification certifiée AfriSOS améliore la crédibilité de votre équipe et débloque les rapports d'incidents prioritaires.
+          {t("La vérification certifiée AfriSOS améliore la crédibilité de votre équipe et débloque les rapports d'incidents prioritaires.", "AfriSOS certified verification improves your team's credibility and unlocks priority incident reports.")}
         </p>
 
         {error && (
@@ -274,7 +277,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
-            <label className="block text-xs font-black uppercase text-gray-400 px-1">Numéro RCCM officiel *</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{t('Numéro RCCM officiel *', 'Official RCCM number *')}</label>
             <input
               type="text"
               value={rccm}
@@ -286,7 +289,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
 
           <div className="pt-2 flex gap-3">
             <ProButton variant="secondary" onClick={onClose} className="flex-1">
-              Annuler
+              {t('Annuler', 'Cancel')}
             </ProButton>
             <ProButton
               type="submit"
@@ -295,7 +298,7 @@ export const RequestVerificationModal: React.FC<RequestVerificationModalProps> =
               leftIcon={<ShieldCheck className="w-4 h-4" />}
               className="flex-1"
             >
-              Soumettre
+              {t('Soumettre', 'Submit')}
             </ProButton>
           </div>
         </form>
@@ -321,6 +324,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   sector
 }) => {
   const vocab = getSectorVocab(sector);
+  const { t } = useProLanguage();
   const [name, setName] = useState('');
   const [type, setType] = useState<VehicleType>(vocab.defaultType as VehicleType);
   const [registration, setRegistration] = useState('');
@@ -332,7 +336,9 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError(vocab.unitSingular === 'véhicule' ? "Veuillez saisir un nom ou un identifiant pour le véhicule/camion." : `Veuillez saisir un nom ou un identifiant (${vocab.unitSingular}).`);
+      setError(vocab.unitSingular === 'véhicule'
+        ? t('Veuillez saisir un nom ou un identifiant pour le véhicule/camion.', 'Please enter a name or identifier for the vehicle/truck.')
+        : t(`Veuillez saisir un nom ou un identifiant (${vocab.unitSingular}).`, `Please enter a name or identifier (${vocab.unitSingular}).`));
       return;
     }
 
@@ -344,7 +350,9 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
       setRegistration('');
       onClose();
     } catch (err) {
-      setError(vocab.unitSingular === 'véhicule' ? "Une erreur est survenue lors de l'ajout du véhicule." : `Une erreur est survenue lors de l'ajout (${vocab.unitSingular}).`);
+      setError(vocab.unitSingular === 'véhicule'
+        ? t("Une erreur est survenue lors de l'ajout du véhicule.", 'An error occurred while adding the vehicle.')
+        : t(`Une erreur est survenue lors de l'ajout (${vocab.unitSingular}).`, `An error occurred while adding (${vocab.unitSingular}).`));
     } finally {
       setIsSubmitting(false);
     }
@@ -401,7 +409,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="block text-xs font-black uppercase text-gray-400 px-1">Immatriculation</label>
+            <label className="block text-xs font-black uppercase text-gray-400 px-1">{t('Immatriculation', 'Registration')}</label>
             <input
               type="text"
               value={registration}
@@ -413,7 +421,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
 
           <div className="pt-3 flex flex-col sm:flex-row gap-3">
             <ProButton variant="secondary" onClick={onClose} className="flex-1 order-2 sm:order-1">
-              Annuler
+              {t('Annuler', 'Cancel')}
             </ProButton>
             <ProButton
               type="submit"
@@ -422,7 +430,7 @@ export const AddVehicleModal: React.FC<AddVehicleModalProps> = ({
               leftIcon={<Plus className="w-4 h-4" />}
               className="flex-1 order-1 sm:order-2"
             >
-              Enregistrer
+              {t('Enregistrer', 'Save')}
             </ProButton>
           </div>
         </form>
@@ -454,6 +462,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
   onOpenPlans,
   onSubmit
 }) => {
+  const { t } = useProLanguage();
   const [name, setName] = useState('');
   const [emailOrPhone, setEmailOrPhone] = useState('');
   const [role, setRole] = useState<MemberRole>('MEMBER');
@@ -467,15 +476,15 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLimitReached) {
-      setError(`Limite atteinte (${currentCount} / ${maxMembers}).`);
+      setError(t(`Limite atteinte (${currentCount} / ${maxMembers}).`, `Limit reached (${currentCount} / ${maxMembers}).`));
       return;
     }
     if (!name.trim()) {
-      setError("Veuillez saisir le nom du membre.");
+      setError(t('Veuillez saisir le nom du membre.', "Please enter the member's name."));
       return;
     }
     if (!emailOrPhone.trim()) {
-      setError("Veuillez saisir un email ou un numéro de téléphone.");
+      setError(t('Veuillez saisir un email ou un numéro de téléphone.', 'Please enter an email or phone number.'));
       return;
     }
 
@@ -487,7 +496,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
       setEmailOrPhone('');
       onClose();
     } catch (err: any) {
-      setError(err?.message || "Erreur lors de l'envoi de l'invitation.");
+      setError(err?.message || t("Erreur lors de l'envoi de l'invitation.", 'Error while sending the invitation.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -499,7 +508,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
         <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2.5 text-[#B8860B] dark:text-[#D4AF37]">
             <Users className="w-5 h-5" />
-            <h3 className="font-serif font-black text-sm uppercase">Inviter un membre</h3>
+            <h3 className="font-serif font-black text-sm uppercase">{t('Inviter un membre', 'Invite a member')}</h3>
           </div>
           <button onClick={onClose} className="p-2 rounded-xl bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-red-500 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center">
             <X className="w-5 h-5" />
@@ -510,10 +519,13 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
           <div className="p-5 rounded-2xl bg-purple-500/5 border border-purple-500/20 text-purple-950 dark:text-purple-200 text-xs space-y-4">
             <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <strong className="font-black uppercase tracking-wider">Limite atteinte</strong>
+              <strong className="font-black uppercase tracking-wider">{t('Limite atteinte', 'Limit reached')}</strong>
             </div>
             <p className="leading-relaxed font-medium">
-              Votre forfait <strong>{currentPlanId}</strong> est limité à {maxMembers} membres. Débloquez plus de places avec l'offre <strong>Ultra</strong>.
+              {t(
+                `Votre forfait ${currentPlanId} est limité à ${maxMembers} membres. Débloquez plus de places avec l'offre Ultra.`,
+                `Your ${currentPlanId} plan is limited to ${maxMembers} members. Unlock more seats with the Ultra plan.`
+              )}
             </p>
             <ProButton
               onClick={() => {
@@ -524,7 +536,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
               leftIcon={<Sparkles className="w-4 h-4" />}
               className="w-full h-12 bg-purple-600 hover:bg-purple-500 text-white border-none shadow-lg"
             >
-              Passer à Ultra
+              {t('Passer à Ultra', 'Upgrade to Ultra')}
             </ProButton>
           </div>
         ) : (
@@ -537,7 +549,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
             )}
 
             <div className="space-y-1">
-              <label className="block text-xs font-black uppercase text-gray-400 px-1">Nom complet *</label>
+              <label className="block text-xs font-black uppercase text-gray-400 px-1">{t('Nom complet *', 'Full name *')}</label>
               <input
                 type="text"
                 value={name}
@@ -548,7 +560,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-black uppercase text-gray-400 px-1">Email ou Téléphone *</label>
+              <label className="block text-xs font-black uppercase text-gray-400 px-1">{t('Email ou Téléphone *', 'Email or Phone *')}</label>
               <input
                 type="text"
                 value={emailOrPhone}
@@ -559,28 +571,28 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-black uppercase text-gray-400 px-1">Rôle</label>
+              <label className="block text-xs font-black uppercase text-gray-400 px-1">{t('Rôle', 'Role')}</label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value as MemberRole)}
                 className="w-full min-h-[48px] px-4 rounded-xl bg-gray-50 dark:bg-[#070B14] border border-gray-100 dark:border-gray-800 focus:border-[#D4AF37] text-sm outline-none cursor-pointer"
               >
-                <option value="MEMBER">Agent</option>
-                <option value="LECTEUR">Lecteur (lecture seule)</option>
-                <option value="FIELD_ORGANIZER">Chef de terrain</option>
-                <option value="ADMIN">Administrateur</option>
+                <option value="MEMBER">{t('Agent', 'Agent')}</option>
+                <option value="LECTEUR">{t('Lecteur (lecture seule)', 'Reader (read-only)')}</option>
+                <option value="FIELD_ORGANIZER">{t('Chef de terrain', 'Field lead')}</option>
+                <option value="ADMIN">{t('Administrateur', 'Administrator')}</option>
               </select>
               <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] px-1" data-testid="role-help">
-                {role === 'ADMIN' && "Gère l'équipe, les véhicules et les alertes."}
-                {role === 'FIELD_ORGANIZER' && 'Suit les agents en service et prend en charge les alertes.'}
-                {role === 'MEMBER' && 'Prend son service, partage sa position (avec son accord) et envoie des alertes.'}
-                {role === 'LECTEUR' && 'Consulte seulement. Ne peut rien modifier ni être suivi.'}
+                {role === 'ADMIN' && t("Gère l'équipe, les véhicules et les alertes.", 'Manages the team, vehicles and alerts.')}
+                {role === 'FIELD_ORGANIZER' && t('Suit les agents en service et prend en charge les alertes.', 'Tracks on-duty agents and acknowledges alerts.')}
+                {role === 'MEMBER' && t('Prend son service, partage sa position (avec son accord) et envoie des alertes.', 'Goes on duty, shares their position (with consent) and sends alerts.')}
+                {role === 'LECTEUR' && t('Consulte seulement. Ne peut rien modifier ni être suivi.', 'View only. Cannot change anything or be tracked.')}
               </p>
             </div>
 
             <div className="pt-2 flex gap-3">
               <ProButton variant="secondary" onClick={onClose} className="flex-1">
-                Annuler
+                {t('Annuler', 'Cancel')}
               </ProButton>
               <ProButton
                 type="submit"
@@ -589,7 +601,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                 leftIcon={<Mail className="w-4 h-4" />}
                 className="flex-1"
               >
-                Inviter
+                {t('Inviter', 'Invite')}
               </ProButton>
             </div>
           </form>
@@ -617,6 +629,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
   onClose,
   onConfirm
 }) => {
+  const { t } = useProLanguage();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
@@ -645,7 +658,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
 
         <div className="flex gap-3">
           <ProButton variant="secondary" onClick={onClose} className="flex-1 border-gray-200 dark:border-gray-800 text-gray-500">
-            Annuler
+            {t('Annuler', 'Cancel')}
           </ProButton>
           <ProButton
             onClick={handleConfirm}
@@ -654,7 +667,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
             leftIcon={<Trash2 className="w-4 h-4" />}
             className="flex-1"
           >
-            Supprimer
+            {t('Supprimer', 'Delete')}
           </ProButton>
         </div>
       </div>
