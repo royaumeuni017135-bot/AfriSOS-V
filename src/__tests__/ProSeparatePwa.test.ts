@@ -97,6 +97,14 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     const app = read('src/App.tsx');
     expect(app.match(/window\.location\.assign\('\/espace-pro'\)/g)?.length).toBe(2);
   });
+  it('les pages Pro défilent (le #root de l’app est bloqué) et la langue est un petit menu en haut à droite', () => {
+    const b = read('src/components/pro/ProBrand.tsx');
+    expect(b).toContain('h-[100dvh] overflow-y-auto');
+    const l = read('src/components/pro/ProLanguageToggle.tsx');
+    expect(l).toContain('data-testid="pro-language-button"');
+    expect(l).toContain("aria-haspopup=\"listbox\"");
+    expect(l).toContain('justify-end');
+  });
   it('l’adresse et les fichiers Fondateur ne changent pas', () => {
     expect(read('server/routes/seoAndHostRoutes.ts')).toContain('"/The_Throne_Of_Sylvester_Founder"');
     expect(read('public/founder-manifest.json')).toContain('/The_Throne_Of_Sylvester_Founder');
