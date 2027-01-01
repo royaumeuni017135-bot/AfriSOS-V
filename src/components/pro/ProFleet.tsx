@@ -3,6 +3,7 @@ import { Car, Plus, Power, ChevronDown, ChevronUp, UserCheck } from 'lucide-reac
 import { Vehicle, BusinessMember } from '../../types';
 import { ProButton, ProTrashButton } from './ProButton';
 import { getSectorVocab } from '../../shared/businessSectors';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 interface ProFleetProps {
   vehicles: Vehicle[];
@@ -28,6 +29,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
   sector
 }) => {
   const vocab = getSectorVocab(sector);
+  const { t } = useProLanguage();
   const [isOpen, setIsOpen] = useState(true);
 
   return (
@@ -38,7 +40,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
           onClick={() => setIsOpen(!isOpen)}
           className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
           aria-expanded={isOpen}
-          aria-label={`Replier ou déplier la liste : ${vocab.unitPlural}`}
+          aria-label={t(`Replier ou déplier la liste : ${vocab.unitPlural}`, `Collapse or expand the list: ${vocab.unitPlural}`)}
         >
           <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 shrink-0">
             <Car className="w-4 h-4" />
@@ -55,7 +57,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
               )}
             </div>
             <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono">
-              {vehicles.length} {vocab.unitSingular}(s) enregistrés
+              {t(`${vehicles.length} ${vocab.unitSingular}(s) enregistrés`, `${vehicles.length} ${vocab.unitSingular}(s) registered`)}
             </p>
           </div>
         </button>
@@ -69,7 +71,7 @@ export const ProFleet: React.FC<ProFleetProps> = ({
             leftIcon={<Plus className="w-4 h-4" />}
             className="h-9 min-h-[44px] text-xs px-3 shrink-0"
           >
-            <span>Ajouter</span>
+            <span>{t('Ajouter', 'Add')}</span>
           </ProButton>
         )}
       </div>
@@ -120,11 +122,11 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                               : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA]'
                           }`}
                         >
-                          {v.status}
+                          {v.status === 'ACTIF' ? t('ACTIF', 'ACTIVE') : t('INACTIF', 'INACTIVE')}
                         </span>
                       </div>
                       <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
-                        Immatriculation : <strong className="text-[#8A6A12] dark:text-[#D4AF37] font-bold">{v.registration || '—'}</strong>
+                        {t('Immatriculation : ', 'Registration: ')}<strong className="text-[#8A6A12] dark:text-[#D4AF37] font-bold">{v.registration || '—'}</strong>
                       </p>
                     </div>
 
@@ -133,8 +135,8 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           onClick={() => onToggleStatus(v.id, v.status)}
-                          title={v.status === 'ACTIF' ? 'Désactiver le véhicule' : 'Activer le véhicule'}
-                          aria-label={v.status === 'ACTIF' ? 'Désactiver le véhicule' : 'Activer le véhicule'}
+                          title={v.status === 'ACTIF' ? t('Désactiver le véhicule', 'Deactivate the vehicle') : t('Activer le véhicule', 'Activate the vehicle')}
+                          aria-label={v.status === 'ACTIF' ? t('Désactiver le véhicule', 'Deactivate the vehicle') : t('Activer le véhicule', 'Activate the vehicle')}
                           className={`min-h-[44px] min-w-[44px] w-11 h-11 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
                             v.status === 'ACTIF'
                               ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-200'
@@ -154,13 +156,13 @@ export const ProFleet: React.FC<ProFleetProps> = ({
                       <UserCheck className="w-3.5 h-3.5 text-[#8A6A12] dark:text-[#D4AF37]" />
                       <span>{vocab.assignLabel}</span>
                       <strong className="text-[#171513] dark:text-white">
-                        {v.assignedDriverName || 'Non assigné'}
+                        {v.assignedDriverName || t('Non assigné', 'Not assigned')}
                       </strong>
                     </div>
 
                     {canManage && onAssignDriver && members.length > 0 && (
                       <select
-                        aria-label={`Assigner un chauffeur à ${v.name}`}
+                        aria-label={t(`Assigner un chauffeur à ${v.name}`, `Assign a driver to ${v.name}`)}
                         value={
                           members.find(
                             (m) => m.id === v.assignedDriverId || m.userId === v.assignedDriverId

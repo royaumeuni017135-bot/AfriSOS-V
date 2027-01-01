@@ -32,9 +32,11 @@ Demande explicite : traduire « tout, jusqu'au mot le plus insignifiant », sans
 - `ProTestModeBar.tsx` (bandeau Fondateur « Mode Test », 7 états simulés, boutons de navigation du parcours)
 - `ProInvoices.tsx` (liste des factures, dates et montants formatés en FR/EN)
 - `ProSubscriptionCard.tsx` (statut d'abonnement, alertes d'expiration, détail de renouvellement, boutons de changement de forfait)
+- `ProTeam.tsx` (onglet Équipe : badges de rôle, code d'invitation, bannière de limite atteinte, liste des membres, statut GPS/service)
+- `ProFleet.tsx` (onglet Véhicules : en-tête, liste, statut actif/inactif, assignation de chauffeur) — le vocabulaire de secteur (`getSectorVocab`, ex. « véhicules », « flotte ») reste volontairement en français : c'est une infrastructure partagée avec le reste de l'application, hors du périmètre Espace Pro.
 - `ProDashboardSkeleton.tsx` : vérifié, aucun texte (uniquement des blocs de chargement visuels) — rien à traduire.
 
-**Pas encore traduits** (texte encore en français uniquement) : `ProTeam.tsx`, `ProFleet.tsx`, `ProMapTab.tsx`, `ProAlertsTab.tsx`, `ProSettings.tsx`, `ProModals.tsx`, `ProVerificationModal.tsx`, `PartnerSpaceView.tsx`. Au total il reste environ 3900 lignes à traiter sur ces fichiers (sur ~5500 lignes de code Pro au total).
+**Pas encore traduits** (texte encore en français uniquement) : `ProMapTab.tsx`, `ProAlertsTab.tsx`, `ProSettings.tsx`, `ProModals.tsx`, `ProVerificationModal.tsx`, `PartnerSpaceView.tsx`. Au total il reste environ 3500 lignes à traiter sur ces fichiers (sur ~5500 lignes de code Pro au total).
 
 Le travail n'est donc **pas terminé** à ce stade. L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place, validée, et le même procédé continue d'être appliqué fichier par fichier jusqu'à couverture complète.
 

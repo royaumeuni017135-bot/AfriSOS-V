@@ -3,6 +3,7 @@ import { Users, UserPlus, Crown, Sparkles, AlertCircle, ChevronDown, ChevronUp, 
 import { BusinessMember, SubscriptionPlanId } from '../../types';
 import { ProButton, ProTrashButton } from './ProButton';
 import { getSectorVocab } from '../../shared/businessSectors';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 interface ProTeamProps {
   members: BusinessMember[];
@@ -29,6 +30,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
   sector
 }) => {
   const vocab = getSectorVocab(sector);
+  const { t } = useProLanguage();
   const [isOpen, setIsOpen] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const isLimitReached = members.length >= maxMembers;
@@ -47,25 +49,25 @@ export const ProTeam: React.FC<ProTeamProps> = ({
       case 'OWNER':
         return (
           <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-[#D4AF37]/20 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 flex items-center gap-1">
-            <Crown className="w-3 h-3 text-[#8A6A12] dark:text-[#D4AF37]" /> Propriétaire
+            <Crown className="w-3 h-3 text-[#8A6A12] dark:text-[#D4AF37]" /> {t('Propriétaire', 'Owner')}
           </span>
         );
       case 'ADMIN':
         return (
           <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border border-purple-500/30">
-            Administrateur
+            {t('Administrateur', 'Administrator')}
           </span>
         );
       case 'FIELD_ORGANIZER':
         return (
           <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-            Chef de terrain
+            {t('Chef de terrain', 'Field lead')}
           </span>
         );
       case 'LECTEUR':
         return (
           <span className="px-2 py-0.5 rounded text-xs font-bold bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
-            Lecteur
+            {t('Lecteur', 'Reader')}
           </span>
         );
       case 'MEMBER':
@@ -86,7 +88,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
           onClick={() => setIsOpen(!isOpen)}
           className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
           aria-expanded={isOpen}
-          aria-label="Replier ou déplier la liste des membres"
+          aria-label={t('Replier ou déplier la liste des membres', 'Collapse or expand the member list')}
         >
           <div className="p-2.5 rounded-2xl bg-[#D4AF37]/15 text-[#8A6A12] dark:text-[#D4AF37] border border-[#D4AF37]/40 shrink-0">
             <Users className="w-4 h-4" />
@@ -94,7 +96,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h3 className="text-sm font-bold text-[#171513] dark:text-white truncate">
-                Membres de l'équipe
+                {t("Membres de l'équipe", 'Team members')}
               </h3>
               {isOpen ? (
                 <ChevronUp className="w-4 h-4 text-[#57524D] dark:text-[#CBD5E1]" />
@@ -116,7 +118,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
             leftIcon={<UserPlus className="w-4 h-4" />}
             className="h-9 min-h-[44px] text-xs px-3 shrink-0"
           >
-            <span>Inviter</span>
+            <span>{t('Inviter', 'Invite')}</span>
           </ProButton>
         )}
       </div>
@@ -128,7 +130,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
             <div className="p-3 rounded-2xl bg-[#0F141F] text-white border border-[#D4AF37]/40 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <span className="block text-xs uppercase font-bold text-[#D4AF37]">
-                  Code d'invitation équipe
+                  {t("Code d'invitation équipe", 'Team invite code')}
                 </span>
                 <span className="font-mono text-xs font-black tracking-wider text-white">
                   {inviteCode}
@@ -140,7 +142,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                 className="min-h-[38px] px-3 rounded-xl bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedCode ? 'Copié' : 'Copier'}</span>
+                <span>{copiedCode ? t('Copié', 'Copied') : t('Copier', 'Copy')}</span>
               </button>
             </div>
           )}
@@ -150,10 +152,13 @@ export const ProTeam: React.FC<ProTeamProps> = ({
             <div className="p-4 rounded-2xl bg-amber-100 dark:bg-amber-950/40 border border-amber-500/40 text-[#92400E] dark:text-[#FCD34D] text-xs space-y-2">
               <div className="flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <strong className="font-bold">Limite de membres atteinte ({members.length} / {maxMembers})</strong>
+                <strong className="font-bold">{t(`Limite de membres atteinte (${members.length} / ${maxMembers})`, `Member limit reached (${members.length} / ${maxMembers})`)}</strong>
               </div>
               <p className="text-xs leading-relaxed">
-                Votre forfait actuel autorise jusqu'à {maxMembers} membres. Passez à un forfait supérieur pour ajouter plus de collaborateurs.
+                {t(
+                  `Votre forfait actuel autorise jusqu'à ${maxMembers} membres. Passez à un forfait supérieur pour ajouter plus de collaborateurs.`,
+                  `Your current plan allows up to ${maxMembers} members. Upgrade to a higher plan to add more collaborators.`
+                )}
               </p>
               <ProButton
                 onClick={onOpenPlans}
@@ -161,7 +166,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                 leftIcon={<Sparkles className="w-4 h-4" />}
                 className="w-full min-h-[44px]"
               >
-                <span>Changer d'offre</span>
+                <span>{t("Changer d'offre", 'Change plan')}</span>
               </ProButton>
             </div>
           )}
@@ -186,7 +191,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                           : 'bg-gray-200 dark:bg-gray-800 text-[#57524D] dark:text-[#A1A1AA]'
                       }`}
                     >
-                      {m.onDuty ? 'EN SERVICE' : 'HORS SERVICE'}
+                      {m.onDuty ? t('EN SERVICE', 'ON DUTY') : t('HORS SERVICE', 'OFF DUTY')}
                     </span>
                     <span
                       data-testid={`gps-consent-badge-${m.id}`}
@@ -196,7 +201,7 @@ export const ProTeam: React.FC<ProTeamProps> = ({
                           : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                       }`}
                     >
-                      {m.gpsConsent?.given ? 'GPS : accord donné' : 'GPS : en attente'}
+                      {m.gpsConsent?.given ? t('GPS : accord donné', 'GPS: consent given') : t('GPS : en attente', 'GPS: pending')}
                     </span>
                   </div>
                   <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] font-mono mt-0.5 truncate">
