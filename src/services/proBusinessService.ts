@@ -411,6 +411,51 @@ export async function setBusinessSectorLabelStatus(businessId: string, decision:
   }
 }
 
+export interface ProQuoteRequest {
+  id: string; businessId: string; businessName: string; requesterEmail?: string;
+  vehicles: number; people: number; need: string; contact: string; status: 'new' | 'done'; createdAt: string;
+}
+
+/** Entreprise : envoie une demande d'offre sur mesure à AfriSOS. */
+export async function sendQuoteRequest(input: { businessId: string; vehicles?: number; people?: number; need: string; contact: string }): Promise<void> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Connexion requise.');
+  const res = await fetch('/api/pro/quote-request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify(input)
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || "Échec de l'envoi.");
+  }
+}
+
+/** Fondateur : liste des demandes de devis. */
+export async function fetchQuoteRequests(): Promise<ProQuoteRequest[]> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Connexion requise.');
+  const res = await fetch('/api/pro/admin/quote-requests', { headers: { 'Authorization': `Bearer ${token}` } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Échec du chargement.');
+  return Array.isArray(data.requests) ? data.requests : [];
+}
+
+/** Fondateur : marque une demande traitée ou nouvelle. */
+export async function setQuoteRequestStatus(id: string, status: 'new' | 'done'): Promise<void> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Connexion requise.');
+  const res = await fetch('/api/pro/admin/quote-status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify({ id, status })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Échec de la mise à jour.');
+  }
+}
+
 // ==========================================
 // FLEETS MANAGEMENT
 // ==========================================

@@ -37,6 +37,7 @@ import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
 import { getAllBusinessesFirestore, setBusinessVerificationStatus, setBusinessSectorLabelStatus } from '../../services/proBusinessService';
 import { PublicBadgeService } from '../../services/PublicBadgeService';
 import { VerificationCenter } from './VerificationCenter';
+import { QuoteRequestsPanel } from './QuoteRequestsPanel';
 
 
 const ProofImage: React.FC<{ objectKeyOrUrl?: string; alt: string; className?: string; onClick?: () => void }> = ({ objectKeyOrUrl, alt, className, onClick }) => {
@@ -395,6 +396,8 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none min-w-0 max-w-full">
+      <QuoteRequestsPanel />
+
       {/* 1. EN-TÊTE SOUVERAIN DU BUSINESS & MONÉTISATION */}
       <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 shadow-xl relative overflow-hidden space-y-4 transition-colors min-w-0 max-w-full">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">

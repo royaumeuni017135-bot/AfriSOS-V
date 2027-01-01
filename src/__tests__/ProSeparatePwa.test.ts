@@ -114,3 +114,26 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     expect(read('src/App.tsx')).toContain("'/founder-manifest.json'");
   });
 });
+
+describe('Devis sur mesure et alertes de danger de l’Espace Pro', () => {
+  const fleet = read('server/pro/fleetRoutes.ts');
+  it('la demande de devis exige connexion, propriétaire/administrateur et limite par jour', () => {
+    const i = fleet.indexOf('"/api/pro/quote-request"');
+    expect(i).toBeGreaterThan(0);
+    const block = fleet.slice(i, i + 3500);
+    expect(block).toContain('proGate');
+    expect(block).toContain('managerUids');
+    expect(block).toContain('proRateLimit');
+  });
+  it('la liste et le statut des devis sont réservés au Fondateur', () => {
+    for (const r of ['"/api/pro/admin/quote-requests"', '"/api/pro/admin/quote-status"']) {
+      const i = fleet.indexOf(r);
+      expect(i).toBeGreaterThan(0);
+      expect(fleet.slice(i, i + 400)).toContain('verifyFounderAuth');
+    }
+  });
+  it('les alertes de danger sont branchées dans l’Espace Pro', () => {
+    expect(read('src/ProApp.tsx')).toContain('<ProDangerAlerts incidents={liveIncidents} />');
+    expect(read('src/components/founder/BusinessCenter.tsx')).toContain('<QuoteRequestsPanel />');
+  });
+});
