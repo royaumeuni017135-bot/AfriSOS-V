@@ -7,6 +7,7 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { isMaintenanceActive } from './utils/maintenance';
 import { ModuleStatusGuard } from './components/ModuleStatusGuard';
 import { ProDashboardView } from './components/Views/ProDashboardView';
+import { ProBackdrop, ProBrandHeader } from './components/pro/ProBrand';
 import { InfoBubble } from './components/ui/InfoBubble';
 import { ProLoginScreen } from './components/pro/ProLoginScreen';
 import { PartnerSpaceView } from './components/Partner/PartnerSpaceView';
@@ -41,7 +42,7 @@ const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) =
   const { t } = useProLanguage();
   return (
   <div className="max-w-md mx-auto pt-6 space-y-4 text-[#171513] dark:text-white" data-testid="pro-space-chooser">
-    <h1 className="text-xl font-serif font-black text-center">AfriSOS Pro</h1>
+    <ProBrandHeader />
     <p className="text-sm text-center text-[#57524D] dark:text-[#CBD5E1]">{t('Choisissez votre espace. Le « ? » explique la différence.', 'Choose your space. The “?” explains the difference.')}</p>
     {([
       { id: 'entreprise' as const, icon: Building2, title: t('Entreprise', 'Business'), desc: t('Équipe, véhicules, carte et alertes de votre flotte.', 'Team, vehicles, map and alerts for your fleet.'),
@@ -63,9 +64,9 @@ const SpaceChooser: React.FC<{ onPick: (s: ProSpace) => void }> = ({ onPick }) =
           </>
         ) }
     ]).map((o) => (
-      <div key={o.id} className="flex items-center gap-2">
+      <div key={o.id} className="flex items-center gap-2 proanim-rise" style={{ animationDelay: o.id === 'entreprise' ? '0.25s' : '0.4s' }}>
         <button type="button" data-testid={`pro-space-${o.id}`} onClick={() => onPick(o.id)}
-          className="flex-1 min-w-0 min-h-[72px] p-4 rounded-2xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform">
+          className="flex-1 min-w-0 min-h-[72px] p-4 rounded-2xl bg-white/90 dark:bg-[#0A0D14]/90 border border-[#D4AF37]/50 shadow-sm hover:shadow-[0_0_18px_rgba(212,175,55,0.35)] flex items-center gap-3 text-left cursor-pointer active:scale-[0.99] transition-all">
           <div className="w-11 h-11 rounded-xl bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#8A6A12] dark:text-[#D4AF37] shrink-0"><o.icon className="w-5 h-5" /></div>
           <div className="min-w-0 flex-1">
             <span className="block text-sm font-black">{o.title}</span>
@@ -151,7 +152,7 @@ const ProShell: React.FC = () => {
   if (!firebaseUser || isGuest) return <ProLoginScreen onOpenApp={goHome} />;
 
   return (
-    <div className="min-h-screen bg-[#FAF7F0] dark:bg-[#05070B] px-3 pt-3">
+    <ProBackdrop className="px-3 pt-3">
       <div className="max-w-5xl mx-auto">
         <ProLanguageToggle />
         <InstallBar />
@@ -177,7 +178,7 @@ const ProShell: React.FC = () => {
         )}
         <MonetizationDrawer isOpen={plansOpen} onOpenFamily={goHome} onClose={() => setPlansOpen(false)} />
       </div>
-    </div>
+    </ProBackdrop>
   );
 };
 

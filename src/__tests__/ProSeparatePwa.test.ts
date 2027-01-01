@@ -86,6 +86,17 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
     expect(a).toContain('data-testid="pro-offers-footer"');
     expect(read('src/components/Views/ProDashboardView.tsx')).toContain('<ProOffersTab');
   });
+  it('marque Afri/SOS rouge/PRO doré, fond blanc-or / noir-or, et ouverture directe depuis l’app', () => {
+    const b = read('src/components/pro/ProBrand.tsx');
+    expect(b).toContain('text-[#E11D2E]">SOS');
+    expect(b).toContain('proanim-gold');
+    expect(b).toContain('dark:from-black');
+    expect(b).toContain('prefers-reduced-motion');
+    expect(read('src/ProApp.tsx')).toContain('<ProBrandHeader />');
+    expect(read('src/components/pro/ProLoginScreen.tsx')).toContain('<ProBrandHeader compact />');
+    const app = read('src/App.tsx');
+    expect(app.match(/window\.location\.assign\('\/espace-pro'\)/g)?.length).toBe(2);
+  });
   it('l’adresse et les fichiers Fondateur ne changent pas', () => {
     expect(read('server/routes/seoAndHostRoutes.ts')).toContain('"/The_Throne_Of_Sylvester_Founder"');
     expect(read('public/founder-manifest.json')).toContain('/The_Throne_Of_Sylvester_Founder');
