@@ -1145,6 +1145,9 @@ export interface ServiceRequest {
   partnerCandidates?: string[];
   rejectedPartnerIds?: string[];
   estimatedPrice?: number;
+  /** Le client exige un devis avant l'intervention. */
+  needsQuote?: boolean;
+  quote?: import('./shared/serviceQuote').ServiceQuote;
   paymentStatus?: 'PENDING' | 'HELD' | 'PAID' | 'REFUNDED';
   partnerCommission?: {
     amountXof: number;

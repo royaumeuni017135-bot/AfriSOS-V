@@ -57,6 +57,8 @@ export class ServiceRequestService {
     /** Option payante : prestataire choisi (jetons) + règles acceptées. */
     chosenPartnerId?: string;
     acceptChoiceRules?: boolean;
+    /** Le client veut un devis avant l'intervention. */
+    needsQuote?: boolean;
   }): Promise<{ success: boolean; request?: ServiceRequest; error?: string; code?: string }> {
     if (!assertEmailVerifiedForAction()) {
       return {
@@ -87,7 +89,8 @@ export class ServiceRequestService {
           description: params.description,
           contactPhone: params.contactPhone,
           chosenPartnerId: params.chosenPartnerId,
-          acceptChoiceRules: params.acceptChoiceRules
+          acceptChoiceRules: params.acceptChoiceRules,
+          needsQuote: params.needsQuote === true
         })
       });
 

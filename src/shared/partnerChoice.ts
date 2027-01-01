@@ -14,15 +14,15 @@ export interface PartnerChoiceSettings {
   prices: { NEW: ChoicePrice; RELIABLE: ChoicePrice; EXCELLENT: ChoicePrice };
 }
 
-/** 4 F le jeton : 500 F = 125, 700 F = 175, 1 000 F = 250 jetons. Prix « barrés » = ancien prix affiché. */
+/** Base de calcul : 5 F le jeton. 500 F = 100, 1 000 F = 200, 1 500 F = 300 jetons (toujours arrondi au supérieur, terminé par 0 ou 5). Pas de prix « barré » par défaut. */
 export const DEFAULT_CHOICE_SETTINGS: PartnerChoiceSettings = {
   enabled: false,
   normalWindowMin: 10,
   urgentWindowMin: 3,
   prices: {
-    NEW: { tokens: 125, crossedTokens: 150 },
-    RELIABLE: { tokens: 175, crossedTokens: 200 },
-    EXCELLENT: { tokens: 250, crossedTokens: 300 },
+    NEW: { tokens: 100, crossedTokens: 0 },
+    RELIABLE: { tokens: 200, crossedTokens: 0 },
+    EXCELLENT: { tokens: 300, crossedTokens: 0 },
   },
 };
 

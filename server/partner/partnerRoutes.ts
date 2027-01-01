@@ -13,6 +13,7 @@ import {
   type PartnerPlansConfig,
 } from "../../src/shared/partnerPlans";
 import { normalizePhone } from "../../src/shared/scamEngine";
+import { jobPriceXof, parseQuoteInput, quoteBlocksProgress } from "../../src/shared/serviceQuote";
 import {
   DOSSIER_DOC_IDS,
   ID_TYPE_IDS,
@@ -218,6 +219,8 @@ function jobView(id: string, r: any, forOpenList: boolean) {
     urgency: r.urgency,
     status: r.status,
     estimatedPrice: r.estimatedPrice || 0,
+    needsQuote: r.needsQuote === true,
+    quote: r.quote || null,
     description: cleanText(r.description, 300),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
@@ -715,6 +718,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       return res.status(400).json({ success: false, error: "Requête invalide." });
     }
     if (await rateLimited(res, "partner_job_action_user", authUser.uid, 120, 60 * 60 * 1000)) return;
+    // Fiche de devis jointe à l'acceptation (obligatoire si le client a coché la case)
+    const quoteIn = action === "ACCEPT" && req.body?.quote ? parseQuoteInput(req.body.quote) : null;
+    if (quoteIn && !quoteIn.ok) return res.status(400).json({ success: false, error: quoteIn.error });
 
     try {
       const partner = await findPartnerByUid(db, authUser.uid);
@@ -734,7 +740,10 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           return res.status(402).json({ success: false, error: `Vous devez encore ${owedResult.owed.toLocaleString()} FCFA de commission. Rechargez votre Wallet pour accepter de nouvelles demandes.` });
         }
         const preSnap = await db.collection("serviceRequests").doc(requestId).get();
-        const expected = computePartnerCommission(Number(preSnap.data()?.estimatedPrice) || 0, plan.commissionRate).commission;
+        if (preSnap.exists && (preSnap.data() as any)?.needsQuote === true && !quoteIn?.ok) {
+          return res.status(400).json({ success: false, error: "Le client demande un devis : remplissez la fiche de devis pour accepter." });
+        }
+        const expected = computePartnerCommission(quoteIn?.ok ? quoteIn.quote.total : Number(preSnap.data()?.estimatedPrice) || 0, plan.commissionRate).commission;
         if (expected > 0) {
           const accSnap = await db.collection("creditAccounts").doc(authUser.uid).get();
           const balance = Number(accSnap.data()?.availableCredits) || 0;
@@ -771,6 +780,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       }
 
       let citizenToNotify: string | null = null;
+      let citizenQuoteNotify: string | null = null;
       const result = await db.runTransaction(async (tx: any) => {
         const snap = await tx.get(reqRef);
         if (!snap.exists) return { status: 404, body: { success: false, error: "Demande introuvable." } };
@@ -804,7 +814,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
             const x: any = d.data();
             if (d.id === requestId || ["SENT", "MATCHED"].includes(String(x.status))) continue;
             acceptedCount += 1;
-            reserved += computePartnerCommission(Number(x.estimatedPrice) || 0, plan.commissionRate).commission;
+            reserved += computePartnerCommission(jobPriceXof(x), plan.commissionRate).commission;
           }
           let unconfirmedCount = 0;
           try {
@@ -823,13 +833,21 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           if (unconfirmedCount >= plan.maxUnconfirmedJobs) {
             return { status: 409, body: { success: false, error: `Vous avez ${unconfirmedCount} intervention(s) terminée(s) en attente de confirmation du client. Votre offre ${plan.name} en permet ${plan.maxUnconfirmedJobs}. Dès qu'un client confirme (ou après 24 h), vous pourrez accepter une nouvelle demande, ou passez à une offre supérieure.` } };
           }
-          const thisCommission = computePartnerCommission(Number(r.estimatedPrice) || 0, plan.commissionRate).commission;
+          const thisCommission = computePartnerCommission(quoteIn?.ok ? quoteIn.quote.total : Number(r.estimatedPrice) || 0, plan.commissionRate).commission;
           const needed = reserved + thisCommission;
           const walletNow = Number((accTx.data() as any)?.availableCredits) || 0;
           if (thisCommission > 0 && walletNow < needed) {
             return { status: 402, body: { success: false, error: `Solde insuffisant : gardez au moins ${needed.toLocaleString()} FCFA dans votre Wallet pour couvrir les commissions de vos interventions en cours (vous avez ${walletNow.toLocaleString()} FCFA).` } };
           }
-          tx.update(reqRef, { status: t.to, assignedPartnerId: partner.id, acceptedAt: nowIso, updatedAt: nowIso, ...(partnerPhoneForClient ? { partnerPhone: partnerPhoneForClient } : {}) });
+          if (r.needsQuote === true && !quoteIn?.ok) {
+            return { status: 400, body: { success: false, error: "Le client demande un devis : remplissez la fiche de devis pour accepter." } };
+          }
+          tx.update(reqRef, {
+            status: t.to, assignedPartnerId: partner.id, acceptedAt: nowIso, updatedAt: nowIso,
+            ...(partnerPhoneForClient ? { partnerPhone: partnerPhoneForClient } : {}),
+            ...(quoteIn?.ok ? { quote: { ...quoteIn.quote, status: "sent", sentAt: nowIso } } : {}),
+          });
+          if (quoteIn?.ok && r.userId) citizenQuoteNotify = r.userId;
           return { status: 200, body: { success: true, status: t.to } };
         }
 
@@ -847,6 +865,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
             status: "SEARCHING",
             assignedPartnerId: null,
             rejectedPartnerIds: rejected,
+            quote: null,
             updatedAt: nowIso,
           });
           return { status: 200, body: { success: true, status: "SEARCHING" } };
@@ -856,9 +875,12 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         if (!t.from.includes(r.status)) {
           return { status: 409, body: { success: false, error: "Cette étape n'est pas possible maintenant." } };
         }
+        if (quoteBlocksProgress(r)) {
+          return { status: 409, body: { success: false, error: "Le client doit d'abord accepter votre devis avant de continuer." } };
+        }
         const update: any = { status: t.to, updatedAt: nowIso };
         if (action === "COMPLETE") {
-          const amount = Math.max(0, Math.round(Number(r.estimatedPrice) || 0));
+          const amount = jobPriceXof(r);
           const { commission, partnerNet } = computePartnerCommission(amount, plan.commissionRate);
           update.completedAt = nowIso;
           // La commission n'est PAS prélevée ici : elle attend la confirmation du client (ou 24 h sans contestation).
@@ -881,6 +903,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         return { status: 200, body: { success: true, status: t.to, ...(update.partnerCommission ? { commission: update.partnerCommission } : {}) } };
       });
 
+      if (citizenQuoteNotify && result.status === 200) {
+        await notifyUser(db, citizenQuoteNotify, "Devis reçu", "Un prestataire a accepté votre demande et vous envoie son devis. Ouvrez Services pour l'accepter ou le refuser.", { requestId, kind: "partner_quote" });
+      }
       if (citizenToNotify && result.status === 200) {
         await notifyUser(db, citizenToNotify, "Intervention terminée", "Le prestataire indique avoir terminé. Confirmez que le travail a bien été fait.", { requestId, kind: "partner_confirm" });
       }
@@ -1311,6 +1336,110 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
   // ---------------------------------------------------------------------------
   // Client : confirmer ou contester la fin d'une intervention (déclenche ou bloque la commission)
   // ---------------------------------------------------------------------------
+  // Prestataire : propose (ou corrige) un devis sur une intervention qui lui est attribuée
+  app.post("/api/partner/requests/quote", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const parsed = parseQuoteInput(req.body?.quote);
+    if (!requestId) return res.status(400).json({ success: false, error: "Requête invalide." });
+    if (!parsed.ok) return res.status(400).json({ success: false, error: parsed.error });
+    if (await rateLimited(res, "partner_quote_user", authUser.uid, 30, 60 * 60 * 1000)) return;
+    try {
+      const partner = await findPartnerByUid(db, authUser.uid);
+      if (!partner || partner.data.status !== "ACTIVE") {
+        return res.status(403).json({ success: false, error: "Espace réservé aux prestataires validés." });
+      }
+      const reqRef = db.collection("serviceRequests").doc(requestId);
+      let citizen: string | null = null;
+      const result = await db.runTransaction(async (tx: any) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists) return { status: 404, body: { success: false, error: "Demande introuvable." } };
+        const r: any = snap.data();
+        if (r.assignedPartnerId !== partner.id) return { status: 403, body: { success: false, error: "Cette intervention ne vous est pas attribuée." } };
+        if (!["ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(String(r.status))) {
+          return { status: 409, body: { success: false, error: "Un devis n'est plus possible à ce stade." } };
+        }
+        if (r.quote?.status === "accepted") {
+          return { status: 409, body: { success: false, error: "Le client a déjà accepté un devis." } };
+        }
+        const nowIso = new Date().toISOString();
+        tx.update(reqRef, { quote: { ...parsed.quote, status: "sent", sentAt: nowIso }, updatedAt: nowIso });
+        citizen = r.userId || null;
+        return { status: 200, body: { success: true } };
+      });
+      if (citizen && result.status === 200) {
+        await notifyUser(db, citizen, "Devis reçu", "Votre prestataire vous envoie un devis. Ouvrez Services pour l'accepter ou le refuser.", { requestId, kind: "partner_quote" });
+      }
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error("[partner/requests/quote]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
+  // Client : accepte ou refuse le devis reçu
+  app.post("/api/services/request/quote-decision", async (req, res) => {
+    const g = await guard(req, res);
+    if (!g) return;
+    const { authUser, db } = g;
+    const requestId = cleanText(req.body?.requestId, 80);
+    const decision = String(req.body?.decision || "");
+    const expectedTotal = Math.round(Number(req.body?.expectedTotal));
+    if (!requestId || !["accept", "refuse"].includes(decision) || !Number.isFinite(expectedTotal)) {
+      return res.status(400).json({ success: false, error: "Requête invalide." });
+    }
+    if (await rateLimited(res, "service_quote_decision_user", authUser.uid, 30, 60 * 60 * 1000)) return;
+    try {
+      const reqRef = db.collection("serviceRequests").doc(requestId);
+      let partnerId: string | null = null;
+      const result = await db.runTransaction(async (tx: any) => {
+        const snap = await tx.get(reqRef);
+        if (!snap.exists) return { status: 404, body: { success: false, error: "Demande introuvable." } };
+        const r: any = snap.data();
+        if (r.userId !== authUser.uid) return { status: 403, body: { success: false, error: "Cette demande n'est pas la vôtre." } };
+        if (r.quote?.status !== "sent") return { status: 409, body: { success: false, error: "Il n'y a pas de devis à décider." } };
+        if (expectedTotal !== Math.round(Number(r.quote.total))) {
+          return { status: 409, body: { success: false, error: "Le devis vient d'être modifié. Relisez-le avant de décider." } };
+        }
+        partnerId = r.assignedPartnerId || null;
+        const nowIso = new Date().toISOString();
+        if (decision === "accept") {
+          tx.update(reqRef, { "quote.status": "accepted", "quote.decidedAt": nowIso, updatedAt: nowIso });
+          return { status: 200, body: { success: true, quote: "accepted" } };
+        }
+        if (r.status === "ACCEPTED") {
+          // Avant le départ : la demande repart vers les autres prestataires.
+          const rejected = Array.from(new Set([...(r.rejectedPartnerIds || []), ...(r.assignedPartnerId ? [r.assignedPartnerId] : [])]));
+          tx.update(reqRef, { status: "SEARCHING", assignedPartnerId: null, rejectedPartnerIds: rejected, quote: null, partnerPhone: null, updatedAt: nowIso });
+          return { status: 200, body: { success: true, quote: "refused", status: "SEARCHING" } };
+        }
+        if (r.needsQuote === true) {
+          // Le devis exigé avait déjà été accepté avant le départ : un devis modifiable ne peut plus être refusé ici.
+          return { status: 409, body: { success: false, error: "Cette intervention est déjà en cours." } };
+        }
+        // Devis facultatif proposé en cours de route : refusé => on l'efface, l'intervention continue au prix du catalogue.
+        tx.update(reqRef, { quote: null, updatedAt: nowIso });
+        return { status: 200, body: { success: true, quote: "refused" } };
+      });
+      if (partnerId && result.status === 200) {
+        try {
+          const pSnap = await db.collection("partners").doc(partnerId).get();
+          const partnerUid = pSnap.data()?.userId as string | undefined;
+          if (partnerUid) {
+            await notifyUser(db, partnerUid, decision === "accept" ? "Devis accepté" : "Devis refusé",
+              decision === "accept" ? "Le client a accepté votre devis. Vous pouvez partir." : "Le client a refusé votre devis.", { requestId, kind: "partner_quote_decision" });
+          }
+        } catch (e: any) { console.warn("[quote-decision] notif", e?.message || e); }
+      }
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error("[services/request/quote-decision]", err?.message || err);
+      return res.status(500).json({ success: false, error: "Erreur serveur." });
+    }
+  });
+
   app.post("/api/services/request/confirm", async (req, res) => {
     const g = await guard(req, res);
     if (!g) return;

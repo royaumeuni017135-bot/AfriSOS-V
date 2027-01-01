@@ -287,6 +287,7 @@ export function registerServiceRequestRoutes(app: Express, deps: ServiceRequestD
           locationAvailable: Boolean(location?.locationAvailable)
         },
         description: descStr,
+        needsQuote: req.body?.needsQuote === true,
         status: "SEARCHING",
         createdAt: nowIso,
         updatedAt: nowIso

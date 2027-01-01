@@ -17,6 +17,8 @@ import { MediaUploadService } from '../../services/MediaUploadService';
 import { PARTNER_RULES, PARTNER_RULES_TITLE } from '../../shared/partnerChoice';
 import { DOSSIER_DOCS, ID_TYPES, LANGUAGES, LEGAL_FORMS, PAYMENT_METHODS, type DossierDocDef } from '../../shared/partnerDossier';
 import { PARTNER_CATEGORY_IDS, PARTNER_CATEGORY_LABELS, type PartnerPlan } from '../../shared/partnerPlans';
+import { QuoteForm, QuoteSummary, type QuoteDraft } from '../Services/QuoteUi';
+import type { ServiceQuote } from '../../shared/serviceQuote';
 
 interface PartnerSpaceViewProps {
   onBack: () => void;
@@ -51,6 +53,7 @@ interface MyApplication {
   editableUntil?: string | null;
 }
 
+
 interface JobItem {
   requestId: string;
   category: string;
@@ -64,6 +67,8 @@ interface JobItem {
   chosenForMe?: boolean;
   choiceExpiresAt?: string | null;
   address?: string;
+  needsQuote?: boolean;
+  quote?: ServiceQuote | null;
   commission?: { commissionXof: number; partnerNetXof: number; ratePercent: number } | null;
 }
 
@@ -716,6 +721,27 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
     };
   }, [load]);
 
+  // Fiche de devis ouverte (acceptation avec devis, ou devis proposé pendant l'intervention)
+  const [quoteFor, setQuoteFor] = useState<{ id: string; mode: 'accept' | 'propose' } | null>(null);
+  const [quoteErr, setQuoteErr] = useState<string | null>(null);
+
+  const submitQuote = async (q: QuoteDraft) => {
+    if (!quoteFor) return;
+    setBusyId(quoteFor.id);
+    setQuoteErr(null);
+    const d: any = quoteFor.mode === 'accept'
+      ? await api('/api/partner/requests/action', { method: 'POST', body: { requestId: quoteFor.id, action: 'ACCEPT', quote: q } })
+      : await api('/api/partner/requests/quote', { method: 'POST', body: { requestId: quoteFor.id, quote: q } });
+    if (!d.success) {
+      setQuoteErr(d.error || 'Envoi impossible.');
+    } else {
+      setQuoteFor(null);
+      setMsg('Devis envoyé au client. Vous pourrez partir dès qu\'il l\'aura accepté.');
+      await load();
+    }
+    setBusyId(null);
+  };
+
   const act = async (requestId: string, action: string) => {
     setBusyId(requestId);
     setMsg(null);
@@ -786,9 +812,28 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
                 {chatId === j.requestId && <ServiceChat requestId={j.requestId} call={api} me="PARTNER" />}
               </>
             )}
+            {j.quote && (
+              <div className="p-2.5 rounded-xl border border-[#D4AF37]/40 space-y-1" data-testid="partner-quote-status">
+                <p className="text-[11px] font-extrabold text-[#D4AF37]">
+                  {j.quote.status === 'accepted' ? 'Devis accepté par le client' : j.quote.status === 'refused' ? 'Devis refusé par le client' : 'Devis envoyé : en attente de la réponse du client'}
+                </p>
+                <QuoteSummary quote={j.quote} />
+              </div>
+            )}
+            {['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(j.status) && j.quote?.status !== 'accepted' && quoteFor?.id !== j.requestId && (
+              <button type="button" data-testid="propose-quote" disabled={busyId === j.requestId} onClick={() => { setQuoteErr(null); setQuoteFor({ id: j.requestId, mode: 'propose' }); }} className={ghostBtn}>
+                {j.quote ? 'Modifier mon devis' : 'Proposer un devis'}
+              </button>
+            )}
+            {quoteFor?.id === j.requestId && quoteFor.mode === 'propose' && (
+              <QuoteForm title="Mon devis" submitLabel="Envoyer le devis" busy={busyId === j.requestId} error={quoteErr} initial={j.quote || undefined} onSubmit={submitQuote} onCancel={() => setQuoteFor(null)} />
+            )}
+            {(j.needsQuote || j.quote) && j.quote?.status !== 'accepted' && nextStep[j.status] && (
+              <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]" data-testid="quote-blocks">Le client doit d'abord accepter votre devis avant que vous puissiez continuer.</p>
+            )}
             <div className="flex gap-2">
               {nextStep[j.status] && (
-                <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, nextStep[j.status].action)} className={`${goldBtn} flex-1`}>
+                <button type="button" disabled={busyId === j.requestId || ((j.needsQuote || Boolean(j.quote)) && j.quote?.status !== 'accepted')} onClick={() => act(j.requestId, nextStep[j.status].action)} className={`${goldBtn} flex-1`}>
                   {nextStep[j.status].label}
                 </button>
               )}
@@ -798,11 +843,14 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
                 </button>
               )}
               {j.status === 'SENT' || j.status === 'MATCHED' ? (
-                <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'ACCEPT')} className={goldBtn}>
-                  Accepter
+                <button type="button" disabled={busyId === j.requestId} onClick={() => j.needsQuote ? (setQuoteErr(null), setQuoteFor({ id: j.requestId, mode: 'accept' })) : act(j.requestId, 'ACCEPT')} className={goldBtn}>
+                  {j.needsQuote ? 'Accepter avec un devis' : 'Accepter'}
                 </button>
               ) : null}
             </div>
+            {quoteFor?.id === j.requestId && quoteFor.mode === 'accept' && (
+              <QuoteForm title="Le client demande un devis : remplissez-le pour accepter" submitLabel="Envoyer et accepter" busy={busyId === j.requestId} error={quoteErr} onSubmit={submitQuote} onCancel={() => setQuoteFor(null)} />
+            )}
           </div>
         ))}
       </Section>
@@ -826,9 +874,14 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
             )}
             <JobHead job={j} />
             {j.area && <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">Secteur : {j.area}{typeof j.distanceKm === 'number' ? ` · à ${j.distanceKm} km de vous` : ''}</p>}
-            <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'ACCEPT')} className={`${goldBtn} w-full`}>
-              Accepter cette demande
-            </button>
+            {j.needsQuote && <p className="text-[11px] font-bold text-[#D4AF37]" data-testid="job-needs-quote">Le client demande un devis avant l'intervention.</p>}
+            {quoteFor?.id === j.requestId && quoteFor.mode === 'accept' ? (
+              <QuoteForm title="Votre devis" submitLabel="Envoyer et accepter" busy={busyId === j.requestId} error={quoteErr} onSubmit={submitQuote} onCancel={() => setQuoteFor(null)} />
+            ) : (
+              <button type="button" disabled={busyId === j.requestId} onClick={() => j.needsQuote ? (setQuoteErr(null), setQuoteFor({ id: j.requestId, mode: 'accept' })) : act(j.requestId, 'ACCEPT')} className={`${goldBtn} w-full`}>
+                {j.needsQuote ? 'Accepter avec un devis' : 'Accepter cette demande'}
+              </button>
+            )}
           </div>
         ))}
       </Section>
