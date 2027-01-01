@@ -20,6 +20,8 @@ import { PARTNER_CATEGORY_IDS, PARTNER_CATEGORY_LABELS, type PartnerPlan } from 
 
 interface PartnerSpaceViewProps {
   onBack: () => void;
+  /** Laisse la place au carré de langue posé sur l'entête (Espace Pro séparé). */
+  reserveRight?: boolean;
   onOpenWallet?: () => void;
 }
 
@@ -110,7 +112,7 @@ const goldBtn =
 const ghostBtn =
   'py-2 px-3 rounded-xl bg-white/5 light:bg-black/5 border border-[#D4AF37]/30 text-[#D4AF37] font-bold text-[11px] active:scale-95 disabled:opacity-50 cursor-pointer';
 
-export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOpenWallet }) => {
+export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOpenWallet, reserveRight }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [partner, setPartner] = useState<MyPartner | null>(null);
@@ -185,7 +187,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
         onBack={onBack}
         keepBackOnDesktop
         className="mx-0 mt-0 rounded-none mb-0"
-        rightAction={isFounderUser ? <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span> : undefined}
+        rightAction={(isFounderUser || reserveRight) ? <div className="flex items-center gap-2">{isFounderUser && <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span>}{reserveRight && <span className="w-11 shrink-0" aria-hidden="true" />}</div> : undefined}
       />
       <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad">
         {showE2E && <PartnerSimulationBar state={simState} onSetState={changeSim} />}

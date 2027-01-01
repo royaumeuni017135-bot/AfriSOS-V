@@ -107,13 +107,13 @@ const InstallBar: React.FC = () => {
   if (prompt) {
     return (
       <button type="button" data-testid="pro-install" onClick={async () => { try { await prompt.prompt(); } catch { /* ignoré */ } (window as any).deferredPWAInstallPrompt = null; setPrompt(null); }}
-        className="w-full min-h-[44px] mb-2 rounded-xl border border-[#D4AF37]/50 bg-white dark:bg-[#121620] text-[#171513] dark:text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer">
+        className="w-[calc(100%-3rem)] min-h-[44px] mb-2 rounded-xl border border-[#D4AF37]/50 bg-white dark:bg-[#121620] text-[#171513] dark:text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer">
         <Download className="w-4 h-4" /> {t('Installer AfriSOS Pro sur ce téléphone', 'Install AfriSOS Pro on this phone')}
       </button>
     );
   }
   if (isIos) {
-    return <p className="mb-2 text-xs text-center text-[#57524D] dark:text-[#CBD5E1]">{t("Pour installer : bouton Partager, puis « Sur l'écran d'accueil ».", "To install: tap Share, then “Add to Home Screen”.")}</p>;
+    return <p className="mb-2 pr-12 text-xs text-center text-[#57524D] dark:text-[#CBD5E1]">{t("Pour installer : bouton Partager, puis « Sur l'écran d'accueil ».", "To install: tap Share, then “Add to Home Screen”.")}</p>;
   }
   return null;
 };
@@ -168,7 +168,7 @@ const ProShell: React.FC = () => {
         )}
         {space === 'prestataire' && (
           <div className="max-w-xl mx-auto" data-testid="pro-partner-space">
-            <PartnerSpaceView onBack={() => setSpace(null)} onOpenWallet={goHome} />
+            <PartnerSpaceView reserveRight onBack={() => setSpace(null)} onOpenWallet={goHome} />
           </div>
         )}
         {space !== null && (

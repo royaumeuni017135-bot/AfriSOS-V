@@ -67,13 +67,7 @@ export const ProDangerAlerts: React.FC<{ incidents: Incident[] }> = ({ incidents
   };
 
   return (
-    <div className="max-w-5xl mx-auto mb-2 space-y-2" data-testid="pro-danger-alerts">
-      <div className="flex justify-end">
-        <button type="button" onClick={toggleSound} aria-pressed={sound} aria-label={sound ? t("Couper le son des alertes", 'Mute alert sound') : t("Activer le son des alertes", 'Turn on alert sound')} data-testid="pro-danger-sound" className="min-h-[36px] px-3 rounded-full border border-[#D4AF37]/50 bg-white dark:bg-[#0A0D14] text-[#8A6A12] dark:text-[#D4AF37] text-[11px] font-black flex items-center gap-1.5 cursor-pointer">
-          {sound ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-          {sound ? t('Son des alertes', 'Alert sound') : t('Son coupé', 'Muted')}
-        </button>
-      </div>
+    <div className={shown.length ? 'max-w-5xl mx-auto mb-2 pr-12 space-y-2' : 'hidden'} data-testid="pro-danger-alerts">
       {shown.map((i) => (
         <div key={i.id} role="alert" data-testid={`pro-danger-${i.id}`} className="flex items-start gap-2 p-3 rounded-2xl bg-red-50 dark:bg-red-950/60 border border-red-500/60 text-[#171513] dark:text-white">
           <span className="text-xl leading-none" aria-hidden="true">{EMOJI[i.type] || '⚠️'}</span>
@@ -82,6 +76,7 @@ export const ProDangerAlerts: React.FC<{ incidents: Incident[] }> = ({ incidents
             <p className="text-sm font-bold break-words">{i.title || i.type}</p>
             <p className="text-[11px] text-[#57524D] dark:text-slate-300">{t('Visible sur la carte de votre espace.', 'Visible on your space map.')}</p>
           </div>
+          <button type="button" onClick={toggleSound} aria-pressed={sound} aria-label={sound ? t('Couper le son des alertes', 'Mute alert sound') : t('Activer le son des alertes', 'Turn on alert sound')} data-testid="pro-danger-sound" className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full cursor-pointer text-[#8A6A12] dark:text-[#D4AF37]">{sound ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}</button>
           <button type="button" onClick={() => setShown((prev) => prev.filter((x) => x.id !== i.id))} aria-label={t('Fermer', 'Close')} className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
       ))}

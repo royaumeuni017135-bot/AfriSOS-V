@@ -89,7 +89,7 @@ export const ProLoginScreen: React.FC<{ onOpenApp: () => void }> = ({ onOpenApp 
 
   return (
     <ProBackdrop center>
-      <div data-testid="pro-login-screen" className="w-full max-w-sm bg-[var(--card)] text-[var(--text-primary)] border border-[var(--gold)]/35 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 text-center">
+      <div data-testid="pro-login-screen" className="relative w-full max-w-sm bg-[var(--card)] text-[var(--text-primary)] border border-[var(--gold)]/35 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 text-center">
         <ProLanguageToggle />
         <div className="flex justify-center pt-1"><ProBrandHeader compact /></div>
         <div className="space-y-1">

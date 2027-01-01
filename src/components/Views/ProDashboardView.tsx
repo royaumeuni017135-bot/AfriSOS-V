@@ -540,7 +540,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           onBack={onBack}
           className="!mb-2"
           rightAction={
-            businessAccount && activeTab !== 'reglages' ? (
+            (businessAccount && activeTab !== 'reglages') || standalone ? (
+              <div className="flex items-center gap-2">
+              {businessAccount && activeTab !== 'reglages' && (
               <button
                 onClick={() => setActiveTab('reglages')}
                 className="relative before:absolute before:-inset-[7px] before:content-[''] w-[30px] h-[30px] rounded-[10px] bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 flex items-center justify-center text-[#57524D] dark:text-[#CBD5E1] hover:text-[#D4AF37] transition-all shrink-0 cursor-pointer"
@@ -549,6 +551,10 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               >
                 <Settings className="w-[14px] h-[14px]" />
               </button>
+              )}
+              {/* Place du carré de langue posé sur l'entête (Espace Pro séparé) */}
+              {standalone && <span className="w-11 shrink-0" aria-hidden="true" />}
+              </div>
             ) : null
           }
         />
