@@ -5,6 +5,7 @@ import { FleetLivePosition, FleetAlert, MemberRole, Incident } from '../../types
 import { ProButton } from './ProButton';
 import { withinRadiusOfAny } from '../../utils/proRiskRadius';
 import { escapeHtml } from '../../utils/escapeHtml';
+import { useProLanguage } from '../../context/ProLanguageContext';
 
 interface ProMapTabProps {
   positions: FleetLivePosition[];
@@ -22,12 +23,12 @@ interface ProMapTabProps {
   onRefresh: () => void;
 }
 
-const LIVE_TYPES: Record<string, { emoji: string; label: string; color: string }> = {
-  incendie: { emoji: '🔥', label: 'Incendies', color: '#DC2626' },
-  accident: { emoji: '🚗', label: 'Accidents', color: '#EA580C' },
-  inondation: { emoji: '🌧️', label: 'Inondations', color: '#2563EB' },
-  route_bloquee: { emoji: '🚧', label: 'Routes bloquées', color: '#CA8A04' },
-  autre: { emoji: '⚡', label: 'Autres', color: '#7C3AED' }
+const LIVE_TYPES: Record<string, { emoji: string; label: string; labelEn: string; color: string }> = {
+  incendie: { emoji: '🔥', label: 'Incendies', labelEn: 'Fires', color: '#DC2626' },
+  accident: { emoji: '🚗', label: 'Accidents', labelEn: 'Accidents', color: '#EA580C' },
+  inondation: { emoji: '🌧️', label: 'Inondations', labelEn: 'Floods', color: '#2563EB' },
+  route_bloquee: { emoji: '🚧', label: 'Routes bloquées', labelEn: 'Blocked roads', color: '#CA8A04' },
+  autre: { emoji: '⚡', label: 'Autres', labelEn: 'Other', color: '#7C3AED' }
 };
 const liveTypeOf = (t: string) => (LIVE_TYPES[t] ? t : 'autre');
 
@@ -43,6 +44,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
   onToggleDuty,
   onRefresh
 }) => {
+  const { t, lang } = useProLanguage();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -132,7 +134,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           fillOpacity: 0.18,
           weight: 2
         });
-        circle.bindPopup(`<div style="font-family: sans-serif; font-size: 12px; color: #171513;"><strong>Zone à risque ${critical ? '(critique)' : '(élevé)'}</strong><br/>${escapeHtml(z.title || '')}</div>`);
+        circle.bindPopup(`<div style="font-family: sans-serif; font-size: 12px; color: #171513;"><strong>${t('Zone à risque', 'Risk zone')} ${critical ? t('(critique)', '(critical)') : t('(élevé)', '(high)')}</strong><br/>${escapeHtml(z.title || '')}</div>`);
         circle.addTo(layer);
       });
 
@@ -147,7 +149,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           iconAnchor: [size / 2, size / 2]
         });
         const marker = L.marker([inc.location.lat, inc.location.lng], { icon, zIndexOffset: fire ? 500 : 0 });
-        marker.bindPopup(`<div style="font-family: sans-serif; font-size: 12px; color: #171513;"><strong>${meta.emoji} ${escapeHtml(inc.title || meta.label)}</strong><br/><span style="font-size:10px;color:#57524D;">${new Date(inc.createdAt).toLocaleString('fr-FR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</span></div>`);
+        marker.bindPopup(`<div style="font-family: sans-serif; font-size: 12px; color: #171513;"><strong>${meta.emoji} ${escapeHtml(inc.title || (lang === 'en' ? meta.labelEn : meta.label))}</strong><br/><span style="font-size:10px;color:#57524D;">${new Date(inc.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</span></div>`);
         marker.addTo(layer);
       });
 
@@ -167,8 +169,8 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         marker.bindPopup(`
           <div style="font-family: sans-serif; font-size: 12px; color: #171513;">
             <strong style="color: #8A6A12;">${escapeHtml(pos.memberName)}</strong><br/>
-            ${pos.vehicleName ? `<span>Véhicule : <b>${escapeHtml(pos.vehicleName)}</b></span><br/>` : ''}
-            <span style="font-size: 10px; color: #57524D;">En service • ${new Date(pos.updatedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
+            ${pos.vehicleName ? `<span>${t('Véhicule', 'Vehicle')} : <b>${escapeHtml(pos.vehicleName)}</b></span><br/>` : ''}
+            <span style="font-size: 10px; color: #57524D;">${t('En service', 'On duty')} • ${new Date(pos.updatedAt).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
           </div>
         `);
         marker.addTo(layer);
@@ -189,7 +191,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         const marker = L.marker([alertItem.lat!, alertItem.lng!], { icon });
         marker.bindPopup(`
           <div style="font-family: sans-serif; font-size: 12px; color: #171513;">
-            <strong style="color: #DC2626;">Alerte ${escapeHtml(alertItem.type)} — ${escapeHtml(alertItem.triggeredByName)}</strong><br/>
+            <strong style="color: #DC2626;">${t('Alerte', 'Alert')} ${escapeHtml(alertItem.type)} — ${escapeHtml(alertItem.triggeredByName)}</strong><br/>
             <span>${escapeHtml(alertItem.message)}</span>
           </div>
         `);
@@ -202,7 +204,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
     } catch {
       // Ignore marker layer errors in JSDOM
     }
-  }, [positions, openAlertsWithCoords, riskZonesKey, liveKey]);
+  }, [positions, openAlertsWithCoords, riskZonesKey, liveKey, lang]);
 
   useEffect(() => {
     return () => {
@@ -227,12 +229,12 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
             />
             <div>
               <h3 className="text-sm font-bold text-white">
-                Mon statut terrain : {isOnDuty ? 'EN SERVICE' : 'HORS SERVICE'}
+                {t('Mon statut terrain', 'My field status')} : {isOnDuty ? t('EN SERVICE', 'ON DUTY') : t('HORS SERVICE', 'OFF DUTY')}
               </h3>
               <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
                 {isOnDuty
-                  ? 'Votre position est partagée avec le Patron et les Chefs de terrain.'
-                  : 'Aucune position envoyée. Votre position est effacée dès que vous êtes Hors service.'}
+                  ? t('Votre position est partagée avec le Patron et les Chefs de terrain.', 'Your position is shared with the Owner and Field leads.')
+                  : t('Aucune position envoyée. Votre position est effacée dès que vous êtes Hors service.', 'No position sent. Your position is erased as soon as you go off duty.')}
               </p>
             </div>
           </div>
@@ -246,13 +248,13 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
               className="min-h-[44px] text-xs px-3"
               data-testid="pro-map-toggle-duty-btn"
             >
-              <span>{isOnDuty ? 'Passer Hors service' : 'Passer En service'}</span>
+              <span>{isOnDuty ? t('Passer Hors service', 'Go off duty') : t('Passer En service', 'Go on duty')}</span>
             </ProButton>
             <button
               onClick={onRefresh}
               className="min-h-[44px] min-w-[44px] p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-[#D4AF37] border border-[#D4AF37]/30 flex items-center justify-center cursor-pointer"
-              title="Actualiser la carte"
-              aria-label="Actualiser la carte"
+              title={t('Actualiser la carte', 'Refresh the map')}
+              aria-label={t('Actualiser la carte', 'Refresh the map')}
             >
               <RefreshCw className="w-4 h-4" />
             </button>
@@ -263,8 +265,14 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           <Shield className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
           <span>
             {isManager
-              ? "Vue Supervision (Patron / Chef de terrain) : vous voyez uniquement les agents actuellement En service. Dès qu'un agent passe Hors service, sa position disparaît immédiatement."
-              : 'Protection de la vie privée : en tant que membre/chauffeur, vous ne voyez que votre propre position. Seuls le Patron et les Chefs de terrain supervisent la flotte en service.'}
+              ? t(
+                  "Vue Supervision (Patron / Chef de terrain) : vous voyez uniquement les agents actuellement En service. Dès qu'un agent passe Hors service, sa position disparaît immédiatement.",
+                  'Supervision view (Owner / Field lead): you only see agents currently on duty. As soon as an agent goes off duty, their position disappears immediately.'
+                )
+              : t(
+                  'Protection de la vie privée : en tant que membre/chauffeur, vous ne voyez que votre propre position. Seuls le Patron et les Chefs de terrain supervisent la flotte en service.',
+                  'Privacy protection: as a member/driver, you only see your own position. Only the Owner and Field leads supervise the on-duty fleet.'
+                )}
           </span>
         </div>
       </div>
@@ -279,10 +287,10 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         {liveIncidents && (
           <div className="px-3 py-2 bg-white dark:bg-[#0A0D14] space-y-2" data-testid="pro-live-incidents">
             <p className="text-xs text-[#57524D] dark:text-[#CBD5E1]">
-              Signalements citoyens en direct (48 h) : <strong>{liveAll.length}</strong>{liveCounts.incendie ? ` dont ${liveCounts.incendie} incendie(s)` : ''}.
+              {t('Signalements citoyens en direct (48 h)', 'Live citizen reports (48h)')} : <strong>{liveAll.length}</strong>{liveCounts.incendie ? t(` dont ${liveCounts.incendie} incendie(s)`, ` including ${liveCounts.incendie} fire(s)`) : ''}.
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {[['all', 'Tous', liveAll.length] as const, ...Object.keys(LIVE_TYPES).filter((k) => liveCounts[k]).map((k) => [k, `${LIVE_TYPES[k].emoji} ${LIVE_TYPES[k].label}`, liveCounts[k]] as const)].map(([k, label, n]) => (
+              {[['all', t('Tous', 'All'), liveAll.length] as const, ...Object.keys(LIVE_TYPES).filter((k) => liveCounts[k]).map((k) => [k, `${LIVE_TYPES[k].emoji} ${lang === 'en' ? LIVE_TYPES[k].labelEn : LIVE_TYPES[k].label}`, liveCounts[k]] as const)].map(([k, label, n]) => (
                 <button key={k} type="button" onClick={() => setLiveFilter(k)} aria-pressed={liveFilter === k}
                   className={`min-h-[36px] px-3 rounded-full text-xs font-bold border cursor-pointer ${liveFilter === k ? 'bg-[#D4AF37] text-[#171513] border-[#D4AF37]' : 'bg-white dark:bg-[#121620] text-[#171513] dark:text-white border-gray-300 dark:border-gray-700'}`}>
                   {label} ({n})
@@ -293,7 +301,12 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         )}
         {riskIncidents && (
           <p className="px-3 py-2 text-xs text-[#57524D] dark:text-[#CBD5E1] bg-white dark:bg-[#0A0D14]" data-testid="pro-risk-zones-legend">
-            Zones à risque{radiusKm ? ` (à moins de ${radiusKm} km de vos agents en service)` : ''} : {riskZones.length > 0 ? `${riskZones.length} signalement(s) élevés ou critiques des dernières 48 h (orange = élevé, rouge = critique).` : 'aucun signalement élevé ou critique ces dernières 48 h.'}
+            {t('Zones à risque', 'Risk zones')}{radiusKm ? t(` (à moins de ${radiusKm} km de vos agents en service)`, ` (within ${radiusKm} km of your on-duty agents)`) : ''} : {riskZones.length > 0
+              ? t(
+                  `${riskZones.length} signalement(s) élevés ou critiques des dernières 48 h (orange = élevé, rouge = critique).`,
+                  `${riskZones.length} high or critical report(s) from the last 48h (orange = high, red = critical).`
+                )
+              : t('aucun signalement élevé ou critique ces dernières 48 h.', 'no high or critical report in the last 48h.')}
           </p>
         )}
       </div>
@@ -304,17 +317,17 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-[#8A6A12] dark:text-[#D4AF37]" />
             <h4 className="text-xs font-bold uppercase text-[#171513] dark:text-white">
-              Positions en service ({positions.length})
+              {t('Positions en service', 'On-duty positions')} ({positions.length})
             </h4>
           </div>
           <span className="text-xs font-mono text-[#57524D] dark:text-[#CBD5E1]">
-            Purge auto &lt; 30j
+            {t('Purge auto < 30j', 'Auto-purge < 30d')}
           </span>
         </div>
 
         {positions.length === 0 ? (
           <p className="text-xs text-[#57524D] dark:text-[#CBD5E1] py-3 text-center italic">
-            Aucun agent en service avec position active pour le moment.
+            {t('Aucun agent en service avec position active pour le moment.', 'No on-duty agent with an active position right now.')}
           </p>
         ) : (
           <div className="space-y-2">
@@ -342,7 +355,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
                 <div className="text-right shrink-0">
                   <span className="inline-flex items-center gap-1 text-xs font-mono text-emerald-700 dark:text-emerald-300">
                     <Clock className="w-3 h-3" />
-                    {new Date(pos.updatedAt).toLocaleTimeString('fr-FR', {
+                    {new Date(pos.updatedAt).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'fr-FR', {
                       hour: '2-digit',
                       minute: '2-digit'
                     })}
@@ -358,7 +371,7 @@ export const ProMapTab: React.FC<ProMapTabProps> = ({
         <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/30 border border-red-500/40 flex items-center gap-2.5 text-xs text-red-800 dark:text-red-200">
           <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
           <span>
-            <strong>{openAlertsWithCoords.length} alerte(s) flotte ouverte(s)</strong> affichée(s) sur la carte.
+            <strong>{t(`${openAlertsWithCoords.length} alerte(s) flotte ouverte(s)`, `${openAlertsWithCoords.length} open fleet alert(s)`)}</strong> {t('affichée(s) sur la carte.', 'shown on the map.')}
           </span>
         </div>
       )}
