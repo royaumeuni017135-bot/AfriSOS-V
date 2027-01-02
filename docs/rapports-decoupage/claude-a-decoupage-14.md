@@ -41,9 +41,15 @@ Demande explicite : traduire « tout, jusqu'au mot le plus insignifiant », sans
 - `ProModals.tsx` (les 5 modales : création de compte pro, demande de vérification, ajout de véhicule, invitation de membre, confirmation de suppression) + les 2 appels à `ConfirmDeleteModal` dans `ProDashboardView.tsx` (titres/messages de suppression véhicule/membre).
 - `ProVerificationModal.tsx` (flux complet de vérification officielle : statuts en cours/approuvé/complément demandé, formulaire de complément de dossier, étapes 1-3 — niveau, documents d'identité/entreprise, paiement — messages d'erreur).
 
-**Pas encore traduit** (texte encore en français uniquement) : `PartnerSpaceView.tsx` (le plus gros fichier restant, ~1357 lignes — tout le contenu interne de l'espace Prestataire/Partenaire).
+- `PartnerSpaceView.tsx` (~1380 lignes, dernier et plus gros fichier) : tout l'espace Prestataire/Partenaire traduit intégralement —
+  - `api()` (helper de module, sans accès au hook React) : lecture directe de `localStorage afrisos_pro_lang` via `apiLangIsEn()` pour traduire ses messages d'erreur génériques.
+  - Composant principal `PartnerSpaceView` : titres/sous-titres, onglets, bandeau de candidature en cours d'examen (délai modifiable, bouton « Modifier mon dossier »).
+  - `Intro` : bannière de refus, présentation des offres, bouton « Déposer ma candidature ».
+  - `ApplyForm` (le plus long, ~300 lignes) : les 7 sections complètes (activité, identité, statut légal/RCCM, contacts, localisation incl. GPS/langues/moyens de paiement, références, documents), le bloc des règles du prestataire (`PARTNER_RULES`/`PARTNER_RULES_TITLE`, dupliqué en anglais localement car utilisé uniquement dans ce fichier), la case d'acceptation des règles, le bouton d'envoi.
+  - `PartnerHeaderCard` (disponibilité), `JobsTab` (le plus gros sous-composant : demandes en cours, nouvelles demandes, historique, messagerie, appel/WhatsApp, libellés de statut et de commission via `STATUS_LABELS_EN`/`COMMISSION_LABELS_EN`), `JobHead`, `PlanTab` (abonnement, confirmation de paiement), `StatsTab` (tuiles de chiffres, notes par critère, avis clients), `ProfileTab` (fiche prestataire, aperçu client, tarifs, portfolio), `PartnerSummary` (rappel de complétion de profil), `TOUR_STEPS`/`PartnerTour` (guide de bienvenue en 5 étapes, dupliqué en anglais localement).
+  - Reste volontairement en français (infrastructure partagée, hors périmètre Espace Pro, confirmé par `grep -rln` montrant un usage en dehors de ce fichier) : `PARTNER_CATEGORY_LABELS`, `LEGAL_FORMS`, `ID_TYPES`, `LANGUAGES`, `PAYMENT_METHODS`, `DOSSIER_DOCS` (`.label`/`.hint`).
 
-Le travail n'est donc **pas terminé** à ce stade. L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place, validée, et le même procédé continue d'être appliqué fichier par fichier jusqu'à couverture complète.
+**La mission est maintenant terminée** : l'intégralité des textes visibles de l'Espace Pro (Entreprise + Prestataire/Partenaire), jusqu'au mot le plus insignifiant, est traduisible via le réglage commun FR/EN, à l'exception assumée et documentée des quelques constantes d'infrastructure partagées avec le reste de l'application (hors périmètre de la mission).
 
 ## Ce qui a été fait
 
@@ -70,15 +76,16 @@ L'infrastructure (`useProLanguage()` / `t(fr, en)`) est en place et prête : pou
 
 ## Contrôles effectués
 
-1. `bash tools/split/verify.sh` → **ROUTES IDENTIQUES (472)**. Aucune route ajoutée ou retirée.
-2. `tsc --noEmit`, comparaison avant/après (`git stash` / `git stash pop`), filtrée sur les erreurs non ignorées (TS1xxx, TS2304, TS2552, TS2322, TS2339, TS2345) : **zéro nouvelle erreur** introduite par ce changement.
-3. `git diff origin/main --stat` : seuls 4 fichiers touchés, tous dans le périmètre de l'Espace Pro :
-   - `src/ProApp.tsx` (modifié)
-   - `src/components/Views/ProDashboardView.tsx` (modifié)
-   - `src/components/pro/ProLanguageToggle.tsx` (nouveau)
-   - `src/context/ProLanguageContext.tsx` (nouveau)
-4. Vérifié qu'aucun fichier interdit n'a été touché : `src/utils/founderMode.ts`, `src/hooks/useFounderMode.ts`, `src/components/founder/FounderModeSwitch.tsx`, lignes « Mode Fondateur » de `SettingsView.tsx` — aucun n'apparaît dans le diff.
-5. Aucun service payant ni dépendance nouvelle ajoutée. Aucun secret dans le code.
+Ces 4 contrôles ont été répétés après **chaque** fichier/lot traduit, y compris le dernier (`PartnerSpaceView.tsx`) :
+
+1. `bash tools/split/verify.sh` → **ROUTES IDENTIQUES (472)**. Aucune route ajoutée ou retirée, à chaque étape.
+2. `tsc --noEmit`, comparaison avant/après (`git stash` / `git stash pop`), filtrée sur les erreurs non ignorées (TS1xxx, TS2304, TS2552, TS2322, TS2339, TS2345) : **zéro nouvelle erreur** introduite, à chaque étape (y compris le dernier lot : 159 erreurs avant, 159 après, diff identique).
+3. Vérifié qu'aucun fichier interdit n'a été touché : `src/utils/founderMode.ts`, `src/hooks/useFounderMode.ts`, `src/components/founder/FounderModeSwitch.tsx`, lignes « Mode Fondateur » de `SettingsView.tsx` — aucun n'apparaît dans aucun des commits.
+4. Aucun service payant ni dépendance nouvelle ajoutée. Aucun secret dans le code. Chaque lot a été commité et poussé séparément sur `claude-a-decoupage` (jamais vers `main`/`Production`).
+
+## Liste complète des fichiers traduits
+
+`ProButton.tsx`, `ProRoleSwitcher.tsx`, `ProStats.tsx`, `ProTeamMessage.tsx`, `ProMonthlyReport.tsx`, `ProHeader.tsx`, `ProTestModeBar.tsx`, `ProInvoices.tsx`, `ProSubscriptionCard.tsx`, `ProTeam.tsx`, `ProFleet.tsx`, `ProMapTab.tsx`, `ProAlertsTab.tsx`, `ProSettings.tsx`, `ProModals.tsx`, `ProVerificationModal.tsx`, `ProApp.tsx`, `ProDashboardView.tsx`, `ProLoginScreen.tsx`, `SpaceChooser`, et enfin `PartnerSpaceView.tsx`.
 
 ## À tester sur le téléphone
 
