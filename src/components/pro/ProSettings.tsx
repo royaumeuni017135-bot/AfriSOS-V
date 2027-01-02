@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useModuleRegistry } from '../../context/ModuleRegistryContext';
 import { getSectorVocab, sectorChoices, displaySector } from '../../shared/businessSectors';
+import { SectorMultiPicker } from './SectorMultiPicker';
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { 
   Building2, Crown, Users, ShieldCheck, Download, 
@@ -69,6 +70,7 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
   const [editSector, setEditSector] = useState(business.sector);
   const [muteTeam, setMuteTeam] = useState<boolean>(() => !!(members.find(m => m.userId === firebaseUser?.uid || m.id === firebaseUser?.uid) as any)?.muteTeamMessages);
   const [editSectorLabel, setEditSectorLabel] = useState(business.sectorLabel || '');
+  const [editExtraSectors, setEditExtraSectors] = useState<string[]>(business.extraSectors || []);
   const [editDescription, setEditDescription] = useState(business.description || '');
   const [editRccm, setEditRccm] = useState(business.rccm || '');
 
@@ -100,7 +102,8 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
       await updateBusinessFirestore(business.id, {
         companyName: editName,
         sector: editSector as any,
-        sectorLabel: editSector === 'Autre' ? editSectorLabel : undefined,
+        extraSectors: (business.accountType === 'CHAUFFEUR' ? [] : editExtraSectors.filter((x) => x !== editSector)) as any,
+        sectorLabel: editSectorLabel,
         description: editDescription,
         rccm: editRccm
       });
@@ -277,7 +280,17 @@ export const ProSettings: React.FC<ProSettingsProps> = ({
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
-              {editSector === 'Autre' && (
+              {business.accountType !== 'CHAUFFEUR' ? (
+                <SectorMultiPicker
+                  options={[...sectorChoices(sectorsOpen, business.sector), ...(business.extraSectors || []).filter((x) => !sectorChoices(sectorsOpen, business.sector).some((o) => o.value === x)).map((x) => ({ value: x, label: getSectorVocab(x).label }))]}
+                  primary={editSector}
+                  extras={editExtraSectors}
+                  onExtrasChange={setEditExtraSectors}
+                  sectorLabel={editSectorLabel}
+                  onSectorLabelChange={setEditSectorLabel}
+                  labelStatus={business.sectorLabelStatus}
+                />
+              ) : editSector === 'Autre' && (
                 <input
                   value={editSectorLabel}
                   onChange={e => setEditSectorLabel(e.target.value.slice(0, 40))}

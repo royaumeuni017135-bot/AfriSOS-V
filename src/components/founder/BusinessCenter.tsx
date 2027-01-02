@@ -34,9 +34,10 @@ import { SubscriptionService } from '../../services/SubscriptionService';
 import { SubscriptionRequest, UserSubscription, BusinessAccount } from '../../types';
 import { BUSINESS_PLANS, formatXof } from '../../config/businessPlans';
 import { useFounderPendingCounts } from '../../hooks/useFounderPendingCounts';
-import { getAllBusinessesFirestore, setBusinessVerificationStatus } from '../../services/proBusinessService';
+import { getAllBusinessesFirestore, setBusinessVerificationStatus, setBusinessSectorLabelStatus } from '../../services/proBusinessService';
 import { PublicBadgeService } from '../../services/PublicBadgeService';
 import { VerificationCenter } from './VerificationCenter';
+import { QuoteRequestsPanel } from './QuoteRequestsPanel';
 
 
 const ProofImage: React.FC<{ objectKeyOrUrl?: string; alt: string; className?: string; onClick?: () => void }> = ({ objectKeyOrUrl, alt, className, onClick }) => {
@@ -188,6 +189,19 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
       await loadBusinesses();
     } catch (err: any) {
       setActionFeedbackMsg(`Erreur : ${err?.message || 'Échec de la vérification.'}`);
+    } finally {
+      setIsActionProcessing(false);
+    }
+  };
+
+  const handleSectorDecision = async (biz: BusinessAccount, decision: 'approved' | 'rejected') => {
+    setIsActionProcessing(true);
+    try {
+      await setBusinessSectorLabelStatus(biz.id, decision);
+      setActionFeedbackMsg(decision === 'approved' ? `✓ Activité « ${biz.sectorLabel} » validée pour ${biz.companyName}` : `✓ Activité « ${biz.sectorLabel} » refusée pour ${biz.companyName}`);
+      await loadBusinesses();
+    } catch (err: any) {
+      setActionFeedbackMsg(`Erreur : ${err?.message || 'Échec de la décision.'}`);
     } finally {
       setIsActionProcessing(false);
     }
@@ -382,6 +396,8 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200 text-[#171513] dark:text-white select-none min-w-0 max-w-full">
+      <QuoteRequestsPanel />
+
       {/* 1. EN-TÊTE SOUVERAIN DU BUSINESS & MONÉTISATION */}
       <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/30 shadow-xl relative overflow-hidden space-y-4 transition-colors min-w-0 max-w-full">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
@@ -778,7 +794,24 @@ export const BusinessCenter: React.FC<BusinessCenterProps> = ({ triggerQuickActi
                     <div className="text-[11px] text-[#57524D] dark:text-slate-400 font-mono space-y-0.5">
                       <div>RCCM : <span className="font-bold text-gray-900 dark:text-white">{biz.rccm || 'Non renseigné'}</span></div>
                       <div>Propriétaire UID : <span className="text-amber-600 dark:text-amber-400">{biz.ownerUserId}</span> • Email: {biz.contactEmail || '—'}</div>
+                      {biz.extraSectors && biz.extraSectors.length > 0 && (
+                        <div>Autres secteurs : <span className="font-bold text-gray-900 dark:text-white">{biz.extraSectors.join(', ')}</span></div>
+                      )}
                     </div>
+                    {biz.sectorLabel && (
+                      <div className="flex items-center gap-2 flex-wrap pt-1" data-testid="sector-label-review">
+                        <span className="text-[11px] font-bold text-[#171513] dark:text-white">Activité « Autre » : {biz.sectorLabel}</span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${biz.sectorLabelStatus === 'approved' ? 'bg-emerald-500/20 text-emerald-500' : biz.sectorLabelStatus === 'rejected' ? 'bg-red-500/20 text-red-500' : 'bg-amber-500/20 text-amber-600'}`}>
+                          {biz.sectorLabelStatus === 'approved' ? 'VALIDÉE' : biz.sectorLabelStatus === 'rejected' ? 'REFUSÉE' : 'À VALIDER'}
+                        </span>
+                        {biz.sectorLabelStatus !== 'approved' && (
+                          <button onClick={() => handleSectorDecision(biz, 'approved')} disabled={isActionProcessing} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-black cursor-pointer disabled:opacity-50">Valider l'activité</button>
+                        )}
+                        {biz.sectorLabelStatus !== 'rejected' && (
+                          <button onClick={() => handleSectorDecision(biz, 'rejected')} disabled={isActionProcessing} className="px-2.5 py-1 rounded-lg bg-red-600/20 text-red-500 border border-red-500/40 text-[11px] font-bold cursor-pointer disabled:opacity-50">Refuser</button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2 self-start sm:self-auto">

@@ -938,6 +938,11 @@ function MainAppContent() {
   };
 
   const changeView = (view: typeof secondaryView) => {
+    if (view === 'pro') {
+      // L'Espace Pro est une application à part : on y va directement (mêmes écrans que la PWA Pro).
+      window.location.assign('/espace-pro');
+      return;
+    }
     if (view === 'sentinel') {
       changeTab('sentinel');
       return;
@@ -969,6 +974,10 @@ function MainAppContent() {
 
   const openViewFromDrawer = (view: typeof secondaryView) => {
     setIsDrawerOpen(false);
+    if (view === 'pro') {
+      window.location.assign('/espace-pro');
+      return;
+    }
     if (view === 'sentinel') {
       openTabFromDrawer('sentinel');
       return;
@@ -2966,6 +2975,8 @@ function MainAppContent() {
                     setFocusedPublicationId(params.publicationId || params.incidentId);
                   }
                   changeTab('map');
+                } else if (target === 'services') {
+                  changeView('services');
                 } else if (target === 'trip-protection') {
                   changeView('trip-protection');
                 } else if (target === 'family') {

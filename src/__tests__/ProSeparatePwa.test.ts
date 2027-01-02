@@ -78,13 +78,75 @@ describe('Espace Pro séparé (PWA installable), sur le modèle de l’adresse F
   it('l’Espace Pro propose Entreprise ou Prestataire / Partenaire', () => {
     const a = read('src/ProApp.tsx');
     expect(a).toContain('data-testid="pro-space-chooser"');
-    expect(a).toContain("PartnerSpaceView onBack={() => setSpace(null)}");
+    expect(a).toContain("PartnerSpaceView reserveRight onBack={() => setSpace(null)}");
     expect(a).toContain("onBack={() => setSpace(null)} onOpenPlans");
     expect(a).toContain("'prestataire'");
+    expect(a).toContain('<InfoBubble variant="icon"');
+    expect(a).toContain('pro-space-help-');
+    expect(a).toContain('data-testid="pro-offers-footer"');
+    expect(read('src/components/Views/ProDashboardView.tsx')).toContain('<ProOffersTab');
+  });
+  it('marque Afri/SOS rouge/PRO doré, fond blanc-or / noir-or, et ouverture directe depuis l’app', () => {
+    const b = read('src/components/pro/ProBrand.tsx');
+    expect(b).toContain('text-[#E11D2E]">SOS');
+    expect(b).toContain('proanim-gold');
+    expect(b).toContain('dark:from-black');
+    expect(b).toContain('prefers-reduced-motion');
+    expect(read('src/ProApp.tsx')).toContain('<ProBrandHeader />');
+    expect(read('src/components/pro/ProLoginScreen.tsx')).toContain('<ProBrandHeader compact />');
+    const app = read('src/App.tsx');
+    expect(app.match(/window\.location\.assign\('\/espace-pro'\)/g)?.length).toBe(2);
+  });
+  it('les pages Pro défilent (le #root de l’app est bloqué) et la langue est un petit menu en haut à droite', () => {
+    const b = read('src/components/pro/ProBrand.tsx');
+    expect(b).toContain('h-[100dvh] overflow-y-auto');
+    const l = read('src/components/pro/ProLanguageToggle.tsx');
+    expect(l).toContain('data-testid="pro-language-button"');
+    expect(l).toContain("aria-haspopup=\"listbox\"");
+    expect(l).toContain('fixed right-2');
+    expect(l).toContain('w-10 h-10');
+    expect(read('src/ProApp.tsx')).not.toContain('explique la différence');
+    expect(read('src/ProApp.tsx')).toContain('<FounderModeSwitch />');
   });
   it('l’adresse et les fichiers Fondateur ne changent pas', () => {
     expect(read('server/routes/seoAndHostRoutes.ts')).toContain('"/The_Throne_Of_Sylvester_Founder"');
     expect(read('public/founder-manifest.json')).toContain('/The_Throne_Of_Sylvester_Founder');
     expect(read('src/App.tsx')).toContain("'/founder-manifest.json'");
+  });
+});
+
+describe('Devis sur mesure et alertes de danger de l’Espace Pro', () => {
+  const fleet = read('server/pro/fleetRoutes.ts');
+  it('la demande de devis exige connexion, propriétaire/administrateur et limite par jour', () => {
+    const i = fleet.indexOf('"/api/pro/quote-request"');
+    expect(i).toBeGreaterThan(0);
+    const block = fleet.slice(i, i + 3500);
+    expect(block).toContain('proGate');
+    expect(block).toContain('managerUids');
+    expect(block).toContain('proRateLimit');
+  });
+  it('la liste et le statut des devis sont réservés au Fondateur', () => {
+    for (const r of ['"/api/pro/admin/quote-requests"', '"/api/pro/admin/quote-status"']) {
+      const i = fleet.indexOf(r);
+      expect(i).toBeGreaterThan(0);
+      expect(fleet.slice(i, i + 400)).toContain('verifyFounderAuth');
+    }
+  });
+  it('les alertes de danger sont branchées dans l’Espace Pro', () => {
+    expect(read('src/ProApp.tsx')).toContain('<ProDangerAlerts incidents={liveIncidents} />');
+    expect(read('src/components/founder/BusinessCenter.tsx')).toContain('<QuoteRequestsPanel />');
+  });
+});
+
+describe('Espace prestataire : le tableau de bord vit dans l’Espace Pro', () => {
+  it('le bouton de l’application normale ouvre l’Espace Pro, espace prestataire', () => {
+    const v = read('src/components/Views/ServicesView.tsx');
+    expect(v).toContain("window.location.assign('/espace-pro?space=prestataire')");
+    expect(v).not.toContain('PartnerSpaceView');
+  });
+  it('l’Espace Pro lit le lien ?space= et le retire de l’adresse', () => {
+    const a = read('src/ProApp.tsx');
+    expect(a).toContain("get('space')");
+    expect(a).toContain("searchParams.delete('space')");
   });
 });

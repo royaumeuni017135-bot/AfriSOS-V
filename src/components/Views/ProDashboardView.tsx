@@ -5,8 +5,7 @@ import { proTextZoom } from '../../config/proTextScale';
 import { 
   Building2, Car, Users, Sparkles, Plus, Settings,
   AlertCircle, WifiOff, Lock, ArrowRight, Download, Mail, UserPlus, Layers, ChevronDown, ChevronUp, RefreshCw,
-  MapPin, ShieldAlert, Home, Power, KeyRound
-} from 'lucide-react';
+  MapPin, ShieldAlert, Home, Power, KeyRound, Crown } from 'lucide-react';
 import { PageHeader } from '../Navigation/PageHeader';
 import { PaywallModal } from '../PaywallModal';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
@@ -39,6 +38,7 @@ import { ProMonthlyReport } from '../pro/ProMonthlyReport';
 import { ProRoleSwitcher } from '../pro/ProRoleSwitcher';
 import { ProSettings } from '../pro/ProSettings';
 import { ProMapTab } from '../pro/ProMapTab';
+import { ProOffersTab } from '../pro/ProOffersTab';
 import { ProAlertsTab } from '../pro/ProAlertsTab';
 import { ProVerificationModal } from '../pro/ProVerificationModal';
 import { 
@@ -78,7 +78,7 @@ import {
   exportProDataToCSV
 } from '../../services/proBusinessService';
 
-export type ProWorkspaceTab = 'accueil' | 'equipe' | 'vehicules' | 'carte' | 'alertes' | 'reglages';
+export type ProWorkspaceTab = 'accueil' | 'equipe' | 'vehicules' | 'carte' | 'alertes' | 'offres' | 'reglages';
 
 interface ProDashboardViewProps {
   onBack: () => void;
@@ -128,6 +128,16 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   );
   const simData = isTestMode ? ProSimulationService.getData() : null;
 
+  // Message visible (en bas de l'écran) : évite qu'un bouton semble « mort » quand rien n'est enregistré ou qu'une erreur arrive.
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dismissedErr, setDismissedErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+  const notifySim = () => setNotice(t("Mode test Fondateur : cette action est simulée, rien n'est enregistré.", 'Founder test mode: this action is simulated, nothing is saved.'));
+
   // Simulateur de secteur (Fondateur, mode test uniquement) : aucun effet sur les vraies données
   const [simSector, setSimSector] = useState<SectorType | null>(null);
 
@@ -148,7 +158,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   const myRole: MemberRole = isTestMode && simRole ? simRole : realRole;
   useEffect(() => {
     // Si l'onglet courant n'existe pas pour ce rôle, retour à l'accueil
-    if ((myRole === 'MEMBER' && activeTab === 'equipe') || ((myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') && activeTab === 'reglages')) {
+    if ((myRole === 'MEMBER' && activeTab === 'equipe') || ((myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') && activeTab === 'reglages') || (activeTab === 'offres' && myRole !== 'OWNER' && myRole !== 'ADMIN')) {
       setActiveTab('accueil');
     }
   }, [myRole, activeTab]);
@@ -298,9 +308,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   }, [simSector, simData, businessAccount?.sector]);
 
   // Handlers
-  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE') => {
+  const handleCreateBusiness = async (companyName: string, sector: SectorType, contactEmail: string, rccm?: string, sectorLabel?: string, accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE', extraSectors: SectorType[] = []) => {
     try {
-      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel, accountType);
+      const newBiz = await createBusinessAccountFirestore(companyName, sector, contactEmail, rccm, false, sectorLabel, accountType, extraSectors);
       setBusinessAccount(newBiz);
       await loadProData();
     } catch (err: any) {
@@ -337,7 +347,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleRequestVerification = async (rccmNumber: string) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     const updated = await requestVerificationFirestore(businessAccount.id, rccmNumber);
     if (updated) setBusinessAccount(updated);
   };
@@ -353,13 +364,15 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleToggleVehicleStatus = async (vehicleId: string, currentStatus: 'ACTIF' | 'INACTIF') => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     await toggleVehicleStatusFirestore(businessAccount.id, vehicleId, currentStatus);
     await loadProData();
   };
 
   const handleAssignVehicleDriver = async (vehicleId: string, driverMemberId: string | null) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     const res = await assignVehicleDriverFirestore(businessAccount.id, vehicleId, driverMemberId);
     if (!res.success) {
       setError(res.errorMsg || "Impossible d'assigner le chauffeur.");
@@ -369,7 +382,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleDeleteVehicleConfirm = async () => {
-    if (!businessAccount || !vehicleToDelete || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount || !vehicleToDelete) return;
     await deleteVehicleFirestore(businessAccount.id, vehicleToDelete.id);
     await loadProData();
     setVehicleToDelete(null);
@@ -385,7 +399,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleDeleteMemberConfirm = async () => {
-    if (!businessAccount || !memberToDelete || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount || !memberToDelete) return;
     await deleteBusinessMemberFirestore(businessAccount.id, memberToDelete.id);
     await loadProData();
     setMemberToDelete(null);
@@ -410,7 +425,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleToggleDuty = async (skipConsentAsk: boolean = false) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     setIsSubmittingDuty(true);
     setError(null);
     try {
@@ -450,7 +466,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     type: 'SOS' | 'ACCIDENT' | 'PANNE' | 'DANGER',
     message: string
   ) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     // Vraie position de l'appareil ; sans GPS, l'alerte part sans coordonnées (jamais de fausse position)
     let alertLocation: { lat: number; lng: number } | undefined;
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -476,7 +493,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleAcknowledgeAlert = async (alertId: string) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     const res = await acknowledgeFleetAlertFirestore(businessAccount.id, alertId);
     if (!res.success) {
       setError(res.errorMsg || 'Impossible de prendre en charge cette alerte.');
@@ -486,7 +504,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleCloseAlert = async (alertId: string, closingNote: string) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     const res = await closeFleetAlertFirestore(businessAccount.id, alertId, closingNote);
     if (!res.success) {
       setError(res.errorMsg || 'Impossible de clôturer cette alerte.');
@@ -540,7 +559,9 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           onBack={onBack}
           className="!mb-2"
           rightAction={
-            businessAccount && activeTab !== 'reglages' ? (
+            (businessAccount && activeTab !== 'reglages') || standalone ? (
+              <div className="flex items-center gap-2">
+              {businessAccount && activeTab !== 'reglages' && (
               <button
                 onClick={() => setActiveTab('reglages')}
                 className="relative before:absolute before:-inset-[7px] before:content-[''] w-[30px] h-[30px] rounded-[10px] bg-gray-50 dark:bg-[#121620] border border-gray-200 dark:border-gray-800 flex items-center justify-center text-[#57524D] dark:text-[#CBD5E1] hover:text-[#D4AF37] transition-all shrink-0 cursor-pointer"
@@ -549,6 +570,10 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               >
                 <Settings className="w-[14px] h-[14px]" />
               </button>
+              )}
+              {/* Place du carré de langue posé sur l'entête (Espace Pro séparé) */}
+              {standalone && <span className="w-11 shrink-0" aria-hidden="true" />}
+              </div>
             ) : null
           }
         />
@@ -601,6 +626,14 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             ))}
           </div>
         </details>
+      )}
+
+      {/* Message visible en bas de l'écran (erreur ou information) */}
+      {(notice || (error && error !== dismissedErr)) && (
+        <div role="status" className="fixed left-3 right-3 bottom-28 z-[70] max-w-md mx-auto p-3 rounded-2xl bg-[#171513] text-white border border-[#D4AF37]/60 text-xs font-bold shadow-lg flex items-start gap-2" data-testid="pro-toast">
+          <span className="min-w-0 flex-1 break-words">{notice || error}</span>
+          <button type="button" aria-label={t('Fermer', 'Close')} onClick={() => { setNotice(null); setDismissedErr(error); }} className="shrink-0 min-h-[32px] min-w-[32px] cursor-pointer">✕</button>
+        </div>
       )}
 
       {/* Offline Banner */}
@@ -783,7 +816,7 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
           <div
             className={standalone
               ? 'fixed bottom-0 inset-x-0 z-40 flex gap-1 p-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] bg-white dark:bg-[#0F141F] border-t border-[#D4AF37]/60 md:sticky md:top-4 md:bottom-auto md:inset-x-auto md:flex-col md:rounded-2xl md:border md:pb-1.5'
-              : 'p-1.5 rounded-2xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/60 grid grid-cols-3 sm:grid-cols-6 gap-1'}
+              : 'p-1.5 rounded-2xl bg-white dark:bg-[#0F141F] border border-[#D4AF37]/60 grid grid-cols-4 sm:grid-cols-7 gap-1'}
             role="tablist"
             aria-label={t('Navigation Espace Flotte Pro', 'Pro Fleet Space navigation')}
             data-testid="pro-workspace-tabs"
@@ -795,9 +828,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
                 { id: 'vehicules', label: (lang === 'en' ? null : getSectorVocab(businessAccount?.sector).limitsLabel) || t('Véhicules', 'Vehicles'), icon: Car, badge: vehicles.length },
                 { id: 'carte', label: t('Carte', 'Map'), icon: MapPin, badge: onDutyCount },
                 { id: 'alertes', label: t('Alertes', 'Alerts'), icon: ShieldAlert, badge: openAlertsCount },
+                { id: 'offres', label: t('Offres', 'Plans'), icon: Crown },
                 { id: 'reglages', label: t('Réglages', 'Settings'), icon: Settings }
               ] as const
             ).filter((tab) => {
+              if (tab.id === 'offres' && myRole !== 'OWNER' && myRole !== 'ADMIN') return false;
               if (isChauffeur) return tab.id !== 'equipe';
               if (myRole === 'MEMBER') return tab.id !== 'equipe';
               if (myRole === 'LECTEUR' || myRole === 'FIELD_ORGANIZER') return tab.id !== 'reglages';
@@ -1237,6 +1272,11 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
               onToggleDuty={handleToggleDuty}
               onRefresh={loadProData}
             />
+          )}
+
+          {/* ONGLET : OFFRES */}
+          {activeTab === 'offres' && (
+            <ProOffersTab businessId={businessAccount?.id} currentPlanId={effectivePlanId} canBuy={myRole === 'OWNER' || myRole === 'ADMIN'} onOpenPlans={onOpenPlans} />
           )}
 
           {/* ONGLET 5 : ALERTES */}

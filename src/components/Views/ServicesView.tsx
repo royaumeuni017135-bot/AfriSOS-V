@@ -57,6 +57,7 @@ import ChoiceRulesModal from '../Services/ChoiceRulesModal';
 import ClientChoiceSimulation from '../Services/ClientChoiceSimulation';
 import { useAuth } from '../../context/AuthContext';
 import { FounderSandboxService } from '../../utils/founderSandbox';
+import { ClientQuoteCard } from '../Services/QuoteUi';
 import ChoiceTrackingPanel, { TrackTab } from '../Services/ChoiceTrackingPanel';
 import { PartnerChoiceSettings, choicePriceFor, choiceWindowMs, isUrgentLevel, URGENCY_NOTICE } from '../../shared/partnerChoice';
 import { computeReputation } from '../../shared/partnerDossier';
@@ -67,7 +68,6 @@ import { subscribeToContactSettings, AppContactSettings } from '../../services/c
 import { AndroidBackButton } from '../Navigation/AndroidBackButton';
 import { PageHeader } from '../Navigation/PageHeader';
 import { auth } from '../../config/firebase';
-import { PartnerSpaceView } from '../Partner/PartnerSpaceView';
 import { CityPreset } from '../../types';
 import { DirectoryEntry, isOnDutyNow } from '../../shared/directory';
 import { CallButton } from '../shared/CallButton';
@@ -137,7 +137,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   const [services, setServices] = useState<ServiceModel[]>([]);
   const [realPartners, setRealPartners] = useState<Partner[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showPartnerSpace, setShowPartnerSpace] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmDone, setConfirmDone] = useState<string | null>(null);
   const [workDone, setWorkDone] = useState<boolean | null>(null);
@@ -173,6 +172,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
   // Selection & Input State
   const [selectedService, setSelectedService] = useState<ServiceModel | null>(null);
   const [descriptionText, setDescriptionText] = useState('');
+  const [needsQuote, setNeedsQuote] = useState(false);
   const [urgency, setUrgency] = useState<RequestUrgency>('NORMAL');
   const [useGpsLocation, setUseGpsLocation] = useState(true);
   const [customAddress, setCustomAddress] = useState('Abidjan, Zone 4');
@@ -377,11 +377,13 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
       description: descriptionText.trim() || undefined,
       contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined,
       chosenPartnerId: choiceTarget.partner.partnerId,
-      acceptChoiceRules: true
+      acceptChoiceRules: true,
+      needsQuote
     });
     setChoiceBusy(false);
     if (res.success && res.request) {
       setChoiceTarget(null);
+      setNeedsQuote(false);
       setActiveRequest(res.request);
       setTrackTab('suivi');
       setViewState('TRACKING');
@@ -426,10 +428,12 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         locationAvailable: Boolean(useGpsLocation && clientPosRef.current)
       },
       description: descriptionText.trim() || undefined,
-      contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined
+      contactPhone: ((user as any)?.phone || (user as any)?.phoneNumber || '') || undefined,
+      needsQuote
     });
 
     if (res.success && res.request) {
+      setNeedsQuote(false);
       setActiveRequest(res.request);
       setViewState('SEARCHING');
 
@@ -610,10 +614,6 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
     s.description.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
-  if (showPartnerSpace) {
-    return <PartnerSpaceView onBack={() => setShowPartnerSpace(false)} onOpenWallet={onOpenWallet} />;
-  }
-
   return (
     <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden select-none">
       
@@ -737,10 +737,11 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
             </button>
             )}
 
-            {/* Espace prestataire : candidature ou tableau de bord */}
+            {/* Espace prestataire : candidature et tableau de bord se trouvent dans l'Espace Pro (application séparée) */}
             <button
               type="button"
-              onClick={() => setShowPartnerSpace(true)}
+              data-testid="services-open-pro-provider"
+              onClick={() => window.location.assign('/espace-pro?space=prestataire')}
               className="w-full p-3.5 rounded-2xl bg-[#0A0A0A] light:bg-[#FFFFFF] border border-[#D4AF37]/40 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
             >
               <div className="flex items-center gap-2.5 min-w-0">
@@ -749,7 +750,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 </div>
                 <div className="min-w-0">
                   <span className="text-xs font-black block">Vous êtes prestataire ?</span>
-                  <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block">Proposez vos services ou ouvrez votre espace</span>
+                  <span className="text-[10px] text-[#B8B3A5] light:text-[#756F66] block">Candidature et tableau de bord, dans l'Espace Pro</span>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-[#D4AF37] shrink-0" />
@@ -878,6 +879,10 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                   rows={3}
                   className="w-full p-3 rounded-xl bg-[#000000] light:bg-[#EDE7DA] border border-[#181818] light:border-[#D8D0C2] text-xs text-[#F5F1E6] light:text-[#2D2821] focus:outline-none focus:border-[#D4AF37] placeholder-[#B8B3A5]/50 light:placeholder-[#756F66]/50"
                 />
+                <label className="flex items-start gap-2 cursor-pointer min-h-[44px]" data-testid="needs-quote-label">
+                  <input type="checkbox" checked={needsQuote} onChange={(e) => setNeedsQuote(e.target.checked)} disabled={!quoteSub.active} className="mt-0.5 w-5 h-5 accent-[#D4AF37]" data-testid="needs-quote-checkbox" />
+                  <span className="text-[11px] text-[#F5F1E6] light:text-[#2D2821] leading-snug">J'ai besoin d'un devis avant l'intervention. Le prestataire devra m'envoyer son prix avant de venir, et je l'accepte ou je le refuse.</span>
+                </label>
               </div>
 
               {/* Urgency Selector */}
@@ -1163,6 +1168,12 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
                 <p data-testid="matches-info" className="text-[11px] text-[#B8B3A5] light:text-[#756F66] px-1">
                   Vous ne choisissez pas : votre demande est envoyée à tous ces prestataires proches et disponibles, et le premier qui accepte la prend. Les prestataires « ⭐ Recommandé » sont mis en avant.
                 </p>
+                {choiceVisible && choiceCfg && (
+                  <div data-testid="paid-choice-promo" className="p-3 rounded-2xl border border-[#D4AF37]/60 bg-[#D4AF37]/10 space-y-1">
+                    <p className="text-xs font-extrabold text-[#D4AF37]">⭐ Choisissez votre prestataire</p>
+                    <p className="text-[11px] text-[#F5F1E6] light:text-[#2D2821] leading-snug">Avec « Choisir ce prestataire » (en jetons), votre demande va d'abord à la personne que vous avez choisie. Elle a quelques minutes pour répondre, puis la demande s'ouvre aux autres.</p>
+                  </div>
+                )}
                 <button
                   type="button"
                   data-testid="send-to-nearby"
@@ -1284,6 +1295,7 @@ export const ServicesView: React.FC<ServicesViewProps> = ({ onBack, user, onOpen
         {viewState === 'TRACKING' && activeRequest && (
           <>
           <ChoiceTrackingPanel request={activeRequest} tab={trackTab} setTab={setTrackTab} call={ServiceRequestService.authedCall} />
+          {trackTab !== 'chat' && <ClientQuoteCard request={activeRequest} call={ServiceRequestService.authedCall} />}
           <div className={trackTab === 'chat' && ((activeRequest as any).chosenPartnerId || (activeRequest as any).assignedPartnerId) ? 'hidden' : 'space-y-4 animate-in fade-in duration-200'}>
             
             {/* Status Progress Timeline */}

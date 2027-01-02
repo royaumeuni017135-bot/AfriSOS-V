@@ -254,8 +254,11 @@ export async function createBusinessAccountFirestore(
   rccm?: string,
   isSandbox?: boolean,
   sectorLabel?: string,
-  accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE'
+  accountType: 'CHAUFFEUR' | 'ENTREPRISE' = 'ENTREPRISE',
+  extraSectors: SectorType[] = []
 ): Promise<BusinessAccount> {
+  const hasAutre = sector === 'Autre' || extraSectors.includes('Autre' as SectorType);
+  const cleanLabel = hasAutre ? (sectorLabel || '').trim() || undefined : undefined;
   if (ProSimulationService.isActive()) {
     return ProSimulationService.getMockData(ProSimulationService.getSimulationState()!).businessAccount!;
   }
@@ -270,7 +273,7 @@ export async function createBusinessAccountFirestore(
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${token}`
     },
-    body: JSON.stringify({ name: companyName, accountType, sector, sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined, rccm, contactEmail })
+    body: JSON.stringify({ name: companyName, accountType, sector, extraSectors, sectorLabel: cleanLabel, rccm, contactEmail })
   });
 
   if (!response.ok) {
@@ -289,7 +292,9 @@ export async function createBusinessAccountFirestore(
     companyName: companyName.trim(),
     accountType,
     sector,
-    sectorLabel: sector === 'Autre' ? (sectorLabel || '').trim() || undefined : undefined,
+    sectorLabel: cleanLabel,
+    sectorLabelStatus: cleanLabel ? 'pending' : undefined,
+    extraSectors,
     rccm: rccm?.trim() || undefined,
     fleetSize: 1,
     contactEmail: contactEmail.trim(),
@@ -388,6 +393,66 @@ export async function setBusinessVerificationStatus(
     });
   } catch (err) {
     console.warn('[proBusinessService] Failed to update business verification status:', err);
+  }
+}
+
+/** Fondateur : accepter ou refuser le nom de secteur « Autre » écrit par une entreprise. */
+export async function setBusinessSectorLabelStatus(businessId: string, decision: 'approved' | 'rejected'): Promise<void> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Connexion requise.');
+  const res = await fetch('/api/pro/admin/verification-status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify({ businessId, sectorLabelStatus: decision })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Échec de la décision.');
+  }
+}
+
+export interface ProQuoteRequest {
+  id: string; businessId: string; businessName: string; requesterEmail?: string;
+  vehicles: number; people: number; need: string; contact: string; status: 'new' | 'done'; createdAt: string;
+}
+
+/** Entreprise : envoie une demande d'offre sur mesure à AfriSOS. */
+export async function sendQuoteRequest(input: { businessId: string; vehicles?: number; people?: number; need: string; contact: string }): Promise<void> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Connexion requise.');
+  const res = await fetch('/api/pro/quote-request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify(input)
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || "Échec de l'envoi.");
+  }
+}
+
+/** Fondateur : liste des demandes de devis. */
+export async function fetchQuoteRequests(): Promise<ProQuoteRequest[]> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Connexion requise.');
+  const res = await fetch('/api/pro/admin/quote-requests', { headers: { 'Authorization': `Bearer ${token}` } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Échec du chargement.');
+  return Array.isArray(data.requests) ? data.requests : [];
+}
+
+/** Fondateur : marque une demande traitée ou nouvelle. */
+export async function setQuoteRequestStatus(id: string, status: 'new' | 'done'): Promise<void> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error('Connexion requise.');
+  const res = await fetch('/api/pro/admin/quote-status', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+    body: JSON.stringify({ id, status })
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || 'Échec de la mise à jour.');
   }
 }
 
@@ -701,7 +766,8 @@ export async function updateBusinessFirestore(
       businessId,
       companyName: updates.companyName,
       sector: updates.sector,
-      sectorLabel: updates.sector === 'Autre' ? updates.sectorLabel : undefined,
+      extraSectors: updates.extraSectors,
+      sectorLabel: (updates.sector === 'Autre' || (updates.extraSectors || []).includes('Autre' as SectorType)) ? updates.sectorLabel : undefined,
       description: updates.description,
       rccm: updates.rccm
     })
@@ -713,7 +779,15 @@ export async function updateBusinessFirestore(
 
   const localAcc = getStoredBusinessAccount();
   if (localAcc && localAcc.id === businessId) {
-    saveBusinessAccountLocally({ ...localAcc, ...updates, updatedAt: new Date().toISOString() });
+    const merged: BusinessAccount = { ...localAcc, ...updates, updatedAt: new Date().toISOString() };
+    if (updates.sector !== undefined || updates.extraSectors !== undefined) {
+      const hasAutre = merged.sector === 'Autre' || (merged.extraSectors || []).includes('Autre' as SectorType);
+      const label = hasAutre ? (merged.sectorLabel || '').trim() || undefined : undefined;
+      merged.sectorLabel = label;
+      // Même règle que le serveur : un nouveau nom passe « à valider », sans nom il n'y a plus de statut.
+      merged.sectorLabelStatus = !label ? undefined : (label !== localAcc.sectorLabel || !localAcc.sectorLabelStatus ? 'pending' : localAcc.sectorLabelStatus);
+    }
+    saveBusinessAccountLocally(merged);
   }
 }
 

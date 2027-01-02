@@ -668,6 +668,10 @@ export interface BusinessAccount {
   sector: SectorType;
   /** Nom du secteur écrit par l'utilisateur quand le secteur est « Autre » */
   sectorLabel?: string;
+  /** Validation du nom de secteur « Autre » par le Fondateur */
+  sectorLabelStatus?: 'pending' | 'approved' | 'rejected';
+  /** Secteurs supplémentaires (en plus du secteur principal) */
+  extraSectors?: SectorType[];
   rccm?: string;
   taxId?: string;
   fleetSize: number;
@@ -1141,6 +1145,9 @@ export interface ServiceRequest {
   partnerCandidates?: string[];
   rejectedPartnerIds?: string[];
   estimatedPrice?: number;
+  /** Le client exige un devis avant l'intervention. */
+  needsQuote?: boolean;
+  quote?: import('./shared/serviceQuote').ServiceQuote;
   paymentStatus?: 'PENDING' | 'HELD' | 'PAID' | 'REFUNDED';
   partnerCommission?: {
     amountXof: number;

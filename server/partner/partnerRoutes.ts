@@ -13,6 +13,8 @@ import {
   type PartnerPlansConfig,
 } from "../../src/shared/partnerPlans";
 import { normalizePhone } from "../../src/shared/scamEngine";
+import { jobPriceXof, parseQuoteInput, quoteBlocksProgress } from "../../src/shared/serviceQuote";
+import { registerPartnerQuoteRoutes } from "./quoteRoutes";
 import {
   DOSSIER_DOC_IDS,
   ID_TYPE_IDS,
@@ -218,6 +220,8 @@ function jobView(id: string, r: any, forOpenList: boolean) {
     urgency: r.urgency,
     status: r.status,
     estimatedPrice: r.estimatedPrice || 0,
+    needsQuote: r.needsQuote === true,
+    quote: r.quote || null,
     description: cleanText(r.description, 300),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
@@ -322,6 +326,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
     }
     return false;
   }
+
+  // Devis (prestataire ↔ client) : routes dans leur propre fichier
+  registerPartnerQuoteRoutes(app, { guard, rateLimited, findPartnerByUid, notifyUser, cleanText });
 
   // ---------------------------------------------------------------------------
   // Offres d'abonnement (lecture)
@@ -715,6 +722,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       return res.status(400).json({ success: false, error: "Requête invalide." });
     }
     if (await rateLimited(res, "partner_job_action_user", authUser.uid, 120, 60 * 60 * 1000)) return;
+    // Fiche de devis jointe à l'acceptation (obligatoire si le client a coché la case)
+    const quoteIn = action === "ACCEPT" && req.body?.quote ? parseQuoteInput(req.body.quote) : null;
+    if (quoteIn && !quoteIn.ok) return res.status(400).json({ success: false, error: quoteIn.error });
 
     try {
       const partner = await findPartnerByUid(db, authUser.uid);
@@ -734,7 +744,10 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           return res.status(402).json({ success: false, error: `Vous devez encore ${owedResult.owed.toLocaleString()} FCFA de commission. Rechargez votre Wallet pour accepter de nouvelles demandes.` });
         }
         const preSnap = await db.collection("serviceRequests").doc(requestId).get();
-        const expected = computePartnerCommission(Number(preSnap.data()?.estimatedPrice) || 0, plan.commissionRate).commission;
+        if (preSnap.exists && (preSnap.data() as any)?.needsQuote === true && !quoteIn?.ok) {
+          return res.status(400).json({ success: false, error: "Le client demande un devis : remplissez la fiche de devis pour accepter." });
+        }
+        const expected = computePartnerCommission(quoteIn?.ok ? quoteIn.quote.total : Number(preSnap.data()?.estimatedPrice) || 0, plan.commissionRate).commission;
         if (expected > 0) {
           const accSnap = await db.collection("creditAccounts").doc(authUser.uid).get();
           const balance = Number(accSnap.data()?.availableCredits) || 0;
@@ -771,6 +784,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
       }
 
       let citizenToNotify: string | null = null;
+      let citizenQuoteNotify: string | null = null;
       const result = await db.runTransaction(async (tx: any) => {
         const snap = await tx.get(reqRef);
         if (!snap.exists) return { status: 404, body: { success: false, error: "Demande introuvable." } };
@@ -804,7 +818,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
             const x: any = d.data();
             if (d.id === requestId || ["SENT", "MATCHED"].includes(String(x.status))) continue;
             acceptedCount += 1;
-            reserved += computePartnerCommission(Number(x.estimatedPrice) || 0, plan.commissionRate).commission;
+            reserved += computePartnerCommission(jobPriceXof(x), plan.commissionRate).commission;
           }
           let unconfirmedCount = 0;
           try {
@@ -823,13 +837,21 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
           if (unconfirmedCount >= plan.maxUnconfirmedJobs) {
             return { status: 409, body: { success: false, error: `Vous avez ${unconfirmedCount} intervention(s) terminée(s) en attente de confirmation du client. Votre offre ${plan.name} en permet ${plan.maxUnconfirmedJobs}. Dès qu'un client confirme (ou après 24 h), vous pourrez accepter une nouvelle demande, ou passez à une offre supérieure.` } };
           }
-          const thisCommission = computePartnerCommission(Number(r.estimatedPrice) || 0, plan.commissionRate).commission;
+          const thisCommission = computePartnerCommission(quoteIn?.ok ? quoteIn.quote.total : Number(r.estimatedPrice) || 0, plan.commissionRate).commission;
           const needed = reserved + thisCommission;
           const walletNow = Number((accTx.data() as any)?.availableCredits) || 0;
           if (thisCommission > 0 && walletNow < needed) {
             return { status: 402, body: { success: false, error: `Solde insuffisant : gardez au moins ${needed.toLocaleString()} FCFA dans votre Wallet pour couvrir les commissions de vos interventions en cours (vous avez ${walletNow.toLocaleString()} FCFA).` } };
           }
-          tx.update(reqRef, { status: t.to, assignedPartnerId: partner.id, acceptedAt: nowIso, updatedAt: nowIso, ...(partnerPhoneForClient ? { partnerPhone: partnerPhoneForClient } : {}) });
+          if (r.needsQuote === true && !quoteIn?.ok) {
+            return { status: 400, body: { success: false, error: "Le client demande un devis : remplissez la fiche de devis pour accepter." } };
+          }
+          tx.update(reqRef, {
+            status: t.to, assignedPartnerId: partner.id, acceptedAt: nowIso, updatedAt: nowIso,
+            ...(partnerPhoneForClient ? { partnerPhone: partnerPhoneForClient } : {}),
+            ...(quoteIn?.ok ? { quote: { ...quoteIn.quote, status: "sent", sentAt: nowIso } } : {}),
+          });
+          if (quoteIn?.ok && r.userId) citizenQuoteNotify = r.userId;
           return { status: 200, body: { success: true, status: t.to } };
         }
 
@@ -847,6 +869,7 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
             status: "SEARCHING",
             assignedPartnerId: null,
             rejectedPartnerIds: rejected,
+            quote: null,
             updatedAt: nowIso,
           });
           return { status: 200, body: { success: true, status: "SEARCHING" } };
@@ -856,9 +879,12 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         if (!t.from.includes(r.status)) {
           return { status: 409, body: { success: false, error: "Cette étape n'est pas possible maintenant." } };
         }
+        if (quoteBlocksProgress(r)) {
+          return { status: 409, body: { success: false, error: "Le client doit d'abord accepter votre devis avant de continuer." } };
+        }
         const update: any = { status: t.to, updatedAt: nowIso };
         if (action === "COMPLETE") {
-          const amount = Math.max(0, Math.round(Number(r.estimatedPrice) || 0));
+          const amount = jobPriceXof(r);
           const { commission, partnerNet } = computePartnerCommission(amount, plan.commissionRate);
           update.completedAt = nowIso;
           // La commission n'est PAS prélevée ici : elle attend la confirmation du client (ou 24 h sans contestation).
@@ -881,6 +907,9 @@ export function registerPartnerRoutes(app: express.Express, deps: PartnerRoutesD
         return { status: 200, body: { success: true, status: t.to, ...(update.partnerCommission ? { commission: update.partnerCommission } : {}) } };
       });
 
+      if (citizenQuoteNotify && result.status === 200) {
+        await notifyUser(db, citizenQuoteNotify, "Devis reçu", "Un prestataire a accepté votre demande et vous envoie son devis. Ouvrez Services pour l'accepter ou le refuser.", { requestId, kind: "partner_quote" });
+      }
       if (citizenToNotify && result.status === 200) {
         await notifyUser(db, citizenToNotify, "Intervention terminée", "Le prestataire indique avoir terminé. Confirmez que le travail a bien été fait.", { requestId, kind: "partner_confirm" });
       }

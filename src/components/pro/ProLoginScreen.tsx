@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Mail, Eye, EyeOff, ArrowLeft, Phone, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { ProBackdrop, ProBrandHeader } from './ProBrand';
 import { useProLanguage } from '../../context/ProLanguageContext';
 import { ProLanguageToggle } from './ProLanguageToggle';
 
@@ -87,12 +88,10 @@ export const ProLoginScreen: React.FC<{ onOpenApp: () => void }> = ({ onOpenApp 
   );
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-black" data-testid="pro-login-screen">
-      <div className="w-full max-w-sm bg-[var(--card)] text-[var(--text-primary)] border border-[var(--gold)]/35 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 text-center">
+    <ProBackdrop center>
+      <div data-testid="pro-login-screen" className="relative w-full max-w-sm bg-[var(--card)] text-[var(--text-primary)] border border-[var(--gold)]/35 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 text-center">
         <ProLanguageToggle />
-        <div className="flex justify-center pt-1">
-          <img src="/icons/pro-icon-192.png" alt="AfriSOS Pro" width={96} height={96} className="w-24 h-24 rounded-3xl border border-[var(--gold)]/40 shadow-md" />
-        </div>
+        <div className="flex justify-center pt-1"><ProBrandHeader compact /></div>
         <div className="space-y-1">
           <h1 className="text-base sm:text-lg font-black font-serif text-[var(--text-primary)]">{t('Compte AfriSOS Requis', 'AfriSOS Account Required')}</h1>
           <p className="text-xs text-[var(--gold)] font-bold">{t('Espace Pro : entreprises et prestataires.', 'Pro Space: businesses and service providers.')}</p>
@@ -214,6 +213,6 @@ export const ProLoginScreen: React.FC<{ onOpenApp: () => void }> = ({ onOpenApp 
           </div>
         )}
       </div>
-    </div>
+    </ProBackdrop>
   );
 };

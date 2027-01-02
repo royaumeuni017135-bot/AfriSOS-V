@@ -18,6 +18,8 @@ import { PARTNER_RULES, PARTNER_RULES_TITLE } from '../../shared/partnerChoice';
 import { DOSSIER_DOCS, ID_TYPES, LANGUAGES, LEGAL_FORMS, PAYMENT_METHODS, type DossierDocDef } from '../../shared/partnerDossier';
 import { PARTNER_CATEGORY_IDS, PARTNER_CATEGORY_LABELS, type PartnerPlan } from '../../shared/partnerPlans';
 import { useProLanguage } from '../../context/ProLanguageContext';
+import { QuoteForm, QuoteSummary, type QuoteDraft } from '../Services/QuoteUi';
+import type { ServiceQuote } from '../../shared/serviceQuote';
 
 const PARTNER_RULES_TITLE_EN = 'AfriSOS Provider Rules';
 const PARTNER_RULES_EN: string[] = [
@@ -31,6 +33,8 @@ const PARTNER_RULES_EN: string[] = [
 
 interface PartnerSpaceViewProps {
   onBack: () => void;
+  /** Laisse la place au carré de langue posé sur l'entête (Espace Pro séparé). */
+  reserveRight?: boolean;
   onOpenWallet?: () => void;
 }
 
@@ -60,6 +64,7 @@ interface MyApplication {
   editableUntil?: string | null;
 }
 
+
 interface JobItem {
   requestId: string;
   category: string;
@@ -73,6 +78,8 @@ interface JobItem {
   chosenForMe?: boolean;
   choiceExpiresAt?: string | null;
   address?: string;
+  needsQuote?: boolean;
+  quote?: ServiceQuote | null;
   commission?: { commissionXof: number; partnerNetXof: number; ratePercent: number } | null;
 }
 
@@ -149,7 +156,7 @@ const goldBtn =
 const ghostBtn =
   'py-2 px-3 rounded-xl bg-white/5 light:bg-black/5 border border-[#D4AF37]/30 text-[#D4AF37] font-bold text-[11px] active:scale-95 disabled:opacity-50 cursor-pointer';
 
-export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOpenWallet }) => {
+export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOpenWallet, reserveRight }) => {
   const { t, lang } = useProLanguage();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -217,7 +224,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
   const subtitle = partner ? partner.displayName || partner.businessName : t('Proposez vos services aux citoyens', 'Offer your services to citizens');
 
   return (
-    <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden">
+    <div className={`${reserveRight ? 'min-h-full' : 'h-full overflow-hidden'} flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821]`} data-testid="partner-space-root">
       <PageHeader
         title={title}
         subtitle={subtitle}
@@ -225,9 +232,9 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
         onBack={onBack}
         keepBackOnDesktop
         className="mx-0 mt-0 rounded-none mb-0"
-        rightAction={isFounderUser ? <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span> : undefined}
+        rightAction={isFounderUser || reserveRight ? <div className="flex items-center gap-2">{isFounderUser && <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span>}{reserveRight && <span className="w-11 shrink-0" aria-hidden="true" />}</div> : undefined}
       />
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad">
+      <div className={`${reserveRight ? '' : 'flex-1 overflow-y-auto '}p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad`}>
         {showE2E && <PartnerSimulationBar state={simState} onSetState={changeSim} />}
         {showE2E && <PartnerE2ETest />}
         {loading && (
@@ -267,6 +274,13 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
               <ProfileTab key={`f${simKey}`} partner={partner} />
             ) : (
               <PlanTab key={`p${simKey}`} partner={partner} plans={plans} periodDays={periodDays} onChanged={loadMe} onOpenWallet={onOpenWallet} />
+            )}
+            {reserveRight && tab !== 'plan' && (
+              <div className={`${card} space-y-2 border-[#D4AF37]/40`} data-testid="partner-offers-card">
+                <p className="text-sm font-black">Plus de demandes ? Découvrez les offres prestataire</p>
+                <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">L'offre Essentiel est gratuite. Pro et Premium baissent la commission, permettent plus d'interventions en même temps et vous mettent en avant.</p>
+                <button type="button" data-testid="partner-offers-btn" onClick={() => { setTab('plan'); window.scrollTo?.(0, 0); document.querySelector('[data-testid="partner-space-root"]')?.scrollIntoView?.({ block: 'start' }); }} className={`${goldBtn} w-full min-h-[44px]`}>Voir les offres prestataire</button>
+              </div>
             )}
           </>
         )}
@@ -775,6 +789,27 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
     };
   }, [load]);
 
+  // Fiche de devis ouverte (acceptation avec devis, ou devis proposé pendant l'intervention)
+  const [quoteFor, setQuoteFor] = useState<{ id: string; mode: 'accept' | 'propose' } | null>(null);
+  const [quoteErr, setQuoteErr] = useState<string | null>(null);
+
+  const submitQuote = async (q: QuoteDraft) => {
+    if (!quoteFor) return;
+    setBusyId(quoteFor.id);
+    setQuoteErr(null);
+    const d: any = quoteFor.mode === 'accept'
+      ? await api('/api/partner/requests/action', { method: 'POST', body: { requestId: quoteFor.id, action: 'ACCEPT', quote: q } })
+      : await api('/api/partner/requests/quote', { method: 'POST', body: { requestId: quoteFor.id, quote: q } });
+    if (!d.success) {
+      setQuoteErr(d.error || t('Envoi impossible.', 'Unable to send.'));
+    } else {
+      setQuoteFor(null);
+      setMsg('Devis envoyé au client. Vous pourrez partir dès qu\'il l\'aura accepté.');
+      await load();
+    }
+    setBusyId(null);
+  };
+
   const act = async (requestId: string, action: string) => {
     setBusyId(requestId);
     setMsg(null);
@@ -848,9 +883,28 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
                 {chatId === j.requestId && <ServiceChat requestId={j.requestId} call={api} me="PARTNER" />}
               </>
             )}
+            {j.quote && (
+              <div className="p-2.5 rounded-xl border border-[#D4AF37]/40 space-y-1" data-testid="partner-quote-status">
+                <p className="text-[11px] font-extrabold text-[#D4AF37]">
+                  {j.quote.status === 'accepted' ? t('Devis accepté par le client', 'Quote accepted by the customer') : j.quote.status === 'refused' ? t('Devis refusé par le client', 'Quote declined by the customer') : t('Devis envoyé : en attente de la réponse du client', "Quote sent: awaiting the customer's response")}
+                </p>
+                <QuoteSummary quote={j.quote} />
+              </div>
+            )}
+            {['ACCEPTED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS'].includes(j.status) && j.quote?.status !== 'accepted' && quoteFor?.id !== j.requestId && (
+              <button type="button" data-testid="propose-quote" disabled={busyId === j.requestId} onClick={() => { setQuoteErr(null); setQuoteFor({ id: j.requestId, mode: 'propose' }); }} className={ghostBtn}>
+                {j.quote ? t('Modifier mon devis', 'Edit my quote') : t('Proposer un devis', 'Propose a quote')}
+              </button>
+            )}
+            {quoteFor?.id === j.requestId && quoteFor.mode === 'propose' && (
+              <QuoteForm title={t('Mon devis', 'My quote')} submitLabel={t('Envoyer le devis', 'Send the quote')} busy={busyId === j.requestId} error={quoteErr} initial={j.quote || undefined} onSubmit={submitQuote} onCancel={() => setQuoteFor(null)} />
+            )}
+            {(j.needsQuote || j.quote) && j.quote?.status !== 'accepted' && nextStep[j.status] && (
+              <p className="text-[10px] text-[#B8B3A5] light:text-[#756F66]" data-testid="quote-blocks">{t("Le client doit d'abord accepter votre devis avant que vous puissiez continuer.", 'The customer must first accept your quote before you can continue.')}</p>
+            )}
             <div className="flex gap-2">
               {nextStep[j.status] && (
-                <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, nextStep[j.status].action)} className={`${goldBtn} flex-1`}>
+                <button type="button" disabled={busyId === j.requestId || ((j.needsQuote || Boolean(j.quote)) && j.quote?.status !== 'accepted')} onClick={() => act(j.requestId, nextStep[j.status].action)} className={`${goldBtn} flex-1`}>
                   {nextStep[j.status].label}
                 </button>
               )}
@@ -860,11 +914,14 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
                 </button>
               )}
               {j.status === 'SENT' || j.status === 'MATCHED' ? (
-                <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'ACCEPT')} className={goldBtn}>
-                  {t('Accepter', 'Accept')}
+                <button type="button" disabled={busyId === j.requestId} onClick={() => j.needsQuote ? (setQuoteErr(null), setQuoteFor({ id: j.requestId, mode: 'accept' })) : act(j.requestId, 'ACCEPT')} className={goldBtn}>
+                  {j.needsQuote ? t('Accepter avec un devis', 'Accept with a quote') : t('Accepter', 'Accept')}
                 </button>
               ) : null}
             </div>
+            {quoteFor?.id === j.requestId && quoteFor.mode === 'accept' && (
+              <QuoteForm title={t('Le client demande un devis : remplissez-le pour accepter', 'The customer is requesting a quote: fill it in to accept')} submitLabel={t('Envoyer et accepter', 'Send and accept')} busy={busyId === j.requestId} error={quoteErr} onSubmit={submitQuote} onCancel={() => setQuoteFor(null)} />
+            )}
           </div>
         ))}
       </Section>
@@ -888,9 +945,14 @@ const JobsTab: React.FC<{ partner: MyPartner; onChanged: () => void }> = ({ part
             )}
             <JobHead job={j} />
             {j.area && <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">{t(`Secteur : ${j.area}${typeof j.distanceKm === 'number' ? ` · à ${j.distanceKm} km de vous` : ''}`, `Area: ${j.area}${typeof j.distanceKm === 'number' ? ` · ${j.distanceKm} km from you` : ''}`)}</p>}
-            <button type="button" disabled={busyId === j.requestId} onClick={() => act(j.requestId, 'ACCEPT')} className={`${goldBtn} w-full`}>
-              {t('Accepter cette demande', 'Accept this request')}
-            </button>
+            {j.needsQuote && <p className="text-[11px] font-bold text-[#D4AF37]" data-testid="job-needs-quote">{t("Le client demande un devis avant l'intervention.", 'The customer is requesting a quote before the job.')}</p>}
+            {quoteFor?.id === j.requestId && quoteFor.mode === 'accept' ? (
+              <QuoteForm title={t('Votre devis', 'Your quote')} submitLabel={t('Envoyer et accepter', 'Send and accept')} busy={busyId === j.requestId} error={quoteErr} onSubmit={submitQuote} onCancel={() => setQuoteFor(null)} />
+            ) : (
+              <button type="button" disabled={busyId === j.requestId} onClick={() => j.needsQuote ? (setQuoteErr(null), setQuoteFor({ id: j.requestId, mode: 'accept' })) : act(j.requestId, 'ACCEPT')} className={`${goldBtn} w-full`}>
+                {j.needsQuote ? t('Accepter avec un devis', 'Accept with a quote') : t('Accepter cette demande', 'Accept this request')}
+              </button>
+            )}
           </div>
         ))}
       </Section>

@@ -43,6 +43,21 @@ export function displaySector(sector?: string | null, sectorLabel?: string | nul
   return sector || '';
 }
 
+/** Nombre maximum de secteurs en plus du secteur principal. */
+export const MAX_EXTRA_SECTORS = 4;
+
+/** Nettoie la liste des secteurs supplémentaires : valeurs connues seulement, sans doublon, sans le secteur principal, 4 maximum. */
+export function cleanExtraSectors(raw: unknown, primary?: string | null): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const v of raw) {
+    if (typeof v !== 'string' || !ALL_PRO_SECTORS.includes(v) || v === primary || out.includes(v)) continue;
+    out.push(v);
+    if (out.length >= MAX_EXTRA_SECTORS) break;
+  }
+  return out;
+}
+
 export function isNewVehicleType(type: unknown): boolean {
   return typeof type === 'string' && (NEW_VEHICLE_TYPES as readonly string[]).includes(type);
 }
