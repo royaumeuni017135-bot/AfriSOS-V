@@ -166,7 +166,7 @@ const ProShell: React.FC = () => {
   if (!firebaseUser || isGuest) return <ProLoginScreen onOpenApp={goHome} />;
 
   return (
-    <ProBackdrop className="px-3 pt-3">
+    <ProBackdrop className={space === null ? 'px-3 pt-3' : 'px-3'}>
       <div className="max-w-5xl mx-auto">
         <ProLanguageToggle />
         <InstallBar />
@@ -182,7 +182,7 @@ const ProShell: React.FC = () => {
             <PartnerSpaceView reserveRight onBack={() => setSpace(null)} onOpenWallet={goHome} />
           </div>
         )}
-        {space !== null && (
+        {space === 'entreprise' && (
           <div className="max-w-xl mx-auto mt-6 pb-40 md:pb-8" data-testid="pro-offers-footer">
             <div className="p-4 rounded-3xl bg-white dark:bg-[#0A0D14] border border-[#D4AF37]/40 space-y-2 text-[#171513] dark:text-white">
               <h3 className="text-sm font-black">{t('Plus de fonctions ? Découvrez les offres', 'Want more features? See the plans')}</h3>
@@ -195,7 +195,7 @@ const ProShell: React.FC = () => {
         <div className="flex justify-end px-2 pb-28 md:pb-6 opacity-80" data-testid="pro-real-logo">
           <AfriSOSLogo variant="symbol" size="xs" showTagline={false} />
         </div>
-        <MonetizationDrawer isOpen={plansOpen} onOpenFamily={goHome} onClose={() => setPlansOpen(false)} />
+        <MonetizationDrawer onlyRayon="biz" isOpen={plansOpen} onOpenFamily={goHome} onClose={() => setPlansOpen(false)} />
       </div>
     </ProBackdrop>
   );

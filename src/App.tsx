@@ -2975,6 +2975,8 @@ function MainAppContent() {
                     setFocusedPublicationId(params.publicationId || params.incidentId);
                   }
                   changeTab('map');
+                } else if (target === 'services') {
+                  changeView('services');
                 } else if (target === 'trip-protection') {
                   changeView('trip-protection');
                 } else if (target === 'family') {

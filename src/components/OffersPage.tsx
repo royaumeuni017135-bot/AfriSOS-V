@@ -502,13 +502,17 @@ interface OffersPageProps {
   onClose: () => void;
   onOpenFamily?: () => void;
   initialManageOpen?: boolean;
+  /** Montre un seul rayon (ex. « biz » dans l'Espace Pro : offres d'entreprise uniquement). */
+  onlyRayon?: RayonId;
 }
 
 /** Page plein écran « Toutes les offres », groupée par rayon. */
-export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenFamily, initialManageOpen = false }) => {
-  const [rayon, setRayon] = useState<RayonId>('me');
+export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenFamily, initialManageOpen = false, onlyRayon }) => {
+  const [rayon, setRayon] = useState<RayonId>(onlyRayon ?? 'me');
   const [showManage, setShowManage] = useState(initialManageOpen);
-  const { visibleRayons, stateOf } = useRayonAccess();
+  const access = useRayonAccess();
+  const stateOf = access.stateOf;
+  const visibleRayons = onlyRayon ? access.visibleRayons.filter(r => r.id === onlyRayon) : access.visibleRayons;
 
   React.useEffect(() => {
     if (isOpen && initialManageOpen) {
@@ -532,7 +536,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
       />
 
       <main className="max-w-lg mx-auto p-4 pb-10 space-y-4">
-        <div role="tablist" aria-label="Rayons d'offres" className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white/5 light:bg-[#F2ECE0] border border-white/10 light:border-[#E5E0D5]">
+        {!onlyRayon && <div role="tablist" aria-label="Rayons d'offres" className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-white/5 light:bg-[#F2ECE0] border border-white/10 light:border-[#E5E0D5]">
           {visibleRayons.map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -545,7 +549,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({ isOpen, onClose, onOpenF
               <Icon className="w-4 h-4 shrink-0" /> <span>{label}</span>
             </button>
           ))}
-        </div>
+        </div>}
 
         <button
           type="button"
