@@ -128,6 +128,16 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   );
   const simData = isTestMode ? ProSimulationService.getData() : null;
 
+  // Message visible (en bas de l'écran) : évite qu'un bouton semble « mort » quand rien n'est enregistré ou qu'une erreur arrive.
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dismissedErr, setDismissedErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 6000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+  const notifySim = () => setNotice(t("Mode test Fondateur : cette action est simulée, rien n'est enregistré.", 'Founder test mode: this action is simulated, nothing is saved.'));
+
   // Simulateur de secteur (Fondateur, mode test uniquement) : aucun effet sur les vraies données
   const [simSector, setSimSector] = useState<SectorType | null>(null);
 
@@ -337,7 +347,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleRequestVerification = async (rccmNumber: string) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     const updated = await requestVerificationFirestore(businessAccount.id, rccmNumber);
     if (updated) setBusinessAccount(updated);
   };
@@ -353,13 +364,15 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleToggleVehicleStatus = async (vehicleId: string, currentStatus: 'ACTIF' | 'INACTIF') => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     await toggleVehicleStatusFirestore(businessAccount.id, vehicleId, currentStatus);
     await loadProData();
   };
 
   const handleAssignVehicleDriver = async (vehicleId: string, driverMemberId: string | null) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     const res = await assignVehicleDriverFirestore(businessAccount.id, vehicleId, driverMemberId);
     if (!res.success) {
       setError(res.errorMsg || "Impossible d'assigner le chauffeur.");
@@ -369,7 +382,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleDeleteVehicleConfirm = async () => {
-    if (!businessAccount || !vehicleToDelete || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount || !vehicleToDelete) return;
     await deleteVehicleFirestore(businessAccount.id, vehicleToDelete.id);
     await loadProData();
     setVehicleToDelete(null);
@@ -385,7 +399,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleDeleteMemberConfirm = async () => {
-    if (!businessAccount || !memberToDelete || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount || !memberToDelete) return;
     await deleteBusinessMemberFirestore(businessAccount.id, memberToDelete.id);
     await loadProData();
     setMemberToDelete(null);
@@ -410,7 +425,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleToggleDuty = async (skipConsentAsk: boolean = false) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     setIsSubmittingDuty(true);
     setError(null);
     try {
@@ -450,7 +466,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
     type: 'SOS' | 'ACCIDENT' | 'PANNE' | 'DANGER',
     message: string
   ) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     // Vraie position de l'appareil ; sans GPS, l'alerte part sans coordonnées (jamais de fausse position)
     let alertLocation: { lat: number; lng: number } | undefined;
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -476,7 +493,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleAcknowledgeAlert = async (alertId: string) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     const res = await acknowledgeFleetAlertFirestore(businessAccount.id, alertId);
     if (!res.success) {
       setError(res.errorMsg || 'Impossible de prendre en charge cette alerte.');
@@ -486,7 +504,8 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
   };
 
   const handleCloseAlert = async (alertId: string, closingNote: string) => {
-    if (!businessAccount || simData) return;
+    if (simData) { notifySim(); return; }
+    if (!businessAccount) return;
     const res = await closeFleetAlertFirestore(businessAccount.id, alertId, closingNote);
     if (!res.success) {
       setError(res.errorMsg || 'Impossible de clôturer cette alerte.');
@@ -607,6 +626,14 @@ export const ProDashboardView: React.FC<ProDashboardViewProps> = ({
             ))}
           </div>
         </details>
+      )}
+
+      {/* Message visible en bas de l'écran (erreur ou information) */}
+      {(notice || (error && error !== dismissedErr)) && (
+        <div role="status" className="fixed left-3 right-3 bottom-28 z-[70] max-w-md mx-auto p-3 rounded-2xl bg-[#171513] text-white border border-[#D4AF37]/60 text-xs font-bold shadow-lg flex items-start gap-2" data-testid="pro-toast">
+          <span className="min-w-0 flex-1 break-words">{notice || error}</span>
+          <button type="button" aria-label={t('Fermer', 'Close')} onClick={() => { setNotice(null); setDismissedErr(error); }} className="shrink-0 min-h-[32px] min-w-[32px] cursor-pointer">✕</button>
+        </div>
       )}
 
       {/* Offline Banner */}

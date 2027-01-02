@@ -38,6 +38,7 @@ import { isSupremeFounder } from '../../config/founder';
 import { EXTRA_NOTIF_CATEGORIES, matchesNotifCategory, isCodeNotification, isFamilyNotification } from '../../utils/notificationCategories';
 
 export type NotificationContextTarget =
+  | 'services'
   | 'wallet'
   | 'receipts'
   | 'sos'
@@ -380,6 +381,11 @@ export const InboxView: React.FC<InboxViewProps> = ({ selectedCity, onBack, onNa
     }
     if (Boolean(meta.isLegal) || /conditions d'utilisation|confidentialit|document légal|politique de/i.test(`${notif.title || ''} ${notif.message || ''}`)) {
       return { target: 'legal' };
+    }
+
+    // 5b. Services : devis reçu ou intervention à confirmer → ouvre Services (suivi de la demande)
+    if (['partner_quote', 'partner_confirm'].includes(String(meta.kind || ''))) {
+      return { target: 'services', params: { requestId: meta.requestId } };
     }
 
     // 6. Retours utilisateurs / Bugs / Suggestions / Assistance

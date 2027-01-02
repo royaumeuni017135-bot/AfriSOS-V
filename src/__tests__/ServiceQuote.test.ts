@@ -36,9 +36,11 @@ describe('Devis prestataire → client', () => {
     expect(s).toContain('Le client demande un devis : remplissez la fiche de devis pour accepter.');
     expect(s).toContain('quoteBlocksProgress(r)');
     expect(s).toContain('const amount = jobPriceXof(r);');
-    expect(s).toContain('expectedTotal');
-    expect(s).toContain('"/api/partner/requests/quote"');
-    expect(s).toContain('"/api/services/request/quote-decision"');
+    expect(read('server/partner/quoteRoutes.ts')).toContain('expectedTotal');
+    const q = read('server/partner/quoteRoutes.ts');
+    expect(q).toContain('"/api/partner/requests/quote"');
+    expect(q).toContain('"/api/services/request/quote-decision"');
+    expect(s).toContain('registerPartnerQuoteRoutes(app');
     expect(read('server/services/serviceRequests.ts')).toContain('needsQuote: req.body?.needsQuote === true');
   });
 
@@ -48,5 +50,29 @@ describe('Devis prestataire → client', () => {
     expect(v).toContain('<ClientQuoteCard');
     expect(v).toContain('data-testid="paid-choice-promo"');
     expect(read('src/components/Partner/PartnerSpaceView.tsx')).toContain('data-testid="propose-quote"');
+  });
+});
+
+describe('Espace Pro : offres, entête et notifications de devis', () => {
+  it('l’Espace Pro ne montre que les offres d’entreprise', () => {
+    const a = read('src/ProApp.tsx');
+    expect(a).toContain('<MonetizationDrawer onlyRayon="biz"');
+    expect(a).toContain("space === 'entreprise' && (");
+    expect(read('src/components/OffersPage.tsx')).toContain('onlyRayon');
+  });
+  it('le prestataire a sa carte d’offres et l’entête reste collé en haut', () => {
+    const p = read('src/components/Partner/PartnerSpaceView.tsx');
+    expect(p).toContain('data-testid="partner-offers-card"');
+    expect(p).toContain("reserveRight ? 'min-h-full' : 'h-full overflow-hidden'");
+    expect(read('src/ProApp.tsx')).toContain("space === null ? 'px-3 pt-3' : 'px-3'");
+  });
+  it('un devis reçu ouvre Services depuis la notification', () => {
+    expect(read('src/components/Views/InboxView.tsx')).toContain("'partner_quote', 'partner_confirm'");
+    expect(read('src/App.tsx')).toContain("target === 'services'");
+  });
+  it('les boutons de l’Espace Pro affichent toujours un message visible', () => {
+    const d = read('src/components/Views/ProDashboardView.tsx');
+    expect(d).toContain('data-testid="pro-toast"');
+    expect(d).toContain('notifySim()');
   });
 });

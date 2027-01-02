@@ -184,7 +184,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
   const subtitle = partner ? partner.displayName || partner.businessName : 'Proposez vos services aux citoyens';
 
   return (
-    <div className="h-full flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821] overflow-hidden">
+    <div className={`${reserveRight ? 'min-h-full' : 'h-full overflow-hidden'} flex flex-col bg-[#050505] text-[#F5F1E6] light:bg-[#FFFFFF] light:text-[#2D2821]`} data-testid="partner-space-root">
       <PageHeader
         title={title}
         subtitle={subtitle}
@@ -194,7 +194,7 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
         className="mx-0 mt-0 rounded-none mb-0"
         rightAction={isFounderUser || reserveRight ? <div className="flex items-center gap-2">{isFounderUser && <span data-testid="partner-sandbox-switch"><FounderTestSwitch page="partner" isActive={partnerTestMode} onToggle={setPartnerTestMode} /></span>}{reserveRight && <span className="w-11 shrink-0" aria-hidden="true" />}</div> : undefined}
       />
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad">
+      <div className={`${reserveRight ? '' : 'flex-1 overflow-y-auto '}p-4 space-y-4 max-w-2xl w-full mx-auto afrisos-keyboard-scroll-pad`}>
         {showE2E && <PartnerSimulationBar state={simState} onSetState={changeSim} />}
         {showE2E && <PartnerE2ETest />}
         {loading && (
@@ -234,6 +234,13 @@ export const PartnerSpaceView: React.FC<PartnerSpaceViewProps> = ({ onBack, onOp
               <ProfileTab key={`f${simKey}`} partner={partner} />
             ) : (
               <PlanTab key={`p${simKey}`} partner={partner} plans={plans} periodDays={periodDays} onChanged={loadMe} onOpenWallet={onOpenWallet} />
+            )}
+            {reserveRight && tab !== 'plan' && (
+              <div className={`${card} space-y-2 border-[#D4AF37]/40`} data-testid="partner-offers-card">
+                <p className="text-sm font-black">Plus de demandes ? Découvrez les offres prestataire</p>
+                <p className="text-[11px] text-[#B8B3A5] light:text-[#756F66]">L'offre Essentiel est gratuite. Pro et Premium baissent la commission, permettent plus d'interventions en même temps et vous mettent en avant.</p>
+                <button type="button" data-testid="partner-offers-btn" onClick={() => { setTab('plan'); window.scrollTo?.(0, 0); document.querySelector('[data-testid="partner-space-root"]')?.scrollIntoView?.({ block: 'start' }); }} className={`${goldBtn} w-full min-h-[44px]`}>Voir les offres prestataire</button>
+              </div>
             )}
           </>
         )}
